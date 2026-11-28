@@ -36,7 +36,14 @@ const (
 	// The composition root's own dependencies; see compositionPins.
 	InfraOtelVersion     = "v0.1.1"
 	InfraPostgresVersion = "v0.1.1"
-	InfraTemporalVersion = "v0.2.0"
+	InfraTemporalVersion = "v0.3.0"
+	// InfraGithubVersion is a pinned floor, not a dependency of the scaffold: the scaffold
+	// does not import framework-go-infrastructure-github, scenariohost does. Without a
+	// floor here the tidied go.mod inherits scenariohost's older requirement and a
+	// generated app builds against older infra code than the archistrator server (the
+	// bench's pinSkew provenance check refuses that). It stays `// indirect` after tidy.
+	// ISS-035-1; cmd/gen-scaffold-mod refuses to write a scaffold with any stale platform pin.
+	InfraGithubVersion = "v0.3.0"
 
 	// AppGeneratorModulePath is the published module that ships the generators.
 	AppGeneratorModulePath = "github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator"
@@ -68,6 +75,7 @@ func compositionPins() map[string]string {
 		platformModule + "framework-go-infrastructure-otel":             InfraOtelVersion,
 		platformModule + "framework-go-infrastructure-postgres":         InfraPostgresVersion,
 		platformModule + "framework-go-infrastructure-temporal":         InfraTemporalVersion,
+		platformModule + "framework-go-infrastructure-github":           InfraGithubVersion,
 		"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp": "v0.60.0",
 		"go.temporal.io/sdk/contrib/opentelemetry":                      "v0.7.0",
 		"github.com/modelcontextprotocol/go-sdk":                        "v1.6.1",

@@ -10,6 +10,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -36,6 +37,9 @@ func run(dest string) error {
 	}
 	if !strings.Contains(string(mod), "module "+probeModule+"\n") {
 		return fmt.Errorf("tidied go.mod lost its module line:\n%s", mod)
+	}
+	if err := checkPinsCurrent(string(mod)); err != nil {
+		return err
 	}
 	tmpl := strings.Replace(string(mod), "module "+probeModule+"\n", "module [[.ModulePath]]\n", 1)
 	if err := os.WriteFile(filepath.Join(dest, "go.mod.tmpl"), []byte(tmpl), 0o600); err != nil { // #nosec G703 -- dest is this tool's own constant
@@ -100,4 +104,28 @@ func startingMod() string {
 	}
 	b.WriteString(")\n")
 	return b.String()
+}
+
+// checkPinsCurrent refuses a scaffold that pins any platform module below its newest
+// release tag, or that it cannot check (ISS-035-1). Tags come from `git tag --list` in the
+// repo this runs in; a failed or tagless read is a refusal, never a pass.
+func checkPinsCurrent(mod string) error {
+	out, err := exec.Command("git", "tag", "--list").Output()
+	if err != nil {
+		return fmt.Errorf("cannot read repo tags to check pins (refusing to write an unchecked scaffold): %w", err)
+	}
+	tags := strings.Fields(string(out))
+	if len(tags) == 0 {
+		return fmt.Errorf("no tags in this checkout (shallow or tagless?); refusing to write an unchecked scaffold")
+	}
+	stale := StalePins(PlatformPins(mod), tags)
+	if len(stale) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString("refusing to write a stale scaffold (ISS-035-1):")
+	for _, s := range stale {
+		b.WriteString("\n  " + s.String())
+	}
+	return errors.New(b.String())
 }
