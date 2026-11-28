@@ -31,7 +31,7 @@ const (
 	ProjectModelVersion  = "v0.9.0"
 	// ScenarioHostVersion is the release that ships cmd/webscenarios, the tool every web
 	// scenario batch and the surface check run under.
-	ScenarioHostVersion = "v0.12.0"
+	ScenarioHostVersion = "v0.12.1"
 
 	// The composition root's own dependencies; see compositionPins.
 	InfraOtelVersion     = "v0.1.1"
