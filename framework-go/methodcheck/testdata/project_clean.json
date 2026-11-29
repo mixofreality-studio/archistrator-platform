@@ -588,11 +588,13 @@
      {
       "name": "Decide",
       "params": [],
+      "result": {"type": "string"},
       "error": true
      },
      {
       "name": "Other",
       "params": [],
+      "result": {"type": "string"},
       "error": true
      }
     ]

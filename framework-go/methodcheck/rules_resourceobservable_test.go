@@ -2,6 +2,7 @@ package methodcheck
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
@@ -200,7 +201,7 @@ func TestTP_OpObservable(t *testing.T) {
 			op.Result = json.RawMessage(`{"type":"string"}`)
 			return observableProject(t, []ContractOperation{op}, false, false)
 		}, 0},
-		{"a Manager with only void ops is out of scope", func() Project {
+		{"a Manager with only void ops is in scope", func() Project {
 			p := loadProject(t, "tp_clean.json")
 			sc := p.ServiceContracts["orderManager"]
 			for i := range sc.Interface.Operations {
@@ -208,7 +209,7 @@ func TestTP_OpObservable(t *testing.T) {
 			}
 			p.ServiceContracts["orderManager"] = sc
 			return p
-		}, 0},
+		}, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -219,6 +220,73 @@ func TestTP_OpObservable(t *testing.T) {
 		p := observableProject(t, []ContractOperation{voidAnnounce}, false, false)
 		uncommit(t, p, kindSystem)
 		wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
+	})
+}
+
+// busProject adds to tp_clean a non-RA component (kind/layer given) with contract key
+// "messageBus", called by orderManager in uc1's first step so the stimulus into its op carries
+// the expected output: the RUN-035 shape.
+func busProject(t *testing.T, kind, layer string, ops []ContractOperation) Project {
+	t.Helper()
+	p := loadProject(t, "tp_clean.json")
+	setSlotModel(t, p, kindSystem, func(m map[string]any) {
+		comps := m["components"].([]any)
+		comps = append(comps, map[string]any{"id": "message-bus", "name": "MessageBus", "kind": kind, "layer": layer, "encapsulates": "x"})
+		rels := m["relationships"].([]any)
+		rels = append(rels, map[string]any{"from": "order-manager", "to": "message-bus", "mode": modeSync, "label": ""})
+		m["components"], m["relationships"] = comps, rels
+		for _, v := range m["dynamicViews"].([]any) {
+			view := v.(map[string]any)
+			if view["key"] != "uc1" {
+				continue
+			}
+			step := view["steps"].([]any)[0].(map[string]any)
+			step["calls"] = append(step["calls"].([]any), map[string]any{"from": "order-manager", "to": "message-bus", "mode": modeSync, "label": "Publish(announcement)"})
+		}
+	})
+	p.ServiceContracts["messageBus"] = ServiceContract{
+		Component: "messageBus", Layer: layer,
+		Interface: ContractInterface{Name: "MessageBus", Layer: layer, Operations: ops},
+	}
+	return p
+}
+
+var voidPublish = ContractOperation{Name: "Publish", Params: []ContractParam{{Name: "announcement", Schema: json.RawMessage(`{"type":"string"}`)}}}
+
+// TestTP_OpObservableNonRA pins TP-OP-OBSERVABLE for a contracted component that is not a
+// ResourceAccess (RUN-035): its observers are only its own contract's ops.
+func TestTP_OpObservableNonRA(t *testing.T) {
+	receipt := voidPublish
+	receipt.Result = json.RawMessage(`{"type":"string"}`)
+	drain := ContractOperation{Name: "Drain", Params: []ContractParam{}, ReadOnly: true}
+	cases := []struct {
+		name        string
+		kind, layer string
+		ops         []ContractOperation
+		want        int
+	}{
+		{"utility with only void Publish", kindUtility, layerUtility, []ContractOperation{voidPublish}, 1},
+		{"engine with only void Publish", kindEngine, layerEngine, []ContractOperation{voidPublish}, 1},
+		{"utility plus a readOnly op", kindUtility, layerUtility, []ContractOperation{voidPublish, drain}, 0},
+		{"Publish returns a receipt", kindUtility, layerUtility, []ContractOperation{receipt}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := runTP(t, busProject(t, tc.kind, tc.layer, tc.ops))
+			wantRules(t, fs, ruleTPOpObservable, tc.want)
+			for _, f := range fs {
+				if f.RuleID == ruleTPOpObservable && (f.Severity != SeverityError || !strings.Contains(f.Message, "messageBus.Publish")) {
+					t.Errorf("finding = %+v, want an Error naming messageBus.Publish", f)
+				}
+			}
+		})
+	}
+	t.Run("void op whose scenarios expect nothing is silent", func(t *testing.T) {
+		sc := ServiceContract{Interface: ContractInterface{Name: "MessageBus", Operations: []ContractOperation{voidPublish}}}
+		projected := []scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}}}}}
+		if fs := ownContractObservableFindings(sc, "messageBus", projected); len(fs) != 0 {
+			t.Errorf("findings = %v, want none", fs)
+		}
 	})
 }
 

@@ -377,8 +377,9 @@ func contractKeyOf(p Project, c Component) (string, bool) {
 }
 
 // opObservableFindings is TP-OP-OBSERVABLE (Error), the design-time twin of TP-STATE, for
-// ResourceAccess contracts only. A scenario projected onto the RA whose stimulus resolves to
-// a void, non-readOnly op yet expects states or outputs can be proved only by reading the
+// every contracted component. For a non-ResourceAccess component the only observers are its own
+// contract's ops (ownContractObservableFindings). For a ResourceAccess, a scenario projected
+// onto the RA whose stimulus resolves to a void, non-readOnly op yet expects states or outputs can be proved only by reading the
 // Resource back through some op that declares a result or is readOnly: of this contract or
 // of any other ResourceAccess over the same Resource. With no such reader, and every such
 // other ResourceAccess contracted (else no prediction), no plan can prove the outputs.
@@ -400,9 +401,12 @@ func opObservableFindings(p Project, all []scenario.Scenario) []Finding {
 // contractObservableFindings is TP-OP-OBSERVABLE for the one contract key.
 func contractObservableFindings(p Project, sys System, all []scenario.Scenario, key string) []Finding {
 	sc := p.ServiceContracts[key]
-	x, ok := raComponentOf(sys, key, sc)
+	x, ok := contractComponentOf(sys, key, sc)
 	if !ok {
 		return nil
+	}
+	if x.Kind != kindResourceAccess {
+		return ownContractObservableFindings(sc, key, scenario.ForComponentAs(all, key, false))
 	}
 	resources, readers, known := raReaders(p, sys, componentIndex(sys), x, sc)
 	if !known || readers || len(resources) == 0 {
@@ -414,6 +418,23 @@ func contractObservableFindings(p Project, sys System, all []scenario.Scenario, 
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
 			"%s.%s returns nothing and no op over %s reads back what it changes, so no test plan can prove the outputs scenario %s expects (TP-STATE): give a ResourceAccess over that Resource an op returning what %s changed that a dynamic view calls (TP-OP-REACHED), or amend the architecture so the Resource is read (SYS-RESOURCE-UNREAD)",
 			key, name, strings.Join(resources, ", "), strings.Join(unproved[name], ", "), name))
+	}
+	return out
+}
+
+// ownContractObservableFindings is TP-OP-OBSERVABLE for a contracted component that is not a
+// ResourceAccess. It has no Resource to read back through, so its only observers are its own
+// contract's ops: with none, no plan can prove the outputs a void op's scenarios expect.
+func ownContractObservableFindings(sc ServiceContract, key string, projected []scenario.Scenario) []Finding {
+	if contractObserves(sc) {
+		return nil
+	}
+	unproved := unobservedOps(sc, projected)
+	var out []Finding
+	for _, name := range slices.Sorted(maps.Keys(unproved)) {
+		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
+			"%s.%s returns nothing and no op of the %s contract returns or reads what it changes, so no test plan can prove the outputs scenario(s) %s expect (TP-STATE); give the contract an op returning what %s changed that a dynamic view calls (TP-OP-REACHED; for a bus a receive/drain or subscribe-delivery op), or return a receipt from %s",
+			key, name, key, strings.Join(unproved[name], ", "), name, name))
 	}
 	return out
 }
@@ -446,12 +467,9 @@ func findOp(sc ServiceContract, name string) (ContractOperation, bool) {
 	return ContractOperation{}, false
 }
 
-// raComponentOf is the ResourceAccess component a contract belongs to, if it is one.
-func raComponentOf(sys System, key string, sc ServiceContract) (Component, bool) {
+// contractComponentOf is the component a contract belongs to, whatever its kind.
+func contractComponentOf(sys System, key string, sc ServiceContract) (Component, bool) {
 	for _, c := range sys.Components {
-		if c.Kind != kindResourceAccess {
-			continue
-		}
 		if c.ContractKey == key || scenario.Normalize(c.ID) == scenario.Normalize(key) || (sc.Component != "" && scenario.Normalize(c.ID) == scenario.Normalize(sc.Component)) {
 			return c, true
 		}
