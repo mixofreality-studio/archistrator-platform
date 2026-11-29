@@ -64,12 +64,20 @@ func TestTP_NullSatisfied_ReadOnlyFires(t *testing.T) {
 		"JudgeTitle blank wording": {ScenarioBinding{Steps: []StepBinding{
 			rulesStep(1, "JudgeTitle", `{"usable":false,"title":""}`, TestArg{Name: "wording", Value: lit(`""`)}),
 		}}, []string{"JudgeTitle"}},
-		"every call of the op is zero, and an arrange call does not exempt it": {ScenarioBinding{
-			Arrange: []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: TestExpect{Result: `{"permitted":true}`}}},
+		"every call of the op is zero, and a zero arrange call does not exempt it": {ScenarioBinding{
+			Arrange: []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: TestExpect{Result: `{"permitted":false}`}}},
 			Steps: []StepBinding{
 				rulesStep(1, "PermitRead", `{"permitted":false}`, bob),
 				rulesStep(2, "PermitRead", `{"permitted":false}`, TestArg{Name: "owner", Value: lit(`"eve"`)}),
 			}}, []string{"PermitRead"}},
+		"an arrange call with an empty expectation does not exempt it": {ScenarioBinding{
+			Arrange: []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{bob}}},
+			Steps:   []StepBinding{rulesStep(1, "PermitRead", `{"permitted":false}`, bob)},
+		}, []string{"PermitRead"}},
+		"a probe of another component's op of the same name does not exempt it": {ScenarioBinding{Steps: []StepBinding{
+			{Seq: 1, Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: TestExpect{Result: `{"permitted":false}`}, Probes: []Probe{
+				{For: "x", Component: "otherAccess", Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: TestExpect{Result: `{"permitted":true}`}}}},
+		}}, []string{"PermitRead"}},
 		"a required nested object is its zero object": {ScenarioBinding{Steps: []StepBinding{
 			rulesStep(1, "Wrap", `{"inner":{"permitted":false}}`),
 		}}, []string{"Wrap"}},
@@ -121,6 +129,24 @@ func TestTP_NullSatisfied_ReadOnlySilent(t *testing.T) {
 		}},
 		"an optional nested object is omitted by the null": {Steps: []StepBinding{
 			rulesStep(1, "WrapOptional", `{"inner":{"permitted":false}}`),
+		}},
+		"an arrange call of the op expecting a non-zero result is killed by the null": {
+			Arrange: []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: TestExpect{Result: `{"permitted":true}`}}},
+			Steps:   []StepBinding{rulesStep(1, "PermitRead", `{"permitted":false}`, bob)},
+		},
+		"an arrange call of the op expecting an error is killed by the null": {
+			Arrange: []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: TestExpect{ErrorExpected: true, ErrorCode: "Denied"}}},
+			Steps:   []StepBinding{rulesStep(1, "PermitRead", `{"permitted":false}`, bob)},
+		},
+		"an own probe of the op expecting non-zero is killed by the null (zero before, non-zero after)": {Steps: []StepBinding{
+			rulesStep(1, "TallyItemsLeft", `{"count":0}`, TestArg{Name: "n", Value: lit(`0`)}),
+			{Seq: 2, Operation: "ListTodos", Expect: TestExpect{Result: `{"todos":["x"]}`}, Probes: []Probe{
+				{For: "n", Component: "todosAccess", Operation: "TallyItemsLeft", Inputs: []TestArg{{Name: "n", Value: lit(`1`)}}, Expect: TestExpect{Result: `{"count":1}`}}}},
+		}},
+		"an own probe of the op expecting an error is killed by the null": {Steps: []StepBinding{
+			rulesStep(1, "PermitRead", `{"permitted":false}`, bob),
+			{Seq: 2, Operation: "ListTodos", Expect: TestExpect{Result: `{"todos":["x"]}`}, Probes: []Probe{
+				{For: "x", Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: TestExpect{ErrorExpected: true, ErrorCode: "Denied"}}}},
 		}},
 		"a non-zero result": {Steps: []StepBinding{
 			rulesStep(1, "TallyItemsLeft", `{"count":3}`, TestArg{Name: "n", Value: lit(`3`)}),

@@ -375,15 +375,54 @@ func (sc tpScope) nullSatisfiedOp(b ScenarioBinding, name string) (Finding, bool
 }
 
 // nullSatisfiedRead is c3: a read-only operation every one of whose steps expects its zero result, and
-// whose answer no later step or probe input refs. Arrange calls of the operation do not exempt it.
+// whose answer no later step or probe input refs. The null subject also serves the plan's own arrange
+// calls and own-component probes, and the scenario asserts their expectations, so an arrange call or probe
+// of the operation expecting an error or a result the zero does not satisfy fails the null run (it is
+// killed, not a survivor) and exempts the operation; one with an empty or zero-satisfied expectation does
+// not.
 func (sc tpScope) nullSatisfiedRead(b ScenarioBinding, name string, op ContractOperation) (Finding, bool) {
 	_, seqs, zero := sc.zeroCalls(b.Steps, name, op)
-	if !zero || stepsRefd(b.Steps, seqs) {
+	if !zero || stepsRefd(b.Steps, seqs) || sc.killedByNullOutsideSteps(b, name, op) {
 		return Finding{}, false
 	}
 	return tpFinding(ruleTPNullSatisfied, sc.l,
 		"%s %s: %s (steps %v) is satisfied by a null subject: it is read-only and every call expects its zero result (c3); add a step of %s whose contract answer is non-zero (a permitted read for the owner, non-blank wording, a list with an incomplete todo), or model the refusal as a contract error code so the null's nil error is distinguishable",
 		sc.comp, sc.scenario, name, seqs, name), true
+}
+
+// killedByNullOutsideSteps reports an arrange call or own-component probe of name whose expectation the
+// null's (zero, nil error) fails.
+func (sc tpScope) killedByNullOutsideSteps(b ScenarioBinding, name string, op ContractOperation) bool {
+	return sc.arrangeKilled(b.Arrange, name, op) || sc.probeKilled(b.Steps, name, op)
+}
+
+func (sc tpScope) arrangeKilled(arrange []ArrangeCall, name string, op ContractOperation) bool {
+	for _, a := range arrange {
+		if c, ok := a.(ContractCall); ok && c.Operation == name && sc.isOwnComponent(c.Component) && sc.failsNull(c.Expect, op) {
+			return true
+		}
+	}
+	return false
+}
+
+func (sc tpScope) probeKilled(steps []StepBinding, name string, op ContractOperation) bool {
+	for _, st := range steps {
+		for _, pr := range st.Probes {
+			if pr.Operation == name && sc.isOwnComponent(pr.Component) && sc.failsNull(pr.Expect, op) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// failsNull reports an expectation the null subject's zero result and nil error does not satisfy: an
+// expected error, or a non-empty result the zero does not satisfy. An empty expectation asserts nothing.
+func (sc tpScope) failsNull(expect TestExpect, op ContractOperation) bool {
+	if expect.ErrorExpected {
+		return true
+	}
+	return !emptyResult(expect.Result) && !expectsZero(expect, op, sc.contract)
 }
 
 // stepsRefd reports whether any step input or probe input refs one of the steps seqs.
