@@ -333,7 +333,7 @@ var rulePrerequisites = func() map[RuleID][]Prerequisite {
 		ruleSysNoUp, ruleSysNoSide, ruleSysNoSkip, ruleSysPubOrig, ruleSysPubDest, ruleSysDontMtoM, ruleSysDontCli,
 		ruleSysCardMgr, ruleSysCardRatio, ruleSysCardTotal, ruleArchChainCov, ruleSysNameUniq,
 		ruleUseCaseDynamicMissing, ruleSystemLayerDegenerate,
-		ruleSysRAOrphan, ruleSysResourceUnread, ruleSysEncapsulates, ruleSysRelDup, ruleSysClientSurface, ruleSysClientOpLabel, ruleSysClientMachineCall,
+		ruleSysRAOrphan, ruleSysResourceUnread, ruleSysLeafUnobserved, ruleSysEncapsulates, ruleSysRelDup, ruleSysClientSurface, ruleSysClientOpLabel, ruleSysClientMachineCall,
 		ruleDVEdgeEnds, ruleDVEdgeInModel, ruleDVSingleMgr, ruleDVMode, ruleDVKeyUnique,
 		ruleDVStaticCoverage, ruleDVRelCoverage, ruleDVPlannedSkipped, ruleDVRelUtilityExempt, ruleCCEdgeRealized,
 		ruleCCViewUseCase, ruleCCStepNode, ruleCCStepUnique, ruleCCCoverage, ruleCCStepNonempty,

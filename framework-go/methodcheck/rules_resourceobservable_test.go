@@ -502,3 +502,99 @@ func TestLabelOpNames(t *testing.T) {
 		}
 	}
 }
+
+// leafUnobservedFindings runs the architecture gate over busProject's System and CoreUseCases
+// after edit, and returns its SYS-LEAF-UNOBSERVED findings.
+func leafUnobservedFindings(t *testing.T, kind, layer string, edit func(m map[string]any)) []Finding {
+	t.Helper()
+	p := busProject(t, kind, layer, nil)
+	if edit != nil {
+		setSlotModel(t, p, kindSystem, edit)
+	}
+	s, ok, err := p.system()
+	if err != nil || !ok {
+		t.Fatalf("system: %v %v", ok, err)
+	}
+	c, ok, err := p.coreUseCases()
+	if err != nil || !ok {
+		t.Fatalf("coreUseCases: %v %v", ok, err)
+	}
+	out, err := validateArchitecture(s, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fs []Finding
+	for _, f := range out.Findings {
+		if f.RuleID == ruleSysLeafUnobserved {
+			fs = append(fs, f)
+		}
+	}
+	return fs
+}
+
+func addBusCall(label string) func(m map[string]any) {
+	return func(m map[string]any) {
+		for _, v := range m["dynamicViews"].([]any) {
+			view := v.(map[string]any)
+			if view["key"] != "uc1" {
+				continue
+			}
+			step := view["steps"].([]any)[0].(map[string]any)
+			step["calls"] = append(step["calls"].([]any), map[string]any{"from": "order-manager", "to": "message-bus", "mode": modeSync, "label": label})
+		}
+	}
+}
+
+// TestSysLeafUnobserved pins SYS-LEAF-UNOBSERVED (ISS-037-2): a Utility only written to, as
+// RUN-037's message-bus was, needs its receiving side drawn in the architecture.
+func TestSysLeafUnobserved(t *testing.T) {
+	t.Run("a Utility with only publish fires once", func(t *testing.T) {
+		fs := leafUnobservedFindings(t, kindUtility, layerUtility, nil)
+		if len(fs) != 1 {
+			t.Fatalf("findings = %v, want 1", fs)
+		}
+		f := fs[0]
+		for _, want := range []string{"MessageBus", "publish", "not a read by name", "subscribe(", "TP-OP-OBSERVABLE", "TP-OP-REACHED"} {
+			if !strings.Contains(f.Message, want) {
+				t.Errorf("message %q lacks %q", f.Message, want)
+			}
+		}
+		if f.Severity != SeverityError || !strings.Contains(f.Location.Section, "MessageBus") {
+			t.Errorf("finding = %+v, want an Error located at the component", f)
+		}
+	})
+	t.Run("a subscribe call into the Utility discharges", func(t *testing.T) {
+		if fs := leafUnobservedFindings(t, kindUtility, layerUtility, addBusCall("subscribe(ListChanged)")); len(fs) != 0 {
+			t.Errorf("findings = %v, want none", fs)
+		}
+	})
+	t.Run("an Engine is exempt", func(t *testing.T) {
+		if fs := leafUnobservedFindings(t, kindEngine, layerEngine, nil); len(fs) != 0 {
+			t.Errorf("findings = %v, want none", fs)
+		}
+	})
+	t.Run("a drawn read downstream discharges", func(t *testing.T) {
+		fs := leafUnobservedFindings(t, kindUtility, layerUtility, func(m map[string]any) {
+			m["components"] = append(m["components"].([]any), map[string]any{"id": "sink-access", "name": "SinkAccess", "kind": kindResourceAccess, "layer": layerResourceAccess, "encapsulates": "x"})
+			m["relationships"] = append(m["relationships"].([]any), map[string]any{"from": "message-bus", "to": "sink-access", "mode": modeSync, "label": ""})
+			for _, v := range m["dynamicViews"].([]any) {
+				view := v.(map[string]any)
+				if view["key"] != "uc1" {
+					continue
+				}
+				step := view["steps"].([]any)[0].(map[string]any)
+				step["calls"] = append(step["calls"].([]any), map[string]any{"from": "message-bus", "to": "sink-access", "mode": modeSync, "label": "getDelivered(topic) → y"})
+			}
+		})
+		if len(fs) != 0 {
+			t.Errorf("findings = %v, want none", fs)
+		}
+	})
+	t.Run("a publish stimulus expecting nothing is silent", func(t *testing.T) {
+		owed := owedOps([]scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}}}}},
+			func(op string) (string, bool) { return op, !OperationReadOnly(kindUtility, op) })
+		if len(owed) != 0 {
+			t.Errorf("owed = %v, want none", owed)
+		}
+	})
+}

@@ -46,7 +46,7 @@ func emittedRuleIDs() map[RuleID]bool {
 		ruleSystemLayerDegenerate,
 
 		// ---- State-validation twins (rules_statevalidation.go) ----
-		ruleSysRAOrphan, ruleSysResourceUnread, ruleSysEncapsulates, ruleSysRelDup, ruleSysClientSurface,
+		ruleSysRAOrphan, ruleSysResourceUnread, ruleSysLeafUnobserved, ruleSysEncapsulates, ruleSysRelDup, ruleSysClientSurface,
 		ruleSysClientOpLabel, ruleSysClientMachineCall,
 		ruleUCActPresent, ruleUCGuardLabel, ruleUCVariationRef,
 		ruleVolAxisExplicit, ruleStdStatusExplicit, ruleStdFailOpen,

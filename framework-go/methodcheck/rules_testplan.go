@@ -441,13 +441,23 @@ func ownContractObservableFindings(p Project, sys System, x Component, sc Servic
 // (transitively) has a contract with an observing op, or is uncontracted so cannot be ruled
 // out. Resources carry no contract and are skipped.
 func downstreamObserves(p Project, sys System, x Component) bool {
+	return reachableObserves(sys, x, func(c Component) bool {
+		k, contracted := contractKeyOf(p, c)
+		return !contracted || contractObserves(p.ServiceContracts[k])
+	})
+}
+
+// reachableObserves is the one reachability walk of TP-OP-OBSERVABLE and SYS-LEAF-UNOBSERVED: it
+// reports whether observer holds for any non-Resource component reachable from x by outgoing
+// relationships, transitively. The rules differ only in the observer predicate.
+func reachableObserves(sys System, x Component, observer func(Component) bool) bool {
 	idx := componentIndex(sys)
 	for _, id := range reachableFrom(sys, x.ID) {
 		c, ok := idx[id]
 		if !ok || c.Kind == kindResource {
 			continue
 		}
-		if k, contracted := contractKeyOf(p, c); !contracted || contractObserves(p.ServiceContracts[k]) {
+		if observer(c) {
 			return true
 		}
 	}
@@ -477,15 +487,26 @@ func reachableFrom(sys System, id string) []string {
 // unobservedOps maps each non-readOnly op of sc, result or not, that a projected scenario's stimulus
 // drives with expected states or outputs to the ids of those scenarios.
 func unobservedOps(sc ServiceContract, projected []scenario.Scenario) map[string][]string {
+	return owedOps(projected, func(name string) (string, bool) {
+		op, found := findOp(sc, name)
+		return op.Name, found && !observes(op)
+	})
+}
+
+// owedOps is the one walk of TP-OP-OBSERVABLE and SYS-LEAF-UNOBSERVED: it maps each op that
+// owed accepts (it returns the op's name and whether it is not readOnly) and that a projected
+// scenario's stimulus drives with expected states or outputs to the ids of those scenarios.
+// The rules differ only in how they classify an op.
+func owedOps(projected []scenario.Scenario, owed func(op string) (string, bool)) map[string][]string {
 	out := map[string][]string{}
 	for _, s := range projected {
 		for _, st := range s.Stimuli {
 			if len(st.ExpectedStates)+len(st.ExpectedOutputs) == 0 {
 				continue
 			}
-			op, found := findOp(sc, st.Input.Op)
-			if found && !observes(op) && !slices.Contains(out[op.Name], s.ID) {
-				out[op.Name] = append(out[op.Name], s.ID)
+			name, ok := owed(st.Input.Op)
+			if ok && !slices.Contains(out[name], s.ID) {
+				out[name] = append(out[name], s.ID)
 			}
 		}
 	}

@@ -35,6 +35,9 @@ const (
 	ruleSysRelDup       RuleID = "SYS-REL-DUP"
 	// ruleSysResourceUnread requires every written Resource to have a drawn reader.
 	ruleSysResourceUnread RuleID = "SYS-RESOURCE-UNREAD"
+	// ruleSysLeafUnobserved is the architecture-time twin of TP-OP-OBSERVABLE for a Utility: an op
+	// a use case drives and expects an effect from needs a drawn read into it or downstream.
+	ruleSysLeafUnobserved RuleID = "SYS-LEAF-UNOBSERVED"
 	// ruleSysClientSurface is not a twin: it requires every built Client to state its surface
 	// (web, rest, mcpTools or mcpApp), because that one field picks its lifecycle and what the
 	// generators emit for it.
@@ -215,6 +218,80 @@ func resourceUnread(s System) []Finding {
 			RuleID:   ruleSysResourceUnread,
 			Severity: SeverityError,
 			Message:  msg,
+			Location: loc(i+1, "component "+label),
+		})
+	}
+	return out
+}
+
+// isUtility is the subject predicate of SYS-LEAF-UNOBSERVED: only a Utility is judged, because
+// an Engine's every op is readOnly and the other layers have their own observers.
+func isUtility(c Component) bool { return c.Kind == kindUtility }
+
+// leafUnobserved — SYS-LEAF-UNOBSERVED (error), the architecture-time twin of TP-OP-OBSERVABLE
+// for a Utility. TP-OP-OBSERVABLE runs only once a contract exists and its only cure is a readOnly
+// op a dynamic view calls, which only the architecture can draw. A Utility whose op a use case
+// drives with an expected effect (the same scenario predicate) is refused unless some dynamic-view
+// call into it names a read by name, or a component reachable from it has a drawn read (any call
+// into an Engine). Silent when the System has no dynamic views.
+func leafUnobserved(s System, c CoreUseCases) []Finding {
+	if len(s.DynamicViews) == 0 {
+		return nil
+	}
+	drawn := drawnOps(s)
+	drawsRead := func(x Component) bool {
+		return slices.ContainsFunc(drawn[x.ID], func(op string) bool { return OperationReadOnly(x.Kind, op) })
+	}
+	in := pathScenarioInput(c, s)
+	for _, comp := range s.Components {
+		ct := in.Contracts[comp.ID]
+		for _, op := range drawn[comp.ID] {
+			ct.Ops = append(ct.Ops, scenario.Op{Name: op})
+		}
+		in.Contracts[comp.ID] = ct
+	}
+	all, err := scenario.Derive(in)
+	if err != nil {
+		return nil
+	}
+	var out []Finding
+	for i, x := range s.Components {
+		if !isUtility(x) || drawsRead(x) || reachableObserves(s, x, drawsRead) {
+			continue
+		}
+		out = append(out, leafUnobservedAt(i, x, scenario.ForComponentAs(all, x.ID, false))...)
+	}
+	return out
+}
+
+// drawnOps maps each component id to the exported ops the dynamic-view calls into it name,
+// deduped, in call order.
+func drawnOps(s System) map[string][]string {
+	drawn := map[string][]string{}
+	for _, call := range allCalls(s) {
+		for _, op := range labelOpNames(call.Label) {
+			if !slices.Contains(drawn[call.To], op) {
+				drawn[call.To] = append(drawn[call.To], op)
+			}
+		}
+	}
+	return drawn
+}
+
+// leafUnobservedAt is one Error per op of the unobserved Utility x that a projected scenario
+// drives with an expected effect.
+func leafUnobservedAt(i int, x Component, projected []scenario.Scenario) []Finding {
+	owed := owedOps(projected, func(op string) (string, bool) {
+		return op, op != "" && !OperationReadOnly(x.Kind, op)
+	})
+	label := componentName(x, i)
+	var out []Finding
+	for _, op := range slices.Sorted(maps.Keys(owed)) {
+		out = append(out, Finding{
+			RuleID:   ruleSysLeafUnobserved,
+			Severity: SeverityError,
+			Message: fmt.Sprintf("Utility %q: %s is not a read by name, and no call into it nor any call into a component downstream of it leads with a read, so scenario(s) %s expect an effect nothing can observe: draw the receiving side in a dynamic view, e.g. a Client or Manager calling subscribe(...) or the delivered read on %s. Otherwise TP-OP-OBSERVABLE refuses its contract in detailed design, and only the architecture can add the op (TP-OP-REACHED)",
+				label, lowerFirst(op), strings.Join(owed[op], ", "), label),
 			Location: loc(i+1, "component "+label),
 		})
 	}
