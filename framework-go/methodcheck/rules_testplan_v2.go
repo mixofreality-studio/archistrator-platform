@@ -287,6 +287,7 @@ func walkSegment(cur json.RawMessage, defs map[string]json.RawMessage, seg strin
 type schemaNode struct {
 	Type       string                     `json:"type"`
 	Properties map[string]json.RawMessage `json:"properties"`
+	Required   []string                   `json:"required"`
 	Items      json.RawMessage            `json:"items"`
 	AddlProps  json.RawMessage            `json:"additionalProperties"`
 	OneOf      []json.RawMessage          `json:"oneOf"`

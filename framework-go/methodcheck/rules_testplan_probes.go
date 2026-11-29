@@ -31,7 +31,8 @@ const (
 	// vacuous. Warning. A zero step is legitimate only beside evidence TP-NULL-SATISFIED accepts.
 	ruleTPExpectZero RuleID = "TP-EXPECT-ZERO"
 	// ruleTPNullSatisfied: a stimulus operation whose every step expects its zero result and whose
-	// effect the plan never observes is indistinguishable from a null subject. Error.
+	// effect the plan never observes is indistinguishable from a null subject; so is a read-only
+	// operation whose every step expects its zero result and whose answer no later step uses. Error.
 	ruleTPNullSatisfied RuleID = "TP-NULL-SATISFIED"
 	// ruleTPFalsifiable: a success step on a read-only operation carries no probe. A read cannot change
 	// state, so a probe's observation is the same before and after it and can never pass the generated
@@ -182,7 +183,11 @@ func pollingFindings(op ContractOperation, section string, l *Location) []Findin
 // exactly that, so the assertion cannot tell the operation from its absence. An empty result, which
 // asserts nothing at all, is TP-EXPECT-REQUIRED's. A deliberately-zero outcome is legitimate, hence
 // a Warning: a zero step is legitimate only beside evidence TP-NULL-SATISFIED accepts, and that rule
-// is the Error when the plan holds no such evidence.
+// is the Error when the plan holds no such evidence (for a read-only operation, c3 of that rule: a
+// read has no effect to observe, so its zero steps are evidence of nothing unless a later step uses
+// the answer). Both rules share zeroResult, the zero a null subject returns as the generated
+// comparator sees it, so an expectation like {"todos":[]} on a required array, or {"note":""} on an
+// optional member, is not zero here: the null's null array and omitted member do not satisfy it.
 func expectZeroFindings(expect TestExpect, op ContractOperation, contract ServiceContract, section string, l *Location) []Finding {
 	if !expectsZero(expect, op, contract) {
 		return nil
@@ -208,9 +213,16 @@ func expectsZero(expect TestExpect, op ContractOperation, contract ServiceContra
 	return zeroSatisfies(want, zero)
 }
 
-// zeroResult is the JSON form of the zero value of schema: "" for a string, 0 for a number, false for
-// a boolean, an empty array, and for an object a map of its properties' zeros. ok is false for a
-// schema that does not state its shape.
+// zeroResult is the JSON form of what a null subject returns, as the generated comparator sees it: the
+// json.Marshal of the Go zero value modelgen emits for schema (modelgen/emit_defs.go emitStructField),
+// judged by the generated subset() (testgen/emit_go.go matchHelpers). The correspondence:
+//   - a string, number or boolean is "", 0, false;
+//   - an array or map is a nil slice or map, which marshals null (never []);
+//   - an object is a struct: a required member keeps its zero (a required nested object is its zero
+//     object), while a non-required member is a pointer with omitempty, so the zero OMITS it and an
+//     expectation naming it ({"note":""} on an optional note) is not satisfied by the null.
+//
+// ok is false for a schema that does not state its shape.
 func zeroResult(schema json.RawMessage, defs map[string]json.RawMessage, depth int) (any, bool) {
 	if depth > 8 {
 		return nil, false
@@ -227,21 +239,28 @@ func zeroResult(schema json.RawMessage, defs map[string]json.RawMessage, depth i
 	case "boolean":
 		return false, true
 	case "array":
-		return []any{}, true
+		return nil, true
 	case "object", "":
-		return zeroObject(n.Properties, defs, depth)
+		return zeroObject(n, defs, depth)
 	}
 	return nil, false
 }
 
-// zeroObject is the zero result of an object schema: a map of its properties' zeros. ok is false
-// when the object states no properties.
-func zeroObject(props map[string]json.RawMessage, defs map[string]json.RawMessage, depth int) (any, bool) {
-	if len(props) == 0 {
+// zeroObject is the zero result of an object schema: a map of its required properties' zeros; a
+// non-required property is omitted (see zeroResult). ok is false when the object states no properties.
+func zeroObject(n schemaNode, defs map[string]json.RawMessage, depth int) (any, bool) {
+	if len(n.Properties) == 0 {
 		return nil, false
 	}
-	obj := make(map[string]any, len(props))
-	for name, sub := range props {
+	required := make(map[string]bool, len(n.Required))
+	for _, r := range n.Required {
+		required[r] = true
+	}
+	obj := make(map[string]any, len(n.Properties))
+	for name, sub := range n.Properties {
+		if !required[name] {
+			continue
+		}
 		if z, ok := zeroResult(sub, defs, depth+1); ok {
 			obj[name] = z
 		}
@@ -281,7 +300,7 @@ func zeroSatisfiesObject(w map[string]any, zero any) bool {
 func zeroSatisfiesArray(w []any, zero any) bool {
 	z, ok := zero.([]any)
 	if !ok || len(z) != len(w) {
-		return false
+		return false // a null zero (nil) is not an array
 	}
 	for i := range w {
 		if !zeroSatisfies(w[i], z[i]) {
@@ -294,16 +313,21 @@ func zeroSatisfiesArray(w []any, zero any) bool {
 // ---- TP-NULL-SATISFIED ----
 
 // nullSatisfiedFindings is TP-NULL-SATISFIED. The null-subject run nulls one stimulus operation across
-// the whole scenario (arrange included): it returns its zero result and has no effect, while the other
-// operations are real. An operation O on the plan's own component is indistinguishable from that run
-// when (a) no arrange call calls O, (b) every step calling O expects a non-error result O's zero result
-// satisfies, and (c) either (c1) everything the plan observes at or after the first O step repeats an
-// observation made since the last state-changing step before it, or (c2) every O step is inert: it
-// addresses, by a literal, an id the contract mints, so the real operation addresses an id never handed
-// out and does nothing; a binding that seeds a resource may hand that id out in its fixture, so c2 does
-// not apply to it. A
-// prediction the rule cannot compute (no zero result, an unknown operation) is no finding, and a
-// read-only operation has no effect for the null run to remove: a read is judged by TP-EXPECT-ZERO.
+// the whole scenario (arrange included): it returns its zero result (zeroResult) with a nil error and
+// has no effect, while the other operations are real. An operation O on the plan's own component is
+// indistinguishable from that run when (a) no arrange call calls O, (b) every step calling O expects a
+// non-error, non-empty result O's zero result satisfies, and (c) one of:
+//   - c1: everything the plan observes at or after the first O step repeats an observation made since
+//     the last state-changing step before it;
+//   - c2: every O step is inert: it addresses, by a literal, an id the contract mints, so the real
+//     operation addresses an id never handed out and does nothing (a binding that seeds a resource may
+//     hand that id out in its fixture, so c2 does not apply to it);
+//   - c3, for a read-only O of a client plan: no later step or probe input refs (RefValue.Step) an O
+//     step. A read has no effect to observe, so its zero answers are all the plan could show, and the
+//     null's (zero, nil error) survives them. An arrange call of a read-only O does not exempt it.
+//
+// A prediction the rule cannot compute (no zero result, an unknown operation) is no finding. One
+// finding per (binding, operation), in the order of first call.
 func (sc tpScope) nullSatisfiedFindings(b ScenarioBinding) []Finding {
 	var out []Finding
 	done := map[string]bool{}
@@ -322,7 +346,13 @@ func (sc tpScope) nullSatisfiedFindings(b ScenarioBinding) []Finding {
 // nullSatisfiedOp judges one stimulus operation of the binding.
 func (sc tpScope) nullSatisfiedOp(b ScenarioBinding, name string) (Finding, bool) {
 	op, ok := sc.op(name)
-	if !ok || op.ReadOnly || sc.arrangeCalls(b.Arrange, name) {
+	if !ok {
+		return Finding{}, false
+	}
+	if op.ReadOnly {
+		return sc.nullSatisfiedRead(b, name, op)
+	}
+	if sc.arrangeCalls(b.Arrange, name) {
 		return Finding{}, false
 	}
 	first, seqs, zero := sc.zeroCalls(b.Steps, name, op)
@@ -342,6 +372,47 @@ func (sc tpScope) nullSatisfiedOp(b ScenarioBinding, name string) (Finding, bool
 	return tpFinding(ruleTPNullSatisfied, sc.l,
 		"%s %s: %s (steps %v) is satisfied by a null subject: it expects only its zero result and the plan observes no effect (%s); give %s an effect the plan observes: create the target in an earlier step and ref its result, expect a non-zero result, or add a later read that differs from the state before it",
 		sc.comp, sc.scenario, name, seqs, strings.Join(held, "; "), name), true
+}
+
+// nullSatisfiedRead is c3: a read-only operation every one of whose steps expects its zero result, and
+// whose answer no later step or probe input refs. Arrange calls of the operation do not exempt it.
+func (sc tpScope) nullSatisfiedRead(b ScenarioBinding, name string, op ContractOperation) (Finding, bool) {
+	_, seqs, zero := sc.zeroCalls(b.Steps, name, op)
+	if !zero || stepsRefd(b.Steps, seqs) {
+		return Finding{}, false
+	}
+	return tpFinding(ruleTPNullSatisfied, sc.l,
+		"%s %s: %s (steps %v) is satisfied by a null subject: it is read-only and every call expects its zero result (c3); add a step of %s whose contract answer is non-zero (a permitted read for the owner, non-blank wording, a list with an incomplete todo), or model the refusal as a contract error code so the null's nil error is distinguishable",
+		sc.comp, sc.scenario, name, seqs, name), true
+}
+
+// stepsRefd reports whether any step input or probe input refs one of the steps seqs.
+func stepsRefd(steps []StepBinding, seqs []int) bool {
+	called := map[int]bool{}
+	for _, q := range seqs {
+		called[q] = true
+	}
+	for _, st := range steps {
+		if refsCalled(st.Inputs, called) {
+			return true
+		}
+		for _, pr := range st.Probes {
+			if refsCalled(pr.Inputs, called) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// refsCalled reports whether an input is a RefValue to one of the called steps.
+func refsCalled(ins []TestArg, called map[int]bool) bool {
+	for _, in := range ins {
+		if r, ok := in.Value.(RefValue); ok && called[r.Step] {
+			return true
+		}
+	}
+	return false
 }
 
 // zeroCalls is b of the rule: the index of the first step calling name, the seqs of all of them, and

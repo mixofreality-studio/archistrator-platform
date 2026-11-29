@@ -129,9 +129,29 @@ func TestTP_PrincipalDelegation_HumanAndMissingAreNotThisRule(t *testing.T) {
 	wantRules(t, fs, ruleTPPrincipalDelegation, 2) // billingManager and shopClient still declare none
 }
 
+// requireMembers marks the named members of a contract def required, as a generated contract does.
+func requireMembers(t *testing.T, p Project, contract, def, members string) {
+	t.Helper()
+	c := p.ServiceContracts[contract]
+	var node map[string]json.RawMessage
+	if err := json.Unmarshal(c.Defs[def], &node); err != nil {
+		t.Fatalf("%s.%s: %v", contract, def, err)
+	}
+	node["required"] = json.RawMessage(members)
+	raw, err := json.Marshal(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Defs[def] = raw
+}
+
 // An expectation equal to the operation's zero result is satisfied by an operation that did nothing.
 func TestTP_ExpectZero_Warns(t *testing.T) {
 	p := loadProject(t, "tp2_clean.json")
+	// The null subject omits a non-required member (modelgen emits a pointer with omitempty), so a
+	// zero expectation names required members only: the fixture's Order and Invoice require theirs.
+	requireMembers(t, p, "orderManager", "Order", `["id","total","status"]`)
+	requireMembers(t, p, "billingManager", "Invoice", `["id","state"]`)
 	wantRules(t, runTP(t, p), ruleTPExpectZero, 0)
 	b := binding(t, p, "orderManager", "track-order-P1")
 	for _, zero := range []string{`{"id":""}`, `{"total":0}`, `{"id":"","status":"","total":0}`} {
@@ -229,8 +249,8 @@ func todosContract() ServiceContract {
 			"TodoID":         raw(`{"type":"string"}`),
 			"Todo":           raw(`{"type":"object","properties":{"id":` + ref("TodoID") + `,"wording":{"type":"string"},"done":{"type":"boolean"}}}`),
 			"TodoList":       raw(`{"type":"object","properties":{"owner":` + ref("OwnerID") + `,"todos":{"type":"array","items":` + ref("Todo") + `}}}`),
-			"DiscardOutcome": raw(`{"type":"object","properties":{"discarded":{"type":"boolean"}}}`),
-			"BulkOutcome":    raw(`{"type":"object","properties":{"affected":{"type":"integer"}}}`),
+			"DiscardOutcome": raw(`{"type":"object","properties":{"discarded":{"type":"boolean"}},"required":["discarded"]}`),
+			"BulkOutcome":    raw(`{"type":"object","properties":{"affected":{"type":"integer"}},"required":["affected"]}`),
 		},
 		Interface: ContractInterface{Operations: []ContractOperation{
 			{Name: "Record", Params: []ContractParam{param("owner", ref("OwnerID")), param("wording", `{"type":"string"}`)}, Result: raw(ref("Todo"))},
@@ -513,7 +533,7 @@ func TestTP_NullSatisfied_WiredIntoValidation(t *testing.T) {
 	iface := contract["interface"].(map[string]any)
 	iface["operations"] = append(iface["operations"].([]any), map[string]any{
 		"name": "CancelOrder", "error": true,
-		"result": map[string]any{"type": "object", "properties": map[string]any{"cancelled": map[string]any{"type": "boolean"}}},
+		"result": map[string]any{"type": "object", "properties": map[string]any{"cancelled": map[string]any{"type": "boolean"}}, "required": []any{"cancelled"}},
 		"params": []any{map[string]any{"name": "orderId", "schema": map[string]any{"$ref": "#/$defs/OrderID"}}},
 	})
 	plan := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)["orderManager"].(map[string]any)
