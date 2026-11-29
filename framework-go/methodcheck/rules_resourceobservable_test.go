@@ -300,6 +300,41 @@ func TestTP_OpObservableNonRA(t *testing.T) {
 			t.Error("want a TP-OP-OBSERVABLE finding naming orderManager when no reachable component observes")
 		}
 	})
+	// downstream builds busProject(void Publish) and chains the given (id, kind, ops) components
+	// after message-bus; a nil ops means the component stays uncontracted.
+	type hop struct {
+		id, key, kind, layer string
+		ops                  []ContractOperation
+	}
+	downstream := func(t *testing.T, hops []hop) Project {
+		p := busProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish})
+		setSlotModel(t, p, kindSystem, func(m map[string]any) {
+			prev := "message-bus"
+			for _, h := range hops {
+				m["components"] = append(m["components"].([]any), map[string]any{"id": h.id, "name": h.id, "kind": h.kind, "layer": h.layer, "encapsulates": "x"})
+				m["relationships"] = append(m["relationships"].([]any), map[string]any{"from": prev, "to": h.id, "mode": modeSync, "label": ""})
+				prev = h.id
+			}
+		})
+		for _, h := range hops {
+			if h.ops != nil {
+				p.ServiceContracts[h.key] = ServiceContract{Component: h.key, Layer: h.layer, Interface: ContractInterface{Name: h.key, Layer: h.layer, Operations: h.ops}}
+			}
+		}
+		return p
+	}
+	t.Run("a void bus whose only downstream component is uncontracted: no prediction", func(t *testing.T) {
+		p := downstream(t, []hop{{id: "sink-engine", key: "sinkEngine", kind: kindEngine, layer: layerEngine}})
+		wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
+	})
+	t.Run("a void bus reaches a reader through a void Engine", func(t *testing.T) {
+		read := ContractOperation{Name: "Read", Params: []ContractParam{}, ReadOnly: true}
+		p := downstream(t, []hop{
+			{id: "sink-engine", key: "sinkEngine", kind: kindEngine, layer: layerEngine, ops: []ContractOperation{{Name: "Apply", Params: []ContractParam{}}}},
+			{id: "sink-access", key: "sinkAccess", kind: kindResourceAccess, layer: layerResourceAccess, ops: []ContractOperation{read}},
+		})
+		wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
+	})
 	t.Run("void op whose scenarios expect nothing is silent", func(t *testing.T) {
 		sc := ServiceContract{Interface: ContractInterface{Name: "MessageBus", Operations: []ContractOperation{voidPublish}}}
 		projected := []scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}}}}}
