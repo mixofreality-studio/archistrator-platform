@@ -532,16 +532,26 @@ func leafUnobservedFindings(t *testing.T, kind, layer string, edit func(m map[st
 	return fs
 }
 
+// addOtherViewCall appends calls to the first step of uc2, a use case that does not drive
+// Publish. A read drawn in the Publish use case's own path is a probe inside that scenario and
+// discharges the owed effect by itself, so only a read in another use case exercises the rule's
+// two discharge clauses.
+func addOtherViewCall(m map[string]any, calls ...map[string]any) {
+	for _, v := range m["dynamicViews"].([]any) {
+		view := v.(map[string]any)
+		if view["key"] != "uc2" {
+			continue
+		}
+		step := view["steps"].([]any)[0].(map[string]any)
+		for _, c := range calls {
+			step["calls"] = append(step["calls"].([]any), c)
+		}
+	}
+}
+
 func addBusCall(label string) func(m map[string]any) {
 	return func(m map[string]any) {
-		for _, v := range m["dynamicViews"].([]any) {
-			view := v.(map[string]any)
-			if view["key"] != "uc1" {
-				continue
-			}
-			step := view["steps"].([]any)[0].(map[string]any)
-			step["calls"] = append(step["calls"].([]any), map[string]any{"from": "order-manager", "to": "message-bus", "mode": modeSync, "label": label})
-		}
+		addOtherViewCall(m, map[string]any{"from": "order-manager", "to": "message-bus", "mode": modeSync, "label": label})
 	}
 }
 
@@ -577,14 +587,7 @@ func TestSysLeafUnobserved(t *testing.T) {
 		fs := leafUnobservedFindings(t, kindUtility, layerUtility, func(m map[string]any) {
 			m["components"] = append(m["components"].([]any), map[string]any{"id": "sink-access", "name": "SinkAccess", "kind": kindResourceAccess, "layer": layerResourceAccess, "encapsulates": "x"})
 			m["relationships"] = append(m["relationships"].([]any), map[string]any{"from": "message-bus", "to": "sink-access", "mode": modeSync, "label": ""})
-			for _, v := range m["dynamicViews"].([]any) {
-				view := v.(map[string]any)
-				if view["key"] != "uc1" {
-					continue
-				}
-				step := view["steps"].([]any)[0].(map[string]any)
-				step["calls"] = append(step["calls"].([]any), map[string]any{"from": "message-bus", "to": "sink-access", "mode": modeSync, "label": "getDelivered(topic) → y"})
-			}
+			addOtherViewCall(m, map[string]any{"from": "message-bus", "to": "sink-access", "mode": modeSync, "label": "getDelivered(topic) → y"})
 		})
 		if len(fs) != 0 {
 			t.Errorf("findings = %v, want none", fs)
