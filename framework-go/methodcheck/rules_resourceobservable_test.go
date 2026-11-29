@@ -201,15 +201,18 @@ func TestTP_OpObservable(t *testing.T) {
 			op.Result = json.RawMessage(`{"type":"string"}`)
 			return observableProject(t, []ContractOperation{op}, false, false)
 		}, 0},
-		{"a Manager with only void ops is in scope", func() Project {
+		{"a Manager with only void ops whose callee has a reader is silent", func() Project {
 			p := loadProject(t, "tp_clean.json")
+			setSlotModel(t, p, kindSystem, func(m map[string]any) {
+				m["relationships"] = append(m["relationships"].([]any), map[string]any{"from": "order-manager", "to": "billing-manager", "mode": modeSync, "label": ""})
+			})
 			sc := p.ServiceContracts["orderManager"]
 			for i := range sc.Interface.Operations {
 				sc.Interface.Operations[i].Result, sc.Interface.Operations[i].ReadOnly = nil, false
 			}
 			p.ServiceContracts["orderManager"] = sc
 			return p
-		}, 1},
+		}, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -281,10 +284,26 @@ func TestTP_OpObservableNonRA(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a Manager whose reachable components all lack a reader fires", func(t *testing.T) {
+		p := loadProject(t, "tp_clean.json")
+		for k, sc := range p.ServiceContracts {
+			for i := range sc.Interface.Operations {
+				sc.Interface.Operations[i].Result, sc.Interface.Operations[i].ReadOnly = nil, false
+			}
+			p.ServiceContracts[k] = sc
+		}
+		found := false
+		for _, f := range runTP(t, p) {
+			found = found || (f.RuleID == ruleTPOpObservable && strings.Contains(f.Message, "orderManager."))
+		}
+		if !found {
+			t.Error("want a TP-OP-OBSERVABLE finding naming orderManager when no reachable component observes")
+		}
+	})
 	t.Run("void op whose scenarios expect nothing is silent", func(t *testing.T) {
 		sc := ServiceContract{Interface: ContractInterface{Name: "MessageBus", Operations: []ContractOperation{voidPublish}}}
 		projected := []scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}}}}}
-		if fs := ownContractObservableFindings(sc, "messageBus", projected); len(fs) != 0 {
+		if fs := ownContractObservableFindings(Project{}, System{}, Component{}, sc, "messageBus", projected); len(fs) != 0 {
 			t.Errorf("findings = %v, want none", fs)
 		}
 	})

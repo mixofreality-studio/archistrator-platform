@@ -406,7 +406,7 @@ func contractObservableFindings(p Project, sys System, all []scenario.Scenario, 
 		return nil
 	}
 	if x.Kind != kindResourceAccess {
-		return ownContractObservableFindings(sc, key, scenario.ForComponentAs(all, key, false))
+		return ownContractObservableFindings(p, sys, x, sc, key, scenario.ForComponentAs(all, key, false))
 	}
 	resources, readers, known := raReaders(p, sys, componentIndex(sys), x, sc)
 	if !known || readers || len(resources) == 0 {
@@ -423,10 +423,12 @@ func contractObservableFindings(p Project, sys System, all []scenario.Scenario, 
 }
 
 // ownContractObservableFindings is TP-OP-OBSERVABLE for a contracted component that is not a
-// ResourceAccess. It has no Resource to read back through, so its only observers are its own
-// contract's ops: with none, no plan can prove the outputs a void op's scenarios expect.
-func ownContractObservableFindings(sc ServiceContract, key string, projected []scenario.Scenario) []Finding {
-	if contractObserves(sc) {
+// ResourceAccess. It has no Resource to read back through, so its observers are its own
+// contract's ops and the observing ops of the contracted components its effect reaches
+// downstream (a probe may name any component, TP-STATE). A reachable uncontracted component
+// makes no prediction possible, so the rule stays silent.
+func ownContractObservableFindings(p Project, sys System, x Component, sc ServiceContract, key string, projected []scenario.Scenario) []Finding {
+	if contractObserves(sc) || downstreamObserves(p, sys, x) {
 		return nil
 	}
 	unproved := unobservedOps(sc, projected)
@@ -435,6 +437,43 @@ func ownContractObservableFindings(sc ServiceContract, key string, projected []s
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
 			"%s.%s returns nothing and no op of the %s contract returns or reads what it changes, so no test plan can prove the outputs scenario(s) %s expect (TP-STATE); give the contract an op returning what %s changed that a dynamic view calls (TP-OP-REACHED; for a bus a receive/drain or subscribe-delivery op), or return a receipt from %s",
 			key, name, key, strings.Join(unproved[name], ", "), name, name))
+	}
+	return out
+}
+
+// downstreamObserves reports whether any component reachable from x by outgoing relationships
+// (transitively) has a contract with an observing op, or is uncontracted so cannot be ruled
+// out. Resources carry no contract and are skipped.
+func downstreamObserves(p Project, sys System, x Component) bool {
+	idx := componentIndex(sys)
+	for _, id := range reachableFrom(sys, x.ID) {
+		c, ok := idx[id]
+		if !ok || c.Kind == kindResource {
+			continue
+		}
+		if k, contracted := contractKeyOf(p, c); !contracted || contractObserves(p.ServiceContracts[k]) {
+			return true
+		}
+	}
+	return false
+}
+
+// reachableFrom lists the component ids reachable from id by outgoing relationships,
+// transitively, excluding id itself.
+func reachableFrom(sys System, id string) []string {
+	seen := map[string]bool{id: true}
+	queue := []string{id}
+	var out []string
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, r := range sys.Relationships {
+			if r.From == cur && !seen[r.To] {
+				seen[r.To] = true
+				queue = append(queue, r.To)
+				out = append(out, r.To)
+			}
+		}
 	}
 	return out
 }
