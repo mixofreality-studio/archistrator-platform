@@ -267,7 +267,7 @@ func (sc tpScope) probeFindings(section string, seq int, probes []Probe) (map[st
 			continue
 		}
 		psec := fmt.Sprintf("%s probe %s.%s", section, pr.Component, pr.Operation)
-		if !cpop.ReadOnly {
+		if !observes(cpop) {
 			out = append(out, tpFinding(ruleTPProbe, sc.l, "%s: the operation is not read-only; a probe observes without changing state, so mark %s readOnly in its contract or probe through a read", psec, pr.Operation))
 		}
 		if !slices.Contains(sc.scn.Path, pr.For) {
@@ -316,8 +316,14 @@ func (sc tpScope) stateFindings(section string, stim scenario.Stimulus, st StepB
 // error: the step is its own observation, and that expectation discharges the outputs and states the
 // plan observes (TP-STATE; TP-ACTOR-OBSERVED for a machine client).
 func readOnlyObserves(op ContractOperation, st StepBinding) bool {
-	return op.ReadOnly && probeAsserts(Probe{Expect: st.Expect})
+	return observes(op) && probeAsserts(Probe{Expect: st.Expect})
 }
+
+// observes is the one predicate for "this operation can observe state": it is readOnly. TP-STATE
+// (readOnlyObserves), TP-PROBE (probeFindings) and TP-OP-OBSERVABLE all call it, so the design-time
+// rule cannot admit a contract the test-plan rules cannot bind. A write that returns a result (a
+// receipt) does not observe.
+func observes(op ContractOperation) bool { return op.ReadOnly }
 
 // opReachedFindings is TP-OP-REACHED (Error): every operation of every contract is
 // the input of at least one derived scenario, i.e. some use case's dynamic view calls
@@ -346,16 +352,6 @@ func opReachedFindings(p Project, all []scenario.Scenario) []Finding {
 	return out
 }
 
-// opDeclaresResult reports whether the operation declares a result.
-func opDeclaresResult(op ContractOperation) bool {
-	r := strings.TrimSpace(string(op.Result))
-	return r != "" && r != "null"
-}
-
-// opObserves reports whether the operation can serve as a reader: it declares a result or
-// is readOnly.
-func opObserves(op ContractOperation) bool { return opDeclaresResult(op) || op.ReadOnly }
-
 // contractKeyOf is the serviceContracts key of component c: its contractKey, else the
 // key (or the contract's component) that names it.
 func contractKeyOf(p Project, c Component) (string, bool) {
@@ -379,8 +375,8 @@ func contractKeyOf(p Project, c Component) (string, bool) {
 // opObservableFindings is TP-OP-OBSERVABLE (Error), the design-time twin of TP-STATE, for
 // every contracted component. For a non-ResourceAccess component the only observers are its own
 // contract's ops (ownContractObservableFindings). For a ResourceAccess, a scenario projected
-// onto the RA whose stimulus resolves to a void, non-readOnly op yet expects states or outputs can be proved only by reading the
-// Resource back through some op that declares a result or is readOnly: of this contract or
+// onto the RA whose stimulus resolves to a non-readOnly op yet expects states or outputs can be proved only by reading the
+// Resource back through some readOnly op (observes): of this contract or
 // of any other ResourceAccess over the same Resource. With no such reader, and every such
 // other ResourceAccess contracted (else no prediction), no plan can prove the outputs.
 func opObservableFindings(p Project, all []scenario.Scenario) []Finding {
@@ -416,8 +412,8 @@ func contractObservableFindings(p Project, sys System, all []scenario.Scenario, 
 	unproved := unobservedOps(sc, scenario.ForComponentAs(all, key, false))
 	for _, name := range slices.Sorted(maps.Keys(unproved)) {
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
-			"%s.%s returns nothing and no op over %s reads back what it changes, so no test plan can prove the outputs scenario %s expects (TP-STATE): give a ResourceAccess over that Resource an op returning what %s changed that a dynamic view calls (TP-OP-REACHED), or amend the architecture so the Resource is read (SYS-RESOURCE-UNREAD)",
-			key, name, strings.Join(resources, ", "), strings.Join(unproved[name], ", "), name))
+			"%s.%s is not readOnly and no readOnly op of this contract or of another ResourceAccess over %s can probe the outputs scenario(s) %s expect (TP-STATE, TP-PROBE); a returned result or receipt does not count: add a readOnly read over that Resource that a dynamic view calls (TP-OP-REACHED), else amend the architecture so the Resource is read (SYS-RESOURCE-UNREAD)",
+			key, name, strings.Join(resources, ", "), strings.Join(unproved[name], ", ")))
 	}
 	return out
 }
@@ -435,8 +431,8 @@ func ownContractObservableFindings(p Project, sys System, x Component, sc Servic
 	var out []Finding
 	for _, name := range slices.Sorted(maps.Keys(unproved)) {
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
-			"%s.%s returns nothing and no op of the %s contract returns or reads what it changes, so no test plan can prove the outputs scenario(s) %s expect (TP-STATE); give the contract an op returning what %s changed that a dynamic view calls (TP-OP-REACHED; for a bus a receive/drain or subscribe-delivery op), or return a receipt from %s",
-			key, name, key, strings.Join(unproved[name], ", "), name, name))
+			"%s.%s is not readOnly and no readOnly op of the %s contract or of a downstream contracted component can probe the outputs scenario(s) %s expect (TP-STATE, TP-PROBE); a returned result or receipt does not count: add a readOnly op that a dynamic view calls (TP-OP-REACHED), for a bus the receiving side (a Client's receive or delivered read) drawn in the architecture",
+			key, name, key, strings.Join(unproved[name], ", ")))
 	}
 	return out
 }
@@ -478,7 +474,7 @@ func reachableFrom(sys System, id string) []string {
 	return out
 }
 
-// unobservedOps maps each void, non-readOnly op of sc that a projected scenario's stimulus
+// unobservedOps maps each non-readOnly op of sc, result or not, that a projected scenario's stimulus
 // drives with expected states or outputs to the ids of those scenarios.
 func unobservedOps(sc ServiceContract, projected []scenario.Scenario) map[string][]string {
 	out := map[string][]string{}
@@ -488,7 +484,7 @@ func unobservedOps(sc ServiceContract, projected []scenario.Scenario) map[string
 				continue
 			}
 			op, found := findOp(sc, st.Input.Op)
-			if found && !opObserves(op) && !slices.Contains(out[op.Name], s.ID) {
+			if found && !observes(op) && !slices.Contains(out[op.Name], s.ID) {
 				out[op.Name] = append(out[op.Name], s.ID)
 			}
 		}
@@ -536,9 +532,9 @@ func raReaders(p Project, sys System, idx map[string]Component, x Component, sc 
 	return resources, readers, known
 }
 
-// contractObserves reports whether any op of the contract can serve as a reader.
+// contractObserves reports whether any op of the contract is readOnly, so can serve as a reader.
 func contractObserves(sc ServiceContract) bool {
-	return slices.ContainsFunc(sc.Interface.Operations, opObserves)
+	return slices.ContainsFunc(sc.Interface.Operations, observes)
 }
 
 // relatedResources is the Resource components related to component id by any relationship,

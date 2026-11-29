@@ -158,7 +158,7 @@ func observableProject(t *testing.T, ops []ContractOperation, other bool, otherC
 		p.ServiceContracts["auditAccess"] = ServiceContract{
 			Component: "auditAccess", Layer: "ResourceAccess",
 			Interface: ContractInterface{Name: "AuditAccess", Layer: "ResourceAccess", Operations: []ContractOperation{
-				{Name: "Recall", Params: []ContractParam{}, Result: json.RawMessage(`{"type":"string"}`)},
+				{Name: "Recall", Params: []ContractParam{}, Result: json.RawMessage(`{"type":"string"}`), ReadOnly: true},
 			}},
 		}
 	}
@@ -185,7 +185,19 @@ func TestTP_OpObservable(t *testing.T) {
 		{"only a void op", func() Project { return base }, 1},
 		{"same contract has a result op", func() Project {
 			return observableProject(t, []ContractOperation{voidAnnounce, pendingNotices}, false, false)
+		}, 1},
+		{"same contract has a readOnly result op", func() Project {
+			ro := pendingNotices
+			ro.ReadOnly = true
+			return observableProject(t, []ContractOperation{voidAnnounce, ro}, false, false)
 		}, 0},
+		{"another RA over the Resource has only a result-returning write", func() Project {
+			p := observableProject(t, []ContractOperation{voidAnnounce}, true, true)
+			sc := p.ServiceContracts["auditAccess"]
+			sc.Interface.Operations[0].ReadOnly = false
+			p.ServiceContracts["auditAccess"] = sc
+			return p
+		}, 1},
 		{"same contract has a readOnly op", func() Project {
 			ro := ContractOperation{Name: "Peek", Params: []ContractParam{}, ReadOnly: true}
 			return observableProject(t, []ContractOperation{voidAnnounce, ro}, false, false)
@@ -200,7 +212,7 @@ func TestTP_OpObservable(t *testing.T) {
 			op := voidAnnounce
 			op.Result = json.RawMessage(`{"type":"string"}`)
 			return observableProject(t, []ContractOperation{op}, false, false)
-		}, 0},
+		}, 1},
 		{"a Manager with only void ops whose callee has a reader is silent", func() Project {
 			p := loadProject(t, "tp_clean.json")
 			setSlotModel(t, p, kindSystem, func(m map[string]any) {
@@ -216,7 +228,9 @@ func TestTP_OpObservable(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			wantRules(t, runTP(t, tc.build()), ruleTPOpObservable, tc.want)
+			fs := runTP(t, tc.build())
+			wantRules(t, fs, ruleTPOpObservable, tc.want)
+			assertObservableMessage(t, fs)
 		})
 	}
 	t.Run("silent before the architecture is committed", func(t *testing.T) {
@@ -224,6 +238,20 @@ func TestTP_OpObservable(t *testing.T) {
 		uncommit(t, p, kindSystem)
 		wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
 	})
+}
+
+// assertObservableMessage pins the TP-OP-OBSERVABLE wording: it names readOnly, and neither
+// returns-nothing nor a receipt is offered as a remedy.
+func assertObservableMessage(t *testing.T, fs []Finding) {
+	t.Helper()
+	for _, f := range fs {
+		if f.RuleID != ruleTPOpObservable {
+			continue
+		}
+		if !strings.Contains(f.Message, "readOnly") || strings.Contains(f.Message, "receipt from") || strings.Contains(f.Message, "returns nothing") {
+			t.Errorf("message = %q, want it to name readOnly and not offer a receipt or say returns nothing", f.Message)
+		}
+	}
 }
 
 // busProject adds to tp_clean a non-RA component (kind/layer given) with contract key
@@ -271,12 +299,14 @@ func TestTP_OpObservableNonRA(t *testing.T) {
 		{"utility with only void Publish", kindUtility, layerUtility, []ContractOperation{voidPublish}, 1},
 		{"engine with only void Publish", kindEngine, layerEngine, []ContractOperation{voidPublish}, 1},
 		{"utility plus a readOnly op", kindUtility, layerUtility, []ContractOperation{voidPublish, drain}, 0},
-		{"Publish returns a receipt", kindUtility, layerUtility, []ContractOperation{receipt}, 0},
+		{"Publish returns a receipt", kindUtility, layerUtility, []ContractOperation{receipt}, 1},
+		{"Publish returns a receipt plus a readOnly Drain", kindUtility, layerUtility, []ContractOperation{receipt, drain}, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := runTP(t, busProject(t, tc.kind, tc.layer, tc.ops))
 			wantRules(t, fs, ruleTPOpObservable, tc.want)
+			assertObservableMessage(t, fs)
 			for _, f := range fs {
 				if f.RuleID == ruleTPOpObservable && (f.Severity != SeverityError || !strings.Contains(f.Message, "messageBus.Publish")) {
 					t.Errorf("finding = %+v, want an Error naming messageBus.Publish", f)
