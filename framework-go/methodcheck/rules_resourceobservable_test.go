@@ -2,6 +2,7 @@ package methodcheck
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestSysResourceUnread(t *testing.T) {
 		{"store read label is clean", "recallList(owner) → todos", nil, 0},
 		{"second call reads", "announceListChanged(owner)", func(s *System, mgr, ra, res Component) {
 			s.DynamicViews[0].Steps[0].Calls = append(s.DynamicViews[0].Steps[0].Calls,
-				TraceCall{From: mgr.ID, To: ra.ID, Mode: modeSync, Label: "pendingNotices(owner) → notices"})
+				TraceCall{From: mgr.ID, To: ra.ID, Mode: modeSync, Label: "getPendingNotices(owner) → notices"})
 		}, 0},
 		{"relationship out of the resource is not a read", "announceListChanged(owner)", func(s *System, mgr, ra, res Component) {
 			web := comp(t, "WebApp", kindClient)
@@ -71,6 +72,11 @@ func TestSysResourceUnread(t *testing.T) {
 				TraceCall{From: mgr.ID, To: la.ID, Mode: modeSync, Label: "recallList(owner) → todos"},
 				TraceCall{From: la.ID, To: todos.ID, Mode: modeSync})
 		}, 1},
+		{"findX with a result is not a read", "findShowingSurfaces(owner) → surfaces", nil, 1},
+		{"pickUpX with a result is not a read", "pickUpTodo → y", nil, 1},
+		{"getX with a result reads", "getTodo(owner) → y", nil, 0},
+		{"recallX with a result reads", "recallTodo(owner) → y", nil, 0},
+		{"a read among alternatives reads", "markTodo(owner) | listTodos(owner) → y", nil, 0},
 		{"no dynamic views is silent", "announceListChanged(owner)", func(s *System, mgr, ra, res Component) {
 			s.DynamicViews = nil
 		}, 0},
@@ -110,7 +116,7 @@ func TestSysResourceUnreadReachesArchitectureGate(t *testing.T) {
 	}
 
 	s.DynamicViews[0].Steps[0].Calls = append(s.DynamicViews[0].Steps[0].Calls,
-		TraceCall{From: mgr.ID, To: ra.ID, Mode: modeSync, Label: "pendingNotices(owner) → notices"})
+		TraceCall{From: mgr.ID, To: ra.ID, Mode: modeSync, Label: "getPendingNotices(owner) → notices"})
 	res2, err := validateArchitecture(s, CoreUseCases{})
 	if err != nil {
 		t.Fatal(err)
@@ -430,5 +436,69 @@ func TestUnobservedOpsNeedsExpectation(t *testing.T) {
 				t.Errorf("unobservedOps = %d ops, want %d", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestSysResourceUnreadNamesNonReadOp(t *testing.T) {
+	s, _, _, _ := unreadSystem(t, "findShowingSurfaces(owner) → surfaces")
+	fs := resourceUnread(s)
+	wantRules(t, fs, ruleSysResourceUnread, 1)
+	for _, want := range []string{"findShowingSurfaces is not a read by name", "read verb", "TP-OP-REACHED"} {
+		if !strings.Contains(fs[0].Message, want) {
+			t.Errorf("message %q lacks %q", fs[0].Message, want)
+		}
+	}
+}
+
+func TestOperationReadOnly(t *testing.T) {
+	verbs := []string{"Get", "Read", "List", "Query", "Observe", "Retrieve", "Fetch", "Describe"}
+	for _, layer := range []string{"resourceaccess", "utility", "manager", "client", "ResourceAccess", "engine"} {
+		for _, v := range verbs {
+			if !OperationReadOnly(layer, v+"Thing") {
+				t.Errorf("%s %sThing want read-only", layer, v)
+			}
+		}
+	}
+	cases := []struct {
+		layer, op string
+		want      bool
+	}{
+		{"resourceaccess", "RecallList", true},
+		{"ResourceAccess", "RecallList", true},
+		{"utility", "RecallList", false},
+		{"utility", "SubscribeFeed", true},
+		{"resourceaccess", "SubscribeFeed", false},
+		{"resourceaccess", "OpenActivity", false},
+		{"manager", "OpenList", true},
+		{"client", "OpenList", true},
+		{"engine", "Anything", true},
+		{"ENGINE", "Anything", true},
+		{"resourceaccess", "FindThing", false},
+		{"resourceaccess", "PickUpThing", false},
+		{"resourceaccess", "LoadThing", false},
+		{"resourceaccess", "getThing", false},
+	}
+	for _, tc := range cases {
+		if got := OperationReadOnly(tc.layer, tc.op); got != tc.want {
+			t.Errorf("OperationReadOnly(%q, %q) = %v, want %v", tc.layer, tc.op, got, tc.want)
+		}
+	}
+}
+
+func TestLabelOpNames(t *testing.T) {
+	cases := []struct {
+		label string
+		want  []string
+	}{
+		{"getTodo(owner) → y", []string{"GetTodo"}},
+		{"GetTodo(owner)", []string{"GetTodo"}},
+		{"markTodo(owner) | listTodos(owner) → y", []string{"MarkTodo", "ListTodos"}},
+		{"requests one list action", nil},
+		{"", nil},
+	}
+	for _, tc := range cases {
+		if got := labelOpNames(tc.label); !slices.Equal(got, tc.want) {
+			t.Errorf("labelOpNames(%q) = %v, want %v", tc.label, got, tc.want)
+		}
 	}
 }

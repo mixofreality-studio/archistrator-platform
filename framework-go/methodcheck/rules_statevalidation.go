@@ -132,17 +132,59 @@ func labelReadsResult(label string) bool {
 	return false
 }
 
+// callReadsByName reports whether a dynamic-view call into a ResourceAccess is a read: its label
+// draws a result ("op(args) → result") AND some op its clause names is a read by name
+// (OperationReadOnly), because contracts record readOnly by name and only a readOnly op observes
+// a write (TP-OP-OBSERVABLE).
+func callReadsByName(label string) bool {
+	return labelReadsResult(label) && slices.ContainsFunc(labelOpNames(label), func(op string) bool {
+		return OperationReadOnly("resourceaccess", op)
+	})
+}
+
 // resourceRead reports whether the Resource id is read somewhere in the System: some
-// dynamic-view call into a ResourceAccess related to it labels a result ("op(args) → result").
-// A relationship drawn out of a Resource, or from a Client into it, is not a read: the
-// architecture gate refuses both (SYS-NOUP, SYS-DONT-CLIENT-SKIP, SYS-NOSKIP), so counting
+// dynamic-view call into a ResourceAccess related to it labels a result ("op(args) → result")
+// through an op that is a read by name (getX, listX, recallX...). A result arrow on findX,
+// pickUpX or loadX does not count: those are writes by name, so their contract op is not
+// readOnly. A relationship drawn out of a Resource, or from a Client into it, is not a read:
+// the architecture gate refuses both (SYS-NOUP, SYS-DONT-CLIENT-SKIP, SYS-NOSKIP), so counting
 // them would teach a fix the gate itself rejects.
 func resourceRead(s System, idx map[string]Component, id string) bool {
 	ras := map[string]bool{}
 	for _, ra := range resourceAccessesOf(s, idx, id) {
 		ras[ra.ID] = true
 	}
-	return slices.ContainsFunc(allCalls(s), func(c TraceCall) bool { return ras[c.To] && labelReadsResult(c.Label) })
+	return slices.ContainsFunc(allCalls(s), func(c TraceCall) bool { return ras[c.To] && callReadsByName(c.Label) })
+}
+
+// nonReadOps are the ops, in exported form, of a call label that draws a result through an op
+// that is not a read by name.
+func nonReadOps(label string) []string {
+	if !labelReadsResult(label) {
+		return nil
+	}
+	return slices.DeleteFunc(labelOpNames(label), func(op string) bool { return OperationReadOnly("resourceaccess", op) })
+}
+
+// notReadByName lists the ops of result-arrow calls into the Resource's ResourceAccesses that
+// are not reads by name.
+func notReadByName(s System, idx map[string]Component, id string) []string {
+	ras := map[string]bool{}
+	for _, ra := range resourceAccessesOf(s, idx, id) {
+		ras[ra.ID] = true
+	}
+	var out []string
+	for _, c := range allCalls(s) {
+		if !ras[c.To] {
+			continue
+		}
+		for _, op := range nonReadOps(c.Label) {
+			if !slices.Contains(out, op) {
+				out = append(out, op)
+			}
+		}
+	}
+	return out
 }
 
 // resourceUnread — SYS-RESOURCE-UNREAD (error). A Resource that is written but never read
@@ -164,11 +206,15 @@ func resourceUnread(s System) []Finding {
 		for _, ra := range resourceAccessesOf(s, idx, c.ID) {
 			writers = append(writers, ra.Name)
 		}
+		msg := fmt.Sprintf("Resource %q is written (by %s) but nothing reads it: draw the read as a dynamic-view call \"op(args) → result\" into its ResourceAccess (a relationship drawn into or out of a Resource is refused by the layer rules and does not count). Name the read with a read verb (getX, listX, readX, recallX...) so its contract op is readOnly: findX, pickUpX and loadX are writes by name and do not count. The dynamic view fixes the op name (TP-OP-REACHED), so rename it in the view",
+			label, strings.Join(writers, ", "))
+		for _, op := range notReadByName(s, idx, c.ID) {
+			msg += fmt.Sprintf("; %s is not a read by name", lowerFirst(op))
+		}
 		out = append(out, Finding{
 			RuleID:   ruleSysResourceUnread,
 			Severity: SeverityError,
-			Message: fmt.Sprintf("Resource %q is written (by %s) but nothing reads it: draw the read as a dynamic-view call \"op(args) → result\" into its ResourceAccess (a relationship drawn into or out of a Resource is refused by the layer rules and does not count)",
-				label, strings.Join(writers, ", ")),
+			Message:  msg,
 			Location: loc(i+1, "component "+label),
 		})
 	}
