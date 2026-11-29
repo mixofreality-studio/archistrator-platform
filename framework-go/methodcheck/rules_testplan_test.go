@@ -669,3 +669,134 @@ func withSystem(t *testing.T, p Project, sys System) Project {
 	t.Fatal("fixture has no System slot")
 	return p
 }
+
+// ---- TP-SKIP: an activity `until` must be able to integrate before the plan's own activity ----
+
+// skipSlots adds the activity-list slot (kind 9: C-order-manager/order-manager,
+// C-billing-manager/billing-manager, C-pricing-engine/pricing-engine) and, when deps is not nil,
+// the network slot (kind 10) with the given activity -> dependsOn edges, then skips every
+// binding of comp until `until`. The shape is RUN-035's: the plan's component, the activity it
+// waits on, and the edge between them.
+func skipSlots(t *testing.T, p Project, deps map[string][]string, comp, until string) {
+	t.Helper()
+	acts := []map[string]string{
+		{"name": "C-order-manager", "componentId": "order-manager"},
+		{"name": "C-billing-manager", "componentId": "billing-manager"},
+		{"name": "C-pricing-engine", "componentId": "pricing-engine"},
+		{"name": "C-orphan"},
+	}
+	raw, _ := json.Marshal(map[string]any{"activities": acts})
+	p.Slots["9"] = Slot{Status: reviewCommitted, Kind: slotKindActivityList, Model: raw}
+	if deps != nil {
+		var ds []map[string]any
+		for a, on := range deps {
+			ds = append(ds, map[string]any{"activity": a, "dependsOn": on})
+		}
+		raw, _ := json.Marshal(map[string]any{"dependencies": ds})
+		p.Slots["10"] = Slot{Status: reviewCommitted, Kind: slotKindNetwork, Model: raw}
+	}
+	for i := range p.PhaseArtifacts.TestPlan[comp].Bindings {
+		b := &p.PhaseArtifacts.TestPlan[comp].Bindings[i]
+		b.Steps = nil
+		b.Skip = &SkipReason{Reason: "waits", Until: until}
+	}
+}
+
+func TestTP_Skip_UntilThatDependsOnTheComponentIsACycle(t *testing.T) {
+	p := loadProject(t, "tp_clean.json")
+	delete(p.ActivityExecution, "C-order-manager")
+	skipSlots(t, p, map[string][]string{"C-order-manager": {"C-billing-manager"}}, "billingManager", "C-order-manager")
+	fs := runTP(t, p)
+	wantRules(t, fs, ruleTPSkip, 2) // one per skipped binding
+	for _, want := range []string{"C-order-manager depends on C-billing-manager", "cannot integrate before C-billing-manager", "bind the scenario, or amend the billingManager contract", "TP-OP-OBSERVABLE, ISS-035-1"} {
+		if !strings.Contains(dumpFindings(fs), want) {
+			t.Errorf("finding must say %q, got\n%s", want, dumpFindings(fs))
+		}
+	}
+	// a transitive dependency names the chain
+	skipSlots(t, p, map[string][]string{"C-order-manager": {"C-pricing-engine"}, "C-pricing-engine": {"C-billing-manager"}}, "billingManager", "C-order-manager")
+	fs = runTP(t, p)
+	wantRules(t, fs, ruleTPSkip, 2)
+	if !strings.Contains(dumpFindings(fs), "C-order-manager depends on C-pricing-engine depends on C-billing-manager") {
+		t.Errorf("want the chain named, got\n%s", dumpFindings(fs))
+	}
+	// the activity that builds the component itself is the shortest cycle
+	skipSlots(t, p, map[string][]string{}, "billingManager", "C-billing-manager")
+	delete(p.ActivityExecution, "C-billing-manager")
+	wantRules(t, runTP(t, p), ruleTPSkip, 2)
+}
+
+func TestTP_Skip_UntilThatIsAPredecessorStands(t *testing.T) {
+	p := loadProject(t, "tp_clean.json")
+	delete(p.ActivityExecution, "C-order-manager")
+	skipSlots(t, p, map[string][]string{"C-billing-manager": {"C-order-manager"}}, "billingManager", "C-order-manager")
+	wantRules(t, runTP(t, p), ruleTPSkip, 0)
+	// transitively
+	skipSlots(t, p, map[string][]string{"C-billing-manager": {"C-pricing-engine"}, "C-pricing-engine": {"C-order-manager"}}, "billingManager", "C-order-manager")
+	wantRules(t, runTP(t, p), ruleTPSkip, 0)
+}
+
+func TestTP_Skip_ParallelUntilIsACycle(t *testing.T) {
+	p := loadProject(t, "tp_clean.json")
+	p.ActivityExecution["C-pricing-engine"] = ActivityRow{}
+	skipSlots(t, p, map[string][]string{"C-order-manager": {"C-billing-manager"}}, "billingManager", "C-pricing-engine")
+	fs := runTP(t, p)
+	wantRules(t, fs, ruleTPSkip, 2)
+	if !strings.Contains(dumpFindings(fs), "C-pricing-engine, which is not a predecessor of C-billing-manager") || !strings.Contains(dumpFindings(fs), "bind the scenario") {
+		t.Errorf("got\n%s", dumpFindings(fs))
+	}
+}
+
+// With no network slot the System call graph decides: callers depend on callees.
+func TestTP_Skip_NoNetworkSlotReadsTheCallGraph(t *testing.T) {
+	load := func() Project {
+		p := loadProject(t, "tp_clean.json")
+		delete(p.ActivityExecution, "C-order-manager")
+		delete(p.ActivityExecution, "C-billing-manager")
+		p.ActivityExecution["C-pricing-engine"] = ActivityRow{}
+		setSlotModel(t, p, kindSystem, func(m map[string]any) {
+			m["relationships"] = append(m["relationships"].([]any), map[string]any{"from": "order-manager", "to": "billing-manager", "mode": "sync", "label": "RecordPayment"})
+		})
+		return p
+	}
+	p := load()
+	skipSlots(t, p, nil, "billingManager", "C-order-manager")
+	fs := runTP(t, p)
+	wantRules(t, fs, ruleTPSkip, 2)
+	if !strings.Contains(dumpFindings(fs), "order-manager calls billing-manager") {
+		t.Errorf("got\n%s", dumpFindings(fs))
+	}
+	p = load() // the callee is the predecessor
+	skipSlots(t, p, nil, "orderManager", "C-billing-manager")
+	wantRules(t, runTP(t, p), ruleTPSkip, 0)
+	p = load() // no call path either way
+	skipSlots(t, p, nil, "billingManager", "C-pricing-engine")
+	wantRules(t, runTP(t, p), ruleTPSkip, 2)
+}
+
+// Everything the rule cannot judge keeps today's behavior.
+func TestTP_Skip_CycleRuleLeavesTheRestUnchanged(t *testing.T) {
+	deps := map[string][]string{"C-order-manager": {"C-billing-manager"}}
+	p := loadProject(t, "tp_clean.json")
+	delete(p.ActivityExecution, "C-order-manager")
+
+	skipSlots(t, p, deps, "billingManager", "C-never-listed") // until names no listed activity
+	wantRules(t, runTP(t, p), ruleTPSkip, 0)
+
+	skipSlots(t, p, deps, "billingManager", "2099-01-01") // dated
+	wantRules(t, runTP(t, p), ruleTPSkip, 0)
+
+	skipSlots(t, p, deps, "billingManager", "C-billing-manager") // already integrated: today's message
+	fs := runTP(t, p)
+	wantRules(t, fs, ruleTPSkip, 2)
+	if !strings.Contains(dumpFindings(fs), "already integrated") {
+		t.Errorf("got\n%s", dumpFindings(fs))
+	}
+
+	// a component no activity covers
+	skipSlots(t, p, deps, "billingManager", "C-order-manager")
+	setSlotModel(t, p, slotKindActivityList, func(m map[string]any) {
+		m["activities"] = []any{map[string]any{"name": "C-order-manager", "componentId": "order-manager"}}
+	})
+	wantRules(t, runTP(t, p), ruleTPSkip, 0)
+}

@@ -156,7 +156,7 @@ func bindingFindings(p Project, env tpEnv, comp string, s scenario.Scenario, b S
 // to the contract of the component its stimulus's Input.To names (tpScope.forStimulus).
 func planBindingFindings(p Project, env tpEnv, comp string, s scenario.Scenario, b ScenarioBinding, principals map[string]TestPrincipal, l *Location, acceptance bool) []Finding {
 	if b.Skip != nil {
-		return skipFindings(p, comp, b, l)
+		return skipFindings(p, comp, b, l, acceptance)
 	}
 	if len(b.Steps) != len(s.Stimuli) {
 		return []Finding{tpFinding(ruleTPStep, l, "%s %s: %d steps bound, %d stimuli projected", comp, s.ID, len(b.Steps), len(s.Stimuli))}
@@ -742,7 +742,14 @@ const skipDateLayout = "2006-01-02"
 // the id of an activity that is genuinely not yet integrated (§3.1), or a calendar day
 // (YYYY-MM-DD) for a skip that waits on work the activity list does not hold: the skip stands
 // through that day and is an Error from the next, so no skip is permanent.
-func skipFindings(p Project, comp string, b ScenarioBinding, l *Location) []Finding {
+//
+// An activity `until` must also be able to integrate BEFORE the plan's own component does: the
+// integration gate counts every skip as a failure, so a client or component plan whose skip waits
+// on an activity that depends on (or runs parallel to) the component's own activity is a cycle no
+// attempt turns green. skipCycleFinding reads that from the activity-list and network slots (or
+// the System call graph without a network slot). An acceptance plan is exempt: it belongs to no
+// one component's activity.
+func skipFindings(p Project, comp string, b ScenarioBinding, l *Location, acceptance bool) []Finding {
 	if b.Skip.Until == "" || b.Skip.Reason == "" {
 		return []Finding{tpFinding(ruleTPSkip, l, "%s %s: skip needs reason and until", comp, b.Scenario)}
 	}
@@ -754,6 +761,11 @@ func skipFindings(p Project, comp string, b ScenarioBinding, l *Location) []Find
 	}
 	if integrated(p, b.Skip.Until) {
 		return []Finding{tpFinding(ruleTPSkip, l, "%s %s: skip waits on %s, which is already integrated", comp, b.Scenario, b.Skip.Until)}
+	}
+	if !acceptance {
+		if msg := skipCycle(p, comp, b.Skip.Until); msg != "" {
+			return []Finding{tpFinding(ruleTPSkip, l, "%s %s: %s", comp, b.Scenario, msg)}
+		}
 	}
 	return nil
 }

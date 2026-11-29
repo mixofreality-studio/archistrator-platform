@@ -88,7 +88,7 @@ or a Phase-1/2 slot. A perf *rig* still goes through `recordTestingState`
    `.testingState.perfHarness`.
 4. **Skips are rare and named.** A scenario may be skipped only with
    `skip: {reason, until: <activityId>}` naming an upstream activity not yet
-   integrated. A skipped scenario is not a pass.
+   integrated. The activity must be one the component's own activity depends on, not a dependent or a parallel one, because the integration gate refuses every skip `[TP-SKIP]`. A skipped scenario is not a pass.
 
 ## Boundaries
 
