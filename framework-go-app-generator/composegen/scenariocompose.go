@@ -74,6 +74,9 @@ type scenarioGen struct {
 	body                                 strings.Builder
 	usesTemporal, usesPostgres, usesTime bool
 	usesWorker, usesHTTP                 bool
+	// usesMgrFault and usesRAFault record that a fault wrapper of that family was emitted, so the
+	// file declares the error constructor those wrappers call, and only it.
+	usesMgrFault, usesRAFault bool
 }
 
 // EmitScenarioCompose renders internal/scenariocompose/compose.gen.go: for every built
@@ -81,7 +84,17 @@ type scenarioGen struct {
 // constructor calls main.gen.go makes (ctorCall) over the substrates the scenario host boots
 // (h.TemporalHostPort, h.PostgresURL), a Null<Iface>(inner, ops...) wrapper that makes the
 // named operations return their zero result (the null-subject run), and Workflows(), every
-// Manager's workflows for the replay gate. A machine client has no constructor: its scenario runs
+// Manager's workflows for the replay gate.
+//
+// Fault seams (a scenario's failNext): the instance New<Iface> returns for a Manager, a
+// ResourceAccess or a Utility is wrapped in a fault<Iface> that asks Host.TakeFault, with the
+// contract key and the operation, before each call, and answers a registered fault with the
+// error of its code (a Manager error kind; a non-retryable ResourceAccess error kind, so the
+// activity retry policy cannot hide the one arranged failure). Each ResourceAccess and Utility
+// handed to a Manager as a dependency is wrapped the same way, so a fault arranged on it fires
+// when the Manager's activity calls it. Engines have no seam: they run inline in workflow code,
+// and a failNext into one is refused at planning. Workflows() has none either: its
+// registrations are bare, since a replay executes no activity. A machine client has no constructor: its scenario runs
 // over the wire against the launched server (scenariohost.LaunchDevstack), whose authorization is
 // the composition root's own.
 //
@@ -515,7 +528,41 @@ func (g *scenarioGen) componentDep(comp scenarioComp, dep projectmodel.Dep, zero
 		}
 		return "nil", nil
 	}
+	if g.faultable(built) && layerKey(built) != "manager" {
+		return g.faultWrapped(built), nil
+	}
 	return buildFuncName(dep.Component) + "(s)", nil
+}
+
+// faultable reports a component that gets a fault wrapper: a Manager, a ResourceAccess or a
+// Utility. Never an Engine, which runs inline in workflow code.
+func (g *scenarioGen) faultable(comp scenarioComp) bool {
+	_, _, ok := faultFamily(comp)
+	return ok
+}
+
+// faultFamily is the call Context and error constructor of comp's fault wrapper.
+func faultFamily(comp scenarioComp) (ctxType, errFn string, ok bool) {
+	switch layerKey(comp) {
+	case "manager":
+		return "fwm.Context", "faultError", true
+	case "resourceaccess", "utility":
+		return "fwra.Context", "raFaultError", true
+	}
+	return "", "", false
+}
+
+// layerKey is the lower-cased layer of comp's interface, else of its contract.
+func layerKey(comp scenarioComp) string {
+	if _, ok := scenarioLayerCtx[strings.ToLower(comp.contract.Doc.Interface.Layer)]; ok {
+		return strings.ToLower(comp.contract.Doc.Interface.Layer)
+	}
+	return strings.ToLower(comp.contract.Layer)
+}
+
+// faultWrapped spells the fault wrapper of comp's memoized bare instance.
+func (g *scenarioGen) faultWrapped(comp scenarioComp) string {
+	return fmt.Sprintf("fault%s{inner: %s(s), take: s.h.TakeFault}", comp.iface, buildFuncName(comp.key))
 }
 
 // buildFuncName is the unexported function that builds (and memoizes) one component.
@@ -532,7 +579,24 @@ func (g *scenarioGen) emitComponents() error {
 		if err := g.emitNull(comp); err != nil {
 			return err
 		}
+		if err := g.emitFaultSeam(comp); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+// emitFaultSeam renders comp's fault wrapper, when its layer has one (see faultable).
+func (g *scenarioGen) emitFaultSeam(comp scenarioComp) error {
+	ctxType, errFn, ok := faultFamily(comp)
+	if !ok {
+		return nil
+	}
+	if err := g.emitFault(comp, ctxType, errFn); err != nil {
+		return err
+	}
+	g.usesMgrFault = g.usesMgrFault || errFn == "faultError"
+	g.usesRAFault = g.usesRAFault || errFn == "raFaultError"
 	return nil
 }
 
@@ -633,10 +697,17 @@ func dependsOn(c *projectmodel.Contract, key string) bool {
 	return false
 }
 
-// emitConstructor renders the exported New<Iface>.
+// emitConstructor renders the exported New<Iface>: the memoized instance, in its fault wrapper
+// when the component has a fault seam (see faultable).
 func (g *scenarioGen) emitConstructor(comp scenarioComp) {
 	fmt.Fprintf(&g.body, "// New%s builds the real %s the scenario drives: the generated component over the\n", comp.iface, comp.iface)
 	g.body.WriteString("// substrates the scenario host booted. A test's constructors share their components.\n")
+	if g.faultable(comp) {
+		g.body.WriteString("// The instance fails the operations the scenario registered with failNext.\n")
+		fmt.Fprintf(&g.body, "func New%s(t *testing.T, h *scenariohost.Host) %s.%s {\n", comp.iface, comp.alias, comp.iface)
+		fmt.Fprintf(&g.body, "\tt.Helper()\n\ts := subjectFor(t, h)\n\treturn %s\n}\n\n", g.faultWrapped(comp))
+		return
+	}
 	fmt.Fprintf(&g.body, "func New%s(t *testing.T, h *scenariohost.Host) %s.%s {\n", comp.iface, comp.alias, comp.iface)
 	fmt.Fprintf(&g.body, "\tt.Helper()\n\treturn %s(subjectFor(t, h))\n}\n\n", buildFuncName(comp.key))
 }
@@ -645,10 +716,7 @@ func (g *scenarioGen) emitConstructor(comp scenarioComp) {
 // result for each one named ("<Iface>.<Op>").
 func (g *scenarioGen) emitNull(comp scenarioComp) error {
 	iface, typ := comp.iface, comp.alias+"."+comp.iface
-	lc, ok := scenarioLayerCtx[strings.ToLower(comp.contract.Doc.Interface.Layer)]
-	if !ok {
-		lc, ok = scenarioLayerCtx[strings.ToLower(comp.contract.Layer)]
-	}
+	lc, ok := scenarioLayerCtx[layerKey(comp)]
 	if !ok {
 		return fmt.Errorf("composegen: scenariocompose: %s: no call context for layer %q", comp.key, comp.contract.Layer)
 	}
@@ -872,6 +940,12 @@ func (g *scenarioGen) subjectPlumbing() string {
 	b.WriteString("}\n\n")
 	b.WriteString(subjectLookupSource)
 	b.WriteString(nullOpsSource)
+	if g.usesMgrFault {
+		b.WriteString(managerFaultSource)
+	}
+	if g.usesRAFault {
+		b.WriteString(raFaultSource)
+	}
 	if g.usesTemporal {
 		b.WriteString(temporalSource)
 	}
@@ -970,6 +1044,28 @@ func (s *subject) postgres() *pgxpool.Pool {
 	s.t.Cleanup(pool.Close)
 	s.pool = pool
 	return pool
+}
+
+`
+
+// raFaultSource is the error constructor of the ResourceAccess and Utility fault wrappers: the
+// Kind of the code's name (fwra.Kinds() by String()), Infrastructure for a code of none, and
+// never retryable. A failNext is one arranged failure that must reach the caller; a retryable
+// kind would be retried by the activity RetryPolicy and succeed, hiding the fault.
+const raFaultSource = `// raFaultError is the error an operation told to fail with code answers with: the
+// ResourceAccess kind of that name (Infrastructure for a code of none), marked not retryable so
+// the activity retry policy cannot retry the one arranged failure away.
+func raFaultError(code string) error {
+	kind := fwra.Infrastructure
+	for _, k := range fwra.Kinds() {
+		if k.String() == code {
+			kind = k
+			break
+		}
+	}
+	e := fwra.New(kind, "scenario fault: "+code)
+	e.Retryable = false
+	return e
 }
 
 `

@@ -81,6 +81,47 @@ func nullOps(iface string, known, ops []string) map[string]bool {
 	return out
 }
 
+// faultKinds is the Manager error kind of each error code a plan may name: the kind's own name or the
+// wire code a generated handler answers it with. A code of no kind is an infrastructure failure.
+var faultKinds = map[string]fwm.Kind{
+	"ContractMisuse":      fwm.ContractMisuse,
+	"contract_misuse":     fwm.ContractMisuse,
+	"NotFound":            fwm.NotFound,
+	"not_found":           fwm.NotFound,
+	"Unauthorized":        fwm.Unauthorized,
+	"forbidden":           fwm.Unauthorized,
+	"FailedPrecondition":  fwm.FailedPrecondition,
+	"failed_precondition": fwm.FailedPrecondition,
+	"Infrastructure":      fwm.Infrastructure,
+	"infrastructure":      fwm.Infrastructure,
+}
+
+// faultError is the error an operation told to fail with code answers with; its detail names the
+// code, so the refusal a client sees says the failure was arranged.
+func faultError(code string) error {
+	kind, ok := faultKinds[code]
+	if !ok {
+		kind = fwm.Infrastructure
+	}
+	return fwm.New(kind, "scenario fault: "+code)
+}
+
+// raFaultError is the error an operation told to fail with code answers with: the
+// ResourceAccess kind of that name (Infrastructure for a code of none), marked not retryable so
+// the activity retry policy cannot retry the one arranged failure away.
+func raFaultError(code string) error {
+	kind := fwra.Infrastructure
+	for _, k := range fwra.Kinds() {
+		if k.String() == code {
+			kind = k
+			break
+		}
+	}
+	e := fwra.New(kind, "scenario fault: "+code)
+	e.Retryable = false
+	return e
+}
+
 // temporal is the Temporal client every Manager and Temporal-backed component shares,
 // dialled like the composition root dials it (the principal propagator included).
 func (s *subject) temporal() client.Client {
@@ -138,7 +179,7 @@ func (n nullBillingEngine) Bill(rc fweng.Context) {
 // buildBillingManager builds the BillingManager a scenario drives, once per test.
 func buildBillingManager(s *subject) managerbilling.BillingManager {
 	return memoize(s, "billingManager", func() managerbilling.BillingManager {
-		m := managerbilling.NewBillingManager(s.temporal(), buildBillingEngine(s), buildLedgerStateAccess(s))
+		m := managerbilling.NewBillingManager(s.temporal(), buildBillingEngine(s), faultLedgerStateAccess{inner: buildLedgerStateAccess(s), take: s.h.TakeFault})
 		w := worker.New(s.temporal(), managerbilling.TaskQueue, worker.Options{})
 		managerbilling.RegisterManagerWorker(w, m)
 		if err := w.Start(); err != nil {
@@ -151,9 +192,11 @@ func buildBillingManager(s *subject) managerbilling.BillingManager {
 
 // NewBillingManager builds the real BillingManager the scenario drives: the generated component over the
 // substrates the scenario host booted. A test's constructors share their components.
+// The instance fails the operations the scenario registered with failNext.
 func NewBillingManager(t *testing.T, h *scenariohost.Host) managerbilling.BillingManager {
 	t.Helper()
-	return buildBillingManager(subjectFor(t, h))
+	s := subjectFor(t, h)
+	return faultBillingManager{inner: buildBillingManager(s), take: s.h.TakeFault}
 }
 
 // nullBillingManager wraps a BillingManager, answering the operations it was told to with their zero result.
@@ -176,6 +219,16 @@ func (n nullBillingManager) Charge(rc fwm.Context) {
 	}
 }
 
+// faultBillingManager wraps a BillingManager, failing the operations the scenario host was told to.
+type faultBillingManager struct {
+	inner managerbilling.BillingManager
+	take  func(component, op string) (string, bool)
+}
+
+func (f faultBillingManager) Charge(rc fwm.Context) {
+	f.inner.Charge(rc)
+}
+
 // buildFulfillmentManager builds the FulfillmentManager a scenario drives, once per test.
 func buildFulfillmentManager(s *subject) fulfillment.FulfillmentManager {
 	return memoize(s, "fulfillmentManager", func() fulfillment.FulfillmentManager {
@@ -192,9 +245,11 @@ func buildFulfillmentManager(s *subject) fulfillment.FulfillmentManager {
 
 // NewFulfillmentManager builds the real FulfillmentManager the scenario drives: the generated component over the
 // substrates the scenario host booted. A test's constructors share their components.
+// The instance fails the operations the scenario registered with failNext.
 func NewFulfillmentManager(t *testing.T, h *scenariohost.Host) fulfillment.FulfillmentManager {
 	t.Helper()
-	return buildFulfillmentManager(subjectFor(t, h))
+	s := subjectFor(t, h)
+	return faultFulfillmentManager{inner: buildFulfillmentManager(s), take: s.h.TakeFault}
 }
 
 // nullFulfillmentManager wraps a FulfillmentManager, answering the operations it was told to with their zero result.
@@ -225,6 +280,27 @@ func (n nullFulfillmentManager) PingCarrier(rc fwm.Context, p0 fulfillment.Shipm
 	return nil
 }
 
+// faultFulfillmentManager wraps a FulfillmentManager, failing the operations the scenario host was told to.
+type faultFulfillmentManager struct {
+	inner fulfillment.FulfillmentManager
+	take  func(component, op string) (string, bool)
+}
+
+func (f faultFulfillmentManager) GetShipmentStatus(rc fwm.Context, p0 fulfillment.ShipmentID, p1 string) (fulfillment.ShipmentStatus, error) {
+	if code, ok := f.take("fulfillmentManager", "GetShipmentStatus"); ok {
+		var zero fulfillment.ShipmentStatus
+		return zero, faultError(code)
+	}
+	return f.inner.GetShipmentStatus(rc, p0, p1)
+}
+
+func (f faultFulfillmentManager) PingCarrier(rc fwm.Context, p0 fulfillment.ShipmentID) error {
+	if code, ok := f.take("fulfillmentManager", "PingCarrier"); ok {
+		return faultError(code)
+	}
+	return f.inner.PingCarrier(rc, p0)
+}
+
 // buildLedgerStateAccess builds the LedgerStateAccess a scenario drives, once per test.
 func buildLedgerStateAccess(s *subject) ledgerstate.LedgerStateAccess {
 	return memoize(s, "ledgerStateAccess", func() ledgerstate.LedgerStateAccess {
@@ -234,9 +310,11 @@ func buildLedgerStateAccess(s *subject) ledgerstate.LedgerStateAccess {
 
 // NewLedgerStateAccess builds the real LedgerStateAccess the scenario drives: the generated component over the
 // substrates the scenario host booted. A test's constructors share their components.
+// The instance fails the operations the scenario registered with failNext.
 func NewLedgerStateAccess(t *testing.T, h *scenariohost.Host) ledgerstate.LedgerStateAccess {
 	t.Helper()
-	return buildLedgerStateAccess(subjectFor(t, h))
+	s := subjectFor(t, h)
+	return faultLedgerStateAccess{inner: buildLedgerStateAccess(s), take: s.h.TakeFault}
 }
 
 // nullLedgerStateAccess wraps a LedgerStateAccess, answering the operations it was told to with their zero result.
@@ -259,10 +337,20 @@ func (n nullLedgerStateAccess) Record(rc fwra.Context) {
 	}
 }
 
+// faultLedgerStateAccess wraps a LedgerStateAccess, failing the operations the scenario host was told to.
+type faultLedgerStateAccess struct {
+	inner ledgerstate.LedgerStateAccess
+	take  func(component, op string) (string, bool)
+}
+
+func (f faultLedgerStateAccess) Record(rc fwra.Context) {
+	f.inner.Record(rc)
+}
+
 // buildOrderManager builds the OrderManager a scenario drives, once per test.
 func buildOrderManager(s *subject) order.OrderManager {
 	return memoize(s, "orderManager", func() order.OrderManager {
-		m := order.NewOrderManager(s.temporal(), buildOrderStateAccess(s), buildPricingEngine(s), 3, time.Duration(20000000000), false, ":8080")
+		m := order.NewOrderManager(s.temporal(), faultAccess{inner: buildOrderStateAccess(s), take: s.h.TakeFault}, buildPricingEngine(s), 3, time.Duration(20000000000), false, ":8080")
 		w := worker.New(s.temporal(), order.TaskQueue, worker.Options{})
 		order.RegisterManagerWorker(w, m)
 		if err := w.Start(); err != nil {
@@ -275,9 +363,11 @@ func buildOrderManager(s *subject) order.OrderManager {
 
 // NewOrderManager builds the real OrderManager the scenario drives: the generated component over the
 // substrates the scenario host booted. A test's constructors share their components.
+// The instance fails the operations the scenario registered with failNext.
 func NewOrderManager(t *testing.T, h *scenariohost.Host) order.OrderManager {
 	t.Helper()
-	return buildOrderManager(subjectFor(t, h))
+	s := subjectFor(t, h)
+	return faultOrderManager{inner: buildOrderManager(s), take: s.h.TakeFault}
 }
 
 // nullOrderManager wraps a OrderManager, answering the operations it was told to with their zero result.
@@ -301,6 +391,20 @@ func (n nullOrderManager) PlaceOrder(rc fwm.Context, p0 order.Order) (order.Orde
 	return zero, nil
 }
 
+// faultOrderManager wraps a OrderManager, failing the operations the scenario host was told to.
+type faultOrderManager struct {
+	inner order.OrderManager
+	take  func(component, op string) (string, bool)
+}
+
+func (f faultOrderManager) PlaceOrder(rc fwm.Context, p0 order.Order) (order.Order, error) {
+	if code, ok := f.take("orderManager", "PlaceOrder"); ok {
+		var zero order.Order
+		return zero, faultError(code)
+	}
+	return f.inner.PlaceOrder(rc, p0)
+}
+
 // buildOrderStateAccess builds the Access a scenario drives, once per test.
 func buildOrderStateAccess(s *subject) orderstate.Access {
 	return memoize(s, "orderStateAccess", func() orderstate.Access {
@@ -310,9 +414,11 @@ func buildOrderStateAccess(s *subject) orderstate.Access {
 
 // NewAccess builds the real Access the scenario drives: the generated component over the
 // substrates the scenario host booted. A test's constructors share their components.
+// The instance fails the operations the scenario registered with failNext.
 func NewAccess(t *testing.T, h *scenariohost.Host) orderstate.Access {
 	t.Helper()
-	return buildOrderStateAccess(subjectFor(t, h))
+	s := subjectFor(t, h)
+	return faultAccess{inner: buildOrderStateAccess(s), take: s.h.TakeFault}
 }
 
 // nullAccess wraps a Access, answering the operations it was told to with their zero result.
@@ -381,6 +487,67 @@ func (n nullAccess) ReceiptForOrder(rc fwra.Context, p0 orderstate.OrderID) (ord
 	}
 	var zero orderstate.OrderReceipt
 	return zero, nil
+}
+
+// faultAccess wraps a Access, failing the operations the scenario host was told to.
+type faultAccess struct {
+	inner orderstate.Access
+	take  func(component, op string) (string, bool)
+}
+
+func (f faultAccess) ReadOrder(rc fwra.Context, p0 orderstate.OrderID) (orderstate.Order, error) {
+	if code, ok := f.take("orderStateAccess", "ReadOrder"); ok {
+		var zero orderstate.Order
+		return zero, raFaultError(code)
+	}
+	return f.inner.ReadOrder(rc, p0)
+}
+
+func (f faultAccess) PutOrder(rc fwra.Context, p0 orderstate.OrderID, p1 orderstate.Version, p2 orderstate.Order) (orderstate.Version, error) {
+	if code, ok := f.take("orderStateAccess", "PutOrder"); ok {
+		var zero orderstate.Version
+		return zero, raFaultError(code)
+	}
+	return f.inner.PutOrder(rc, p0, p1, p2)
+}
+
+func (f faultAccess) CancelOrder(rc fwra.Context, p0 orderstate.OrderID, p1 orderstate.Version, p2 string) (orderstate.Version, error) {
+	if code, ok := f.take("orderStateAccess", "CancelOrder"); ok {
+		var zero orderstate.Version
+		return zero, raFaultError(code)
+	}
+	return f.inner.CancelOrder(rc, p0, p1, p2)
+}
+
+func (f faultAccess) ArchiveOrder(rc fwra.Context, p0 orderstate.OrderID, p1 orderstate.Version, p2 fwra.IdempotencyKey) (orderstate.Version, error) {
+	if code, ok := f.take("orderStateAccess", "ArchiveOrder"); ok {
+		var zero orderstate.Version
+		return zero, raFaultError(code)
+	}
+	return f.inner.ArchiveOrder(rc, p0, p1, p2)
+}
+
+func (f faultAccess) ChargeOrder(rc fwra.Context, p0 orderstate.OrderID, p1 int64, p2 fwra.IdempotencyKey) (orderstate.Version, error) {
+	if code, ok := f.take("orderStateAccess", "ChargeOrder"); ok {
+		var zero orderstate.Version
+		return zero, raFaultError(code)
+	}
+	return f.inner.ChargeOrder(rc, p0, p1, p2)
+}
+
+func (f faultAccess) PurgeOrder(rc fwra.Context, p0 orderstate.OrderID) error {
+	if code, ok := f.take("orderStateAccess", "PurgeOrder"); ok {
+		return raFaultError(code)
+	}
+	return f.inner.PurgeOrder(rc, p0)
+}
+
+func (f faultAccess) ReceiptForOrder(rc fwra.Context, p0 orderstate.OrderID) (orderstate.OrderReceipt, error) {
+	if code, ok := f.take("orderStateAccess", "ReceiptForOrder"); ok {
+		var zero orderstate.OrderReceipt
+		return zero, raFaultError(code)
+	}
+	return f.inner.ReceiptForOrder(rc, p0)
 }
 
 // buildPricingEngine builds the PricingEngine a scenario drives, once per test.

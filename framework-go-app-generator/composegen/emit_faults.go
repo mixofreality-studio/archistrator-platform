@@ -27,7 +27,7 @@ func emitFaults(m *projectmodel.Model, r *resolved) ([]byte, error) {
 		}
 		g.imp.add(mc.importPath, importAliasFor(mc.importPath, mc.alias))
 		comp := scenarioComp{key: mc.key, iface: mc.iface, alias: mc.alias, importPath: mc.importPath, contract: c}
-		if err := g.emitFault(comp); err != nil {
+		if err := g.emitFault(comp, "fwm.Context", "faultError"); err != nil {
 			return nil, err
 		}
 	}
@@ -52,15 +52,15 @@ func emitFaults(m *projectmodel.Model, r *resolved) ([]byte, error) {
 	return src, nil
 }
 
-// emitFault renders the fault<Iface> wrapper of one Manager: every operation that can return an
-// error asks the host first; the rest pass through.
-func (g *scenarioGen) emitFault(comp scenarioComp) error {
+// emitFault renders the fault<Iface> wrapper of one component: every operation that can return an
+// error asks the host first and answers a registered fault with errFn(code); the rest pass through.
+// ctxType is the layer's call Context (fwm.Context, fwra.Context).
+func (g *scenarioGen) emitFault(comp scenarioComp, ctxType, errFn string) error {
 	iface, typ := comp.iface, comp.alias+"."+comp.iface
-	ctxType := "fwm.Context"
 	fmt.Fprintf(&g.body, "// fault%s wraps a %s, failing the operations the scenario host was told to.\n", iface, iface)
 	fmt.Fprintf(&g.body, "type fault%s struct {\n\tinner %s\n\ttake  func(component, op string) (string, bool)\n}\n\n", iface, typ)
 	for _, op := range comp.contract.Doc.Interface.Operations {
-		if err := g.emitFaultMethod(comp, op, ctxType); err != nil {
+		if err := g.emitFaultMethod(comp, op, ctxType, errFn); err != nil {
 			return err
 		}
 	}
@@ -68,7 +68,7 @@ func (g *scenarioGen) emitFault(comp scenarioComp) error {
 }
 
 // emitFaultMethod renders one wrapper method.
-func (g *scenarioGen) emitFaultMethod(comp scenarioComp, op projectmodel.Operation, ctxType string) error {
+func (g *scenarioGen) emitFaultMethod(comp scenarioComp, op projectmodel.Operation, ctxType, errFn string) error {
 	params := []string{"rc " + ctxType}
 	args := []string{"rc"}
 	for i, p := range op.Params {
@@ -90,10 +90,10 @@ func (g *scenarioGen) emitFaultMethod(comp scenarioComp, op projectmodel.Operati
 	switch {
 	case op.Error && op.Result != nil:
 		t := scenarioGoType(op.Result, false, comp.alias)
-		fmt.Fprintf(&g.body, "\tif code, ok := f.take(%q, %q); ok {\n\t\tvar zero %s\n\t\treturn zero, faultError(code)\n\t}\n", comp.key, op.Name, t)
+		fmt.Fprintf(&g.body, "\tif code, ok := f.take(%q, %q); ok {\n\t\tvar zero %s\n\t\treturn zero, %s(code)\n\t}\n", comp.key, op.Name, t, errFn)
 		fmt.Fprintf(&g.body, "\treturn %s\n}\n\n", call)
 	case op.Error:
-		fmt.Fprintf(&g.body, "\tif code, ok := f.take(%q, %q); ok {\n\t\treturn faultError(code)\n\t}\n", comp.key, op.Name)
+		fmt.Fprintf(&g.body, "\tif code, ok := f.take(%q, %q); ok {\n\t\treturn %s(code)\n\t}\n", comp.key, op.Name, errFn)
 		fmt.Fprintf(&g.body, "\treturn %s\n}\n\n", call)
 	case ret == "":
 		fmt.Fprintf(&g.body, "\t%s\n}\n\n", call)
@@ -123,7 +123,9 @@ func applyFaultsSource(r *resolved) string {
 	return b.String()
 }
 
-const faultsSource = `// faultTimeout bounds one question to the scenario host.
+const faultsSource = faultTakerSource + managerFaultSource
+
+const faultTakerSource = `// faultTimeout bounds one question to the scenario host.
 const faultTimeout = 2 * time.Second
 
 // faultTaker asks the scenario host at url whether the next call of (component, op) was told to
@@ -155,7 +157,9 @@ func faultTaker(base string) func(component, op string) (string, bool) {
 	}
 }
 
-// faultKinds is the Manager error kind of each error code a plan may name: the kind's own name or the
+`
+
+const managerFaultSource = `// faultKinds is the Manager error kind of each error code a plan may name: the kind's own name or the
 // wire code a generated handler answers it with. A code of no kind is an infrastructure failure.
 var faultKinds = map[string]fwm.Kind{
 	"ContractMisuse":     fwm.ContractMisuse,
