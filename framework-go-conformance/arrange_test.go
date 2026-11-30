@@ -313,10 +313,20 @@ func TestGoScenario_FailNextIsTakenOrFailsTheTest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The build carries the harvested bodies, as acceptanceBuild does: add-a-todo-P1 seeds a todo through
+	// the Manager before the fault is armed, and the null bodies of a plain RunChain build return empty
+	// values there, so the scenario would fail at its seeding call and never reach the fault. No browser
+	// is needed, so Playwright is not seated.
+	impl, err := FixtureImpl("todomvc")
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
-	buildFixture(t, dir)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
+	if _, err := RunChainOn(ctx, "todomvc", raw, dir, WithImpl(impl)); err != nil {
+		t.Fatalf("RunChain (harvested bodies): %v", err)
+	}
 
 	t.Run("a fault on an op the path calls is taken", func(t *testing.T) {
 		regenerate(t, ctx, dir, withGoFailNext(t, raw, failNextAccess("RecordTodo"), true))
