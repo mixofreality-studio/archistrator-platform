@@ -52,6 +52,16 @@ func TestTestPlanAndContractPromptsCarryTheirRules(t *testing.T) {
 		{testEngineer, "carries none `[TP-ARRANGE]`"},
 		{serviceTestPlan, "build the state with `seedResource`"},
 		{frontendTestPlan, "build the state with `seedResource`"},
+		// failNext never targets an Engine: it runs inline in workflow code, so the fault cannot replay (ISS-038-1).
+		{serviceTestPlan, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},
+		{frontendTestPlan, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},
+		{testEngineer, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},
+		{serviceTestPlan, "`failNext` targets a ResourceAccess, a Utility reached through an activity, or a Manager"},
+		{frontendTestPlan, "`failNext` targets a ResourceAccess, a Utility reached through an activity, or a Manager"},
+		{testEngineer, "`failNext` targets a ResourceAccess, a Utility reached through an activity, or a Manager"},
+		{serviceTestPlan, "report the design defect upstream instead of planning it"},
+		{frontendTestPlan, "report the design defect upstream instead of planning it"},
+		{testEngineer, "report the design defect upstream instead of planning it"},
 		// The contract's layer rules: FIX-019.
 		{contractSkill, `never reason "total, so no error"`},
 		{detailedDesign, "declares `error: true`"},

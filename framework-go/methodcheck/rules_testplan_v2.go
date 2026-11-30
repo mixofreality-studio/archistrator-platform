@@ -360,7 +360,9 @@ func schemaItems(node json.RawMessage, defs map[string]json.RawMessage) (json.Ra
 
 // arrangeFindings is TP-ARRANGE over a binding's setup: a contract call names a designed
 // operation with well-typed arguments and refs and, into a Manager or a Client, the plan
-// principal it runs as (an `as`; any other layer carries none), a failNext names a designed operation, a
+// principal it runs as (an `as`; any other layer carries none), a failNext names a designed operation
+// of a ResourceAccess, a Utility or a Manager (never an Engine: it runs inline in the Manager's
+// workflow code, so a one-shot fault cannot survive replay), a
 // clock advance is a Go duration, a seed names a Resource component and carries a fixture
 // DecodeResourceSeed admits (a postgres, github or gitRepo seed). A contract call that
 // performs one of the scenario's own stimuli on the plan's component is TP-HOOK: the test
@@ -383,9 +385,7 @@ func (sc tpScope) arrangeOne(a ArrangeCall, section string) []Finding {
 			return []Finding{tpFinding(ruleTPArrange, sc.l, "%s: advanceClock %q is not a Go duration (for example 90s, 5m, 36h)", section, v.Duration)}
 		}
 	case FailNext:
-		if _, op := findContract(sc.p, v.Component); !opExists(op, v.Operation) {
-			return []Finding{tpFinding(ruleTPArrange, sc.l, "%s: failNext %s.%s is not a designed operation", section, v.Component, v.Operation)}
-		}
+		return sc.failNextFindings(v, section)
 	case SeedResource:
 		if !sc.isResource(v.Resource) {
 			return []Finding{tpFinding(ruleTPArrange, sc.l, "%s: seedResource %q names no Resource component of the system", section, v.Resource)}
@@ -393,6 +393,20 @@ func (sc tpScope) arrangeOne(a ArrangeCall, section string) []Finding {
 		if _, err := v.Seed(); err != nil {
 			return []Finding{tpFinding(ruleTPArrange, sc.l, "%s: seedResource %q fixture is refused: %v; the fixture is exactly one of %s", section, v.Resource, err, ResourceSeedShapes)}
 		}
+	}
+	return nil
+}
+
+// failNextFindings checks one failNext: a designed operation, and not an Engine's.
+func (sc tpScope) failNextFindings(v FailNext, section string) []Finding {
+	contract, op := findContract(sc.p, v.Component)
+	if !opExists(op, v.Operation) {
+		return []Finding{tpFinding(ruleTPArrange, sc.l, "%s: failNext %s.%s is not a designed operation", section, v.Component, v.Operation)}
+	}
+	if layer, _ := sc.calleeLayer(v.Component, contract); strings.EqualFold(layer, layerEngine) {
+		return []Finding{tpFinding(ruleTPArrange, sc.l,
+			"%s: failNext %s.%s targets an Engine: an Engine runs inline in the Manager's workflow code, so an arranged fault cannot be replayed; failNext targets a ResourceAccess, a Utility reached through an activity, or a Manager. Drive the branch with an input the Engine decides on; if no designed input can reach it, the branch is an upstream design defect to report, not a plan to write",
+			section, v.Component, v.Operation)}
 	}
 	return nil
 }

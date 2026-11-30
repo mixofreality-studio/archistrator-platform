@@ -94,7 +94,7 @@ or a Phase-1/2 slot. A perf *rig* still goes through `recordTestingState`
 
 **CAN:** bind the service/frontend scenarios; build a performance rig when a
 justified additive calls for one; state fault injection and clock control as typed `arrange`
-calls (`failNext`, `advanceClock`); flag untestable contracts back to the
+calls (`failNext`, `advanceClock`); `failNext` targets a ResourceAccess, a Utility reached through an activity, or a Manager, never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed); an Engine-verdict branch is driven by the input the Engine decides on, and when no designed input reaches it, report the design defect upstream instead of planning it `[TP-ARRANGE]`. Flag untestable contracts back to the
 senior-developer.
 **CANNOT:** invent, add or drop scenarios (they derive from the use cases);
 change the committed `.systemDesign` architecture artifact; design component

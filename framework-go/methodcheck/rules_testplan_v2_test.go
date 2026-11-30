@@ -510,3 +510,46 @@ func TestTPArrange_ReachedThroughValidateProjectJSON(t *testing.T) {
 		t.Fatalf("a Manager arrange with no as is one TP-ARRANGE finding through ValidateProjectJSON, got %d:\n%s", n, dumpFindings(fs))
 	}
 }
+
+func TestTP_Arrange_FailNextRefusesEngine(t *testing.T) {
+	engineContract := func(layer string) ServiceContract {
+		return ServiceContract{
+			Component: "pricingEngine", Layer: layer,
+			Interface: ContractInterface{Name: "PricingEngine", Layer: layer, Operations: []ContractOperation{{Name: "Price", Params: []ContractParam{}}}},
+		}
+	}
+	setup := func(t *testing.T, withComponent bool) (Project, *ScenarioBinding) {
+		p := loadProject(t, "tp2_clean.json")
+		sys, _, err := p.system()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sys.Components = append(sys.Components, Component{ID: "order-db", Name: "OrderDB", Kind: kindResourceAccess, Layer: layerResourceAccess})
+		if withComponent {
+			sys.Components = append(sys.Components, Component{ID: "pricing-engine", Name: "PricingEngine", Kind: kindEngine, Layer: layerEngine})
+		}
+		p = withSystem(t, p, sys)
+		p.ServiceContracts["pricingEngine"] = engineContract("Engine")
+		p.ServiceContracts["orderAccess"] = ServiceContract{
+			Component: "orderAccess", Layer: "ResourceAccess",
+			Interface: ContractInterface{Name: "OrderAccess", Layer: "ResourceAccess", Operations: []ContractOperation{{Name: "Load", Params: []ContractParam{}}}},
+		}
+		return p, binding(t, p, "billingManager", "process-order-P2")
+	}
+	for _, withComponent := range []bool{true, false} {
+		p, b := setup(t, withComponent)
+		b.Arrange = []ArrangeCall{FailNext{Component: "pricingEngine", Operation: "Price", ErrorCode: "Boom"}}
+		fs := runTP(t, p)
+		wantRules(t, fs, ruleTPArrange, 1)
+		for _, f := range fs {
+			if f.RuleID == ruleTPArrange && (!strings.Contains(f.Message, "pricingEngine") || !strings.Contains(f.Message, "Engine")) {
+				t.Errorf("withComponent=%v: finding must name the component and Engine: %s", withComponent, f.Message)
+			}
+		}
+	}
+	p, b := setup(t, true)
+	b.Arrange = []ArrangeCall{FailNext{Component: "orderAccess", Operation: "Load", ErrorCode: "Boom"}}
+	wantRules(t, runTP(t, p), ruleTPArrange, 0)
+	b.Arrange = []ArrangeCall{FailNext{Component: "orderManager", Operation: "PlaceOrder", ErrorCode: "Boom"}}
+	wantRules(t, runTP(t, p), ruleTPArrange, 0)
+}
