@@ -92,21 +92,35 @@ func (h *Host) advanceClock(d time.Duration) (undo func(), err error) {
 
 // FailNext registers a one-shot fault: the next call of component's op fails
 // with errorCode. Faults on one (component, op) fire in registration order, one
-// per call; whatever t registered and nothing consumed is dropped when t ends.
-// The generated constructors wrap every component with an interceptor that asks
-// TakeFault before each call.
+// per call.
+//
+// A fault is honoured only where a seam asks TakeFault: the fault wrappers of
+// the generated scenariocompose package (every Manager built by New<Iface>, and
+// every ResourceAccess and Utility built by New<Iface> or handed to a Manager's
+// activity worker), and, over HTTP, the web Managers of faults.gen.go. An Engine
+// has no seam (TP-ARRANGE refuses it), and neither does Workflows().
+//
+// A fault nothing took by the time t ends FAILS t, naming the component, the
+// operation and the error code: either the harness has no seam there or the
+// path the scenario drove never reached it. It is still dropped, so it cannot
+// leak into the next scenario.
 func (h *Host) FailNext(t *testing.T, component, op, errorCode string) {
 	t.Helper()
 	undo, err := h.failNext(component, op, errorCode)
 	if err != nil {
 		t.Fatalf("scenariohost: FailNext: %v", err)
 	}
-	t.Cleanup(undo)
+	t.Cleanup(func() {
+		if undo() {
+			t.Errorf("scenariohost: failNext %s.%s (%s) was arranged but no call took it: the harness has no fault seam there or the path never reached it", component, op, errorCode)
+		}
+	})
 }
 
 // failNext is FailNext without a testing.T (the arrange server's core): it registers the fault and
-// returns what drops it if nothing consumed it.
-func (h *Host) failNext(component, op, errorCode string) (undo func(), err error) {
+// returns what drops it. The returned func reports whether the fault was still pending, that is,
+// whether no call took it.
+func (h *Host) failNext(component, op, errorCode string) (drop func() (pending bool), err error) {
 	if component == "" || op == "" || errorCode == "" {
 		return nil, fmt.Errorf("needs a component, an operation and an error code (got %q, %q, %q)", component, op, errorCode)
 	}
@@ -115,16 +129,21 @@ func (h *Host) failNext(component, op, errorCode string) (undo func(), err error
 	id := h.arrange.nextFaultID
 	h.arrange.faults = append(h.arrange.faults, fault{id: id, component: component, op: op, errorCode: errorCode})
 	h.arrange.mu.Unlock()
-	return func() {
+	return func() bool {
 		h.arrange.mu.Lock()
 		defer h.arrange.mu.Unlock()
+		n := len(h.arrange.faults)
 		h.arrange.faults = slices.DeleteFunc(h.arrange.faults, func(f fault) bool { return f.id == id })
+		return len(h.arrange.faults) < n
 	}, nil
 }
 
 // TakeFault consumes the oldest fault registered for (component, op) and
-// returns its error code; ok is false when none is pending. It is the fault
-// interceptor's half of FailNext.
+// returns its error code; ok is false when none is pending. It is the half of
+// FailNext a fault seam calls before each operation: scenariocompose's Manager,
+// ResourceAccess and Utility wrappers, and over HTTP the faults.gen.go of the web
+// Managers (GET /faults/take). An Engine has no seam. A fault no seam takes
+// fails the test that arranged it.
 func (h *Host) TakeFault(component, op string) (errorCode string, ok bool) {
 	h.arrange.mu.Lock()
 	defer h.arrange.mu.Unlock()

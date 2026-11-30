@@ -70,6 +70,10 @@ func TestFailNext_OneShot(t *testing.T) {
 		if _, ok := h.TakeFault("otherManager", "AddTodo"); ok {
 			t.Error("a fault registered for todoManager fired on otherManager")
 		}
+		// Take it, so the scenario ends with nothing unconsumed.
+		if _, ok := h.TakeFault("todoManager", "AddTodo"); !ok {
+			t.Error("the fault registered for AddTodo was not there to take")
+		}
 	})
 
 	t.Run("queued faults fire in order", func(t *testing.T) {
@@ -96,6 +100,36 @@ func TestFailNext_RefusesIncomplete(t *testing.T) {
 	out := runSubprocess(t, "TestFailNext_RefusesIncomplete", "failnext-empty")
 	if !strings.Contains(out, "FailNext") {
 		t.Errorf("an empty operation must fail the test, got:\n%s", out)
+	}
+}
+
+// A fault nothing took fails the test, naming the component, the operation and that no call took it:
+// the arranged failure was never reached, which is not component behaviour.
+func TestFailNext_UnconsumedFailsTheTest(t *testing.T) {
+	if os.Getenv("AIARCH_SUBPROCESS") == "failnext-unconsumed" {
+		(&Host{}).FailNext(t, "todoListAccess", "AppendTodo", "Infrastructure")
+		return
+	}
+	out := runSubprocess(t, "TestFailNext_UnconsumedFailsTheTest", "failnext-unconsumed")
+	for _, want := range []string{"todoListAccess.AppendTodo", "Infrastructure", "no call took it"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("an unconsumed failNext must fail the test naming %q, got:\n%s", want, out)
+		}
+	}
+}
+
+// A fault a call took is consumed: the test passes and nothing is left pending.
+func TestFailNext_ConsumedPasses(t *testing.T) {
+	h := &Host{}
+	t.Run("scenario", func(t *testing.T) {
+		h.FailNext(t, "todoListAccess", "AppendTodo", "Infrastructure")
+		if code, ok := h.TakeFault("todoListAccess", "AppendTodo"); !ok || code != "Infrastructure" {
+			t.Fatalf("TakeFault = %q, %v; want Infrastructure, true", code, ok)
+		}
+	})
+	// t.Run reports a failed subtest to its parent, so reaching here with t unfailed is the proof.
+	if t.Failed() {
+		t.Fatal("a consumed failNext failed the test")
 	}
 }
 

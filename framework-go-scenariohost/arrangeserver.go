@@ -151,7 +151,10 @@ func (a *arrangeHandler) failNext(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad body: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	a.keep(undo)
+	// Over HTTP the web Managers of faults.gen.go take the fault (GET /faults/take), so an untaken
+	// one is only dropped when the server closes: unlike Host.FailNext it does not fail anything,
+	// because the server has no testing.T to fail.
+	a.keep(func() { undo() })
 	w.WriteHeader(http.StatusOK)
 }
 

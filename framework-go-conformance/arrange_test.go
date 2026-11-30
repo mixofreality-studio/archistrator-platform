@@ -241,3 +241,98 @@ func TestPlaywright_ArrangeFailNextRoundTrip(t *testing.T) {
 		t.Errorf("the runs left docker resources behind: %v", left)
 	}
 }
+
+// goScenario is the generated Go test of the listManager binding the FailNext proof arranges on
+// (add-a-todo-P1: AddTodo, whose workflow reaches todoListAccess.RecordTodo and RecallList, never
+// PurgeCompleted), and goScenarioPkg the package it is generated into.
+const (
+	goScenario    = "TestScenario_add_a_todo_P1"
+	goScenarioPkg = "./internal/manager/list"
+)
+
+// failNextAccess is the arrange that makes the next call of todoListAccess's op fail as Infrastructure.
+func failNextAccess(op string) map[string]any {
+	return map[string]any{"kind": "failNext", "model": map[string]any{
+		"component": "todoListAccess", "operation": op, "errorCode": "Infrastructure",
+	}}
+}
+
+// withGoFailNext is the fixture's project.json with failNext appended to the arrange of the listManager
+// binding of arrangeScenario (after its seeding calls, so no seeding call takes the fault). When
+// refused, the binding's step expects the Manager's mapped error and nothing else: a failed AddTodo
+// answers no result and its probes of the stored list no longer apply.
+func withGoFailNext(t *testing.T, raw []byte, fault map[string]any, refused bool) []byte {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	plan := dig(t, doc, "phaseArtifacts", "testPlan", "listManager")
+	bindings, _ := plan["bindings"].([]any)
+	for _, b := range bindings {
+		bm, _ := b.(map[string]any)
+		if bm["scenario"] != arrangeScenario {
+			continue
+		}
+		arrange, _ := bm["arrange"].([]any)
+		bm["arrange"] = append(arrange, fault)
+		if refused {
+			steps, _ := bm["steps"].([]any)
+			step, _ := steps[0].(map[string]any)
+			step["expect"] = refusedExpect
+			step["probes"] = []any{}
+		}
+		out, err := json.MarshalIndent(doc, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	t.Fatalf("the fixture's listManager plan has no %s binding", arrangeScenario)
+	return nil
+}
+
+// goTest runs the generated scenario test in the built app: whether it passed, and its output.
+func goTest(t *testing.T, ctx context.Context, dir string) (bool, string) {
+	t.Helper()
+	out, err := run(t, ctx, dir, "go", "test", "-p", "1", "-count=1", "-run", "^"+goScenario+"$", goScenarioPkg)
+	return err == nil, out
+}
+
+// A Go scenario's failNext reaches the component through the fault wrappers of scenariocompose, and a
+// fault no call takes fails the test instead of passing silently (ISS-038-2). Over the built todomvc
+// app, the listManager binding add-a-todo-P1 is regenerated twice:
+//
+//   - failNext{todoListAccess, RecordTodo, Infrastructure}, the op AddTodo's workflow calls, with the
+//     step expecting the Manager's mapped error (Infrastructure): the test PASSES, so the fault
+//     reached the ResourceAccess and the Manager mapped it;
+//   - failNext{todoListAccess, PurgeCompleted, Infrastructure}, an op that path never calls, with the
+//     step expecting the normal outcome: the test FAILS, saying that no call took the fault.
+func TestGoScenario_FailNextIsTakenOrFailsTheTest(t *testing.T) {
+	raw, err := Fixture("todomvc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	buildFixture(t, dir)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+
+	t.Run("a fault on an op the path calls is taken", func(t *testing.T) {
+		regenerate(t, ctx, dir, withGoFailNext(t, raw, failNextAccess("RecordTodo"), true))
+		if ok, out := goTest(t, ctx, dir); !ok {
+			t.Fatalf("the scenario with failNext on todoListAccess.RecordTodo did not pass: the fault did not reach the ResourceAccess\n%s", out)
+		}
+	})
+
+	t.Run("a fault on an op the path never calls fails the test", func(t *testing.T) {
+		regenerate(t, ctx, dir, withGoFailNext(t, raw, failNextAccess("PurgeCompleted"), false))
+		ok, out := goTest(t, ctx, dir)
+		if ok {
+			t.Fatalf("the scenario passed with a failNext nothing took:\n%s", out)
+		}
+		if !strings.Contains(out, "no call took it") || !strings.Contains(out, "todoListAccess.PurgeCompleted") {
+			t.Errorf("the scenario failed, but not naming the untaken fault (todoListAccess.PurgeCompleted, no call took it):\n%s", out)
+		}
+	})
+}
