@@ -368,7 +368,7 @@ var rulePrerequisites = func() map[RuleID][]Prerequisite {
 	// ---- service contracts (construction): the derived scenarios against the contract surface ----
 	add(onContracts,
 		ruleSCNUnaddressed, ruleSCNActorPathClient,
-		ruleTPOpReached, ruleTPOpObservable, ruleTPClientContracted, ruleTPLabelOp, ruleTPClientOps, ruleClientMachineMirror)
+		ruleTPOpReached, ruleTPOpObservable, ruleTPOpDistinguishable, ruleTPClientContracted, ruleTPLabelOp, ruleTPClientOps, ruleClientMachineMirror)
 
 	// ---- UI designs ----
 	add(onUIDesign, ruleUIDRole, ruleUIDName, ruleUIDIDUnique, ruleUIDWithin, ruleUIDRoute)

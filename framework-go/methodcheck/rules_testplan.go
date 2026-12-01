@@ -40,7 +40,10 @@ const (
 	// ruleTPOpObservable is the design-time twin of TP-STATE: a ResourceAccess op whose
 	// scenario expects outputs, with no op anywhere that could prove them.
 	ruleTPOpObservable RuleID = "TP-OP-OBSERVABLE"
-	ruleTPSkip         RuleID = "TP-SKIP"
+	// ruleTPOpDistinguishable is the design-time twin of TP-NULL-SATISFIED c3: a read-only op
+	// whose answer alone decides a scenario's branch, with a zero result that is a valid answer.
+	ruleTPOpDistinguishable RuleID = "TP-OP-DISTINGUISHABLE"
+	ruleTPSkip              RuleID = "TP-SKIP"
 	// ruleTPClientOps holds a browser surface's contract family to the ops its labels derive.
 	ruleTPClientOps RuleID = "TP-CLIENT-OPS"
 	// ruleTPLabelOp refuses a "|" alternative that names no op of a contracted callee.
@@ -59,6 +62,7 @@ type opLookup func(name string) (ContractOperation, bool)
 func testPlanFindings(p Project, all []scenario.Scenario) []Finding {
 	out := opReachedFindings(p, all)
 	out = append(out, opObservableFindings(p, all)...)
+	out = append(out, opDistinguishableFindings(p, all)...)
 	out = append(out, clientContractFindings(p)...)
 	out = append(out, uiDesignRecordFindings(p)...)
 	if p.PhaseArtifacts == nil {

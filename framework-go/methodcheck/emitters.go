@@ -90,7 +90,7 @@ func emittedRuleIDs() map[RuleID]bool {
 
 		// ---- Per-component test plans (rules_testplan.go) ----
 		ruleTPKey, ruleTPBound, ruleTPStep, ruleTPStepOp, ruleTPArgName, ruleTPArgType,
-		ruleTPExpect, ruleTPProbe, ruleTPState, ruleTPOpReached, ruleTPOpObservable, ruleTPSkip,
+		ruleTPExpect, ruleTPProbe, ruleTPState, ruleTPOpReached, ruleTPOpObservable, ruleTPOpDistinguishable, ruleTPSkip,
 		ruleTPHook, ruleTPExpectRequired, ruleTPArgRef, ruleTPArrange, ruleTPActorObserved, ruleTPPrincipal,
 		ruleTPClientOps, ruleTPLabelOp, ruleClientMachineMirror,
 		ruleTPProbeSelf, ruleTPProbePolling, ruleTPPrincipalDelegation, ruleTPExpectZero, ruleTPNullSatisfied, ruleTPFalsifiable,
