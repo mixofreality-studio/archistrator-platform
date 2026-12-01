@@ -133,7 +133,7 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 		cmd("service-test-plan"): {
 			"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-ARG-REF", "TP-ARRANGE", "TP-PROBE", "TP-STATE",
 			"TP-ACTOR-OBSERVED", "TP-PRINCIPAL", "vacuous",
-			"TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", "onBehalfOf", "read-only", readOnlyZeroPhrase, "contract error code",
+			"TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", "onBehalfOf", "read-only", readOnlyZeroPhrase, "contract error code", "TP-OP-DISTINGUISHABLE", "contract defect for detailedDesign",
 			`{"kind":"postgres","model":{"sql":"..."}}`, `{"kind":"github","model":{"owner"`, `{"kind":"gitRepo","model":{"branch"`, "never the domain's own JSON",
 		},
 		cmd("frontend-test-plan"): {
@@ -166,15 +166,19 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 		cmd("core-use-cases-draft"):                         {"UC-OUTCOME-TO-ASKER"},
 		".claude/skills/the-method-core-use-cases/SKILL.md": {"UC-OUTCOME-TO-ASKER"},
 		".claude/skills/the-method-architecture/SKILL.md":   {"UC-LANE-RESOLVES", "UC-OUTCOME-AT-ASKING-SURFACE", "SYS-RESOURCE-UNREAD", "SYS-LEAF-UNOBSERVED", "read verb"},
-		".claude/skills/the-method-testing/SKILL.md":        {"writes no test code", "ARCH-TEST-COMPOSE", "TP-DISCRIMINATE", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-STATE", readOnlyZeroPhrase, "contract error code"},
+		".claude/skills/the-method-testing/SKILL.md":        {"writes no test code", "ARCH-TEST-COMPOSE", "TP-DISCRIMINATE", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-STATE", readOnlyZeroPhrase, "contract error code", "TP-OP-DISTINGUISHABLE", "contract defect for detailedDesign"},
 		".claude/skills/the-method-review-routing/SKILL.md": {"TP-HOOK", "vacuous"},
-		".claude/agents/test-engineer.md":                   {"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", readOnlyZeroPhrase, "contract error code"},
+		".claude/agents/test-engineer.md":                   {"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", readOnlyZeroPhrase, "contract error code", "TP-OP-DISTINGUISHABLE", "contract defect for detailedDesign"},
 	} {
 		body := string(files[path])
 		for _, want := range wants {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s does not cite %q", path, want)
 			}
+		}
+		// TP-STEP fixes the steps to the projected stimuli: no surface may tell a plan to add one.
+		if strings.Contains(body, "add a step of") {
+			t.Errorf("%s tells the plan to add a step; TP-STEP refuses an extra step", path)
 		}
 	}
 }

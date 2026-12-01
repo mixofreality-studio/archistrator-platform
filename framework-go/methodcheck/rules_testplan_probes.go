@@ -379,15 +379,36 @@ func (sc tpScope) nullSatisfiedOp(b ScenarioBinding, name string) (Finding, bool
 // calls and own-component probes, and the scenario asserts their expectations, so an arrange call or probe
 // of the operation expecting an error or a result the zero does not satisfy fails the null run (it is
 // killed, not a survivor) and exempts the operation; one with an empty or zero-satisfied expectation does
-// not.
+// not. The remedy is in-plan only, never an extra step (TP-STEP fixes one step per projected stimulus):
+// bind an existing step of the operation to inputs whose answer is non-zero, ref its answer from a later
+// step or probe input, or add an own-component arrange call or probe the null fails. When every step of
+// the binding calls the operation and the branch fixes its answer to zero, no binding cures it, and the
+// message says it is a contract defect for detailedDesign [TP-OP-DISTINGUISHABLE].
 func (sc tpScope) nullSatisfiedRead(b ScenarioBinding, name string, op ContractOperation) (Finding, bool) {
 	_, seqs, zero := sc.zeroCalls(b.Steps, name, op)
 	if !zero || stepsRefd(b.Steps, seqs) || sc.killedByNullOutsideSteps(b, name, op) {
 		return Finding{}, false
 	}
-	return tpFinding(ruleTPNullSatisfied, sc.l,
-		"%s %s: %s (steps %v) is satisfied by a null subject: it is read-only and every call expects its zero result (c3); add a step of %s whose contract answer is non-zero (a permitted read for the owner, non-blank wording, a list with an incomplete todo), or model the refusal as a contract error code so the null's nil error is distinguishable",
-		sc.comp, sc.scenario, name, seqs, name), true
+	msg := "%s %s: %s (steps %v) is satisfied by a null subject: it is read-only and every call expects its zero result (c3); " +
+		"adding a step is no cure: TP-STEP binds one step per projected stimulus; bind an existing step of %s to inputs whose contract answer is non-zero " +
+		"(a permitted read for the owner, non-blank wording, a list with an incomplete todo); ref its answer from a later step's or probe's input; " +
+		"or add an own-component arrange call or probe of %s whose expectation the null fails (a non-zero answer or an error)"
+	if allStepsCall(b.Steps, name) {
+		msg += ". If the scenario's branch fixes the answer to the zero result, no binding cures it: that is a contract defect for detailedDesign [TP-OP-DISTINGUISHABLE] " +
+			"(an outcome enum with no empty member, or the refusal as a contract error code), not the plan's to fix"
+	}
+	return tpFinding(ruleTPNullSatisfied, sc.l, msg, sc.comp, sc.scenario, name, seqs, name, name), true
+}
+
+// allStepsCall reports whether every step of the binding calls name: under TP-STEP, every projected
+// stimulus is that read, so the plan has no other step to bind.
+func allStepsCall(steps []StepBinding, name string) bool {
+	for _, st := range steps {
+		if st.Operation != name {
+			return false
+		}
+	}
+	return true
 }
 
 // killedByNullOutsideSteps reports an arrange call or own-component probe of name whose expectation the

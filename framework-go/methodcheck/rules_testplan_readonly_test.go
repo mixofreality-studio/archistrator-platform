@@ -45,6 +45,16 @@ func rulesStep(seq int, op, result string, inputs ...TestArg) StepBinding {
 	return StepBinding{Seq: seq, Operation: op, Inputs: inputs, Expect: TestExpect{Result: result}}
 }
 
+// everyStepCalls reports whether every step of the binding calls op.
+func everyStepCalls(steps []StepBinding, op string) bool {
+	for _, st := range steps {
+		if st.Operation != op {
+			return false
+		}
+	}
+	return true
+}
+
 func TestTP_NullSatisfied_ReadOnlyFires(t *testing.T) {
 	sc := todosScope(rulesContract())
 	bob := TestArg{Name: "owner", Value: lit(`"bob"`)}
@@ -91,8 +101,23 @@ func TestTP_NullSatisfied_ReadOnlyFires(t *testing.T) {
 			for i, f := range fs {
 				if f.RuleID != ruleTPNullSatisfied || f.Severity != SeverityError ||
 					!strings.Contains(f.Message, c.want[i]+" (steps") || !strings.Contains(f.Message, "(c3)") ||
-					!strings.Contains(f.Message, "contract error code") || !strings.Contains(f.Message, "s-P1") {
-					t.Errorf("TP-NULL-SATISFIED c3 is an Error naming scenario, operation, criterion and both remedies: %+v", f)
+					!strings.Contains(f.Message, "s-P1") {
+					t.Errorf("TP-NULL-SATISFIED c3 is an Error naming scenario, operation and criterion: %+v", f)
+				}
+				// Only in-plan remedies: steps are fixed to the projected stimuli, so never an extra step.
+				for _, want := range []string{"TP-STEP", "bind an existing step", "ref its answer", "arrange call or probe"} {
+					if !strings.Contains(f.Message, want) {
+						t.Errorf("c3 message lacks the in-plan outlet %q: %s", want, f.Message)
+					}
+				}
+				if strings.Contains(f.Message, "add a step") {
+					t.Errorf("c3 must not tell the plan to add a step: %s", f.Message)
+				}
+				defect := everyStepCalls(c.b.Steps, c.want[i])
+				for _, want := range []string{"contract defect for detailedDesign", "TP-OP-DISTINGUISHABLE", "contract error code"} {
+					if got := strings.Contains(f.Message, want); got != defect {
+						t.Errorf("c3 message contains %q = %v, want %v (every step calls %s: %v): %s", want, got, defect, c.want[i], defect, f.Message)
+					}
 				}
 			}
 		})
