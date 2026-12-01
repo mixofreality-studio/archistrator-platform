@@ -180,6 +180,16 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 		if strings.Contains(body, "add a step of") {
 			t.Errorf("%s tells the plan to add a step; TP-STEP refuses an extra step", path)
 		}
+		// Every outlet named for the read-only c3 must survive TP-FALSIFIABLE (no probe on a read-only
+		// step): the probe is offered only on a mutating step, the arrange call without qualification.
+		if strings.Contains(body, readOnlyZeroPhrase) {
+			if strings.Contains(body, "arrange call or probe of it") {
+				t.Errorf("%s offers a probe of the read as an outlet, which TP-FALSIFIABLE refuses on a read-only step", path)
+			}
+			if !strings.Contains(body, "arrange call of it whose expectation the null fails") || !strings.Contains(body, "`TP-FALSIFIABLE` refuses a probe on a read-only step") {
+				t.Errorf("%s does not name the arrange-call outlet and why a probe is no outlet on a read-only step", path)
+			}
+		}
 	}
 }
 

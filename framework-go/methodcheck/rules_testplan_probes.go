@@ -389,14 +389,20 @@ func (sc tpScope) nullSatisfiedRead(b ScenarioBinding, name string, op ContractO
 	if !zero || stepsRefd(b.Steps, seqs) || sc.killedByNullOutsideSteps(b, name, op) {
 		return Finding{}, false
 	}
-	msg := "%s %s: %s (steps %v) is satisfied by a null subject: it is read-only and every call expects its zero result (c3); " +
-		"adding a step is no cure: TP-STEP binds one step per projected stimulus; bind an existing step of %s to inputs whose contract answer is non-zero " +
-		"(a permitted read for the owner, non-blank wording, a list with an incomplete todo); ref its answer from a later step's or probe's input; " +
-		"or add an own-component arrange call or probe of %s whose expectation the null fails (a non-zero answer or an error)"
+	head := "%s %s: %s (steps %v) is satisfied by a null subject: it is read-only and every call expects its zero result (c3); " +
+		"adding a step is no cure: TP-STEP binds one step per projected stimulus; "
 	if allStepsCall(b.Steps, name) {
-		msg += ". If the scenario's branch fixes the answer to the zero result, no binding cures it: that is a contract defect for detailedDesign [TP-OP-DISTINGUISHABLE] " +
+		// Every step is a successful call of the read, so TP-FALSIFIABLE refuses a probe on any of them and
+		// no later step is anything but the same read: only the answer itself or an arrange call remains.
+		msg := head + "bind a step of %s to inputs whose contract answer is non-zero (a permitted read for the owner, non-blank wording, a list with an incomplete todo), " +
+			"or add an own-component arrange call of %s whose expectation the null fails (a non-zero answer or an error); a probe is no outlet here, since TP-FALSIFIABLE refuses a probe on a read-only step. " +
+			"If the scenario's branch fixes the answer to the zero result, no binding cures it: that is a contract defect for detailedDesign [TP-OP-DISTINGUISHABLE] " +
 			"(an outcome enum with no empty member, or the refusal as a contract error code), not the plan's to fix"
+		return tpFinding(ruleTPNullSatisfied, sc.l, msg, sc.comp, sc.scenario, name, seqs, name, name), true
 	}
+	msg := head + "bind an existing step of %s to inputs whose contract answer is non-zero " +
+		"(a permitted read for the owner, non-blank wording, a list with an incomplete todo); ref its answer from a later step's or probe's input; " +
+		"or add an own-component arrange call or a probe (on a mutating step) of %s whose expectation the null fails (a non-zero answer or an error)"
 	return tpFinding(ruleTPNullSatisfied, sc.l, msg, sc.comp, sc.scenario, name, seqs, name, name), true
 }
 

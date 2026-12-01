@@ -105,15 +105,27 @@ func TestTP_NullSatisfied_ReadOnlyFires(t *testing.T) {
 					t.Errorf("TP-NULL-SATISFIED c3 is an Error naming scenario, operation and criterion: %+v", f)
 				}
 				// Only in-plan remedies: steps are fixed to the projected stimuli, so never an extra step.
-				for _, want := range []string{"TP-STEP", "bind an existing step", "ref its answer", "arrange call or probe"} {
+				defect := everyStepCalls(c.b.Steps, c.want[i])
+				wants, bans := []string{"TP-STEP", "bind an existing step", "ref its answer", "arrange call or a probe"}, []string{}
+				if defect {
+					// Every step is a successful call of the read: TP-FALSIFIABLE refuses a probe on it and no later
+					// step is anything but the same read, so the message may name neither outlet.
+					wants = []string{"TP-STEP", "bind a step of", "arrange call of", "TP-FALSIFIABLE"}
+					bans = []string{"ref its answer", "probe's input", "or a probe", "arrange call or"}
+				}
+				for _, want := range wants {
 					if !strings.Contains(f.Message, want) {
 						t.Errorf("c3 message lacks the in-plan outlet %q: %s", want, f.Message)
+					}
+				}
+				for _, ban := range bans {
+					if strings.Contains(f.Message, ban) {
+						t.Errorf("c3 message offers an outlet %q that another gate refuses here: %s", ban, f.Message)
 					}
 				}
 				if strings.Contains(f.Message, "add a step") {
 					t.Errorf("c3 must not tell the plan to add a step: %s", f.Message)
 				}
-				defect := everyStepCalls(c.b.Steps, c.want[i])
 				for _, want := range []string{"contract defect for detailedDesign", "TP-OP-DISTINGUISHABLE", "contract error code"} {
 					if got := strings.Contains(f.Message, want); got != defect {
 						t.Errorf("c3 message contains %q = %v, want %v (every step calls %s: %v): %s", want, got, defect, c.want[i], defect, f.Message)
