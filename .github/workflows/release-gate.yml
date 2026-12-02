@@ -29,6 +29,8 @@ jobs:
   # at its newest tag. app-generator v0.35.0..v0.37.0 were once tagged while the scaffold
   # still pinned v0.34.0, and the bench's pinSkew gate refused the launch. Run the same
   # check locally before tagging: (cd method-assets && go run ./cmd/gen-scaffold-mod -check).
+  # The same check also runs on every branch push in platform-checks.yml, which is what
+  # catches a generator tag with no following method-assets tag.
   scaffold-pins-current:
     if: startsWith(github.ref_name, 'method-assets/')
     runs-on: ubuntu-24.04

@@ -15,6 +15,29 @@ on:
 # `web` and every conformance job that drives a browser. Move this pin only together
 # with a Playwright release that supports the new image.
 jobs:
+  # ISS-040: no module tag may exist without the scaffold pinning it. Releasing app-generator
+  # v0.35.0..v0.37.0 without a method-assets re-pin once went unreported until the bench's
+  # pinSkew gate refused a launch. A release pushes the branch and its tags together, so on
+  # a branch push this job sees the new tags and goes red at once when the scaffold on the
+  # branch still pins a module below its newest tag; a complete release (re-pin commit on the
+  # branch) stays green. It is deliberately not tied to a method-assets tag: the failing case
+  # is exactly the one where no method-assets tag follows the generator tag.
+  scaffold-pins-current:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+      - name: Refuse a branch whose scaffold pins a module below its newest tag
+        working-directory: method-assets
+        run: GOWORK=off go run ./cmd/gen-scaffold-mod -check
   go:
     runs-on: ubuntu-24.04
     permissions:
