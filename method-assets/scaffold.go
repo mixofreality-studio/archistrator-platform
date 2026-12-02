@@ -24,8 +24,8 @@ const (
 	// analyzer-based `go fix -diff` gate; runners resolve it via the go.mod
 	// toolchain directive / setup-go.
 	GoVersion            = "1.26.0"
-	FrameworkGoVersion   = "v0.54.1"
-	AppGeneratorVersion  = "v0.38.0"
+	FrameworkGoVersion   = "v0.55.0"
+	AppGeneratorVersion  = "v0.39.0"
 	HTTPGeneratorVersion = "v0.6.0"
 	MCPGeneratorVersion  = "v0.3.0"
 	ProjectModelVersion  = "v0.9.0"
