@@ -15,12 +15,14 @@ const pgTimeout = 30 * time.Second
 
 // PostgresDatabase creates a database of its own on the host's Postgres server, "devstack_<n>",
 // and returns the host's URL with that database; the database is dropped (with any connection
-// still open to it) when t ends. A launched app's migrations and data land there, so two apps
-// launched into one host see none of each other's rows. The test is skipped where Postgres is
+// still open to it) when t ends. RunScenario makes one for every scenario and LaunchDevstack one
+// for every launch (whose app's migrations and data land there), so neither two scenarios nor two
+// apps launched into one host see any of each other's rows. The test is skipped where Postgres is
 // not booted (-short), as Input is.
 func (h *Host) PostgresDatabase(t *testing.T) string { return h.postgresDatabase(t) }
 
-// postgresDatabase is PostgresDatabase over the part of a test a launch uses (launchT).
+// postgresDatabase is PostgresDatabase over the part of a test a launch uses (launchT); it is the
+// one create-and-drop path of scenario and launch databases alike.
 func (h *Host) postgresDatabase(t launchT) string {
 	t.Helper()
 	if h.PostgresURL == "" {
@@ -47,19 +49,21 @@ func (h *Host) postgresDatabase(t launchT) string {
 	return u.String()
 }
 
-// LaunchDatabases is the names of the databases PostgresDatabase has created on this host, in
-// creation order, dropped or not.
+// LaunchDatabases is the names of the databases PostgresDatabase has created on this host (those
+// of scenarios and of launches included), in creation order, dropped or not.
 func (h *Host) LaunchDatabases() []string {
 	h.launchMu.Lock()
 	defer h.launchMu.Unlock()
 	return append([]string(nil), h.databases...)
 }
 
-// PostgresDSN is the Postgres URL the components a scenario builds in-process connect to: the
-// database of the app the test launched (LaunchDevstack) once it has, the host's own URL before.
-// A machine client's scenario drives the launched app over the wire and arranges and probes other
-// components in-process; both must see one set of rows, so they share the launch's database. With
-// several launches the latest one is the answer. "" under -short, as PostgresURL.
+// PostgresDSN is the Postgres URL the components a scenario builds in-process connect to: inside
+// RunScenario the scenario's own database; the database of the app the test launched
+// (LaunchDevstack) once it has; the host's own URL otherwise. A machine client's scenario drives
+// the launched app over the wire and arranges and probes other components in-process; both must see
+// one set of rows, so they share the launch's database. With several launches the latest one is the
+// answer. When the scenario or the launching test ends, the previous answer is back. "" under
+// -short, as PostgresURL.
 func (h *Host) PostgresDSN() string {
 	h.launchMu.Lock()
 	defer h.launchMu.Unlock()
@@ -70,8 +74,9 @@ func (h *Host) PostgresDSN() string {
 }
 
 // followLaunch makes dsn the database in-process components connect to (PostgresDSN) until t ends.
-// The host is shared by every test of the package, so the previous answer comes back with the
-// launch's database dropped: a later test never reads one that is gone.
+// t is a scenario (RunScenario) or a test that launches an app. The host is shared by every test of
+// the package, so the previous answer comes back when t ends and its database is dropped: a later
+// test never reads one that is gone.
 func (h *Host) followLaunch(t launchT, dsn string) {
 	h.launchMu.Lock()
 	prev := h.appDatabase

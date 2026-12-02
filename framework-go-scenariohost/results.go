@@ -288,6 +288,12 @@ func ScenarioTimeout() time.Duration {
 // commit, no other branch) before fn runs, so what one scenario arranged or wrote
 // is never the next scenario's starting state.
 //
+// Every scenario also runs on a Postgres database of its own (PostgresDatabase),
+// empty when fn starts and dropped when the scenario ends; PostgresDSN names it
+// meanwhile, so components composed and resources seeded inside fn use it. Under
+// -short there is no Postgres: PostgresDSN is unchanged and no scenario is
+// skipped for it.
+//
 // A scenario still running after ScenarioTimeout() is recorded as timeout, the
 // verdicts of this process are flushed (the replay gate is skipped), and the
 // process exits with code 1: a hung scenario cannot be interrupted in-process.
@@ -296,6 +302,9 @@ func (h *Host) RunScenario(t *testing.T, component, id string, fn func(t *testin
 	t.Run(id, func(t *testing.T) {
 		if err := h.resetGitRepos(); err != nil {
 			t.Fatalf("scenariohost: %v", err)
+		}
+		if h.PostgresURL != "" {
+			h.followLaunch(t, h.postgresDatabase(t))
 		}
 		start := time.Now()
 		limit := ScenarioTimeout()

@@ -84,14 +84,15 @@ type Host struct {
 	gitRepos map[string]ghtestinfra.LocalGitRepo
 
 	// launchMu guards the counters of what LaunchDevstack gives each launch (devstack.go,
-	// postgres.go): databases are the launch databases created on the Postgres server, in
-	// creation order, and launches counts the Temporal namespaces registered.
+	// postgres.go): databases are the scenario and launch databases created on the Postgres server,
+	// in creation order, and launches counts the Temporal namespaces registered.
 	launchMu  sync.Mutex
 	databases []string
 	launches  int
-	// appDatabase is the URL of the database the latest launched app runs on ("" before any):
-	// what the components a scenario builds in-process read, so an arrange call or a probe on
-	// another component sees the state the launched app wrote (PostgresDSN).
+	// appDatabase is the URL of the running scenario's database, or of the one the latest launched
+	// app runs on ("" outside both): what the components a scenario builds in-process read, so an
+	// arrange call or a probe on another component sees the state the launched app wrote
+	// (PostgresDSN).
 	appDatabase string
 
 	// stops tears the doubles down, in boot order; Main runs them reversed.
