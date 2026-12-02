@@ -86,7 +86,9 @@ func Scaffold(c Config) ([]File, error) {
 
 // DefaultConfig renders a starting webgen.json for app: the web-client surface,
 // httpgen's and mcpgen's conventional output paths, and framework-go's
-// /api/userinfo as the one composition route every app has.
+// /api/userinfo as the one composition route every app has. The generated
+// composition root (composegen) serves /api/userinfo whenever the app has a
+// browser surface; any other composition route is the app's ExtraMounts.
 func DefaultConfig(app, surface string) ([]byte, error) {
 	c := Config{App: app, Surface: surface, OAS: "-", MCPTools: "-", FixturesEnv: DefaultFixturesEnv(app)}
 	if err := c.Validate(); err != nil {

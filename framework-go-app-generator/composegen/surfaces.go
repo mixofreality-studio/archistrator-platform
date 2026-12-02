@@ -112,8 +112,9 @@ func (r *resolved) resolveBrowserSurfaces(m *projectmodel.Model) error {
 	return nil
 }
 
-// writeRootMounts binds the generated surfaces onto the root mux: the REST server (and the
-// browser surfaces beside it when served), then /mcp.
+// writeRootMounts binds the generated surfaces onto the root mux: the REST server (and, when
+// browser surfaces are served, those beside it plus their session probe GET /api/userinfo), then
+// /mcp.
 func writeRootMounts(b *strings.Builder, r *resolved) {
 	b.WriteString("\troot := http.NewServeMux()\n")
 	if r.serveWeb {
@@ -131,6 +132,9 @@ func writeRootMounts(b *strings.Builder, r *resolved) {
 		b.WriteString("\t} else {\n")
 		b.WriteString("\t\troot.Handle(\"/\", genServer)\n")
 		b.WriteString("\t}\n")
+		b.WriteString("\t// The SPA's session probe: framework-go's userinfo handler behind the same auth boundary\n")
+		b.WriteString("\t// as /api and /mcp (a bearer token, or the local dev principal).\n")
+		b.WriteString("\troot.Handle(\"GET /api/userinfo\", web.AuthMiddleware(dev, validator)(http.HandlerFunc(security.UserInfoHandler)))\n")
 	} else {
 		b.WriteString("\troot.Handle(\"/\", genServer)\n")
 	}

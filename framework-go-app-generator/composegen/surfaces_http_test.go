@@ -82,6 +82,26 @@ func TestComposedServerServesMCPAndSurfacesOverHTTP(t *testing.T) {
 			t.Errorf("GET /readyz = %d, want the generated probe's 200", code)
 		}
 	})
+	t.Run("userinfo session probe", func(t *testing.T) {
+		resp, err := http.Get(base + "/api/userinfo") // #nosec G107 -- the test's own sandbox server
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/json" {
+			t.Fatalf("GET /api/userinfo = %d %q %q, want 200 application/json", resp.StatusCode, resp.Header.Get("Content-Type"), body)
+		}
+		var info struct {
+			Sub string `json:"sub"`
+		}
+		if err := json.Unmarshal(body, &info); err != nil || info.Sub != "dev-user" {
+			t.Fatalf("GET /api/userinfo = %q (%v), want sub dev-user", body, err)
+		}
+	})
 	t.Run("MCP tool over streamable HTTP", func(t *testing.T) {
 		session := mcpCall(t, base, "", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"scenario","version":"1"}}}`)
 		mcpCall(t, base, session, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)

@@ -24,7 +24,9 @@ type Binding struct {
 // composition root (framework-go's /api/userinfo, an app's ExtraMounts), so the
 // OAS does not carry it and no MCP tool exists for it. Binding it closes a raw
 // fetch that would otherwise bypass the OpsClient seam, and lets the fixture
-// schema type its fixtures.
+// schema type its fixtures. The generated composition root (composegen) serves
+// /api/userinfo whenever the app has a browser surface; any other composition
+// route is the app's ExtraMounts.
 type CompositionRoute struct {
 	OpID   string
 	Method string

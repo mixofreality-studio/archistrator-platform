@@ -128,3 +128,42 @@ func TestComposeMountsNoSurfaceTheSystemLacks(t *testing.T) {
 		}
 	}
 }
+
+// userInfoMount is the generated mount of the browser surfaces' session probe.
+const userInfoMount = `root.Handle("GET /api/userinfo", web.AuthMiddleware(dev, validator)(http.HandlerFunc(security.UserInfoHandler)))`
+
+// The composed server mounts the session probe every browser surface's SPA calls (ISS-040-3):
+// without it the SPA reads an empty owner and every owner-scoped operation is refused. It is
+// served whether or not the dist dir is configured, since the SPA dev server proxies /api.
+func TestComposeMountsTheBrowserSurfacesSessionProbe(t *testing.T) {
+	got, err := composegen.Generate(freshSurfacesModel(t, freshSurfacesProject("", "")), freshSurfacesCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := string(got[composegen.MainFile])
+	if n := strings.Count(main, userInfoMount); n != 1 {
+		t.Fatalf("main.gen.go has %d of %q, want 1:\n%s", n, userInfoMount, main)
+	}
+	// The dist-dir block ends at its else arm's closing brace; the mount follows it.
+	const distDirEnd = "} else {\n\t\troot.Handle(\"/\", genServer)\n\t}\n"
+	start := strings.Index(main, `if cfg.WebDistDir != "" {`)
+	end := strings.Index(main, distDirEnd)
+	if start < 0 || end < start {
+		t.Fatalf("main.gen.go lacks the webDistDir block:\n%s", main)
+	}
+	at := strings.Index(main, userInfoMount)
+	if at < end+len(distDirEnd) {
+		t.Error("the session probe must be mounted after, and outside, the webDistDir block")
+	}
+	if at > strings.Index(main, `root.Handle("/__scenariohost/"`) || at > strings.Index(main, `root.Handle("/mcp"`) {
+		t.Error("the session probe must be mounted before the scenariohost and MCP mounts")
+	}
+}
+
+// A design with no browser surface has no session probe to mount.
+func TestComposeMountsNoSessionProbeWithoutABrowserSurface(t *testing.T) {
+	src := composeMain(t, composeProject("", "", ""))
+	if strings.Contains(src, `root.Handle("GET /api/userinfo"`) {
+		t.Errorf("main.gen.go mounts /api/userinfo for a System without a browser surface:\n%s", src)
+	}
+}

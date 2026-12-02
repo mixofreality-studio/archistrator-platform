@@ -48,7 +48,7 @@ func deriveHooks(r *resolved) []hookMethod {
 		hs = append(hs, hookTemporalLogger())
 	}
 	if len(r.webMgrs) > 0 {
-		hs = append(hs, hookTokenValidator(), hookDevConfig(), hookWrapManagers(), hookExtraMounts())
+		hs = append(hs, hookTokenValidator(), hookDevConfig(), hookWrapManagers(), hookExtraMounts(r.serveWeb))
 	}
 	if len(r.mcpMounts) > 0 {
 		hs = append(hs, hookMCPMount())
@@ -259,16 +259,31 @@ func hookWrapManagers() hookMethod {
 	}
 }
 
-func hookExtraMounts() hookMethod {
+// hookExtraMounts is the seam for the routes only the app can write. When the browser surfaces
+// are served, the generated root itself mounts their session probe GET /api/userinfo
+// (writeRootMounts), so the emitted doc says so and an app mounts nothing for it. Without a
+// browser surface nothing mounts that route, and it stays the doc's example of a hand route.
+func hookExtraMounts(serveWeb bool) hookMethod {
+	doc := []string{
+		"ExtraMounts contributes the routes only the app can write (e.g.",
+		"/api/userinfo) onto the root mux, behind the same auth boundary. Every",
+		"Client surface the design declares is already mounted by generated code:",
+		"the REST handlers, the MCP tool tables at /mcp, and the browser surfaces.",
+	}
+	if serveWeb {
+		doc = []string{
+			"ExtraMounts contributes the routes only the app can write onto the root",
+			"mux, behind the same auth boundary. Every Client surface the design",
+			"declares is already mounted by generated code: the REST handlers, the MCP",
+			"tool tables at /mcp, and the browser surfaces. The generated root itself",
+			"mounts the browser surfaces' session probe GET /api/userinfo.",
+		}
+	}
 	return hookMethod{
-		doc: []string{
-			"ExtraMounts contributes the routes only the app can write (e.g.",
-			"/api/userinfo) onto the root mux, behind the same auth boundary. Every",
-			"Client surface the design declares is already mounted by generated code:",
-			"the REST handlers, the MCP tool tables at /mcp, and the browser surfaces.",
+		doc: append(doc,
 			"sec is the security Utility those transports hold; a hand route authorizes",
 			"against the same one.",
-		},
+		),
 		line: "ExtraMounts(root *http.ServeMux, cfg *Config, dev web.DevConfig, validator security.Validator, sec security.Security, managers WebManagers)",
 		seed: "// No composition-root routes yet.",
 	}
