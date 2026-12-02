@@ -102,3 +102,25 @@ func TestDerive_TimeEventChainHasNoActor(t *testing.T) {
 		{NodeID: "work", Calls: []Call{{From: "todo-list-manager", To: "permitting-engine"}}},
 	}), []wantActor{{to: "todolistmanager"}, {to: "permittingengine"}})
 }
+
+// RUN-040: the clients have no service contract, so the actor's call into web-app opens no
+// stimulus; the manager stimulus still carries the actor, from the node's lane.
+func TestDerive_ActorFromLaneWhenClientHasNoContract(t *testing.T) {
+	in := actorInput([]Node{submit}, []Step{{NodeID: "submit", Calls: []Call{
+		{From: "team-member", To: "web-app"}, {From: "web-app", To: "todo-list-manager"}}}})
+	delete(in.Contracts, "webApp")
+	delete(in.Contracts, "hostedToolApp")
+	assertActors(t, in, []wantActor{{to: "todolistmanager", actor: "team-member"}})
+}
+
+// RUN-040: a decision node that records no actor and calls a manager through a contract-less
+// client takes the actor of the nearest preceding actor-originated stimulus.
+func TestDerive_ActorFromEarlierStimulusAtActorlessDecision(t *testing.T) {
+	in := actorInput([]Node{submit, {ID: "blank", Kind: "decision"}}, []Step{
+		{NodeID: "submit", Calls: []Call{{From: "team-member", To: "web-app"}}},
+		{NodeID: "blank", Calls: []Call{{From: "web-app", To: "todo-list-manager"}}},
+	})
+	delete(in.Contracts, "webApp")
+	delete(in.Contracts, "hostedToolApp")
+	assertActors(t, in, []wantActor{{to: "", actor: "team-member"}, {to: "todolistmanager", actor: "team-member"}})
+}

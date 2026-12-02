@@ -176,22 +176,42 @@ func (w *stimulusWalk) resolveActors(ev *InputEv, n Node) {
 // actorsOf is the actor, and the alternative actors, behind caller at node n:
 // caller itself when it is an actor; else those of the nearest preceding
 // stimulus (this node's earlier ones included) into caller; else the node's
-// linked actor; else none.
+// linked actor or decider; else the actor of the nearest preceding
+// actor-originated stimulus; else none.
 func (w *stimulusWalk) actorsOf(caller string, n Node) (string, []string) {
 	if w.in.Actors[caller] {
 		return caller, nil
 	}
-	if key := Normalize(caller); key != "" {
-		for i := len(w.out) - 1; i >= 0; i-- {
-			if in := w.out[i].Input; in.To == key {
-				return in.Actor, slices.Clone(in.ViaActors)
-			}
+	if actor, via, ok := w.actorsIntoCaller(caller); ok {
+		return actor, via
+	}
+	for _, id := range []string{n.LinkedActorID, n.DecidedBy} {
+		if w.in.Actors[id] {
+			return id, nil
 		}
 	}
-	if w.in.Actors[n.LinkedActorID] {
-		return n.LinkedActorID, nil
+	// a caller with no contract and a node with no actor of its own (a decision
+	// nobody is recorded as taking): the chain is still the one the nearest
+	// preceding actor-originated stimulus opened.
+	if i, ok := w.lastActor(); ok && w.out[i].Input.Actor != "" {
+		in := w.out[i].Input
+		return in.Actor, slices.Clone(in.ViaActors)
 	}
 	return "", nil
+}
+
+// actorsIntoCaller is the actors of the nearest stimulus opened so far into caller.
+func (w *stimulusWalk) actorsIntoCaller(caller string) (string, []string, bool) {
+	key := Normalize(caller)
+	if key == "" {
+		return "", nil, false
+	}
+	for i := len(w.out) - 1; i >= 0; i-- {
+		if in := w.out[i].Input; in.To == key {
+			return in.Actor, slices.Clone(in.ViaActors), true
+		}
+	}
+	return "", nil, false
 }
 
 // guardCursor hands out, per node, the guards taken there in path order: the
