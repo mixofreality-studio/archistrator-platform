@@ -8,6 +8,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
@@ -108,6 +109,8 @@ type specWriter struct {
 	asProp func(principal string) string
 	// warnings are conditions the emitter tolerates but names (see immediateWarnings).
 	warnings []string
+	// pageOpen: an action has already loaded the app in the spec's page.
+	pageOpen bool
 }
 
 func (w *specWriter) use(name string) { w.uses[name] = true }
@@ -280,6 +283,9 @@ func tsExpect(e methodcheck.TestExpect) string {
 func (w *specWriter) step(st boundStep) error {
 	w.line("// step %d: %s (node %s)", st.Bind.Seq, st.Op.Name, st.Stim.Node)
 	for _, in := range st.Bind.Inputs {
+		if err := w.preparePage(in, false); err != nil {
+			return err
+		}
 		if err := w.action(in); err != nil {
 			return err
 		}
@@ -296,6 +302,43 @@ func (w *specWriter) step(st boundStep) error {
 		w.line("// probe for %s: %s.%s", pr.For, pr.Component, pr.Operation)
 		w.line("await probe(testInfo, { %s });", call)
 	}
+	return nil
+}
+
+// preparePage readies the page for one browser act, before the act is emitted.
+//
+//   - A navigation by a probe is a fresh load of the app: navigating to the route the page is already
+//     on is a same-document no-op, so a probe after an earlier one would show the page the steps left
+//     rather than the state they changed (the member who comes back to the app loads it anew), so the
+//     probe leaves the page first.
+//   - An act that is not a navigation, with no page open yet, begins at the surface's entry screen:
+//     the page a spec gets is blank, so there is nothing to act on until the member opens the app.
+func (w *specWriter) preparePage(in methodcheck.TestArg, probe bool) error {
+	if in.Name != webActionParam {
+		return nil
+	}
+	lit, err := literalInput(in)
+	if err != nil {
+		return err
+	}
+	act, err := methodcheck.ParseUIAction(lit)
+	if err != nil {
+		return fmt.Errorf("input %s %s: %w", in.Name, lit, err)
+	}
+	if _, ok := act.(methodcheck.UINavigate); ok {
+		if probe {
+			w.line("await page.goto('about:blank');")
+		}
+		w.pageOpen = true
+		return nil
+	}
+	if !w.pageOpen && len(w.design.Screens) > 0 {
+		if inHost(w.plan.Surface) {
+			w.use("openApp")
+		}
+		w.line("await %s;", openScreen(w.plan.Surface, w.design.Screens[0].Route))
+	}
+	w.pageOpen = true
 	return nil
 }
 
@@ -605,6 +648,16 @@ func playwrightConfig(results string) string {
     { name: 'scenarios', testMatch: /\.spec\.gen\.ts$/, testIgnore: /surface\.spec\.gen\.ts$/, dependencies: ['surface'] },`)
 }
 
+// playwrightActionTimeoutMS bounds one Playwright action (click, fill, dblclick: the wait for its
+// locator), not an expect assertion, which keeps its own timeout.
+// It is well below the scenario budget (AIARCH_SCENARIO_TIMEOUT_MS), so a locator that can never
+// resolve fails in seconds naming the element, rather than consuming the whole scenario budget.
+const playwrightActionTimeoutMS = 15000
+
+// playwrightNavigationTimeoutMS bounds one navigation (page.goto, openApp's load). Like the action
+// timeout it is well below the scenario budget so a page that never loads fails fast.
+const playwrightNavigationTimeoutMS = 30000
+
 // playwrightConfigWith is the generated config over the given projects (the entries of the
 // `projects` array, one per line).
 func playwrightConfigWith(results, projects string) string {
@@ -617,7 +670,7 @@ export default defineConfig({
   fullyParallel: false,
   timeout: Number(process.env.AIARCH_SCENARIO_TIMEOUT_MS ?? 300000),
   outputDir: ` + tsStr(results) + `,
-  use: { video: 'on', trace: 'on' },
+  use: { actionTimeout: ` + strconv.Itoa(playwrightActionTimeoutMS) + `, navigationTimeout: ` + strconv.Itoa(playwrightNavigationTimeoutMS) + `, video: 'on', trace: 'on' },
   reporter: [
     ['json', { outputFile: ` + tsStr(results+"/playwright.json") + ` }],
     ['list'],

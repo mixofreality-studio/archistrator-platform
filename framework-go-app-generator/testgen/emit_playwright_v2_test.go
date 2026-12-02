@@ -402,3 +402,56 @@ func TestPlaywright_RefusedSeedFixtureFailsGeneration(t *testing.T) {
 		t.Fatalf("a fixture that is not a resource seed must fail generation: %v", err)
 	}
 }
+
+// ---- a component scenario begins at the surface's entry screen (ISS-040-1) ----
+
+func TestPlaywright_FirstNonNavigateActionOpensEntryScreen_McpApp(t *testing.T) {
+	out := mustGenerate(t, shopSurfaceDoc(t, "mcpApp", []string{act("dblclick", tgt("order-row"))}, `[`+act("visible", tgt("order-row"))+`]`))
+	spec := string(out.Generated[shopSpec])
+	requireContains(t, "mcpApp spec", spec, "await openApp(page, '/orders');", "openApp")
+	requireAbsent(t, "mcpApp spec", spec, "page.goto(")
+	open, act := strings.Index(spec, "await openApp(page, '/orders');"), strings.Index(spec, ".dblclick()")
+	if open < 0 || act < 0 || open > act {
+		t.Errorf("the entry screen must open before the dblclick (%d, %d):\n%s", open, act, spec)
+	}
+	requireContains(t, "import", spec, "openApp")
+	if i := strings.Index(spec, "} from './runtime.gen';"); i < 0 || !strings.Contains(spec[:i], "openApp") {
+		t.Errorf("openApp must be imported from the runtime:\n%s", spec)
+	}
+}
+
+func TestPlaywright_FirstNonNavigateActionOpensEntryScreen_Web(t *testing.T) {
+	out := mustGenerate(t, shopSurfaceDoc(t, "web", []string{act("click", tgt("orders-tab"))}, `[`+act("visible", tgt("orders-list"))+`]`))
+	spec := string(out.Generated[shopSpec])
+	requireContains(t, "web spec", spec, "await page.goto('/orders');")
+	requireAbsent(t, "web spec", spec, "openApp")
+	open, act := strings.Index(spec, "await page.goto('/orders');"), strings.Index(spec, "'orders-tab').click()")
+	if open < 0 || act < 0 || open > act {
+		t.Errorf("the entry screen must open before the click (%d, %d):\n%s", open, act, spec)
+	}
+}
+
+func TestPlaywright_NavigateFirstOpensExactlyOnce(t *testing.T) {
+	for _, surface := range []string{"web", "mcpApp"} {
+		out := mustGenerate(t, shopSurfaceDoc(t, surface, []string{act("navigate", `{"route":"/orders"}`), act("click", tgt("orders-tab"))}, `[`+act("visible", tgt("orders-list"))+`]`))
+		spec := string(out.Generated[shopSpec])
+		opens := strings.Count(spec, "page.goto(") + strings.Count(spec, "openApp(page,")
+		if opens != 1 {
+			t.Errorf("%s: a scenario that begins with a navigate opens once, got %d:\n%s", surface, opens, spec)
+		}
+	}
+}
+
+func TestPlaywright_SecondNonNavigateActionDoesNotReopen(t *testing.T) {
+	out := mustGenerate(t, shopSurfaceDoc(t, "web", []string{act("click", tgt("orders-tab")), act("hover", tgt("orders-list"))}, `[`+act("visible", tgt("orders-list"))+`]`))
+	spec := string(out.Generated[shopSpec])
+	if n := strings.Count(spec, "page.goto("); n != 1 {
+		t.Errorf("one open for the scenario, got %d:\n%s", n, spec)
+	}
+}
+
+func TestPlaywright_ConfigsBoundTheActionAndNavigationTimeouts(t *testing.T) {
+	want := []string{"actionTimeout: 15000", "navigationTimeout: 30000", "video: 'on'", "trace: 'on'"}
+	requireContains(t, "playwrightConfig", playwrightConfig("r"), want...)
+	requireContains(t, "acceptancePlaywrightConfig", acceptancePlaywrightConfig("r"), want...)
+}
