@@ -29,6 +29,8 @@ const (
 	TestArgLiteral TestArgValueKind = "literal"
 	TestArgRef     TestArgValueKind = "ref"
 	TestArgPlanRef TestArgValueKind = "planRef"
+	// TestArgArrangeRef is the result of an earlier arrange contractCall of the same binding.
+	TestArgArrangeRef TestArgValueKind = "arrangeRef"
 )
 
 // TestArg is one concrete input argument to a step's operation call.
@@ -38,8 +40,10 @@ type TestArg struct {
 	SchemaRef string       `json:"schemaRef,omitempty"`
 }
 
-// TestArgValue is an argument's value: a literal JSON value or a reference to an
-// earlier result in the same scenario.
+// TestArgValue is an argument's value: a literal JSON value (LiteralValue), a reference to an
+// earlier step's result in the same scenario (RefValue), a reference to the result of one of the
+// binding's arrange contract calls (ArrangeRef), or, in the acceptance plan only, a client plan's
+// literal named by where it is bound (PlanRef).
 //
 //sumtype:decl
 type TestArgValue interface {
@@ -71,6 +75,15 @@ type PlanRef struct {
 	Input     string `json:"input"`
 }
 
+// ArrangeRef refers to <Path> of the result of arrange<Arrange>, the 0-based index of a
+// contractCall in the same binding's Arrange (kind "arrangeRef"). It is how a plan acts on an id
+// the component mints when no earlier step mints it. A step input, a probe input and a later
+// arrange contractCall's input may carry one. Path has RefValue.Path's grammar.
+type ArrangeRef struct {
+	Arrange int    `json:"arrange"`
+	Path    string `json:"path"`
+}
+
 // Kind implements TestArgValue.
 func (LiteralValue) Kind() TestArgValueKind { return TestArgLiteral }
 
@@ -80,9 +93,13 @@ func (RefValue) Kind() TestArgValueKind { return TestArgRef }
 // Kind implements TestArgValue.
 func (PlanRef) Kind() TestArgValueKind { return TestArgPlanRef }
 
+// Kind implements TestArgValue.
+func (ArrangeRef) Kind() TestArgValueKind { return TestArgArrangeRef }
+
 func (LiteralValue) isTestArgValue() {}
 func (RefValue) isTestArgValue()     {}
 func (PlanRef) isTestArgValue()      {}
+func (ArrangeRef) isTestArgValue()   {}
 
 // MarshalJSON writes the envelope.
 func (v LiteralValue) MarshalJSON() ([]byte, error) { return marshalEnvelope(v.Kind(), literalWire(v)) }
@@ -93,12 +110,18 @@ func (v RefValue) MarshalJSON() ([]byte, error) { return marshalEnvelope(v.Kind(
 // MarshalJSON writes the envelope.
 func (v PlanRef) MarshalJSON() ([]byte, error) { return marshalEnvelope(v.Kind(), planRefWire(v)) }
 
+// MarshalJSON writes the envelope.
+func (v ArrangeRef) MarshalJSON() ([]byte, error) {
+	return marshalEnvelope(v.Kind(), arrangeRefWire(v))
+}
+
 // The wire aliases drop the MarshalJSON method so the envelope marshals the bare
 // model without recursing.
 type (
-	literalWire LiteralValue
-	refWire     RefValue
-	planRefWire PlanRef
+	literalWire    LiteralValue
+	refWire        RefValue
+	planRefWire    PlanRef
+	arrangeRefWire ArrangeRef
 )
 
 // UnmarshalTestArgValue decodes the {"kind","model"} envelope; an unknown kind is an error.
@@ -126,6 +149,12 @@ func UnmarshalTestArgValue(raw []byte) (TestArgValue, error) {
 			return nil, fmt.Errorf("methodcheck: test arg value planRef: %w", err)
 		}
 		return PlanRef(v), nil
+	case TestArgArrangeRef:
+		var v arrangeRefWire
+		if err := strictUnmarshal(model, &v); err != nil {
+			return nil, fmt.Errorf("methodcheck: test arg value arrangeRef: %w", err)
+		}
+		return ArrangeRef(v), nil
 	}
 	return nil, fmt.Errorf("methodcheck: test arg value: unknown kind %q", kind)
 }

@@ -301,7 +301,7 @@ func (g *goEmit) toolArgs(sc methodcheck.ServiceContract, op methodcheck.Contrac
 	}
 	lines := []string{fmt.Sprintf("%s := %s", argsVar, rawString(args))}
 	for _, r := range refs {
-		lines = append(lines, fmt.Sprintf("%s = threadRef(t, %q, %d, %s, %q, %s, %q)", argsVar, scenarioID, seq, argsVar, r.param, refSource(r.ref), r.ref.Path))
+		lines = append(lines, fmt.Sprintf("%s = threadRef(t, %q, %d, %s, %q, %s, %q)", argsVar, scenarioID, seq, argsVar, r.param, r.from, r.path))
 	}
 	return lines, nil
 }

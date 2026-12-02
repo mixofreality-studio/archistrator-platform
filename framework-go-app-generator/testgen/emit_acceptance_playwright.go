@@ -297,7 +297,7 @@ func (a *accSpec) routeCall(t accTarget, op methodcheck.ContractOperation, input
 	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, tsExpect(want)), nil
 }
 
-// literalArgs is the JSON object of a call's literal inputs. A ref reads an earlier step's result,
+// literalArgs is the JSON object of a call's literal inputs. A ref or arrangeRef reads an earlier result,
 // which a spec that makes its calls beside the browser cannot see.
 func (a *accSpec) literalArgs(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg) (string, error) {
 	args, refs, err := inputsJSON(t.sc, op, inputs)
@@ -305,7 +305,7 @@ func (a *accSpec) literalArgs(t accTarget, op methodcheck.ContractOperation, inp
 		return "", err
 	}
 	if len(refs) > 0 {
-		return "", fmt.Errorf("argument %q of %s.%s reads the result of step %d: a call a browser spec makes is made without an earlier result", refs[0].param, t.key, op.Name, refs[0].ref.Step)
+		return "", fmt.Errorf("argument %q of %s.%s reads the result of %s: a call a browser spec makes is made without an earlier result", refs[0].param, t.key, op.Name, refs[0].reads)
 	}
 	return args, nil
 }

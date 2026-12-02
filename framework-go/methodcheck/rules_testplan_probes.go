@@ -133,6 +133,9 @@ func sameValue(a, b TestArgValue) bool {
 	case PlanRef:
 		y, ok := b.(PlanRef)
 		return ok && x == y
+	case ArrangeRef:
+		y, ok := b.(ArrangeRef)
+		return ok && x == y
 	}
 	return false
 }
@@ -471,7 +474,8 @@ func stepsRefd(steps []StepBinding, seqs []int) bool {
 	return false
 }
 
-// refsCalled reports whether an input is a RefValue to one of the called steps.
+// refsCalled reports whether an input is a RefValue to one of the called steps. An ArrangeRef
+// names an arrange call and never a step, so it uses no step's answer.
 func refsCalled(ins []TestArg, called map[int]bool) bool {
 	for _, in := range ins {
 		if r, ok := in.Value.(RefValue); ok && called[r.Step] {
@@ -652,7 +656,8 @@ func seedsAResource(arrange []ArrangeCall) bool {
 }
 
 // literalMintedInput is c2 for one step: the step addresses, only through non-empty literals, an id the
-// contract mints. Every input whose parameter is a minted def (or an array of it) is the one addressing
+// contract mints. A target taken from a result (a RefValue to an earlier step, an ArrangeRef to the
+// arrange call that created it) is no literal, so such a step is never inert. Every input whose parameter is a minted def (or an array of it) is the one addressing
 // the target: all of them must be non-empty literals the plan did not hand out, and there must be one.
 // Other inputs (an owner, a flag) say nothing about the target.
 func literalMintedInput(st StepBinding, op ContractOperation, minted map[string]bool, handed map[string]bool) bool {

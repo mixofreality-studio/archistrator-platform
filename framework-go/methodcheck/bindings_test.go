@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// describe is a switch over both TestArgValue variants with no default: the
+// describe is a switch over every TestArgValue variant with no default: the
 // gochecksumtype lint (and the compiler for the variant set) keeps it exhaustive.
 func describe(v TestArgValue) string {
 	switch x := v.(type) {
@@ -16,6 +16,8 @@ func describe(v TestArgValue) string {
 		return "ref:" + x.Path
 	case PlanRef:
 		return "planRef:" + x.Component + "/" + x.Scenario
+	case ArrangeRef:
+		return "arrangeRef:" + x.Path
 	}
 	return ""
 }
@@ -145,7 +147,7 @@ func TestBindings_LegacyHookFieldRefused(t *testing.T) {
 }
 
 func TestBindings_SwitchIsExhaustive(t *testing.T) {
-	for _, v := range []TestArgValue{LiteralValue{JSON: json.RawMessage(`1`)}, RefValue{Path: "p"}} {
+	for _, v := range []TestArgValue{LiteralValue{JSON: json.RawMessage(`1`)}, RefValue{Path: "p"}, PlanRef{}, ArrangeRef{}} {
 		if describe(v) == "" {
 			t.Fatalf("describe(%#v) empty", v)
 		}

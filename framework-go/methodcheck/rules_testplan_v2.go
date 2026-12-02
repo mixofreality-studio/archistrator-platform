@@ -26,7 +26,7 @@ const (
 	ruleTPHook RuleID = "TP-HOOK"
 	// ruleTPExpectRequired: a step (or its probes) must assert something.
 	ruleTPExpectRequired RuleID = "TP-EXPECT-REQUIRED"
-	// ruleTPArgRef: a ref argument names an earlier result that exists at that path.
+	// ruleTPArgRef: a ref or arrangeRef argument names an earlier result that exists at that path.
 	ruleTPArgRef RuleID = "TP-ARG-REF"
 	// ruleTPArrange: each arrange call is well-formed against the committed design.
 	ruleTPArrange RuleID = "TP-ARRANGE"
@@ -159,19 +159,58 @@ func probeAsserts(pr Probe) bool {
 // refFindings is TP-ARG-REF over one input list. seq is the step the inputs belong to
 // (0 for arrange, which runs before every step); probeIdx is the probe's index within
 // its step, or -1 for a step's own inputs. A step input may name an earlier step; a
-// probe may also name its own step and an earlier probe of it.
+// probe may also name its own step and an earlier probe of it. Every step and probe input may
+// arrangeRef any of the binding's arrange calls, since all of them run before the first step.
 func (sc tpScope) refFindings(inputs []TestArg, seq, probeIdx int, section string) []Finding {
+	return sc.inputRefFindings(inputs, seq, probeIdx, len(sc.arrange), section)
+}
+
+// inputRefFindings is refFindings with the number of arrange calls that have run when the inputs
+// are used: arrange call i sees the i before it.
+func (sc tpScope) inputRefFindings(inputs []TestArg, seq, probeIdx, arranged int, section string) []Finding {
 	var out []Finding
 	for _, in := range inputs {
+		msg := ""
 		switch v := in.Value.(type) {
 		case LiteralValue, PlanRef: // a planRef is ATP-REF's
 		case RefValue:
-			if msg := sc.refProblem(v, seq, probeIdx); msg != "" {
-				out = append(out, tpFinding(ruleTPArgRef, sc.l, "%s: input %q: %s", section, in.Name, msg))
-			}
+			msg = sc.refProblem(v, seq, probeIdx)
+		case ArrangeRef:
+			msg = sc.arrangeRefProblem(v, arranged)
+		}
+		if msg != "" {
+			out = append(out, tpFinding(ruleTPArgRef, sc.l, "%s: input %q: %s", section, in.Name, msg))
 		}
 	}
 	return out
+}
+
+// arrangeRefProblem is the reason an arrangeRef does not resolve when the first arranged arrange
+// calls have run, or "" when it does (or when the operation it points at is unresolved, which
+// TP-ARRANGE reports).
+func (sc tpScope) arrangeRefProblem(v ArrangeRef, arranged int) string {
+	if v.Arrange < 0 || v.Arrange >= len(sc.arrange) {
+		return fmt.Sprintf("refers to arrange %d, which this binding does not have (it has %d)", v.Arrange, len(sc.arrange))
+	}
+	if v.Arrange >= arranged {
+		return fmt.Sprintf("refers to arrange %d, which does not run before it", v.Arrange)
+	}
+	call, ok := sc.arrange[v.Arrange].(ContractCall)
+	if !ok {
+		return fmt.Sprintf("refers to arrange %d, a %s, which returns no result: only a contractCall does", v.Arrange, sc.arrange[v.Arrange].Kind())
+	}
+	contract, look := findContract(sc.p, call.Component)
+	op, ok := look(call.Operation)
+	if !ok {
+		return ""
+	}
+	if len(op.Result) == 0 || string(op.Result) == "null" {
+		return fmt.Sprintf("refers to the result of %s, which declares none", op.Name)
+	}
+	if !schemaHasPath(op.Result, contract.Defs, v.Path) {
+		return fmt.Sprintf("path %q does not resolve in the result of %s", v.Path, op.Name)
+	}
+	return ""
 }
 
 // refProblem is the reason a ref does not resolve, or "" when it does (or when the
@@ -376,16 +415,16 @@ func schemaItems(node json.RawMessage, defs map[string]json.RawMessage) (json.Ra
 func (sc tpScope) arrangeFindings(arrange []ArrangeCall) []Finding {
 	var out []Finding
 	for i, a := range arrange {
-		out = append(out, sc.arrangeOne(a, fmt.Sprintf("%s %s arrange %d", sc.comp, sc.scenario, i))...)
+		out = append(out, sc.arrangeOne(a, i, fmt.Sprintf("%s %s arrange %d", sc.comp, sc.scenario, i))...)
 	}
 	return out
 }
 
-// arrangeOne checks one arrange call.
-func (sc tpScope) arrangeOne(a ArrangeCall, section string) []Finding {
+// arrangeOne checks arrange call i.
+func (sc tpScope) arrangeOne(a ArrangeCall, i int, section string) []Finding {
 	switch v := a.(type) {
 	case ContractCall:
-		return sc.contractCallFindings(v, section)
+		return sc.contractCallFindings(v, i, section)
 	case AdvanceClock:
 		if _, err := time.ParseDuration(v.Duration); err != nil {
 			return []Finding{tpFinding(ruleTPArrange, sc.l, "%s: advanceClock %q is not a Go duration (for example 90s, 5m, 36h)", section, v.Duration)}
@@ -426,7 +465,7 @@ func opExists(look opLookup, name string) bool {
 // contractCallFindings checks one arrange contract call: the operation is designed, its
 // arguments and expectation are well typed, and the principal it runs as fits the called
 // component's layer (callPrincipalFindings).
-func (sc tpScope) contractCallFindings(v ContractCall, section string) []Finding {
+func (sc tpScope) contractCallFindings(v ContractCall, i int, section string) []Finding {
 	contract, look := findContract(sc.p, v.Component)
 	cop, ok := look(v.Operation)
 	if !ok {
@@ -439,7 +478,7 @@ func (sc tpScope) contractCallFindings(v ContractCall, section string) []Finding
 	}
 	out = append(out, argFindings(v.Inputs, cop, contract, ruleTPArrange, ruleTPArrange, section, sc.l)...)
 	out = append(out, expectFindings(v.Expect, cop, contract, ruleTPArrange, section, sc.l)...)
-	return append(out, sc.refFindings(v.Inputs, 0, -1, section)...)
+	return append(out, sc.inputRefFindings(v.Inputs, 0, -1, i, section)...)
 }
 
 // callPrincipalFindings is the TP-ARRANGE rule on who an arrange contract call runs as. A call

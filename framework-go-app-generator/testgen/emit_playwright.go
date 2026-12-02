@@ -230,8 +230,8 @@ func (w *specWriter) arrangeLiteral(a methodcheck.ArrangeCall) (string, error) {
 }
 
 // contractCall spells a call on a Manager operation's generated route: `verb, path, args, expect`.
-// Arguments are the literal inputs the route reads (a ref reads an earlier step's result, which a
-// call made before or beside the step cannot see).
+// Arguments are the literal inputs the route reads (a ref or arrangeRef reads an earlier result,
+// which this emitter does not resolve).
 func (w *specWriter) contractCall(component, operation string, inputs []methodcheck.TestArg, want methodcheck.TestExpect) (string, error) {
 	key, sc, ok := findContractIn(w.web.contracts, component)
 	if !ok {
@@ -250,7 +250,7 @@ func (w *specWriter) contractCall(component, operation string, inputs []methodch
 		return "", err
 	}
 	if len(refs) > 0 {
-		return "", fmt.Errorf("argument %q of %s.%s reads the result of step %d: a browser call is made without an earlier result", refs[0].param, component, operation, refs[0].ref.Step)
+		return "", fmt.Errorf("argument %q of %s.%s reads the result of %s: a browser call is made without an earlier result", refs[0].param, component, operation, refs[0].reads)
 	}
 	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, tsExpect(want)), nil
 }
@@ -581,8 +581,8 @@ func byElement(root string, t methodcheck.UITarget) string {
 	return loc + ")"
 }
 
-// literalInput is a bound input's literal JSON text. A ref input names an
-// earlier step's result; this emitter does not resolve one, so it is a
+// literalInput is a bound input's literal JSON text. A ref or arrangeRef input
+// names an earlier result; this emitter does not resolve one, so it is a
 // generation error, never a stub.
 func literalInput(in methodcheck.TestArg) (string, error) {
 	switch v := in.Value.(type) {
@@ -592,6 +592,8 @@ func literalInput(in methodcheck.TestArg) (string, error) {
 		return "", fmt.Errorf("input %s is a ref to step %d (%s): ref arguments are not resolved by this emitter", in.Name, v.Step, v.Path)
 	case methodcheck.PlanRef:
 		return "", planRefError(in)
+	case methodcheck.ArrangeRef:
+		return "", fmt.Errorf("input %s is an arrangeRef to arrange %d (%s): ref arguments are not resolved by this emitter", in.Name, v.Arrange, v.Path)
 	}
 	panic("unreachable: sealed TestArgValue")
 }

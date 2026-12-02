@@ -62,6 +62,19 @@ func TestTestPlanAndContractPromptsCarryTheirRules(t *testing.T) {
 		{serviceTestPlan, "report the design defect upstream instead of planning it"},
 		{frontendTestPlan, "report the design defect upstream instead of planning it"},
 		{testEngineer, "report the design defect upstream instead of planning it"},
+		// Acting on a minted id no earlier step mints: arrange its creation and arrangeRef the result,
+		// ahead of seedResource, which needs the ResourceAccess's own tables (ISS-042-1). The web
+		// emitter resolves no refs, so frontend-test-plan says none of this.
+		{serviceTestPlan, `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}`},
+		{testEngineer, `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}`},
+		{serviceTestPlan, "when a stimulus acts on a minted id and no earlier step mints it"},
+		{testEngineer, "when a stimulus acts on a minted id and no earlier step mints it"},
+		{serviceTestPlan, "arrange a `contractCall` to the designed operation that creates it"},
+		{testEngineer, "arrange a `contractCall` to the designed operation that creates it"},
+		{serviceTestPlan, "prefer this over `seedResource`"},
+		{testEngineer, "prefer this over `seedResource`"},
+		{serviceTestPlan, "keep a postgres `seedResource` for state no designed operation can build"},
+		{testEngineer, "keep a postgres `seedResource` for state no designed operation can build"},
 		// The contract's layer rules: FIX-019.
 		{contractSkill, `never reason "total, so no error"`},
 		{detailedDesign, "declares `error: true`"},

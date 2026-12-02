@@ -503,8 +503,8 @@ type directCall struct {
 }
 
 // directLines are the statements declaring a call's inputs, decoding the literal ones, threading the refs from
-// earlier results, and finishing with finish(call expression). Ref arguments are threaded; an arrange call has
-// no earlier result to read, so its refs are refused where it is emitted.
+// earlier results, and finishing with finish(call expression). Ref arguments are threaded; an arrange call runs
+// before every step, so its step refs are refused where it is emitted, and only its arrangeRefs are threaded.
 func (g *goEmit) directLines(c directCall, finish func(call string) string) []string {
 	args, refs, err := inputsJSON(c.sc, c.op, c.inputs)
 	if err != nil {
@@ -521,7 +521,7 @@ func (g *goEmit) directLines(c directCall, finish func(call string) string) []st
 		fmt.Sprintf("mustUnmarshal(t, %s, &%s)", rawString(args), c.inVar),
 	}
 	for _, r := range refs {
-		lines = append(lines, fmt.Sprintf("refInto(t, %q, %d, %s, %q, &%s.%s)", c.scenario, c.seq, refSource(r.ref), r.ref.Path, c.inVar, exportName(r.param)))
+		lines = append(lines, fmt.Sprintf("refInto(t, %q, %d, %s, %q, &%s.%s)", c.scenario, c.seq, r.from, r.path, c.inVar, exportName(r.param)))
 	}
 	return append(lines, finish(callExpr(c.recv, c.op, c.ctx, c.inVar)))
 }
@@ -545,6 +545,10 @@ func refSource(r methodcheck.RefValue) string {
 	}
 	return fmt.Sprintf("out%d", r.Step)
 }
+
+// arrangeVar is the variable holding the result of arrange call i (0-based), numbered from 1 as
+// the generated arrange comments are.
+func arrangeVar(i int) string { return fmt.Sprintf("arrange%d", i+1) }
 
 // callExpr spells a direct call of op on recv with the decoded inputs in inVar.
 func callExpr(recv string, op methodcheck.ContractOperation, ctx, inVar string) string {
@@ -598,18 +602,22 @@ func guardNote(s scenario.Scenario) string {
 	return "; guards " + strings.Join(gs, ", ")
 }
 
-// refArg is a ref-valued argument: the parameter it fills and the earlier result it reads.
+// refArg is a ref-valued argument: the parameter it fills and the earlier result it reads, a step's
+// or probe's (a RefValue) or an arrange call's (an ArrangeRef).
 type refArg struct {
-	param string
-	ref   methodcheck.RefValue
+	param    string
+	from     string // the generated variable holding the result
+	path     string
+	reads    string // what is read, for an error: "step 2", "arrange 0"
+	arranged bool   // the result is an arrange call's, which exists before the first step
 }
 
 // inputsJSON builds the JSON object a call's literal inputs decode from: one
 // key per contract parameter, in contract order, carrying the binding's value —
 // raw when it parses as JSON and the parameter is not string-typed, quoted
 // otherwise. A parameter the binding leaves unnamed is omitted (zero value); a
-// ref-valued one is omitted too and returned in refs, to be threaded in at run
-// time from the result it names.
+// ref- or arrangeRef-valued one is omitted too and returned in refs, to be
+// threaded in at run time from the result it names.
 func inputsJSON(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, inputs []methodcheck.TestArg) (string, []refArg, error) {
 	var parts []string
 	var refs []refArg
@@ -622,7 +630,9 @@ func inputsJSON(sc methodcheck.ServiceContract, op methodcheck.ContractOperation
 		case methodcheck.LiteralValue:
 			parts = append(parts, strconv.Quote(p.Name)+":"+jsonValue(string(v.JSON), isStringSchema(sc, p.Schema)))
 		case methodcheck.RefValue:
-			refs = append(refs, refArg{param: p.Name, ref: v})
+			refs = append(refs, refArg{param: p.Name, from: refSource(v), path: v.Path, reads: fmt.Sprintf("step %d", v.Step)})
+		case methodcheck.ArrangeRef:
+			refs = append(refs, refArg{param: p.Name, from: arrangeVar(v.Arrange), path: v.Path, reads: fmt.Sprintf("arrange %d", v.Arrange), arranged: true})
 		case methodcheck.PlanRef:
 			return "", nil, planRefError(arg)
 		}

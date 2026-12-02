@@ -168,7 +168,7 @@ func planBindingFindings(p Project, env tpEnv, comp string, s scenario.Scenario,
 		return []Finding{tpFinding(ruleTPStep, l, "%s %s: %d steps bound, %d stimuli projected", comp, s.ID, len(b.Steps), len(s.Stimuli))}
 	}
 	contract, op := findContract(p, comp)
-	sc := tpScope{p: p, env: env, comp: comp, scenario: s.ID, scn: s, steps: b.Steps, contract: contract, op: op, web: env.isWeb(comp, contract), l: l, acceptance: acceptance, principals: principals}
+	sc := tpScope{p: p, env: env, comp: comp, scenario: s.ID, scn: s, steps: b.Steps, arrange: b.Arrange, contract: contract, op: op, web: env.isWeb(comp, contract), l: l, acceptance: acceptance, principals: principals}
 	out := sc.arrangeFindings(b.Arrange)
 	for i, st := range b.Steps {
 		out = append(out, sc.forStimulus(s.Stimuli[i]).stepFindings(s.Stimuli[i], st)...)
@@ -193,6 +193,7 @@ type tpScope struct {
 	principals map[string]TestPrincipal // the plan's principals, the keys an arrange contractCall's as may name
 	scn        scenario.Scenario        // the projected scenario under test
 	steps      []StepBinding            // the binding's steps, for refs
+	arrange    []ArrangeCall            // the binding's setup, for arrangeRefs
 	web        bool                     // the component is a browser surface
 
 	// acceptance marks an acceptance plan's binding: its steps address several components, so
@@ -976,7 +977,7 @@ func argTypeFinding(in TestArg, p ContractParam, contract ServiceContract, op Co
 		}
 		f := tpFinding(rule, l, "%s: input %q value is a %s but parameter %q of operation %q expects a %s", section, in.Name, valueKind, p.Name, op.Name, paramKind)
 		return &f
-	case RefValue:
+	case RefValue, ArrangeRef:
 		return nil // a ref resolves at run time: indeterminate here
 	case PlanRef:
 		return nil // resolved at generation; ATP-REF holds its parameter to this one's
