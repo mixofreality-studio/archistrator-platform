@@ -50,6 +50,9 @@ func deriveHooks(r *resolved) []hookMethod {
 	if len(r.webMgrs) > 0 {
 		hs = append(hs, hookTokenValidator(), hookDevConfig(), hookWrapManagers(), hookExtraMounts(r.serveWeb))
 	}
+	if r.serveWeb {
+		hs = append(hs, hookSessionProbeMount())
+	}
 	if len(r.mcpMounts) > 0 {
 		hs = append(hs, hookMCPMount())
 	}
@@ -286,6 +289,25 @@ func hookExtraMounts(serveWeb bool) hookMethod {
 		),
 		line: "ExtraMounts(root *http.ServeMux, cfg *Config, dev web.DevConfig, validator security.Validator, sec security.Security, managers WebManagers)",
 		seed: "// No composition-root routes yet.",
+	}
+}
+
+// hookSessionProbeMount is the seam on the generated GET /api/userinfo mount. The generated root
+// is the route's one owner (an app's ExtraMounts registering it too would collide), so an app's
+// outer wrap of it, such as the anti-framing headers every other response carries, rides this hook
+// the way MCPMount's does. authed is the probe already behind the auth boundary; the seed returns
+// it unchanged.
+func hookSessionProbeMount() hookMethod {
+	return hookMethod{
+		doc: []string{
+			"SessionProbeMount receives the browser surfaces' session probe, framework-go's",
+			"userinfo handler already behind the auth boundary, and returns the handler the",
+			"generated root mounts at GET /api/userinfo. Add outer wraps (anti-framing) here;",
+			"never mount that route in ExtraMounts, which would collide. Return authed",
+			"unchanged for none.",
+		},
+		line: "SessionProbeMount(authed http.Handler) http.Handler",
+		seed: "return authed",
 	}
 }
 

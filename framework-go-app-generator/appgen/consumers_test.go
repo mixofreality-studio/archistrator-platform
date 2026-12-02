@@ -507,3 +507,41 @@ func TestParseConfig_RefusesUnknownFields(t *testing.T) {
 		t.Fatalf("ParseConfig = %+v, %v", c, err)
 	}
 }
+
+// Every composition route a webgen.json binds has exactly one owner (ISS-040-3): the generated
+// root, or the app's ExtraMounts when the config says "hand". An unowned route 404s the SPA; a
+// doubly owned one panics the server at startup. Both fail naming the route.
+func TestCheckCompositionRoutes(t *testing.T) {
+	probe := webgen.CompositionRoute{OpID: "compositionGetUserinfo", Method: "GET", Path: "/api/userinfo"}
+	hand := webgen.CompositionRoute{OpID: "compositionGetOperatedAppId", Method: "GET", Path: "/api/v1/projects/{projectID}/operated-app-id", Hand: true}
+	unowned := webgen.CompositionRoute{OpID: "compositionGetCapabilities", Method: "GET", Path: "/api/capabilities"}
+	dup := probe
+	dup.Hand = true
+	for _, tc := range []struct {
+		name    string
+		routes  []webgen.CompositionRoute
+		wantErr string
+	}{
+		{"generated probe and a declared hand route", []webgen.CompositionRoute{probe, hand}, ""},
+		{"a route nothing serves", []webgen.CompositionRoute{probe, unowned}, `"compositionGetCapabilities" (GET /api/capabilities)`},
+		{"a hand route the generated root also mounts", []webgen.CompositionRoute{dup}, `"compositionGetUserinfo" (GET /api/userinfo)`},
+	} {
+		err := CheckCompositionRoutes(tc.routes)
+		switch {
+		case tc.wantErr == "" && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+			t.Errorf("%s: err = %v, want it to name %s", tc.name, err, tc.wantErr)
+		}
+	}
+}
+
+// The check runs inside `webgen generate`: a webgen.json binding a route nothing serves fails the pass.
+func TestWebGenerate_RefusesAnUnservedCompositionRoute(t *testing.T) {
+	in := fixtureInput(t, "todomvc", "server", true)
+	generate, _ := ConsumerNamed("webgen generate")
+	in.WebTree = fstest.MapFS{"webgen.json": &fstest.MapFile{Data: []byte(`{"app":"todomvc","surface":"todo-web-app","oas":"../server/api/openapi.yaml","mcpTools":"../server/internal/client","mcpOptional":true,"preview":true,"fixturesEnv":"TODOMVC_PREVIEW_FIXTURES","composition":{"compositionGetCapabilities":{"method":"GET","path":"/api/capabilities","result":{"type":"object"}}}}`)}}
+	if _, err := generate.Plan(in); err == nil || !strings.Contains(err.Error(), "/api/capabilities") {
+		t.Fatalf("Plan err = %v, want the unserved route named", err)
+	}
+}

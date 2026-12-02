@@ -2,6 +2,7 @@ package composegen
 
 import (
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -112,6 +113,27 @@ func (r *resolved) resolveBrowserSurfaces(m *projectmodel.Model) error {
 	return nil
 }
 
+// ServedRoute is a composition-root route the generated root mounts itself.
+type ServedRoute struct{ Method, Path string }
+
+// Pattern is the route as a net/http mux pattern.
+func (r ServedRoute) Pattern() string { return r.Method + " " + r.Path }
+
+// Valid reports whether the route is a pattern net/http's mux accepts.
+func (r ServedRoute) Valid() (ok bool) {
+	defer func() { ok = recover() == nil }()
+	http.NewServeMux().Handle(r.Pattern(), http.NotFoundHandler())
+	return true
+}
+
+// SessionProbeRoute is the browser surfaces' session probe, mounted whenever they are served.
+var SessionProbeRoute = ServedRoute{Method: "GET", Path: "/api/userinfo"}
+
+// ServedCompositionRoutes are the routes the generated root mounts for a design with a browser
+// surface, beyond the generated surfaces' own. webgen.json's composition routes are checked
+// against it: a route listed here has one owner, the generated root.
+func ServedCompositionRoutes() []ServedRoute { return []ServedRoute{SessionProbeRoute} }
+
 // writeRootMounts binds the generated surfaces onto the root mux: the REST server (and, when
 // browser surfaces are served, those beside it plus their session probe GET /api/userinfo), then
 // /mcp.
@@ -134,7 +156,7 @@ func writeRootMounts(b *strings.Builder, r *resolved) {
 		b.WriteString("\t}\n")
 		b.WriteString("\t// The SPA's session probe: framework-go's userinfo handler behind the same auth boundary\n")
 		b.WriteString("\t// as /api and /mcp (a bearer token, or the local dev principal).\n")
-		b.WriteString("\troot.Handle(\"GET /api/userinfo\", web.AuthMiddleware(dev, validator)(http.HandlerFunc(security.UserInfoHandler)))\n")
+		b.WriteString("\troot.Handle(\"" + SessionProbeRoute.Pattern() + "\", hooks.SessionProbeMount(web.AuthMiddleware(dev, validator)(http.HandlerFunc(security.UserInfoHandler))))\n")
 	} else {
 		b.WriteString("\troot.Handle(\"/\", genServer)\n")
 	}

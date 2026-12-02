@@ -504,9 +504,38 @@ func emitWebGenerate(in Input) ([]plan.File, error) {
 	return files, nil
 }
 
+// CheckCompositionRoutes holds every composition route a webgen.json binds to exactly one owner:
+// the generated root (composegen.ServedCompositionRoutes) or, declared with "hand": true, the
+// app's ExtraMounts. A route claimed by neither would 404 for the SPA that binds it, and one
+// claimed by both would panic the server at startup on a duplicate pattern; both fail here with
+// the route named.
+func CheckCompositionRoutes(routes []webgen.CompositionRoute) error {
+	served := composegen.ServedCompositionRoutes()
+	for _, r := range routes {
+		generated := slices.ContainsFunc(served, func(s composegen.ServedRoute) bool {
+			return s.Method == strings.ToUpper(r.Method) && s.Path == r.Path
+		})
+		switch {
+		case r.Hand && generated:
+			return fmt.Errorf("appgen: webgen.json composition route %q (%s %s) is mounted by the generated composition root: drop \"hand\" and remove the route from ExtraMounts (a second mount panics the server at startup)", r.OpID, r.Method, r.Path)
+		case !r.Hand && !generated:
+			return fmt.Errorf("appgen: webgen.json composition route %q (%s %s) is served by no generated mount, so the SPA's call would 404: mount it in ExtraMounts and declare it with \"hand\": true", r.OpID, r.Method, r.Path)
+		}
+	}
+	return nil
+}
+
 // webConfig is the web project's webgen.json: the one in WebTree, else the one the bootstrap
 // writes, its paths pointed at where the module emits the OpenAPI document and tool tables.
 func (in Input) webConfig(first projectmodel.SystemComponent) (webgen.Config, error) {
+	cfg, err := in.readWebConfig(first)
+	if err != nil {
+		return webgen.Config{}, err
+	}
+	return cfg, CheckCompositionRoutes(cfg.Composition)
+}
+
+func (in Input) readWebConfig(first projectmodel.SystemComponent) (webgen.Config, error) {
 	if in.WebTree != nil {
 		raw, err := fs.ReadFile(in.WebTree, webgen.ConfigFile)
 		if err == nil {

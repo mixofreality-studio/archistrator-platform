@@ -167,7 +167,7 @@ func compositionRoutes(o *Object) ([]CompositionRoute, error) {
 	var out []CompositionRoute
 	for _, id := range o.Keys() {
 		v, _ := o.Get(id)
-		r := CompositionRoute{OpID: id, Method: str(obj(v), "method"), Path: str(obj(v), "path")}
+		r := CompositionRoute{OpID: id, Method: str(obj(v), "method"), Path: str(obj(v), "path"), Hand: boolOr(obj(v), "hand", false)}
 		r.Result, _ = obj(v).Get("result")
 		if r.Method == "" || r.Path == "" || obj(r.Result) == nil {
 			return nil, fmt.Errorf("webgen: config: composition route %q needs method, path and a result schema", id)

@@ -130,7 +130,7 @@ func TestComposeMountsNoSurfaceTheSystemLacks(t *testing.T) {
 }
 
 // userInfoMount is the generated mount of the browser surfaces' session probe.
-const userInfoMount = `root.Handle("GET /api/userinfo", web.AuthMiddleware(dev, validator)(http.HandlerFunc(security.UserInfoHandler)))`
+const userInfoMount = `root.Handle("GET /api/userinfo", hooks.SessionProbeMount(web.AuthMiddleware(dev, validator)(http.HandlerFunc(security.UserInfoHandler))))`
 
 // The composed server mounts the session probe every browser surface's SPA calls (ISS-040-3):
 // without it the SPA reads an empty owner and every owner-scoped operation is refused. It is
@@ -165,5 +165,24 @@ func TestComposeMountsNoSessionProbeWithoutABrowserSurface(t *testing.T) {
 	src := composeMain(t, composeProject("", "", ""))
 	if strings.Contains(src, `root.Handle("GET /api/userinfo"`) {
 		t.Errorf("main.gen.go mounts /api/userinfo for a System without a browser surface:\n%s", src)
+	}
+}
+
+// The session probe's one owner is the generated root; the app's framing wrap rides the
+// SessionProbeMount hook, whose seed leaves the probe unwrapped (ISS-040-3 review).
+func TestComposeSessionProbeWrapRidesAHook(t *testing.T) {
+	got, err := composegen.Generate(freshSurfacesModel(t, freshSurfacesProject("", "")), freshSurfacesCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := string(got[composegen.MainFile])
+	if !strings.Contains(main, "SessionProbeMount(authed http.Handler) http.Handler") {
+		t.Errorf("Hooks lacks SessionProbeMount:\n%s", main)
+	}
+	if !composegen.SessionProbeRoute.Valid() {
+		t.Error("SessionProbeRoute must be a servable pattern")
+	}
+	if got := composegen.ServedCompositionRoutes(); len(got) != 1 || got[0].Pattern() != "GET /api/userinfo" {
+		t.Errorf("ServedCompositionRoutes = %v", got)
 	}
 }

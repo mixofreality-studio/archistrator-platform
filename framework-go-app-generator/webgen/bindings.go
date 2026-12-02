@@ -26,11 +26,15 @@ type Binding struct {
 // fetch that would otherwise bypass the OpsClient seam, and lets the fixture
 // schema type its fixtures. The generated composition root (composegen) serves
 // /api/userinfo whenever the app has a browser surface; any other composition
-// route is the app's ExtraMounts.
+// route is the app's ExtraMounts and says so with Hand.
 type CompositionRoute struct {
 	OpID   string
 	Method string
 	Path   string
+	// Hand declares that the app's ExtraMounts serves the route (webgen.json "hand":
+	// true). A route without it must be one the generated root serves; appgen
+	// refuses a config where either claim is false, naming the route.
+	Hand bool
 	// Result is the JSON Schema of the route's 200 body, in the key order the
 	// config wrote it.
 	Result Value
