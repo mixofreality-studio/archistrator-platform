@@ -44,6 +44,15 @@ type InputEv struct {
 	Call  string   `json:"call"`            // "<useCase>/<nodeId>/<callIndex>" provenance ("…/<callIndex>.<k>" when one label names several ops), "" when none
 	Guard string   `json:"guard,omitempty"` // the guard taken at a decision/switch node, on every stimulus of that node
 	Via   []string `json:"via,omitempty"`   // the alternative callers when an alt group's calls into To collapse to this one stimulus (A4); ForAcceptance reads them as the callers that may have made it
+	// Actor is the actor whose act opened the chain of calls that reaches this stimulus: the
+	// identity a test of it runs as. From and Via name the immediate callers, which for a
+	// stimulus into a component behind a Client are components and never an actor. "" for a
+	// chain no actor opens (an un-called timeEvent).
+	Actor string `json:"actor,omitempty"`
+	// ViaActors are, when several callers reach this stimulus (Via), the actors reaching each of
+	// them, without repeats, in Via order; a later call of a component such a stimulus reached
+	// inherits them.
+	ViaActors []string `json:"viaActors,omitempty"`
 }
 
 // Outcome is what is observed after a stimulus (or, for Preconditions,

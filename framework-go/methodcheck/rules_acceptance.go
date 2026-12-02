@@ -78,7 +78,8 @@ func acceptancePlanFindings(p Project, env tpEnv, all []scenario.Scenario) []Fin
 		}
 	}
 	out = append(out, browserFindings(sc.p, sc.env, sc.rec, live, sc.l)...)
-	return append(out, principalFindings(sc.env, acceptanceLabel, TestPlanRecord{Principals: sc.rec.Principals}, live, sc.l)...)
+	out = append(out, principalFindings(sc.env, acceptanceLabel, TestPlanRecord{Principals: sc.rec.Principals}, live, true, sc.l)...)
+	return append(out, principalResolveFindings(sc.p, sc.env, acceptanceLabel, sc.rec.Bindings, live, sc.rec.Principals, sc.l)...)
 }
 
 // newAcceptanceScope reads the design's variants and the recorded plan; ok is false before the
@@ -420,9 +421,9 @@ func bindingBrowserUses(p Project, env tpEnv, v scenario.Scenario, b ScenarioBin
 	for i, st := range b.Steps {
 		stim := v.Stimuli[i]
 		if contract, _ := findContract(p, stim.Input.To); env.isWeb(stim.Input.To, contract) {
-			out = append(out, browserUse{where: fmt.Sprintf("%s step %d (%s)", b.Scenario, st.Seq, stim.Input.To), actors: stimulusCallers(stim)})
+			out = append(out, browserUse{where: fmt.Sprintf("%s step %d (%s)", b.Scenario, st.Seq, stim.Input.To), actors: stimulusActors(stim)})
 		}
-		out = append(out, probeBrowserUses(p, env, b.Scenario, st, stimulusCallers(stim))...)
+		out = append(out, probeBrowserUses(p, env, b.Scenario, st, stimulusActors(stim))...)
 	}
 	return out
 }

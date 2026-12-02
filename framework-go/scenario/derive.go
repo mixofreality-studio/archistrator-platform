@@ -143,11 +143,55 @@ func stimuli(in Input, g graph, d Diagram, view *View, rp rawPath) (Outcome, []S
 			evs = []InputEv{inputEvent(in, n, guard)}
 		}
 		for _, ev := range evs {
+			// resolved one at a time: a later call of this node inherits from the earlier ones
+			w.resolveActors(&ev, n)
 			w.out = append(w.out, Stimulus{Seq: len(w.out) + 1, Node: id, Input: ev})
 		}
 		w.observe(n, cls)
 	}
 	return w.pre, w.out
+}
+
+// resolveActors sets ev's Actor and, when ev has alternative callers (Via) or
+// inherits from a stimulus that had them, its ViaActors. With Via, Actor stays
+// From's and ViaActors are the actors of every Via caller, without repeats, in
+// Via order.
+func (w *stimulusWalk) resolveActors(ev *InputEv, n Node) {
+	ev.Actor, ev.ViaActors = w.actorsOf(ev.From, n)
+	if len(ev.Via) == 0 {
+		return
+	}
+	var all []string
+	for _, caller := range ev.Via {
+		actor, via := w.actorsOf(caller, n)
+		for _, a := range append([]string{actor}, via...) {
+			if a != "" && !slices.Contains(all, a) {
+				all = append(all, a)
+			}
+		}
+	}
+	ev.ViaActors = all
+}
+
+// actorsOf is the actor, and the alternative actors, behind caller at node n:
+// caller itself when it is an actor; else those of the nearest preceding
+// stimulus (this node's earlier ones included) into caller; else the node's
+// linked actor; else none.
+func (w *stimulusWalk) actorsOf(caller string, n Node) (string, []string) {
+	if w.in.Actors[caller] {
+		return caller, nil
+	}
+	if key := Normalize(caller); key != "" {
+		for i := len(w.out) - 1; i >= 0; i-- {
+			if in := w.out[i].Input; in.To == key {
+				return in.Actor, slices.Clone(in.ViaActors)
+			}
+		}
+	}
+	if w.in.Actors[n.LinkedActorID] {
+		return n.LinkedActorID, nil
+	}
+	return "", nil
 }
 
 // guardCursor hands out, per node, the guards taken there in path order: the

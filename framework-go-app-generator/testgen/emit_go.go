@@ -289,13 +289,14 @@ func sameComponent(plan componentPlan, component string) bool {
 	return scenario.Normalize(component) == scenario.Normalize(plan.Key)
 }
 
-// stepPrincipal is the plan's principal for the actor that originates the step: the stimulus's
-// caller, or one of the callers an alt group folded into it. "" when the caller is a component
-// or the plan records no identity for it.
+// stepPrincipal is the plan's principal for the actor that originates the step: the actor whose
+// act reaches the stimulus (Input.Actor), or one of the actors an alt group folded into it
+// (Input.ViaActors). Never the stimulus's From or Via: for a call into a Manager those are the
+// calling components. "" for a chain no actor opens or when the plan records no identity for it.
 func stepPrincipal(plan componentPlan, st boundStep) string {
-	for _, from := range append([]string{st.Stim.Input.From}, st.Stim.Input.Via...) {
-		if _, ok := plan.Principals[from]; ok {
-			return from
+	for _, actor := range append([]string{st.Stim.Input.Actor}, st.Stim.Input.ViaActors...) {
+		if _, ok := plan.Principals[actor]; ok && actor != "" {
+			return actor
 		}
 	}
 	return ""

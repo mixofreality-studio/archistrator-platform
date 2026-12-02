@@ -3,6 +3,7 @@ package methodcheck
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -33,6 +34,9 @@ const (
 	ruleTPActorObserved RuleID = "TP-ACTOR-OBSERVED"
 	// ruleTPPrincipal: every actor that originates a stimulus has an identity to run as.
 	ruleTPPrincipal RuleID = "TP-PRINCIPAL"
+	// ruleTPPrincipalResolves: every call that authorizes its caller resolves to a principal,
+	// and every principal is one a call resolves to.
+	ruleTPPrincipalResolves RuleID = "TP-PRINCIPAL-RESOLVES"
 )
 
 // tpEnv is what the v2 rules read from the design beyond the contracts: the actor ids
@@ -599,8 +603,8 @@ func originatingActors(env tpEnv, live []scenario.Scenario) []string {
 	actors := map[string]bool{}
 	for _, s := range live {
 		for _, st := range s.Stimuli {
-			for _, from := range stimulusCallers(st) {
-				actors[from] = env.actors[from] || actors[from]
+			for _, a := range stimulusActors(st) {
+				actors[a] = env.actors[a] || actors[a]
 			}
 		}
 	}
@@ -614,30 +618,139 @@ func originatingActors(env tpEnv, live []scenario.Scenario) []string {
 	return names
 }
 
-// stimulusCallers is the caller of a stimulus and the alternative callers it stands for.
-func stimulusCallers(st scenario.Stimulus) []string {
-	return append([]string{st.Input.From}, st.Input.Via...)
+// stimulusActors is the actor whose act reaches a stimulus and the alternative actors it stands
+// for (Input.Actor and Input.ViaActors), without repeats; empty for a chain no actor opens. The
+// stimulus's From and Via are its immediate callers, often components, and name no identity.
+func stimulusActors(st scenario.Stimulus) []string {
+	var out []string
+	for _, a := range append([]string{st.Input.Actor}, st.Input.ViaActors...) {
+		if a != "" && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // principalFindings is TP-PRINCIPAL: every actor that originates a stimulus of a
 // scenario the plan binds (not skips) has a principal with a subject to run as. One
-// finding per missing actor, in actor order.
-func principalFindings(env tpEnv, comp string, rec TestPlanRecord, live []scenario.Scenario, l *Location) []Finding {
+// finding per missing actor, in actor order. required is false for a plan of a component
+// that reads no principal (an Engine, a ResourceAccess): no actor needs one there, though
+// a principal it does record is still held to TP-PRINCIPAL-DELEGATION.
+func principalFindings(env tpEnv, comp string, rec TestPlanRecord, live []scenario.Scenario, required bool, l *Location) []Finding {
 	var out []Finding
 	for _, a := range originatingActors(env, live) {
 		pr, ok := rec.Principals[a]
 		switch {
-		case !ok:
+		case !ok && required:
 			out = append(out, tpFinding(ruleTPPrincipal, l, "%s: actor %q originates stimuli but the plan has no principal for it; record who the test runs as", comp, a))
-		case pr.Subject == "":
+		case !ok:
+		case pr.Subject == "" && required:
 			out = append(out, tpFinding(ruleTPPrincipal, l, "%s: the principal for actor %q has an empty subject", comp, a))
-		case env.agents[a] && pr.OnBehalfOf == "":
-			out = append(out, tpFinding(ruleTPPrincipalDelegation, l,
-				"%s: actor %q is an agent, so its principal must say whose behalf it acts on: set onBehalfOf to the delegating human's subject (an agent call with no delegation is refused at run time)", comp, a))
-		case len(pr.Intents) > 0 && pr.OnBehalfOf == "":
-			out = append(out, tpFinding(ruleTPPrincipalDelegation, l,
-				"%s: the principal for actor %q declares intents but no onBehalfOf: intents are what a delegating human lets the agent do, so name the human in onBehalfOf or drop the intents", comp, a))
+		default:
+			out = append(out, delegationFindings(env, comp, a, pr, l)...)
 		}
 	}
 	return out
+}
+
+// delegationFindings is TP-PRINCIPAL-DELEGATION over the principal of actor a.
+func delegationFindings(env tpEnv, comp, a string, pr TestPrincipal, l *Location) []Finding {
+	switch {
+	case env.agents[a] && pr.OnBehalfOf == "":
+		return []Finding{tpFinding(ruleTPPrincipalDelegation, l,
+			"%s: actor %q is an agent, so its principal must say whose behalf it acts on: set onBehalfOf to the delegating human's subject (an agent call with no delegation is refused at run time)", comp, a)}
+	case len(pr.Intents) > 0 && pr.OnBehalfOf == "":
+		return []Finding{tpFinding(ruleTPPrincipalDelegation, l,
+			"%s: the principal for actor %q declares intents but no onBehalfOf: intents are what a delegating human lets the agent do, so name the human in onBehalfOf or drop the intents", comp, a)}
+	}
+	return nil
+}
+
+// ---- TP-PRINCIPAL-RESOLVES ----
+
+// servesPrincipal reports a component whose layer authorizes its caller (calleeLayer).
+func servesPrincipal(p Project, env tpEnv, comp string) bool {
+	contract, _ := findContract(p, comp)
+	_, served := tpScope{env: env}.calleeLayer(comp, contract)
+	return served
+}
+
+// principalResolveFindings is TP-PRINCIPAL-RESOLVES over one plan (label names it, live are the
+// scenarios it binds and does not skip). A generated test runs a step, and its probes, as the
+// principal keyed by one of the stimulus's actors: a call into a Manager or a Client that finds
+// none runs anonymously and is refused (one finding per step), and a principal keyed by anything
+// else is never run as (one finding per key) unless an arrange call or a probe names it in `as`.
+func principalResolveFindings(p Project, env tpEnv, label string, bindings []ScenarioBinding, live []scenario.Scenario, principals map[string]TestPrincipal, l *Location) []Finding {
+	used := map[string]bool{}
+	for _, a := range originatingActors(env, live) {
+		used[a] = true
+	}
+	byID := map[string]scenario.Scenario{}
+	for _, s := range live {
+		byID[s.ID] = s
+	}
+	var out []Finding
+	for _, b := range bindings {
+		s, ok := byID[b.Scenario]
+		if !ok || b.Skip != nil {
+			continue
+		}
+		delete(byID, b.Scenario) // a scenario bound twice is judged once (TP-BOUND reports it)
+		namedPrincipals(b, used)
+		out = append(out, unresolvedStepFindings(p, env, label, s, b, principals, l)...)
+	}
+	return append(out, unusedPrincipalFindings(label, principals, used, l)...)
+}
+
+// unresolvedStepFindings is the per-step half of TP-PRINCIPAL-RESOLVES over one live binding.
+func unresolvedStepFindings(p Project, env tpEnv, label string, s scenario.Scenario, b ScenarioBinding, principals map[string]TestPrincipal, l *Location) []Finding {
+	if len(b.Steps) != len(s.Stimuli) {
+		return nil // TP-STEP reports it
+	}
+	var out []Finding
+	for i, st := range b.Steps {
+		actors := stimulusActors(s.Stimuli[i])
+		resolved := slices.ContainsFunc(actors, func(a string) bool { _, ok := principals[a]; return ok })
+		if len(actors) == 0 || resolved || !stepAuthorizes(p, env, s.Stimuli[i], st) {
+			continue
+		}
+		out = append(out, tpFinding(ruleTPPrincipalResolves, l,
+			"%s %s step %d: the stimulus is originated by %s, and the plan has a principal for none of them (%s): the call would run anonymously and be refused",
+			label, s.ID, st.Seq, strings.Join(actors, " or "), principalKeys(principals)))
+	}
+	return out
+}
+
+// unusedPrincipalFindings is the per-key half of TP-PRINCIPAL-RESOLVES.
+func unusedPrincipalFindings(label string, principals map[string]TestPrincipal, used map[string]bool, l *Location) []Finding {
+	var out []Finding
+	for _, key := range slices.Sorted(maps.Keys(principals)) {
+		if !used[key] {
+			out = append(out, tpFinding(ruleTPPrincipalResolves, l,
+				"%s: principal %q is no originating actor of a bound scenario and no arrange or probe `as`: principals are keyed by the originating actor, not a calling component", label, key))
+		}
+	}
+	return out
+}
+
+// namedPrincipals marks the principals a binding's arrange contract calls and probes name in `as`.
+func namedPrincipals(b ScenarioBinding, used map[string]bool) {
+	for _, a := range b.Arrange {
+		if c, ok := a.(ContractCall); ok {
+			used[c.As] = true
+		}
+	}
+	for _, st := range b.Steps {
+		for _, pr := range st.Probes {
+			used[pr.As] = true
+		}
+	}
+}
+
+// stepAuthorizes reports a step that makes a call as the stimulus's actor into a component that
+// authorizes its caller: the stimulus itself, or a probe that names no `as` of its own.
+func stepAuthorizes(p Project, env tpEnv, stim scenario.Stimulus, st StepBinding) bool {
+	return servesPrincipal(p, env, stim.Input.To) || slices.ContainsFunc(st.Probes, func(pr Probe) bool {
+		return pr.As == "" && servesPrincipal(p, env, pr.Component)
+	})
 }

@@ -64,7 +64,8 @@
           "from": "architect-user",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/0"
+          "call": "execute-a-project-activity/activity-eligible/0",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -109,7 +110,8 @@
           "from": "architect-user",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/1"
+          "call": "execute-a-project-activity/activity-eligible/1",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -158,6 +160,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
           ]
         },
         "expectedOutputs": [],
@@ -177,7 +183,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "ReadProject",
-          "call": "execute-a-project-activity/activity-eligible/4"
+          "call": "execute-a-project-activity/activity-eligible/4",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -202,7 +212,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/next-task/0"
+          "call": "execute-a-project-activity/next-task/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -221,7 +235,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "GetInstallationToken",
-          "call": "execute-a-project-activity/dispatch-task/0.0"
+          "call": "execute-a-project-activity/dispatch-task/0.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -240,7 +258,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "OpenBranch",
-          "call": "execute-a-project-activity/dispatch-task/0.1"
+          "call": "execute-a-project-activity/dispatch-task/0.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -259,7 +281,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "SubmitAgenticJob",
-          "call": "execute-a-project-activity/dispatch-task/1"
+          "call": "execute-a-project-activity/dispatch-task/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -286,7 +312,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "ObserveAgenticJob",
-          "call": "execute-a-project-activity/observe-validate/0"
+          "call": "execute-a-project-activity/observe-validate/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -305,7 +335,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "StoreConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.0"
+          "call": "execute-a-project-activity/observe-validate/1.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -324,7 +358,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "RetrieveConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.1"
+          "call": "execute-a-project-activity/observe-validate/1.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -343,7 +381,11 @@
           "from": "delivery-manager",
           "to": "episodeaccess",
           "op": "AppendEpisode",
-          "call": "execute-a-project-activity/observe-validate/3"
+          "call": "execute-a-project-activity/observe-validate/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -381,7 +423,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/0"
+          "call": "execute-a-project-activity/record-exit/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -400,7 +446,11 @@
           "from": "delivery-manager",
           "to": "estimationengine",
           "op": "ComputeEarnedValue",
-          "call": "execute-a-project-activity/record-exit/1"
+          "call": "execute-a-project-activity/record-exit/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -419,7 +469,11 @@
           "from": "delivery-manager",
           "to": "operationestimationengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/2"
+          "call": "execute-a-project-activity/record-exit/2",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -438,7 +492,11 @@
           "from": "delivery-manager",
           "to": "billingengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/3"
+          "call": "execute-a-project-activity/record-exit/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -541,7 +599,8 @@
           "from": "architect-user",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/0"
+          "call": "execute-a-project-activity/activity-eligible/0",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -576,7 +635,8 @@
           "from": "architect-user",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/1"
+          "call": "execute-a-project-activity/activity-eligible/1",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -615,6 +675,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
           ]
         },
         "expectedOutputs": [],
@@ -634,7 +698,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "ReadProject",
-          "call": "execute-a-project-activity/activity-eligible/4"
+          "call": "execute-a-project-activity/activity-eligible/4",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -659,7 +727,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/next-task/0"
+          "call": "execute-a-project-activity/next-task/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -678,7 +750,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "GetInstallationToken",
-          "call": "execute-a-project-activity/dispatch-task/0.0"
+          "call": "execute-a-project-activity/dispatch-task/0.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -697,7 +773,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "OpenBranch",
-          "call": "execute-a-project-activity/dispatch-task/0.1"
+          "call": "execute-a-project-activity/dispatch-task/0.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -716,7 +796,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "SubmitAgenticJob",
-          "call": "execute-a-project-activity/dispatch-task/1"
+          "call": "execute-a-project-activity/dispatch-task/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -743,7 +827,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "ObserveAgenticJob",
-          "call": "execute-a-project-activity/observe-validate/0"
+          "call": "execute-a-project-activity/observe-validate/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -762,7 +850,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "StoreConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.0"
+          "call": "execute-a-project-activity/observe-validate/1.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -781,7 +873,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "RetrieveConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.1"
+          "call": "execute-a-project-activity/observe-validate/1.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -800,7 +896,11 @@
           "from": "delivery-manager",
           "to": "episodeaccess",
           "op": "AppendEpisode",
-          "call": "execute-a-project-activity/observe-validate/3"
+          "call": "execute-a-project-activity/observe-validate/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -839,7 +939,11 @@
           "to": "interventionengine",
           "op": "DecideOnVariance",
           "call": "execute-a-project-activity/retry-remain/0",
-          "guard": "no: exhausted"
+          "guard": "no: exhausted",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -858,7 +962,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/escalate-operator/0"
+          "call": "execute-a-project-activity/escalate-operator/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -877,7 +985,8 @@
           "from": "operator",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/escalate-operator/1"
+          "call": "execute-a-project-activity/escalate-operator/1",
+          "actor": "operator"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -912,7 +1021,8 @@
           "from": "operator",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/escalate-operator/2"
+          "call": "execute-a-project-activity/escalate-operator/2",
+          "actor": "operator"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -951,6 +1061,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "operator",
+          "viaActors": [
+            "operator"
           ]
         },
         "expectedOutputs": [],
@@ -977,7 +1091,11 @@
           "to": "projectstateaccess",
           "op": "ReadProject",
           "call": "execute-a-project-activity/operator-intervened/0",
-          "guard": "yes"
+          "guard": "yes",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -996,7 +1114,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/0"
+          "call": "execute-a-project-activity/record-exit/0",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1015,7 +1137,11 @@
           "from": "delivery-manager",
           "to": "estimationengine",
           "op": "ComputeEarnedValue",
-          "call": "execute-a-project-activity/record-exit/1"
+          "call": "execute-a-project-activity/record-exit/1",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1034,7 +1160,11 @@
           "from": "delivery-manager",
           "to": "operationestimationengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/2"
+          "call": "execute-a-project-activity/record-exit/2",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1053,7 +1183,11 @@
           "from": "delivery-manager",
           "to": "billingengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/3"
+          "call": "execute-a-project-activity/record-exit/3",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -1151,7 +1285,8 @@
           "from": "architect-user",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/0"
+          "call": "execute-a-project-activity/activity-eligible/0",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1201,7 +1336,8 @@
           "from": "architect-user",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/1"
+          "call": "execute-a-project-activity/activity-eligible/1",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1255,6 +1391,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
           ]
         },
         "expectedOutputs": [],
@@ -1274,7 +1414,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "ReadProject",
-          "call": "execute-a-project-activity/activity-eligible/4"
+          "call": "execute-a-project-activity/activity-eligible/4",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -1299,7 +1443,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/next-task/0"
+          "call": "execute-a-project-activity/next-task/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1318,7 +1466,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "OpenPullRequest",
-          "call": "execute-a-project-activity/propose-reviews/0"
+          "call": "execute-a-project-activity/propose-reviews/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1337,7 +1489,11 @@
           "from": "delivery-manager",
           "to": "reviewengine",
           "op": "ProposeReviews",
-          "call": "execute-a-project-activity/propose-reviews/1"
+          "call": "execute-a-project-activity/propose-reviews/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -1363,7 +1519,11 @@
           "to": "reviewengine",
           "op": "",
           "call": "execute-a-project-activity/requires-human/0",
-          "guard": "agents only"
+          "guard": "agents only",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1382,7 +1542,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "SubmitAgenticJob",
-          "call": "execute-a-project-activity/dispatch-reviewers/0.0"
+          "call": "execute-a-project-activity/dispatch-reviewers/0.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1401,7 +1565,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "ObserveAgenticJob",
-          "call": "execute-a-project-activity/dispatch-reviewers/0.1"
+          "call": "execute-a-project-activity/dispatch-reviewers/0.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1422,7 +1590,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/commit-artifact/0"
+          "call": "execute-a-project-activity/commit-artifact/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1441,7 +1613,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "PostReview",
-          "call": "execute-a-project-activity/commit-artifact/1.0"
+          "call": "execute-a-project-activity/commit-artifact/1.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1460,7 +1636,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "MergePullRequest",
-          "call": "execute-a-project-activity/commit-artifact/1.1"
+          "call": "execute-a-project-activity/commit-artifact/1.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -1498,7 +1678,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/0"
+          "call": "execute-a-project-activity/record-exit/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1517,7 +1701,11 @@
           "from": "delivery-manager",
           "to": "estimationengine",
           "op": "ComputeEarnedValue",
-          "call": "execute-a-project-activity/record-exit/1"
+          "call": "execute-a-project-activity/record-exit/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1536,7 +1724,11 @@
           "from": "delivery-manager",
           "to": "operationestimationengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/2"
+          "call": "execute-a-project-activity/record-exit/2",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1555,7 +1747,11 @@
           "from": "delivery-manager",
           "to": "billingengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/3"
+          "call": "execute-a-project-activity/record-exit/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -1653,7 +1849,8 @@
           "from": "architect-user",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/0"
+          "call": "execute-a-project-activity/activity-eligible/0",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1683,7 +1880,8 @@
           "from": "architect-user",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/1"
+          "call": "execute-a-project-activity/activity-eligible/1",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1717,6 +1915,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
           ]
         },
         "expectedOutputs": [],
@@ -1736,7 +1938,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "ReadProject",
-          "call": "execute-a-project-activity/activity-eligible/4"
+          "call": "execute-a-project-activity/activity-eligible/4",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -1761,7 +1967,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/next-task/0"
+          "call": "execute-a-project-activity/next-task/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1780,7 +1990,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "OpenPullRequest",
-          "call": "execute-a-project-activity/propose-reviews/0"
+          "call": "execute-a-project-activity/propose-reviews/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1799,7 +2013,11 @@
           "from": "delivery-manager",
           "to": "reviewengine",
           "op": "ProposeReviews",
-          "call": "execute-a-project-activity/propose-reviews/1"
+          "call": "execute-a-project-activity/propose-reviews/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -1825,7 +2043,11 @@
           "to": "reviewengine",
           "op": "",
           "call": "execute-a-project-activity/requires-human/0",
-          "guard": "human required"
+          "guard": "human required",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1844,7 +2066,8 @@
           "from": "architect-user",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/human-decision/0"
+          "call": "execute-a-project-activity/human-decision/0",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1884,7 +2107,8 @@
           "from": "architect-user",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/human-decision/1"
+          "call": "execute-a-project-activity/human-decision/1",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1928,6 +2152,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
           ]
         },
         "expectedOutputs": [],
@@ -1949,7 +2177,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/commit-artifact/0"
+          "call": "execute-a-project-activity/commit-artifact/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1968,7 +2200,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "PostReview",
-          "call": "execute-a-project-activity/commit-artifact/1.0"
+          "call": "execute-a-project-activity/commit-artifact/1.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1987,7 +2223,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "MergePullRequest",
-          "call": "execute-a-project-activity/commit-artifact/1.1"
+          "call": "execute-a-project-activity/commit-artifact/1.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -2025,7 +2265,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/0"
+          "call": "execute-a-project-activity/record-exit/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2044,7 +2288,11 @@
           "from": "delivery-manager",
           "to": "estimationengine",
           "op": "ComputeEarnedValue",
-          "call": "execute-a-project-activity/record-exit/1"
+          "call": "execute-a-project-activity/record-exit/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2063,7 +2311,11 @@
           "from": "delivery-manager",
           "to": "operationestimationengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/2"
+          "call": "execute-a-project-activity/record-exit/2",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2082,7 +2334,11 @@
           "from": "delivery-manager",
           "to": "billingengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/3"
+          "call": "execute-a-project-activity/record-exit/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -2187,7 +2443,8 @@
           "from": "architect-user",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/0"
+          "call": "execute-a-project-activity/activity-eligible/0",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2242,7 +2499,8 @@
           "from": "architect-user",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/1"
+          "call": "execute-a-project-activity/activity-eligible/1",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2301,6 +2559,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
           ]
         },
         "expectedOutputs": [],
@@ -2320,7 +2582,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "ReadProject",
-          "call": "execute-a-project-activity/activity-eligible/4"
+          "call": "execute-a-project-activity/activity-eligible/4",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -2345,7 +2611,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/next-task/0"
+          "call": "execute-a-project-activity/next-task/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2364,7 +2634,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "GetInstallationToken",
-          "call": "execute-a-project-activity/dispatch-task/0.0"
+          "call": "execute-a-project-activity/dispatch-task/0.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2383,7 +2657,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "OpenBranch",
-          "call": "execute-a-project-activity/dispatch-task/0.1"
+          "call": "execute-a-project-activity/dispatch-task/0.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2402,7 +2680,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "SubmitAgenticJob",
-          "call": "execute-a-project-activity/dispatch-task/1"
+          "call": "execute-a-project-activity/dispatch-task/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -2429,7 +2711,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "ObserveAgenticJob",
-          "call": "execute-a-project-activity/observe-validate/0"
+          "call": "execute-a-project-activity/observe-validate/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2448,7 +2734,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "StoreConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.0"
+          "call": "execute-a-project-activity/observe-validate/1.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2467,7 +2757,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "RetrieveConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.1"
+          "call": "execute-a-project-activity/observe-validate/1.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2486,7 +2780,11 @@
           "from": "delivery-manager",
           "to": "episodeaccess",
           "op": "AppendEpisode",
-          "call": "execute-a-project-activity/observe-validate/3"
+          "call": "execute-a-project-activity/observe-validate/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -2525,7 +2823,11 @@
           "to": "interventionengine",
           "op": "DecideOnVariance",
           "call": "execute-a-project-activity/retry-remain/0",
-          "guard": "yes: retry"
+          "guard": "yes: retry",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2544,7 +2846,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "GetInstallationToken",
-          "call": "execute-a-project-activity/dispatch-task/0.0"
+          "call": "execute-a-project-activity/dispatch-task/0.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2563,7 +2869,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "OpenBranch",
-          "call": "execute-a-project-activity/dispatch-task/0.1"
+          "call": "execute-a-project-activity/dispatch-task/0.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2582,7 +2892,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "SubmitAgenticJob",
-          "call": "execute-a-project-activity/dispatch-task/1"
+          "call": "execute-a-project-activity/dispatch-task/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -2609,7 +2923,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "ObserveAgenticJob",
-          "call": "execute-a-project-activity/observe-validate/0"
+          "call": "execute-a-project-activity/observe-validate/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2628,7 +2946,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "StoreConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.0"
+          "call": "execute-a-project-activity/observe-validate/1.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2647,7 +2969,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "RetrieveConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.1"
+          "call": "execute-a-project-activity/observe-validate/1.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2666,7 +2992,11 @@
           "from": "delivery-manager",
           "to": "episodeaccess",
           "op": "AppendEpisode",
-          "call": "execute-a-project-activity/observe-validate/3"
+          "call": "execute-a-project-activity/observe-validate/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -2704,7 +3034,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/0"
+          "call": "execute-a-project-activity/record-exit/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2723,7 +3057,11 @@
           "from": "delivery-manager",
           "to": "estimationengine",
           "op": "ComputeEarnedValue",
-          "call": "execute-a-project-activity/record-exit/1"
+          "call": "execute-a-project-activity/record-exit/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2742,7 +3080,11 @@
           "from": "delivery-manager",
           "to": "operationestimationengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/2"
+          "call": "execute-a-project-activity/record-exit/2",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2761,7 +3103,11 @@
           "from": "delivery-manager",
           "to": "billingengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/3"
+          "call": "execute-a-project-activity/record-exit/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -2871,7 +3217,8 @@
           "from": "architect-user",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/0"
+          "call": "execute-a-project-activity/activity-eligible/0",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2906,7 +3253,8 @@
           "from": "architect-user",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/1"
+          "call": "execute-a-project-activity/activity-eligible/1",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2945,6 +3293,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
           ]
         },
         "expectedOutputs": [],
@@ -2964,7 +3316,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "ReadProject",
-          "call": "execute-a-project-activity/activity-eligible/4"
+          "call": "execute-a-project-activity/activity-eligible/4",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -2989,7 +3345,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/next-task/0"
+          "call": "execute-a-project-activity/next-task/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3008,7 +3368,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "GetInstallationToken",
-          "call": "execute-a-project-activity/dispatch-task/0.0"
+          "call": "execute-a-project-activity/dispatch-task/0.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3027,7 +3391,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "OpenBranch",
-          "call": "execute-a-project-activity/dispatch-task/0.1"
+          "call": "execute-a-project-activity/dispatch-task/0.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3046,7 +3414,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "SubmitAgenticJob",
-          "call": "execute-a-project-activity/dispatch-task/1"
+          "call": "execute-a-project-activity/dispatch-task/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -3073,7 +3445,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "ObserveAgenticJob",
-          "call": "execute-a-project-activity/observe-validate/0"
+          "call": "execute-a-project-activity/observe-validate/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3092,7 +3468,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "StoreConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.0"
+          "call": "execute-a-project-activity/observe-validate/1.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3111,7 +3491,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "RetrieveConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.1"
+          "call": "execute-a-project-activity/observe-validate/1.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3130,7 +3514,11 @@
           "from": "delivery-manager",
           "to": "episodeaccess",
           "op": "AppendEpisode",
-          "call": "execute-a-project-activity/observe-validate/3"
+          "call": "execute-a-project-activity/observe-validate/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -3169,7 +3557,11 @@
           "to": "interventionengine",
           "op": "DecideOnVariance",
           "call": "execute-a-project-activity/retry-remain/0",
-          "guard": "no: exhausted"
+          "guard": "no: exhausted",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3188,7 +3580,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/escalate-operator/0"
+          "call": "execute-a-project-activity/escalate-operator/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3207,7 +3603,8 @@
           "from": "operator",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/escalate-operator/1"
+          "call": "execute-a-project-activity/escalate-operator/1",
+          "actor": "operator"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3247,7 +3644,8 @@
           "from": "operator",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/escalate-operator/2"
+          "call": "execute-a-project-activity/escalate-operator/2",
+          "actor": "operator"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3291,6 +3689,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "operator",
+          "viaActors": [
+            "operator"
           ]
         },
         "expectedOutputs": [],
@@ -3317,7 +3719,11 @@
           "to": "projectstateaccess",
           "op": "ReadProject",
           "call": "execute-a-project-activity/operator-intervened/0",
-          "guard": "no"
+          "guard": "no",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3336,7 +3742,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/escalate-operator/0"
+          "call": "execute-a-project-activity/escalate-operator/0",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3355,7 +3765,8 @@
           "from": "operator",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/escalate-operator/1"
+          "call": "execute-a-project-activity/escalate-operator/1",
+          "actor": "operator"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3390,7 +3801,8 @@
           "from": "operator",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/escalate-operator/2"
+          "call": "execute-a-project-activity/escalate-operator/2",
+          "actor": "operator"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3429,6 +3841,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "operator",
+          "viaActors": [
+            "operator"
           ]
         },
         "expectedOutputs": [],
@@ -3455,7 +3871,11 @@
           "to": "projectstateaccess",
           "op": "ReadProject",
           "call": "execute-a-project-activity/operator-intervened/0",
-          "guard": "yes"
+          "guard": "yes",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3474,7 +3894,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/0"
+          "call": "execute-a-project-activity/record-exit/0",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3493,7 +3917,11 @@
           "from": "delivery-manager",
           "to": "estimationengine",
           "op": "ComputeEarnedValue",
-          "call": "execute-a-project-activity/record-exit/1"
+          "call": "execute-a-project-activity/record-exit/1",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3512,7 +3940,11 @@
           "from": "delivery-manager",
           "to": "operationestimationengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/2"
+          "call": "execute-a-project-activity/record-exit/2",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3531,7 +3963,11 @@
           "from": "delivery-manager",
           "to": "billingengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/3"
+          "call": "execute-a-project-activity/record-exit/3",
+          "actor": "operator",
+          "viaActors": [
+            "operator"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -3641,7 +4077,8 @@
           "from": "architect-user",
           "to": "webclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/0"
+          "call": "execute-a-project-activity/activity-eligible/0",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3691,7 +4128,8 @@
           "from": "architect-user",
           "to": "mcpclient",
           "op": "",
-          "call": "execute-a-project-activity/activity-eligible/1"
+          "call": "execute-a-project-activity/activity-eligible/1",
+          "actor": "architect-user"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3745,6 +4183,10 @@
           "via": [
             "web-client",
             "mcp-client"
+          ],
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
           ]
         },
         "expectedOutputs": [],
@@ -3764,7 +4206,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "ReadProject",
-          "call": "execute-a-project-activity/activity-eligible/4"
+          "call": "execute-a-project-activity/activity-eligible/4",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -3789,7 +4235,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/next-task/0"
+          "call": "execute-a-project-activity/next-task/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3808,7 +4258,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "OpenPullRequest",
-          "call": "execute-a-project-activity/propose-reviews/0"
+          "call": "execute-a-project-activity/propose-reviews/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3827,7 +4281,11 @@
           "from": "delivery-manager",
           "to": "reviewengine",
           "op": "ProposeReviews",
-          "call": "execute-a-project-activity/propose-reviews/1"
+          "call": "execute-a-project-activity/propose-reviews/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [
@@ -3853,7 +4311,11 @@
           "to": "reviewengine",
           "op": "",
           "call": "execute-a-project-activity/requires-human/0",
-          "guard": "agents only"
+          "guard": "agents only",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3872,7 +4334,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "SubmitAgenticJob",
-          "call": "execute-a-project-activity/dispatch-reviewers/0.0"
+          "call": "execute-a-project-activity/dispatch-reviewers/0.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3891,7 +4357,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "ObserveAgenticJob",
-          "call": "execute-a-project-activity/dispatch-reviewers/0.1"
+          "call": "execute-a-project-activity/dispatch-reviewers/0.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3912,7 +4382,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/next-task/0"
+          "call": "execute-a-project-activity/next-task/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3931,7 +4405,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "GetInstallationToken",
-          "call": "execute-a-project-activity/dispatch-task/0.0"
+          "call": "execute-a-project-activity/dispatch-task/0.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3950,7 +4428,11 @@
           "from": "delivery-manager",
           "to": "sourcecontrolaccess",
           "op": "OpenBranch",
-          "call": "execute-a-project-activity/dispatch-task/0.1"
+          "call": "execute-a-project-activity/dispatch-task/0.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -3969,7 +4451,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "SubmitAgenticJob",
-          "call": "execute-a-project-activity/dispatch-task/1"
+          "call": "execute-a-project-activity/dispatch-task/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -3996,7 +4482,11 @@
           "from": "delivery-manager",
           "to": "agenticjobaccess",
           "op": "ObserveAgenticJob",
-          "call": "execute-a-project-activity/observe-validate/0"
+          "call": "execute-a-project-activity/observe-validate/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -4015,7 +4505,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "StoreConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.0"
+          "call": "execute-a-project-activity/observe-validate/1.0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -4034,7 +4528,11 @@
           "from": "delivery-manager",
           "to": "artifactaccess",
           "op": "RetrieveConstructionOutput",
-          "call": "execute-a-project-activity/observe-validate/1.1"
+          "call": "execute-a-project-activity/observe-validate/1.1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -4053,7 +4551,11 @@
           "from": "delivery-manager",
           "to": "episodeaccess",
           "op": "AppendEpisode",
-          "call": "execute-a-project-activity/observe-validate/3"
+          "call": "execute-a-project-activity/observe-validate/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [
           {
@@ -4091,7 +4593,11 @@
           "from": "delivery-manager",
           "to": "projectstateaccess",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/0"
+          "call": "execute-a-project-activity/record-exit/0",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -4110,7 +4616,11 @@
           "from": "delivery-manager",
           "to": "estimationengine",
           "op": "ComputeEarnedValue",
-          "call": "execute-a-project-activity/record-exit/1"
+          "call": "execute-a-project-activity/record-exit/1",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -4129,7 +4639,11 @@
           "from": "delivery-manager",
           "to": "operationestimationengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/2"
+          "call": "execute-a-project-activity/record-exit/2",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -4148,7 +4662,11 @@
           "from": "delivery-manager",
           "to": "billingengine",
           "op": "",
-          "call": "execute-a-project-activity/record-exit/3"
+          "call": "execute-a-project-activity/record-exit/3",
+          "actor": "architect-user",
+          "viaActors": [
+            "architect-user"
+          ]
         },
         "expectedOutputs": [],
         "expectedStates": [

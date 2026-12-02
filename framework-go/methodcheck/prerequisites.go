@@ -378,7 +378,7 @@ var rulePrerequisites = func() map[RuleID][]Prerequisite {
 	add(onContracts,
 		ruleTPBound, ruleTPStep, ruleTPStepOp, ruleTPArgName, ruleTPArgType,
 		ruleTPExpect, ruleTPProbe, ruleTPState, ruleTPSkip,
-		ruleTPHook, ruleTPExpectRequired, ruleTPArgRef, ruleTPArrange, ruleTPActorObserved, ruleTPPrincipal,
+		ruleTPHook, ruleTPExpectRequired, ruleTPArgRef, ruleTPArrange, ruleTPActorObserved, ruleTPPrincipal, ruleTPPrincipalResolves,
 		ruleTPProbeSelf, ruleTPProbePolling, ruleTPPrincipalDelegation, ruleTPExpectZero, ruleTPNullSatisfied, ruleTPFalsifiable,
 		ruleTPUITarget, ruleTPUIAction,
 		ruleATPBound, ruleATPRef, ruleATPBrowser, ruleATPProbeAs)

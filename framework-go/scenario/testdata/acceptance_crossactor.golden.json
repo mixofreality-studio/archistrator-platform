@@ -37,7 +37,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListAddTodo",
-          "call": "work-the-list/n1a/3.0"
+          "call": "work-the-list/n1a/3.0",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -71,7 +72,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListRewordTodo",
-          "call": "work-the-list/n1a/3.1"
+          "call": "work-the-list/n1a/3.1",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -105,7 +107,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListDiscardTodo",
-          "call": "work-the-list/n1a/3.2"
+          "call": "work-the-list/n1a/3.2",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -139,7 +142,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListMarkTodo",
-          "call": "work-the-list/n1a/3.3"
+          "call": "work-the-list/n1a/3.3",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -173,7 +177,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListToggleAll",
-          "call": "work-the-list/n1a/3.4"
+          "call": "work-the-list/n1a/3.4",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -207,7 +212,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListClearCompleted",
-          "call": "work-the-list/n1a/3.5"
+          "call": "work-the-list/n1a/3.5",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -277,6 +283,11 @@
           "via": [
             "team-member",
             "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
+            "team-member",
+            "team-agent"
           ]
         },
         "expectedOutputs": [],
@@ -313,6 +324,11 @@
           "op": "ListRewordTodo",
           "call": "work-the-list/n1a/1.1",
           "via": [
+            "team-member",
+            "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
             "team-member",
             "team-agent"
           ]
@@ -353,6 +369,11 @@
           "via": [
             "team-member",
             "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
+            "team-member",
+            "team-agent"
           ]
         },
         "expectedOutputs": [],
@@ -389,6 +410,11 @@
           "op": "ListMarkTodo",
           "call": "work-the-list/n1a/1.3",
           "via": [
+            "team-member",
+            "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
             "team-member",
             "team-agent"
           ]
@@ -429,6 +455,11 @@
           "via": [
             "team-member",
             "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
+            "team-member",
+            "team-agent"
           ]
         },
         "expectedOutputs": [],
@@ -465,6 +496,11 @@
           "op": "ListClearCompleted",
           "call": "work-the-list/n1a/1.5",
           "via": [
+            "team-member",
+            "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
             "team-member",
             "team-agent"
           ]
@@ -533,7 +569,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "AddTodo",
-          "call": "work-the-list/n1a/0.0"
+          "call": "work-the-list/n1a/0.0",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -567,7 +604,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "RewordTodo",
-          "call": "work-the-list/n1a/0.1"
+          "call": "work-the-list/n1a/0.1",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -601,7 +639,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "DiscardTodo",
-          "call": "work-the-list/n1a/0.2"
+          "call": "work-the-list/n1a/0.2",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -635,7 +674,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "MarkTodo",
-          "call": "work-the-list/n1a/0.3"
+          "call": "work-the-list/n1a/0.3",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -669,7 +709,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "ToggleAll",
-          "call": "work-the-list/n1a/0.4"
+          "call": "work-the-list/n1a/0.4",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -703,7 +744,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "ClearCompleted",
-          "call": "work-the-list/n1a/0.5"
+          "call": "work-the-list/n1a/0.5",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -769,7 +811,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListAddTodo",
-          "call": "work-the-list/n1a/3.0"
+          "call": "work-the-list/n1a/3.0",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -803,7 +846,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListRewordTodo",
-          "call": "work-the-list/n1a/3.1"
+          "call": "work-the-list/n1a/3.1",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -837,7 +881,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListDiscardTodo",
-          "call": "work-the-list/n1a/3.2"
+          "call": "work-the-list/n1a/3.2",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -871,7 +916,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListMarkTodo",
-          "call": "work-the-list/n1a/3.3"
+          "call": "work-the-list/n1a/3.3",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -905,7 +951,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListToggleAll",
-          "call": "work-the-list/n1a/3.4"
+          "call": "work-the-list/n1a/3.4",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -939,7 +986,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListClearCompleted",
-          "call": "work-the-list/n1a/3.5"
+          "call": "work-the-list/n1a/3.5",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1009,6 +1057,11 @@
           "via": [
             "team-member",
             "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
+            "team-member",
+            "team-agent"
           ]
         },
         "expectedOutputs": [],
@@ -1045,6 +1098,11 @@
           "op": "ListRewordTodo",
           "call": "work-the-list/n1a/1.1",
           "via": [
+            "team-member",
+            "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
             "team-member",
             "team-agent"
           ]
@@ -1085,6 +1143,11 @@
           "via": [
             "team-member",
             "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
+            "team-member",
+            "team-agent"
           ]
         },
         "expectedOutputs": [],
@@ -1121,6 +1184,11 @@
           "op": "ListMarkTodo",
           "call": "work-the-list/n1a/1.3",
           "via": [
+            "team-member",
+            "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
             "team-member",
             "team-agent"
           ]
@@ -1161,6 +1229,11 @@
           "via": [
             "team-member",
             "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
+            "team-member",
+            "team-agent"
           ]
         },
         "expectedOutputs": [],
@@ -1197,6 +1270,11 @@
           "op": "ListClearCompleted",
           "call": "work-the-list/n1a/1.5",
           "via": [
+            "team-member",
+            "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
             "team-member",
             "team-agent"
           ]
@@ -1265,7 +1343,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "AddTodo",
-          "call": "work-the-list/n1a/0.0"
+          "call": "work-the-list/n1a/0.0",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1299,7 +1378,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "RewordTodo",
-          "call": "work-the-list/n1a/0.1"
+          "call": "work-the-list/n1a/0.1",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1333,7 +1413,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "DiscardTodo",
-          "call": "work-the-list/n1a/0.2"
+          "call": "work-the-list/n1a/0.2",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1367,7 +1448,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "MarkTodo",
-          "call": "work-the-list/n1a/0.3"
+          "call": "work-the-list/n1a/0.3",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1401,7 +1483,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "ToggleAll",
-          "call": "work-the-list/n1a/0.4"
+          "call": "work-the-list/n1a/0.4",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1435,7 +1518,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "ClearCompleted",
-          "call": "work-the-list/n1a/0.5"
+          "call": "work-the-list/n1a/0.5",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1498,7 +1582,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListAddTodo",
-          "call": "work-the-list/n1a/3.0"
+          "call": "work-the-list/n1a/3.0",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1532,7 +1617,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListRewordTodo",
-          "call": "work-the-list/n1a/3.1"
+          "call": "work-the-list/n1a/3.1",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1566,7 +1652,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListDiscardTodo",
-          "call": "work-the-list/n1a/3.2"
+          "call": "work-the-list/n1a/3.2",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1600,7 +1687,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListMarkTodo",
-          "call": "work-the-list/n1a/3.3"
+          "call": "work-the-list/n1a/3.3",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1634,7 +1722,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListToggleAll",
-          "call": "work-the-list/n1a/3.4"
+          "call": "work-the-list/n1a/3.4",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1668,7 +1757,8 @@
           "from": "team-agent",
           "to": "todoapi",
           "op": "ListClearCompleted",
-          "call": "work-the-list/n1a/3.5"
+          "call": "work-the-list/n1a/3.5",
+          "actor": "team-agent"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -1735,6 +1825,11 @@
           "via": [
             "team-member",
             "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
+            "team-member",
+            "team-agent"
           ]
         },
         "expectedOutputs": [],
@@ -1771,6 +1866,11 @@
           "op": "ListRewordTodo",
           "call": "work-the-list/n1a/1.1",
           "via": [
+            "team-member",
+            "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
             "team-member",
             "team-agent"
           ]
@@ -1811,6 +1911,11 @@
           "via": [
             "team-member",
             "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
+            "team-member",
+            "team-agent"
           ]
         },
         "expectedOutputs": [],
@@ -1847,6 +1952,11 @@
           "op": "ListMarkTodo",
           "call": "work-the-list/n1a/1.3",
           "via": [
+            "team-member",
+            "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
             "team-member",
             "team-agent"
           ]
@@ -1887,6 +1997,11 @@
           "via": [
             "team-member",
             "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
+            "team-member",
+            "team-agent"
           ]
         },
         "expectedOutputs": [],
@@ -1923,6 +2038,11 @@
           "op": "ListClearCompleted",
           "call": "work-the-list/n1a/1.5",
           "via": [
+            "team-member",
+            "team-agent"
+          ],
+          "actor": "team-member",
+          "viaActors": [
             "team-member",
             "team-agent"
           ]
@@ -1988,7 +2108,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "AddTodo",
-          "call": "work-the-list/n1a/0.0"
+          "call": "work-the-list/n1a/0.0",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2022,7 +2143,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "RewordTodo",
-          "call": "work-the-list/n1a/0.1"
+          "call": "work-the-list/n1a/0.1",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2056,7 +2178,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "DiscardTodo",
-          "call": "work-the-list/n1a/0.2"
+          "call": "work-the-list/n1a/0.2",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2090,7 +2213,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "MarkTodo",
-          "call": "work-the-list/n1a/0.3"
+          "call": "work-the-list/n1a/0.3",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2124,7 +2248,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "ToggleAll",
-          "call": "work-the-list/n1a/0.4"
+          "call": "work-the-list/n1a/0.4",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],
@@ -2158,7 +2283,8 @@
           "from": "team-member",
           "to": "todowebapp",
           "op": "ClearCompleted",
-          "call": "work-the-list/n1a/0.5"
+          "call": "work-the-list/n1a/0.5",
+          "actor": "team-member"
         },
         "expectedOutputs": [],
         "expectedStates": [],

@@ -552,3 +552,50 @@ func TestGo_RefusedSeedFixtureFailsGeneration(t *testing.T) {
 		t.Fatalf("a fixture that is not a resource seed must fail generation: %v", err)
 	}
 }
+
+// A Manager step whose stimulus comes from a client component runs as the actor whose act reached
+// the client, not anonymously: the plan's principals are keyed by actors, never by callers.
+func TestGo_PrincipalOfTheActorBehindAClient(t *testing.T) {
+	out := generateMutated(t, func(doc map[string]any) {
+		design := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)
+		rerouted := 0
+		for _, v := range design["dynamicViews"].([]any) {
+			for _, s := range v.(map[string]any)["steps"].([]any) {
+				step := s.(map[string]any)
+				var calls []any
+				for _, c := range step["calls"].([]any) {
+					call := c.(map[string]any)
+					if call["from"] == "customer" && call["to"] == "billing-manager" {
+						calls = append(calls, map[string]any{"from": "customer", "to": "web-app", "mode": "sync", "label": "", "alt": nil})
+						call["from"] = "web-app"
+						rerouted++
+					}
+					calls = append(calls, call)
+				}
+				step["calls"] = calls
+			}
+		}
+		if rerouted == 0 {
+			t.Fatal("fixture: no customer call into billing-manager")
+		}
+		design["components"] = append(design["components"].([]any), map[string]any{"id": "web-app", "name": "WebApp", "kind": "client", "layer": "client"})
+		contracts := doc["serviceContracts"].(map[string]any)
+		contracts["webApp"] = map[string]any{"component": "webApp", "layer": "Client", "interface": map[string]any{"name": "WebApp", "layer": "client", "operations": []any{}}}
+		raw, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), `"from":"web-app"`) {
+			t.Fatal("fixture: the manager stimulus must come from web-app")
+		}
+		renamed := strings.ReplaceAll(string(raw), `"customer"`, `"team-member"`)
+		clear(doc)
+		if err := json.Unmarshal([]byte(renamed), &doc); err != nil {
+			t.Fatal(err)
+		}
+	})
+	src := string(out.Generated[billingGen])
+	if !strings.Contains(src, `h.ManagerContextAs(t, principal("team-member"))`) || strings.Contains(src, "h.ManagerContext(t)") {
+		t.Errorf("the manager step must run as the actor behind web-app:\n%s", src)
+	}
+}

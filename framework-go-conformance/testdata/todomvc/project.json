@@ -13093,22 +13093,26 @@
           }
         ],
         "principals": {
-          "todo-web-app": {
+          "team-member": {
             "subject": "alice",
             "roles": [
               "member"
             ]
           },
-          "todo-mcp-server": {
-            "subject": "alice",
+          "team-agent": {
+            "subject": "agent-1",
             "roles": [
-              "member"
-            ]
-          },
-          "todo-api": {
-            "subject": "alice",
-            "roles": [
-              "member"
+              "agent"
+            ],
+            "onBehalfOf": "alice",
+            "intents": [
+              "read",
+              "add",
+              "reword",
+              "discard",
+              "mark",
+              "toggleAll",
+              "clearCompleted"
             ]
           }
         }

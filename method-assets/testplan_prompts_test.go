@@ -132,7 +132,7 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 	for path, wants := range map[string][]string{
 		cmd("service-test-plan"): {
 			"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-ARG-REF", "TP-ARRANGE", "TP-PROBE", "TP-STATE",
-			"TP-ACTOR-OBSERVED", "TP-PRINCIPAL", "vacuous",
+			"TP-ACTOR-OBSERVED", "TP-PRINCIPAL", "TP-PRINCIPAL-RESOLVES", "input.actor", "input.viaActors", "never its `input.from`", "vacuous",
 			"TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", "onBehalfOf", "read-only", readOnlyZeroPhrase, "contract error code", "TP-OP-DISTINGUISHABLE", "contract defect for detailedDesign",
 			`{"kind":"postgres","model":{"sql":"..."}}`, `{"kind":"github","model":{"owner"`, `{"kind":"gitRepo","model":{"branch"`, "never the domain's own JSON",
 		},
