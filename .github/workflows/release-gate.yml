@@ -25,6 +25,25 @@ on:
       - 'method-assets/v*'
 
 jobs:
+  # ISS-040: a method-assets release must ship a scaffold that pins every platform module
+  # at its newest tag. app-generator v0.35.0..v0.37.0 were once tagged while the scaffold
+  # still pinned v0.34.0, and the bench's pinSkew gate refused the launch. Run the same
+  # check locally before tagging: (cd method-assets && go run ./cmd/gen-scaffold-mod -check).
+  scaffold-pins-current:
+    if: startsWith(github.ref_name, 'method-assets/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+      - name: Refuse a method-assets tag whose scaffold pins a module below its newest tag
+        working-directory: method-assets
+        run: GOWORK=off go run ./cmd/gen-scaffold-mod -check
   require-conformance:
     runs-on: ubuntu-latest
     timeout-minutes: 180

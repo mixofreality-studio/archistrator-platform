@@ -80,3 +80,25 @@ func TestPlatformPinsReadsSeatedGoModTmpl(t *testing.T) {
 		}
 	}
 }
+
+// TestPinsCurrent pins the -check gate's verdicts (ISS-040): a committed scaffold pinning
+// app-generator v0.34.0 is refused once v0.37.0 is tagged, a pin whose own tag is absent is
+// refused, an empty tag list is refused, and a current scaffold is admitted.
+func TestPinsCurrent(t *testing.T) {
+	mod := func(v string) string {
+		return "module x\n\nrequire (\n\t" + p + "framework-go-app-generator " + v + "\n)\n"
+	}
+	tags := []string{"framework-go-app-generator/v0.34.0", "framework-go-app-generator/v0.35.0", "framework-go-app-generator/v0.37.0"}
+	if err := pinsCurrent(mod("v0.34.0"), tags); err == nil {
+		t.Error("v0.34.0 admitted although v0.37.0 is tagged")
+	}
+	if err := pinsCurrent(mod("v0.36.0"), tags); err == nil {
+		t.Error("v0.36.0 admitted although its tag is absent")
+	}
+	if err := pinsCurrent(mod("v0.37.0"), nil); err == nil {
+		t.Error("admitted with no tags to check against")
+	}
+	if err := pinsCurrent(mod("v0.37.0"), tags); err != nil {
+		t.Errorf("current pin refused: %v", err)
+	}
+}

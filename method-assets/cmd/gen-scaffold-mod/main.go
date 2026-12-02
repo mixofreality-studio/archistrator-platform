@@ -7,10 +7,19 @@
 // It renders the real scaffold's gate test into a throwaway module, starts go.mod from the
 // pins and the tool list, and lets `go mod tidy` decide everything else. Nothing here
 // enumerates indirect requires, so the result cannot be subtly untidy.
+//
+// With -check it writes nothing: it refuses the COMMITTED go.mod.tmpl when any platform pin
+// in it is below the newest tag of its module in this checkout, or its own tag is absent.
+// Run it at tag time, before tagging method-assets; release-gate.yml runs it on every pushed
+// method-assets tag. ISS-040: app-generator v0.35.0..v0.37.0 were tagged while the committed
+// scaffold still pinned v0.34.0, and nothing at tag time noticed.
+//
+//	go run ./cmd/gen-scaffold-mod -check
 package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -24,10 +33,27 @@ import (
 const probeModule = "example.com/aiarch-scaffold-probe"
 
 func main() {
-	if err := run("assets/scaffold"); err != nil {
+	check := flag.Bool("check", false, "refuse the committed scaffold go.mod.tmpl if any platform pin is stale; write nothing")
+	flag.Parse()
+	var err error
+	if *check {
+		err = checkSeated("assets/scaffold")
+	} else {
+		err = run("assets/scaffold")
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "gen-scaffold-mod:", err)
 		os.Exit(1)
 	}
+}
+
+// checkSeated applies the stale-pin refusal to the committed go.mod.tmpl under dest.
+func checkSeated(dest string) error {
+	b, err := os.ReadFile(filepath.Join(dest, "go.mod.tmpl")) // #nosec G304 -- dest is this tool's own constant
+	if err != nil {
+		return err
+	}
+	return checkPinsCurrent(string(b))
 }
 
 func run(dest string) error {
@@ -114,16 +140,21 @@ func checkPinsCurrent(mod string) error {
 	if err != nil {
 		return fmt.Errorf("cannot read repo tags to check pins (refusing to write an unchecked scaffold): %w", err)
 	}
-	tags := strings.Fields(string(out))
+	return pinsCurrent(mod, strings.Fields(string(out)))
+}
+
+// pinsCurrent is checkPinsCurrent over a given tag list: nil only when every platform pin in
+// mod is at its module's newest release tag. An empty tag list is a refusal, never a pass.
+func pinsCurrent(mod string, tags []string) error {
 	if len(tags) == 0 {
-		return fmt.Errorf("no tags in this checkout (shallow or tagless?); refusing to write an unchecked scaffold")
+		return fmt.Errorf("no tags in this checkout (shallow or tagless?); refusing an unchecked scaffold")
 	}
 	stale := StalePins(PlatformPins(mod), tags)
 	if len(stale) == 0 {
 		return nil
 	}
 	var b strings.Builder
-	b.WriteString("refusing to write a stale scaffold (ISS-035-1):")
+	b.WriteString("refusing a stale scaffold (ISS-035-1, ISS-040); bump scaffold.go and re-run gen-scaffold-mod:")
 	for _, s := range stale {
 		b.WriteString("\n  " + s.String())
 	}
