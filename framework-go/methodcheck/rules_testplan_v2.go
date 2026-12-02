@@ -34,8 +34,10 @@ const (
 	ruleTPActorObserved RuleID = "TP-ACTOR-OBSERVED"
 	// ruleTPPrincipal: every actor that originates a stimulus has an identity to run as.
 	ruleTPPrincipal RuleID = "TP-PRINCIPAL"
-	// ruleTPPrincipalResolves: every call that authorizes its caller resolves to a principal,
-	// and every principal is one a call resolves to.
+	// ruleTPPrincipalResolves: every principal is one a call resolves to, and, in a plan
+	// TP-PRINCIPAL does not hold to principals (an Engine's, a ResourceAccess's), every step
+	// call that authorizes its caller resolves to one. In every other plan a missing principal
+	// is TP-PRINCIPAL's alone.
 	ruleTPPrincipalResolves RuleID = "TP-PRINCIPAL-RESOLVES"
 )
 
@@ -677,10 +679,14 @@ func servesPrincipal(p Project, env tpEnv, comp string) bool {
 
 // principalResolveFindings is TP-PRINCIPAL-RESOLVES over one plan (label names it, live are the
 // scenarios it binds and does not skip). A generated test runs a step, and its probes, as the
-// principal keyed by one of the stimulus's actors: a call into a Manager or a Client that finds
-// none runs anonymously and is refused (one finding per step), and a principal keyed by anything
-// else is never run as (one finding per key) unless an arrange call or a probe names it in `as`.
-func principalResolveFindings(p Project, env tpEnv, label string, bindings []ScenarioBinding, live []scenario.Scenario, principals map[string]TestPrincipal, l *Location) []Finding {
+// principal keyed by one of the stimulus's actors, so a principal keyed by anything else is never
+// run as (one finding per key, in every plan) unless an arrange call or a probe names it in `as`.
+// A call into a Manager or a Client that finds no principal runs anonymously and is refused. Where
+// required (principalFindings' flag: a Manager or Client plan, and the acceptance plan) that is
+// TP-PRINCIPAL's finding, which names each missing actor, and it is not repeated here. Where not
+// required (an Engine or ResourceAccess plan) TP-PRINCIPAL asks for none, so this rule reports it,
+// one finding per step.
+func principalResolveFindings(p Project, env tpEnv, label string, bindings []ScenarioBinding, live []scenario.Scenario, principals map[string]TestPrincipal, required bool, l *Location) []Finding {
 	used := map[string]bool{}
 	for _, a := range originatingActors(env, live) {
 		used[a] = true
@@ -697,12 +703,17 @@ func principalResolveFindings(p Project, env tpEnv, label string, bindings []Sce
 		}
 		delete(byID, b.Scenario) // a scenario bound twice is judged once (TP-BOUND reports it)
 		namedPrincipals(b, used)
-		out = append(out, unresolvedStepFindings(p, env, label, s, b, principals, l)...)
+		if !required {
+			out = append(out, unresolvedStepFindings(p, env, label, s, b, principals, l)...)
+		}
 	}
 	return append(out, unusedPrincipalFindings(label, principals, used, l)...)
 }
 
-// unresolvedStepFindings is the per-step half of TP-PRINCIPAL-RESOLVES over one live binding.
+// unresolvedStepFindings is the per-step half of TP-PRINCIPAL-RESOLVES over one live binding of a
+// plan TP-PRINCIPAL does not hold to principals (an Engine's, a ResourceAccess's): a step, or a
+// probe without `as`, calls into a Manager or a Client and none of the stimulus's actors has a
+// principal. In every other plan TP-PRINCIPAL owns that case.
 func unresolvedStepFindings(p Project, env tpEnv, label string, s scenario.Scenario, b ScenarioBinding, principals map[string]TestPrincipal, l *Location) []Finding {
 	if len(b.Steps) != len(s.Stimuli) {
 		return nil // TP-STEP reports it

@@ -79,7 +79,7 @@ func acceptancePlanFindings(p Project, env tpEnv, all []scenario.Scenario) []Fin
 	}
 	out = append(out, browserFindings(sc.p, sc.env, sc.rec, live, sc.l)...)
 	out = append(out, principalFindings(sc.env, acceptanceLabel, TestPlanRecord{Principals: sc.rec.Principals}, live, true, sc.l)...)
-	return append(out, principalResolveFindings(sc.p, sc.env, acceptanceLabel, sc.rec.Bindings, live, sc.rec.Principals, sc.l)...)
+	return append(out, principalResolveFindings(sc.p, sc.env, acceptanceLabel, sc.rec.Bindings, live, sc.rec.Principals, true, sc.l)...)
 }
 
 // newAcceptanceScope reads the design's variants and the recorded plan; ok is false before the

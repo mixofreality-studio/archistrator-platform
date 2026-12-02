@@ -136,7 +136,7 @@ func componentPlanFindings(p Project, env tpEnv, comp string, rec TestPlanRecord
 	out = append(out, unboundFindings(comp, projected, bound, l)...)
 	required := servesPrincipal(p, env, comp)
 	out = append(out, principalFindings(env, comp, rec, live, required, l)...)
-	return append(out, principalResolveFindings(p, env, comp, rec.Bindings, live, rec.Principals, l)...)
+	return append(out, principalResolveFindings(p, env, comp, rec.Bindings, live, rec.Principals, required, l)...)
 }
 
 // unboundFindings is the TP-BOUND half that names every projected scenario with no binding.

@@ -60,18 +60,31 @@ func TestTP_PrincipalResolves_CorrectPlanIsSilent(t *testing.T) {
 	wantRules(t, fs, ruleTPPrincipalResolves, 0)
 }
 
+// A Manager plan is held to principals, so TP-PRINCIPAL owns the missing actor: its steps are not
+// reported a second time.
 func TestTP_PrincipalResolves_ManagerPlanMissingAnActor(t *testing.T) {
 	p := throughClientProject(t)
 	setPrincipals(p, "billingManager", map[string]TestPrincipal{})
 	fs := runTP(t, p)
 	wantRules(t, fs, ruleTPPrincipal, 1)
-	steps := 0
-	for _, b := range p.PhaseArtifacts.TestPlan["billingManager"].Bindings {
-		steps += len(b.Steps)
+	wantRules(t, fs, ruleTPPrincipalResolves, 0)
+	if ruleMessagesWith(fs, ruleTPPrincipal, `billingManager: actor "customer"`) != 1 {
+		t.Errorf("TP-PRINCIPAL names the plan and the actor:\n%s", dumpFindings(fs))
 	}
-	wantRules(t, fs, ruleTPPrincipalResolves, steps)
-	for _, want := range []string{"billingManager", "process-order-P2 step 1", "customer", "anonymously"} {
-		if ruleMessagesWith(fs, ruleTPPrincipalResolves, want) == 0 {
+}
+
+// An Engine plan needs no principal of its own, but a probe without `as` into a Manager runs as the
+// stimulus's actor: TP-PRINCIPAL does not hold the plan to it, so TP-PRINCIPAL-RESOLVES does.
+func TestTP_PrincipalResolves_EnginePlanProbesAManager(t *testing.T) {
+	p := asEngine(t, throughClientProject(t), "billing-manager")
+	setPrincipals(p, "billingManager", nil)
+	st := &binding(t, p, "billingManager", "process-order-P2").Steps[0]
+	st.Probes = append(st.Probes, Probe{Component: "orderManager", Operation: "GetOrder"})
+	fs := runTP(t, p)
+	wantRules(t, fs, ruleTPPrincipal, 0)
+	wantRules(t, fs, ruleTPPrincipalResolves, 1)
+	for _, want := range []string{"billingManager process-order-P2 step 1", "customer", "anonymously"} {
+		if ruleMessagesWith(fs, ruleTPPrincipalResolves, want) != 1 {
 			t.Errorf("TP-PRINCIPAL-RESOLVES must name %q:\n%s", want, dumpFindings(fs))
 		}
 	}
@@ -82,9 +95,7 @@ func TestTP_PrincipalResolves_PlanKeyedByClientIds(t *testing.T) {
 	setPrincipals(p, "billingManager", map[string]TestPrincipal{"shop-client": {Subject: "s"}})
 	fs := runTP(t, p)
 	wantRules(t, fs, ruleTPPrincipal, 1)
-	if ruleMessagesWith(fs, ruleTPPrincipalResolves, "anonymously") == 0 {
-		t.Errorf("the unresolved steps are reported:\n%s", dumpFindings(fs))
-	}
+	wantRules(t, fs, ruleTPPrincipalResolves, 1) // the key only: TP-PRINCIPAL owns the missing actor
 	if n := ruleMessagesWith(fs, ruleTPPrincipalResolves, `"shop-client"`); n != 1 {
 		t.Errorf("want one finding for the key shop-client, got %d:\n%s", n, dumpFindings(fs))
 	}
@@ -107,19 +118,24 @@ func TestTP_PrincipalResolves_ArrangeAsUsesAKey(t *testing.T) {
 	wantRules(t, runTP(t, p), ruleTPPrincipalResolves, 0)
 }
 
-// An Engine reads no principal: its plan needs none.
-func TestTP_Principal_EnginePlanNeedsNone(t *testing.T) {
-	p := throughClientProject(t)
+// asEngine returns p with the System component id redrawn as an Engine.
+func asEngine(t *testing.T, p Project, id string) Project {
+	t.Helper()
 	sys, _, err := p.system()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := range sys.Components {
-		if sys.Components[i].ID == "billing-manager" {
+		if sys.Components[i].ID == id {
 			sys.Components[i].Layer, sys.Components[i].Kind = "engine", "engine"
 		}
 	}
-	p = withSystem(t, p, sys)
+	return withSystem(t, p, sys)
+}
+
+// An Engine reads no principal: its plan needs none.
+func TestTP_Principal_EnginePlanNeedsNone(t *testing.T) {
+	p := asEngine(t, throughClientProject(t), "billing-manager")
 	setPrincipals(p, "billingManager", nil)
 	// shopClient's and orderManager's probes into billingManager are probes into an Engine now
 	fs := runTP(t, p)
