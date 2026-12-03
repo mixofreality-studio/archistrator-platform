@@ -266,3 +266,47 @@ func TestCoreUseCasesCritique_ReadsTheCoverageTable(t *testing.T) {
 		}
 	}
 }
+
+// A long poll is no observer (ISS-044-2): every surface that teaches the cure for an unobserved write
+// asks for a non-blocking read and says a long poll does not count, none offers subscribe(...), and
+// every surface that describes TP-PROBE-POLLING calls it an Error.
+func TestPrompts_LongPollIsNotAReader(t *testing.T) {
+	files, err := ClaudeFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const notAReader = "a long poll (`Subscribe`, `Await`, `Wait*`) does not count as a reader, because a probe may not call it"
+	for _, path := range []string{
+		".claude/commands/system-draft.md",
+		".claude/commands/system-critique.md",
+		".claude/commands/service-detailed-design.md",
+		".claude/skills/the-method-architecture/SKILL.md",
+		".claude/skills/the-method-service-contract/SKILL.md",
+	} {
+		body := string(files[path])
+		for _, want := range []string{notAReader, "non-blocking", "readDelivered"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s does not say %q", path, want)
+			}
+		}
+		// A system critique may ask for a revision only on rules its slot can judge, and no test plan
+		// exists there, so it states the reason without the TP-PROBE-POLLING tag.
+		if path != ".claude/commands/system-critique.md" && !strings.Contains(body, "TP-PROBE-POLLING") {
+			t.Errorf("%s does not cite TP-PROBE-POLLING", path)
+		}
+		for _, banned := range []string{"subscribe(...)", "read (subscribe...", "Client's receive or delivered read"} {
+			if strings.Contains(body, banned) {
+				t.Errorf("%s still offers a long poll as the reader: %q", path, banned)
+			}
+		}
+	}
+	for _, path := range []string{
+		".claude/agents/test-engineer.md",
+		".claude/commands/service-test-plan.md",
+		".claude/skills/the-method-testing/SKILL.md",
+	} {
+		if !strings.Contains(string(files[path]), "`TP-PROBE-POLLING` is an Error") {
+			t.Errorf("%s does not say TP-PROBE-POLLING is an Error", path)
+		}
+	}
+}
