@@ -160,6 +160,7 @@ func observableProject(t *testing.T, ops []ContractOperation, other bool, otherC
 		Component: "orderAccess", Layer: "ResourceAccess",
 		Interface: ContractInterface{Name: "OrderAccess", Layer: "ResourceAccess", Operations: ops},
 	}
+	performedBy(t, p, "inv-req", "order-access")
 	if other && otherContract {
 		p.ServiceContracts["auditAccess"] = ServiceContract{
 			Component: "auditAccess", Layer: "ResourceAccess",
@@ -260,10 +261,45 @@ func assertObservableMessage(t *testing.T, fs []Finding) {
 	}
 }
 
-// busProject adds to tp_clean a non-RA component (kind/layer given) with contract key
-// "messageBus", called by orderManager in uc1's first step so the stimulus into its op carries
-// the expected output: the RUN-035 shape.
+// performedBy puts uc1's activity node in component's lane, so that component performs what the
+// node observes (the performer rule) and the stimulus into it owes the observation. A call that
+// merely trails the step owes nothing.
+func performedBy(t *testing.T, p Project, node, component string) {
+	t.Helper()
+	found := false
+	setSlotModel(t, p, kindCoreUseCases, func(m map[string]any) {
+		for _, d := range m["decisions"].([]any) {
+			activity := d.(map[string]any)["useCase"].(map[string]any)["activity"].(map[string]any)
+			for _, n := range activity["nodes"].([]any) {
+				if nm := n.(map[string]any); nm["id"] == node {
+					nm["roleName"], found = component, true
+				}
+			}
+		}
+	})
+	if !found {
+		t.Fatalf("no activity node %s", node)
+	}
+}
+
+// busProject is trailingBusProject where the bus performs the observed state: the RUN-035 shape.
 func busProject(t *testing.T, kind, layer string, ops []ContractOperation) Project {
+	t.Helper()
+	p := trailingBusProject(t, kind, layer, ops)
+	performedBy(t, p, "inv-req", "message-bus")
+	return p
+}
+
+// TestTP_OpObservableTrailingPublish pins ISS-044-1: a void publish that only trails the step
+// inherits nothing of the Manager's observations, so nothing is owed by it.
+func TestTP_OpObservableTrailingPublish(t *testing.T) {
+	p := trailingBusProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish})
+	wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
+}
+
+// trailingBusProject adds to tp_clean a non-RA component (kind/layer given) with contract key
+// "messageBus", called by orderManager at the end of uc1's first step.
+func trailingBusProject(t *testing.T, kind, layer string, ops []ContractOperation) Project {
 	t.Helper()
 	p := loadProject(t, "tp_clean.json")
 	setSlotModel(t, p, kindSystem, func(m map[string]any) {
