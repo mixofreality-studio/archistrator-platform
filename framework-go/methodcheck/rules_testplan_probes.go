@@ -23,7 +23,7 @@ const (
 	// ruleTPProbeSelf: a probe may not call the step's own stimulus operation on the same component
 	// with the same inputs. Error.
 	ruleTPProbeSelf RuleID = "TP-PROBE-SELF"
-	// ruleTPProbePolling: a probe on a Utility long-poll verb (Subscribe, Await, Wait*) blocks. Warning.
+	// ruleTPProbePolling: a probe on a Utility long-poll verb (Subscribe, Await, Wait*) blocks. Error.
 	ruleTPProbePolling RuleID = "TP-PROBE-POLLING"
 	// ruleTPPrincipalDelegation: an agent actor's principal must declare onBehalfOf. Error.
 	ruleTPPrincipalDelegation RuleID = "TP-PRINCIPAL-DELEGATION"
@@ -175,7 +175,7 @@ func pollingFindings(op ContractOperation, section string, l *Location) []Findin
 	if !pollingOperation(op.Name) {
 		return nil
 	}
-	return []Finding{tpWarning(ruleTPProbePolling, l,
+	return []Finding{tpFinding(ruleTPProbePolling, l,
 		"%s: %s is a long-poll verb: a probe that waits for an event can hang the test (the generated harness bounds it and fails the step as timed out); probe a non-blocking read of the same state instead", section, op.Name)}
 }
 

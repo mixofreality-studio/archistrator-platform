@@ -42,7 +42,7 @@ func TestTP_ProbeSelf_Fires(t *testing.T) {
 
 // A probe that blocks on a long-poll verb hangs a generated test; the author is told to read a
 // non-blocking operation.
-func TestTP_ProbePolling_Warns(t *testing.T) {
+func TestTP_ProbePolling_Errors(t *testing.T) {
 	p := loadProject(t, "tp2_clean.json")
 	wantRules(t, runTP(t, p), ruleTPProbePolling, 0)
 	b := binding(t, p, "billingManager", "track-order-P1")
@@ -61,11 +61,20 @@ func TestTP_ProbePolling_Warns(t *testing.T) {
 		fs := runTP(t, p)
 		wantRules(t, fs, ruleTPProbePolling, 1)
 		for _, f := range fs {
-			if f.RuleID == ruleTPProbePolling && f.Severity != SeverityWarning {
-				t.Errorf("TP-PROBE-POLLING is a Warning: %+v", f)
+			if f.RuleID == ruleTPProbePolling && f.Severity != SeverityError {
+				t.Errorf("TP-PROBE-POLLING is an Error: %+v", f)
+			}
+		}
+		// one defect, one finding: a read-only long poll is not also refused as a non-read
+		for _, f := range fs {
+			if f.RuleID == ruleTPProbe && strings.Contains(f.Message, "not read-only") {
+				t.Errorf("a read-only long poll is not also refused as a non-read: %+v", f)
 			}
 		}
 	}
+	// a non-polling read-only probe gets none
+	b.Steps[0].Probes[0].Operation = "GetInvoice"
+	wantRules(t, runTP(t, p), ruleTPProbePolling, 0)
 	// a name that merely contains the verb is not a long poll
 	for _, name := range []string{"GetAwaitedInvoice", "Subscriptions", "Waiter", "Awaiting"} {
 		if pollingOperation(name) {

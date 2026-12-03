@@ -356,6 +356,32 @@ func TestTP_OpObservableNonRA(t *testing.T) {
 			}
 		})
 	}
+	// ISS-044-2 (RUN-044): Publish + readOnly Subscribe has no probeable observer.
+	subscribe := ContractOperation{Name: "Subscribe", Params: []ContractParam{}, ReadOnly: true, Result: json.RawMessage(`{"type":"string"}`)}
+	getSequence := ContractOperation{Name: "GetSequence", Params: []ContractParam{}, ReadOnly: true, Result: json.RawMessage(`{"type":"integer"}`)}
+	t.Run("a utility whose only reader is a Subscribe long poll fires", func(t *testing.T) {
+		fs := runTP(t, busProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish, subscribe}))
+		wantRules(t, fs, ruleTPOpObservable, 1)
+		assertObservableMessage(t, fs)
+		for _, f := range fs {
+			if f.RuleID != ruleTPOpObservable {
+				continue
+			}
+			if f.Severity != SeverityError || !strings.Contains(f.Message, "messageBus.Publish") || strings.Contains(f.Message, "messageBus.Subscribe") {
+				t.Errorf("finding = %+v, want an Error for Publish only", f)
+			}
+			for _, want := range []string{"non-blocking", "getSequence", "long poll", "TP-PROBE-POLLING"} {
+				if !strings.Contains(f.Message, want) {
+					t.Errorf("message %q lacks %q", f.Message, want)
+				}
+			}
+		}
+	})
+	t.Run("a non-blocking read a dynamic view calls clears it", func(t *testing.T) {
+		p := busProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish, subscribe, getSequence})
+		setSlotModel(t, p, kindSystem, addBusCall("getSequence(owner) → seq"))
+		wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
+	})
 	t.Run("a Manager whose reachable components all lack a reader fires", func(t *testing.T) {
 		p := loadProject(t, "tp_clean.json")
 		for k, sc := range p.ServiceContracts {
@@ -406,6 +432,15 @@ func TestTP_OpObservableNonRA(t *testing.T) {
 			{id: "sink-access", key: "sinkAccess", kind: kindResourceAccess, layer: layerResourceAccess, ops: []ContractOperation{read}},
 		})
 		wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
+	})
+	t.Run("a downstream Subscribe-only contract does not observe", func(t *testing.T) {
+		p := downstream(t, []hop{{id: "sink-utility", key: "sinkUtility", kind: kindUtility, layer: layerUtility,
+			ops: []ContractOperation{{Name: "Subscribe", Params: []ContractParam{}, ReadOnly: true}}}})
+		if !slices.ContainsFunc(runTP(t, p), func(f Finding) bool {
+			return f.RuleID == ruleTPOpObservable && strings.Contains(f.Message, "messageBus.Publish")
+		}) {
+			t.Error("want TP-OP-OBSERVABLE for messageBus.Publish")
+		}
 	})
 	t.Run("void op whose scenarios expect nothing is silent", func(t *testing.T) {
 		sc := ServiceContract{Interface: ContractInterface{Name: "MessageBus", Operations: []ContractOperation{voidPublish}}}
@@ -600,18 +635,44 @@ func TestSysLeafUnobserved(t *testing.T) {
 			t.Fatalf("findings = %v, want 1", fs)
 		}
 		f := fs[0]
-		for _, want := range []string{"MessageBus", "publish", "not a read by name", "subscribe(", "TP-OP-OBSERVABLE", "TP-OP-REACHED"} {
+		for _, want := range []string{"MessageBus", "publish", "not a read by name", "NON-BLOCKING read", "getSequence", "long poll", "TP-PROBE-POLLING", "TP-OP-OBSERVABLE", "TP-OP-REACHED"} {
 			if !strings.Contains(f.Message, want) {
 				t.Errorf("message %q lacks %q", f.Message, want)
 			}
+		}
+		if strings.Contains(f.Message, "subscribe(") {
+			t.Errorf("message %q offers subscribe(...) as the cure", f.Message)
 		}
 		if f.Severity != SeverityError || !strings.Contains(f.Location.Section, "MessageBus") {
 			t.Errorf("finding = %+v, want an Error located at the component", f)
 		}
 	})
-	t.Run("a subscribe call into the Utility discharges", func(t *testing.T) {
-		if fs := leafUnobservedFindings(t, kindUtility, layerUtility, addBusCall("subscribe(ListChanged)")); len(fs) != 0 {
+	// ISS-044-2: a long poll is a read by name that no probe may call, so it observes nothing.
+	for _, poll := range []string{"subscribe(ListChanged) → notice", "awaitChange(owner) → notice", "waitForChange(owner) → notice"} {
+		t.Run("a long poll into the Utility does not discharge: "+poll, func(t *testing.T) {
+			fs := leafUnobservedFindings(t, kindUtility, layerUtility, addBusCall(poll))
+			if len(fs) != 1 || fs[0].Severity != SeverityError || !strings.Contains(fs[0].Message, "publish") {
+				t.Errorf("findings = %v, want one Error for publish", fs)
+			}
+		})
+	}
+	t.Run("a non-blocking read beside the subscribe discharges", func(t *testing.T) {
+		fs := leafUnobservedFindings(t, kindUtility, layerUtility, func(m map[string]any) {
+			addBusCall("subscribe(ListChanged) → notice")(m)
+			addBusCall("getSequence(owner) → seq")(m)
+		})
+		if len(fs) != 0 {
 			t.Errorf("findings = %v, want none", fs)
+		}
+	})
+	t.Run("a long poll downstream does not discharge", func(t *testing.T) {
+		fs := leafUnobservedFindings(t, kindUtility, layerUtility, func(m map[string]any) {
+			m["components"] = append(m["components"].([]any), map[string]any{"id": "sink-utility", "name": "SinkUtility", "kind": kindUtility, "layer": layerUtility, "encapsulates": "x"})
+			m["relationships"] = append(m["relationships"].([]any), map[string]any{"from": "message-bus", "to": "sink-utility", "mode": modeSync, "label": ""})
+			addOtherViewCall(m, map[string]any{"from": "message-bus", "to": "sink-utility", "mode": modeSync, "label": "subscribe(topic) → y"})
+		})
+		if !slices.ContainsFunc(fs, func(f Finding) bool { return strings.Contains(f.Location.Section, "MessageBus") }) {
+			t.Errorf("findings = %v, want one for MessageBus", fs)
 		}
 	})
 	t.Run("an Engine is exempt", func(t *testing.T) {

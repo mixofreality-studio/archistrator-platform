@@ -232,15 +232,16 @@ func isUtility(c Component) bool { return c.Kind == kindUtility }
 // for a Utility. TP-OP-OBSERVABLE runs only once a contract exists and its only cure is a readOnly
 // op a dynamic view calls, which only the architecture can draw. A Utility whose op a use case
 // drives with an expected effect (the same scenario predicate) is refused unless some dynamic-view
-// call into it names a read by name, or a component reachable from it has a drawn read (any call
-// into an Engine). Silent when the System has no dynamic views.
+// call into it names a read by name that a probe may call (probeableOp: no long poll), or a component
+// reachable from it has such a drawn read (any call into an Engine that is no long poll). Silent when
+// the System has no dynamic views.
 func leafUnobserved(s System, c CoreUseCases) []Finding {
 	if len(s.DynamicViews) == 0 {
 		return nil
 	}
 	drawn := drawnOps(s)
 	drawsRead := func(x Component) bool {
-		return slices.ContainsFunc(drawn[x.ID], func(op string) bool { return OperationReadOnly(x.Kind, op) })
+		return slices.ContainsFunc(drawn[x.ID], func(op string) bool { return probeableOp(OperationReadOnly(x.Kind, op), op) })
 	}
 	in := pathScenarioInput(c, s)
 	for _, comp := range s.Components {
@@ -290,7 +291,7 @@ func leafUnobservedAt(i int, x Component, projected []scenario.Scenario) []Findi
 		out = append(out, Finding{
 			RuleID:   ruleSysLeafUnobserved,
 			Severity: SeverityError,
-			Message: fmt.Sprintf("Utility %q: %s is not a read by name, and no call into it nor any call into a component downstream of it leads with a read, so scenario(s) %s expect an effect nothing can observe: draw the receiving side in a dynamic view, e.g. a Client or Manager calling subscribe(...) or the delivered read on %s. Otherwise TP-OP-OBSERVABLE refuses its contract in detailed design, and only the architecture can add the op (TP-OP-REACHED)",
+			Message: fmt.Sprintf("Utility %q: %s is not a read by name, and no call into it nor any call into a component downstream of it leads with a non-blocking read, so scenario(s) %s expect an effect nothing can observe: draw a NON-BLOCKING read in a dynamic view, on %s (getX, readX, listX; for a bus a delivered or sequence read such as getSequence or readDelivered) or on a component downstream of it. A long poll (subscribe/await/wait...) is not an observer, because a probe may not call it (TP-PROBE-POLLING). Otherwise TP-OP-OBSERVABLE refuses its contract in detailed design, and only the architecture can add the op (TP-OP-REACHED)",
 				label, lowerFirst(op), strings.Join(owed[op], ", "), label),
 			Location: loc(i+1, "component "+label),
 		})

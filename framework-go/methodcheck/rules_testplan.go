@@ -262,7 +262,9 @@ func (sc tpScope) stepFindings(stim scenario.Stimulus, st StepBinding) []Finding
 // probeFindings is TP-PROBE: every probe names a designed READ-ONLY operation, supplies its
 // params, and is For a node on the scenario's path; the result is the set of scenario nodes
 // the probes claim to prove. A probe that could change state would make the observation
-// part of the experiment. An empty probe result is TP-EXPECT-REQUIRED's.
+// part of the experiment. An empty probe result is TP-EXPECT-REQUIRED's. A probe may call
+// exactly what is probeable: TP-PROBE refuses an operation that is not read-only, and
+// TP-PROBE-POLLING (pollingFindings) the read-only long poll, so one defect is one finding.
 func (sc tpScope) probeFindings(section string, seq int, probes []Probe) (map[string]bool, []Finding) {
 	proved := map[string]bool{}
 	var out []Finding
@@ -326,11 +328,21 @@ func readOnlyObserves(op ContractOperation, st StepBinding) bool {
 	return observes(op) && probeAsserts(Probe{Expect: st.Expect})
 }
 
-// observes is the one predicate for "this operation can observe state": it is readOnly. TP-STATE
-// (readOnlyObserves), TP-PROBE (probeFindings) and TP-OP-OBSERVABLE all call it, so the design-time
-// rule cannot admit a contract the test-plan rules cannot bind. A write that returns a result (a
-// receipt) does not observe.
+// observes reports an operation that changes nothing: it is readOnly. A step on it is its own
+// observation (readOnlyObserves), it is owed no effect (unobservedOps), and TP-PROBE refuses a probe
+// on any other. A write that returns a result (a receipt) does not observe. Whether a PROBE can call
+// it to observe a write is the narrower question probeable answers.
 func observes(op ContractOperation) bool { return op.ReadOnly }
+
+// probeable is the one predicate for "this operation can be called by a probe to observe state".
+// The design-time rules (TP-OP-OBSERVABLE, and SYS-LEAF-UNOBSERVED through probeableOp) count as an
+// observer exactly what the test-plan rules (TP-PROBE and TP-PROBE-POLLING) let a probe call, so the
+// design-time rules cannot admit a contract the test-plan rules cannot bind.
+func probeable(op ContractOperation) bool { return probeableOp(op.ReadOnly, op.Name) }
+
+// probeableOp is probeable for an operation known only by whether it reads and by its name, as a
+// dynamic-view call draws it: it reads, and it is no long poll.
+func probeableOp(readOnly bool, name string) bool { return readOnly && !pollingOperation(name) }
 
 // opReachedFindings is TP-OP-REACHED (Error): every operation of every contract is
 // the input of at least one derived scenario, i.e. some use case's dynamic view calls
@@ -383,7 +395,7 @@ func contractKeyOf(p Project, c Component) (string, bool) {
 // every contracted component. For a non-ResourceAccess component the only observers are its own
 // contract's ops (ownContractObservableFindings). For a ResourceAccess, a scenario projected
 // onto the RA whose stimulus resolves to a non-readOnly op yet expects states or outputs can be proved only by reading the
-// Resource back through some readOnly op (observes): of this contract or
+// Resource back through some probeable op (readOnly, no long poll): of this contract or
 // of any other ResourceAccess over the same Resource. With no such reader, and every such
 // other ResourceAccess contracted (else no prediction), no plan can prove the outputs.
 func opObservableFindings(p Project, all []scenario.Scenario) []Finding {
@@ -419,7 +431,7 @@ func contractObservableFindings(p Project, sys System, all []scenario.Scenario, 
 	unproved := unobservedOps(sc, scenario.ForComponentAs(all, key, false))
 	for _, name := range slices.Sorted(maps.Keys(unproved)) {
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
-			"%s.%s is not readOnly and no readOnly op of this contract or of another ResourceAccess over %s can probe the outputs scenario(s) %s expect (TP-STATE, TP-PROBE); a returned result or receipt does not count: add a readOnly read over that Resource that a dynamic view calls (TP-OP-REACHED), else amend the architecture so the Resource is read (SYS-RESOURCE-UNREAD)",
+			"%s.%s is not readOnly and no non-blocking readOnly op of this contract or of another ResourceAccess over %s can probe the outputs scenario(s) %s expect (TP-STATE, TP-PROBE); a returned result or receipt does not count, and neither does a long poll (subscribe/await/wait...), which a probe may not call (TP-PROBE-POLLING): add a non-blocking readOnly read (getX, readX, listX) over that Resource that a dynamic view calls (TP-OP-REACHED), else amend the architecture so the Resource is read (SYS-RESOURCE-UNREAD)",
 			key, name, strings.Join(resources, ", "), strings.Join(unproved[name], ", ")))
 	}
 	return out
@@ -427,7 +439,7 @@ func contractObservableFindings(p Project, sys System, all []scenario.Scenario, 
 
 // ownContractObservableFindings is TP-OP-OBSERVABLE for a contracted component that is not a
 // ResourceAccess. It has no Resource to read back through, so its observers are its own
-// contract's ops and the observing ops of the contracted components its effect reaches
+// contract's ops and the probeable ops of the contracted components its effect reaches
 // downstream (a probe may name any component, TP-STATE). A reachable uncontracted component
 // makes no prediction possible, so the rule stays silent.
 func ownContractObservableFindings(p Project, sys System, x Component, sc ServiceContract, key string, projected []scenario.Scenario) []Finding {
@@ -438,14 +450,14 @@ func ownContractObservableFindings(p Project, sys System, x Component, sc Servic
 	var out []Finding
 	for _, name := range slices.Sorted(maps.Keys(unproved)) {
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
-			"%s.%s is not readOnly and no readOnly op of the %s contract or of a downstream contracted component can probe the outputs scenario(s) %s expect (TP-STATE, TP-PROBE); a returned result or receipt does not count: add a readOnly op that a dynamic view calls (TP-OP-REACHED), for a bus the receiving side (a Client's receive or delivered read) drawn in the architecture",
+			"%s.%s is not readOnly and no non-blocking readOnly op of the %s contract or of a downstream contracted component can probe the outputs scenario(s) %s expect (TP-STATE, TP-PROBE); a returned result or receipt does not count, and neither does a long poll (subscribe/await/wait...), which a probe may not call (TP-PROBE-POLLING): add a NON-BLOCKING readOnly op (getX, readX, listX; for a bus a delivered or sequence read such as getSequence or readDelivered) to this contract or read through a downstream component, and call it from a dynamic view (TP-OP-REACHED)",
 			key, name, key, strings.Join(unproved[name], ", ")))
 	}
 	return out
 }
 
 // downstreamObserves reports whether any component reachable from x by outgoing relationships
-// (transitively) has a contract with an observing op, or is uncontracted so cannot be ruled
+// (transitively) has a contract with a probeable op, or is uncontracted so cannot be ruled
 // out. Resources carry no contract and are skipped.
 func downstreamObserves(p Project, sys System, x Component) bool {
 	return reachableObserves(sys, x, func(c Component) bool {
@@ -560,9 +572,9 @@ func raReaders(p Project, sys System, idx map[string]Component, x Component, sc 
 	return resources, readers, known
 }
 
-// contractObserves reports whether any op of the contract is readOnly, so can serve as a reader.
+// contractObserves reports whether any op of the contract is probeable, so can serve as a reader.
 func contractObserves(sc ServiceContract) bool {
-	return slices.ContainsFunc(sc.Interface.Operations, observes)
+	return slices.ContainsFunc(sc.Interface.Operations, probeable)
 }
 
 // relatedResources is the Resource components related to component id by any relationship,
