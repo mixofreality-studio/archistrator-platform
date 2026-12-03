@@ -12,9 +12,9 @@ type class int
 const (
 	classInternal   class = iota // kept on the path, contributes nothing
 	classInput                   // opens a stimulus
-	classOutput                  // expected output on the open stimulus
-	classState                   // expected state on the open stimulus
-	classHint                    // anchored note: hint on the open stimulus
+	classOutput                  // expected output (performer rule, A1)
+	classState                   // expected state (performer rule, A1)
+	classHint                    // anchored note: hint (performer rule, A1)
 	classStructural              // start, end, merge, fork, join, swimLane, goto, loop, interruptEdge
 )
 

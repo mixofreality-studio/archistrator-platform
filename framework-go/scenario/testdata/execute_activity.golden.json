@@ -167,8 +167,36 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
+        "expectedStates": [
+          {
+            "node": "activity-lifecycle-open",
+            "object": "ActivityExecution",
+            "inState": "[lifecycle open, revision 1]"
+          },
+          {
+            "node": "staged-artifact",
+            "object": "Task artifact",
+            "inState": "[staged on activity branch]"
+          },
+          {
+            "node": "attempt-episode",
+            "object": "Agentic episode",
+            "inState": "[appended to episode ledger]"
+          },
+          {
+            "node": "activity-exit-recorded",
+            "object": "Activity",
+            "inState": "[exited: LifecyclePhase earned]"
+          },
+          {
+            "node": "earned-value-recomputed",
+            "object": "Earned-value projection",
+            "inState": "[recomputed]"
+          }
+        ],
+        "hints": [
+          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
+        ],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -190,13 +218,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -396,18 +418,7 @@
             "immediate": false
           }
         ],
-        "expectedStates": [
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -499,21 +510,8 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
+        "expectedStates": [],
+        "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -682,7 +680,23 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [],
+        "expectedStates": [
+          {
+            "node": "activity-lifecycle-open",
+            "object": "ActivityExecution",
+            "inState": "[lifecycle open, revision 1]"
+          },
+          {
+            "node": "staged-artifact",
+            "object": "Task artifact",
+            "inState": "[staged on activity branch]"
+          },
+          {
+            "node": "attempt-episode",
+            "object": "Agentic episode",
+            "inState": "[appended to episode ledger]"
+          }
+        ],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -705,13 +719,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -911,18 +919,7 @@
             "immediate": false
           }
         ],
-        "expectedStates": [
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -1073,9 +1070,21 @@
             "node": "operator-note-recorded",
             "object": "Operator note",
             "inState": "[recorded on activity]"
+          },
+          {
+            "node": "activity-exit-recorded",
+            "object": "Activity",
+            "inState": "[exited: LifecyclePhase earned]"
+          },
+          {
+            "node": "earned-value-recomputed",
+            "object": "Earned-value projection",
+            "inState": "[recomputed]"
           }
         ],
-        "hints": [],
+        "hints": [
+          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
+        ],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -1190,21 +1199,8 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
+        "expectedStates": [],
+        "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -1397,9 +1393,51 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
+        "expectedOutputs": [
+          {
+            "node": "commit-artifact",
+            "kind": "inferred",
+            "to": "",
+            "label": "Commit the staged artifact; the gate passes; the LifecyclePhase is earned",
+            "immediate": false
+          }
+        ],
+        "expectedStates": [
+          {
+            "node": "activity-lifecycle-open",
+            "object": "ActivityExecution",
+            "inState": "[lifecycle open, revision 1]"
+          },
+          {
+            "node": "review-pr-open",
+            "object": "Pull request",
+            "inState": "[open: activity branch -> main]"
+          },
+          {
+            "node": "artifact-committed",
+            "object": "Task artifact",
+            "inState": "[committed]"
+          },
+          {
+            "node": "review-pr-merged",
+            "object": "Pull request",
+            "inState": "[approved, merged]"
+          },
+          {
+            "node": "activity-exit-recorded",
+            "object": "Activity",
+            "inState": "[exited: LifecyclePhase earned]"
+          },
+          {
+            "node": "earned-value-recomputed",
+            "object": "Earned-value projection",
+            "inState": "[recomputed]"
+          }
+        ],
+        "hints": [
+          "sendBack reopens the judged task as revision n+1 on the same activity branch; the revision counter is the bound value, the prior staged artifact is not committed.",
+          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
+        ],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -1421,13 +1459,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -1496,13 +1528,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "review-pr-open",
-            "object": "Pull request",
-            "inState": "[open: activity branch -> main]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -1573,9 +1599,7 @@
         },
         "expectedOutputs": [],
         "expectedStates": [],
-        "hints": [
-          "sendBack reopens the judged task as revision n+1 on the same activity branch; the revision counter is the bound value, the prior staged artifact is not committed."
-        ],
+        "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -1642,27 +1666,8 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "commit-artifact",
-            "kind": "inferred",
-            "to": "",
-            "label": "Commit the staged artifact; the gate passes; the LifecyclePhase is earned",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [
-          {
-            "node": "artifact-committed",
-            "object": "Task artifact",
-            "inState": "[committed]"
-          },
-          {
-            "node": "review-pr-merged",
-            "object": "Pull request",
-            "inState": "[approved, merged]"
-          }
-        ],
+        "expectedOutputs": [],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -1754,21 +1759,8 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
+        "expectedStates": [],
+        "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -1922,7 +1914,18 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [],
+        "expectedStates": [
+          {
+            "node": "activity-lifecycle-open",
+            "object": "ActivityExecution",
+            "inState": "[lifecycle open, revision 1]"
+          },
+          {
+            "node": "review-pr-open",
+            "object": "Pull request",
+            "inState": "[open: activity branch -> main]"
+          }
+        ],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -1945,13 +1948,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -2020,13 +2017,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "review-pr-open",
-            "object": "Pull request",
-            "inState": "[open: activity branch -> main]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -2112,7 +2103,9 @@
         },
         "expectedOutputs": [],
         "expectedStates": [],
-        "hints": [],
+        "hints": [
+          "sendBack reopens the judged task as revision n+1 on the same activity branch; the revision counter is the bound value, the prior staged artifact is not committed."
+        ],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [
@@ -2158,10 +2151,39 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
+        "expectedOutputs": [
+          {
+            "node": "commit-artifact",
+            "kind": "inferred",
+            "to": "",
+            "label": "Commit the staged artifact; the gate passes; the LifecyclePhase is earned",
+            "immediate": false
+          }
+        ],
+        "expectedStates": [
+          {
+            "node": "artifact-committed",
+            "object": "Task artifact",
+            "inState": "[committed]"
+          },
+          {
+            "node": "review-pr-merged",
+            "object": "Pull request",
+            "inState": "[approved, merged]"
+          },
+          {
+            "node": "activity-exit-recorded",
+            "object": "Activity",
+            "inState": "[exited: LifecyclePhase earned]"
+          },
+          {
+            "node": "earned-value-recomputed",
+            "object": "Earned-value projection",
+            "inState": "[recomputed]"
+          }
+        ],
         "hints": [
-          "sendBack reopens the judged task as revision n+1 on the same activity branch; the revision counter is the bound value, the prior staged artifact is not committed."
+          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
         ],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -2229,27 +2251,8 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "commit-artifact",
-            "kind": "inferred",
-            "to": "",
-            "label": "Commit the staged artifact; the gate passes; the LifecyclePhase is earned",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [
-          {
-            "node": "artifact-committed",
-            "object": "Task artifact",
-            "inState": "[committed]"
-          },
-          {
-            "node": "review-pr-merged",
-            "object": "Pull request",
-            "inState": "[approved, merged]"
-          }
-        ],
+        "expectedOutputs": [],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -2341,21 +2344,8 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
+        "expectedStates": [],
+        "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -2566,8 +2556,46 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
+        "expectedStates": [
+          {
+            "node": "activity-lifecycle-open",
+            "object": "ActivityExecution",
+            "inState": "[lifecycle open, revision 1]"
+          },
+          {
+            "node": "staged-artifact",
+            "object": "Task artifact",
+            "inState": "[staged on activity branch]"
+          },
+          {
+            "node": "attempt-episode",
+            "object": "Agentic episode",
+            "inState": "[appended to episode ledger]"
+          },
+          {
+            "node": "staged-artifact",
+            "object": "Task artifact",
+            "inState": "[staged on activity branch]"
+          },
+          {
+            "node": "attempt-episode",
+            "object": "Agentic episode",
+            "inState": "[appended to episode ledger]"
+          },
+          {
+            "node": "activity-exit-recorded",
+            "object": "Activity",
+            "inState": "[exited: LifecyclePhase earned]"
+          },
+          {
+            "node": "earned-value-recomputed",
+            "object": "Earned-value projection",
+            "inState": "[recomputed]"
+          }
+        ],
+        "hints": [
+          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
+        ],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -2589,13 +2617,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -2795,18 +2817,7 @@
             "immediate": false
           }
         ],
-        "expectedStates": [
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -3007,18 +3018,7 @@
             "immediate": false
           }
         ],
-        "expectedStates": [
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -3110,21 +3110,8 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
+        "expectedStates": [],
+        "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -3300,7 +3287,23 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [],
+        "expectedStates": [
+          {
+            "node": "activity-lifecycle-open",
+            "object": "ActivityExecution",
+            "inState": "[lifecycle open, revision 1]"
+          },
+          {
+            "node": "staged-artifact",
+            "object": "Task artifact",
+            "inState": "[staged on activity branch]"
+          },
+          {
+            "node": "attempt-episode",
+            "object": "Agentic episode",
+            "inState": "[appended to episode ledger]"
+          }
+        ],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -3323,13 +3326,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -3529,18 +3526,7 @@
             "immediate": false
           }
         ],
-        "expectedStates": [
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -3853,9 +3839,21 @@
             "node": "operator-note-recorded",
             "object": "Operator note",
             "inState": "[recorded on activity]"
+          },
+          {
+            "node": "activity-exit-recorded",
+            "object": "Activity",
+            "inState": "[exited: LifecyclePhase earned]"
+          },
+          {
+            "node": "earned-value-recomputed",
+            "object": "Earned-value projection",
+            "inState": "[recomputed]"
           }
         ],
-        "hints": [],
+        "hints": [
+          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
+        ],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -3970,21 +3968,8 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
+        "expectedStates": [],
+        "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -4190,8 +4175,42 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
+        "expectedStates": [
+          {
+            "node": "activity-lifecycle-open",
+            "object": "ActivityExecution",
+            "inState": "[lifecycle open, revision 1]"
+          },
+          {
+            "node": "review-pr-open",
+            "object": "Pull request",
+            "inState": "[open: activity branch -> main]"
+          },
+          {
+            "node": "staged-artifact",
+            "object": "Task artifact",
+            "inState": "[staged on activity branch]"
+          },
+          {
+            "node": "attempt-episode",
+            "object": "Agentic episode",
+            "inState": "[appended to episode ledger]"
+          },
+          {
+            "node": "activity-exit-recorded",
+            "object": "Activity",
+            "inState": "[exited: LifecyclePhase earned]"
+          },
+          {
+            "node": "earned-value-recomputed",
+            "object": "Earned-value projection",
+            "inState": "[recomputed]"
+          }
+        ],
+        "hints": [
+          "sendBack reopens the judged task as revision n+1 on the same activity branch; the revision counter is the bound value, the prior staged artifact is not committed.",
+          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
+        ],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -4213,13 +4232,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -4288,13 +4301,7 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "review-pr-open",
-            "object": "Pull request",
-            "inState": "[open: activity branch -> main]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -4365,9 +4372,7 @@
         },
         "expectedOutputs": [],
         "expectedStates": [],
-        "hints": [
-          "sendBack reopens the judged task as revision n+1 on the same activity branch; the revision counter is the bound value, the prior staged artifact is not committed."
-        ],
+        "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],
@@ -4566,18 +4571,7 @@
             "immediate": false
           }
         ],
-        "expectedStates": [
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          }
-        ],
+        "expectedStates": [],
         "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
@@ -4669,21 +4663,8 @@
           ]
         },
         "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
+        "expectedStates": [],
+        "hints": [],
         "actorOutcome": {
           "expectedOutputs": [],
           "expectedStates": [],

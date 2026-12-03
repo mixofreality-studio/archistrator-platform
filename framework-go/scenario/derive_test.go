@@ -615,17 +615,18 @@ func TestDerive_ActorOutcomeOnClientStimulus(t *testing.T) {
 	if len(s.Stimuli) != 3 {
 		t.Fatalf("want 3 stimuli (client, manager, access), got %+v", s.Stimuli)
 	}
-	cl, ra := s.Stimuli[0], s.Stimuli[2]
+	cl, mgr, ra := s.Stimuli[0], s.Stimuli[1], s.Stimuli[2]
 	if cl.Input.Kind == "call" || cl.Input.To != "webclient" {
 		t.Fatalf("first stimulus must be the actor's into the client, got %+v", cl.Input)
 	}
 	if len(cl.ActorOutcome.ExpectedOutputs) != 1 || cl.ActorOutcome.ExpectedOutputs[0].Node != "a2" {
 		t.Errorf("client ActorOutcome = %+v, want the sendSignal a2", cl.ActorOutcome)
 	}
-	if len(ra.ExpectedOutputs) != 1 || ra.ExpectedOutputs[0].Node != "a2" {
-		t.Errorf("RA Outcome = %+v, want a2 kept (A1)", ra.Outcome)
+	// a2 is the reply of a1's callers (the client and the manager), not of the access they drive
+	if len(mgr.ExpectedOutputs) != 1 || mgr.ExpectedOutputs[0].Node != "a2" || len(ra.ExpectedOutputs) != 0 {
+		t.Errorf("manager Outcome = %+v, RA Outcome = %+v, want a2 on the manager only (performer rule)", mgr.Outcome, ra.Outcome)
 	}
-	if len(ra.ActorOutcome.ExpectedOutputs) != 0 || len(s.Stimuli[1].ActorOutcome.ExpectedOutputs) != 0 {
+	if len(ra.ActorOutcome.ExpectedOutputs) != 0 || len(mgr.ActorOutcome.ExpectedOutputs) != 0 {
 		t.Errorf("only actor-originated stimuli carry an ActorOutcome: %+v / %+v", s.Stimuli[1].ActorOutcome, ra.ActorOutcome)
 	}
 }

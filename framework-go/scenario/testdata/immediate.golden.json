@@ -55,7 +55,15 @@
           "call": "toggle-confirmed/a1/1",
           "actor": "user"
         },
-        "expectedOutputs": [],
+        "expectedOutputs": [
+          {
+            "node": "a2",
+            "kind": "sendSignal",
+            "to": "user",
+            "label": "Item shown done",
+            "immediate": false
+          }
+        ],
         "expectedStates": [],
         "hints": [],
         "actorOutcome": {
@@ -75,15 +83,7 @@
           "call": "toggle-confirmed/a1/2",
           "actor": "user"
         },
-        "expectedOutputs": [
-          {
-            "node": "a2",
-            "kind": "sendSignal",
-            "to": "user",
-            "label": "Item shown done",
-            "immediate": false
-          }
-        ],
+        "expectedOutputs": [],
         "expectedStates": [],
         "hints": [],
         "actorOutcome": {
