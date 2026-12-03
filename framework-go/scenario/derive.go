@@ -132,8 +132,13 @@ func title(base string, guards []Guard) string {
 // outputs/states/hints by the performer rule (A1): to the latest stimulus opened
 // so far whose callee is, or reaches over the component call graph, a performer
 // of the node (performersOf; a node with none inherits those of the nearest
-// preceding node on the path that had any, as inheritable gives them). With no performer, or no such
-// stimulus, they attach to the last stimulus open (preconditions before the first).
+// preceding node on the path that had any, as inheritable gives them). A performer
+// need not have a contract (isPerformer): bottom-up construction builds a Utility or
+// ResourceAccess before its Manager's contract exists, and the Manager is known from
+// its calls. With no performer, or no stimulus reaching it, they attach to the last
+// stimulus open (preconditions before the first) — unless no performer has a contract,
+// when no stimulus can be into it and the observation is dropped, not given to an
+// unrelated callee such as a trailing publish.
 // A node visited more than once (a loop unrolled) takes, at each visit, the
 // guard taken at that visit.
 func stimuli(in Input, calls callGraph, g graph, d Diagram, view *View, rp rawPath) (Outcome, []Stimulus) {
@@ -300,7 +305,26 @@ func (w *stimulusWalk) cur() *Outcome {
 	if len(w.out) == 0 {
 		return &w.pre
 	}
+	if w.uncontracted() {
+		// every performer has no contract, so no stimulus can be into it and none
+		// of the opened ones reaches it: the observation is its own, not theirs
+		return &Outcome{}
+	}
 	return &w.out[len(w.out)-1].Outcome
+}
+
+// uncontracted reports whether the current node has performers and none of them
+// has a contract.
+func (w *stimulusWalk) uncontracted() bool {
+	if len(w.performers) == 0 {
+		return false
+	}
+	for _, p := range w.performers {
+		if isComponent(w.in, p) {
+			return false
+		}
+	}
+	return true
 }
 
 // observe attaches what node n contributes as an observation: its output or
@@ -361,17 +385,43 @@ func (w *stimulusWalk) observeState(n Node) {
 func performersOf(in Input, view *View, n Node) []string {
 	var ps []string
 	for _, c := range stepCalls(view, n.ID) {
-		if !isComponent(in, c.From) {
+		if !isPerformer(in, c.From) {
 			continue
 		}
 		if p := componentOf(in, c.From); !slices.Contains(ps, p) {
 			ps = append(ps, p)
 		}
 	}
-	if lane := componentLane(in, n); len(ps) == 0 && lane != "" {
-		ps = []string{componentOf(in, lane)}
+	if len(ps) == 0 && n.RoleName != "" && isPerformer(in, n.RoleName) {
+		ps = []string{componentOf(in, n.RoleName)}
 	}
 	return ps
+}
+
+// isPerformer reports whether id is a component for the performer rule: a
+// contracted component, or any non-actor id that is an endpoint of a dynamic-view
+// call. Bottom-up construction builds a Utility or ResourceAccess before its
+// Manager's contract exists, so the Manager is known only from the calls it
+// makes. Stimuli, classification and the input target still ask isComponent.
+func isPerformer(in Input, id string) bool {
+	if id == "" || in.Actors[id] {
+		return false
+	}
+	key := Normalize(id)
+	for a := range in.Actors {
+		if Normalize(a) == key {
+			return false
+		}
+	}
+	if isComponent(in, id) {
+		return true
+	}
+	for _, c := range allCalls(in) {
+		if Normalize(c.From) == key || Normalize(c.To) == key {
+			return true
+		}
+	}
+	return false
 }
 
 // inheritable is what a later node with no performer of its own inherits from n:
@@ -430,7 +480,7 @@ type callGraph map[string][]string
 func componentCalls(in Input) callGraph {
 	g := callGraph{}
 	for _, c := range allCalls(in) {
-		if !isComponent(in, c.From) || !isComponent(in, c.To) {
+		if !isPerformer(in, c.From) || !isPerformer(in, c.To) {
 			continue
 		}
 		from, to := componentOf(in, c.From), componentOf(in, c.To)

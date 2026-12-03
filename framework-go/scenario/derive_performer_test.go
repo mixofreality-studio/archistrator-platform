@@ -280,3 +280,51 @@ func TestDerive_PerformerOwnNestedCallerKeepsItsOwnObservation(t *testing.T) {
 		t.Errorf("recallList outputs = %v, want [recall-view]", got)
 	}
 }
+
+// onlyContracts keeps just the named contracts: bottom-up construction builds the
+// component under test before its Manager's (and the others') contract exists.
+func onlyContracts(in Input, keep ...string) Input {
+	kept := map[string]Contract{}
+	for _, k := range keep {
+		kept[k] = in.Contracts[k]
+	}
+	in.Contracts = kept
+	return in
+}
+
+// T1/T2 as RUN-044 built them: only message-bus has a contract, so list-manager is known
+// only from the calls it makes. Its replies must not land on the bus's stimuli.
+func TestDerive_PerformerUncontractedManagerOwnsItsReplies(t *testing.T) {
+	for name, in := range map[string]Input{
+		"agent-captures-a-todo": onlyContracts(agentCaptures(), "message-bus"),
+		"return-visit":          onlyContracts(returnVisit(), "message-bus"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := ForComponent(must(Derive(in)), "messageBus")
+			if len(bus) == 0 {
+				t.Fatal("message-bus receives no scenario")
+			}
+			for _, p := range bus {
+				for _, st := range p.Stimuli {
+					if len(st.ExpectedOutputs)+len(st.ExpectedStates)+len(st.Hints) != 0 {
+						t.Errorf("%s: bus stimulus %s carries %+v", p.ID, target(st), st.Outcome)
+					}
+				}
+			}
+		})
+	}
+}
+
+// With the front-door clients contracted too, the Manager's reply attaches to the client
+// stimulus that reaches it (through the uncontracted Manager), not to the bus.
+func TestDerive_PerformerUncontractedManagerReplyReachesFrontDoor(t *testing.T) {
+	in := onlyContracts(returnVisit(), "message-bus", "web-app", "mcp-app")
+	s := scenarioThrough(t, must(Derive(in)), "told-refused")
+	if sub := stimulusOf(t, s, "messagebus.subscribe"); len(sub.ExpectedOutputs) != 0 {
+		t.Errorf("subscribe carries %+v", sub.Outcome)
+	}
+	// the latest front door that reaches the Manager takes it (the alt group's last client)
+	if got := outputNodes(stimulusOf(t, s, "mcpapp.").Outcome); !slices.Contains(got, "told-refused") {
+		t.Errorf("mcp-app outputs = %v, want told-refused", got)
+	}
+}
