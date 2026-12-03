@@ -206,6 +206,37 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 	}
 }
 
+// TP-HOOK's arrange form refuses a mutating stimulus only: a read-only stimulus may be arranged with
+// inputs no step of it has, which is the outlet TP-NULL-SATISFIED names. A prompt that says every
+// arranged stimulus is refused leaves an empty-state read scenario unbindable.
+func TestPrompts_ArrangeOfAStimulus(t *testing.T) {
+	files, err := ClaudeFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{".claude/commands/service-test-plan.md", ".claude/agents/test-engineer.md"} {
+		body := string(files[path])
+		for _, want := range []string{
+			"an arrange call may not perform a MUTATING stimulus of the scenario",
+			"a read-only stimulus MAY be arranged with inputs that differ from every step of it",
+			"for another subject",
+			"`TP-NULL-SATISFIED`",
+			"the arrange call is the cure",
+			"Only when no input of the contract can make the read answer non-zero or fail",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s no longer says %q", path, want)
+			}
+		}
+		if strings.Contains(body, "the plan cannot cure it") {
+			t.Errorf("%s still says an all-reads branch cannot be bound", path)
+		}
+		if strings.Contains(body, "an arrange call that performs the scenario's own stimulus") {
+			t.Errorf("%s still says every arranged stimulus is refused", path)
+		}
+	}
+}
+
 // The core-use-cases critique reads the coverage table (FPC Task 2.14): per derived path, the door
 // the actor enters through, the outcome nodes the actor is shown and the derivation's defect codes. The
 // table is a tool read (getUseCaseCoverage), derived on read from the draft and stored nowhere, so the

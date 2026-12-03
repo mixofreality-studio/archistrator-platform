@@ -106,12 +106,12 @@ func TestTP_NullSatisfied_ReadOnlyFires(t *testing.T) {
 				}
 				// Only in-plan remedies: steps are fixed to the projected stimuli, so never an extra step.
 				defect := everyStepCalls(c.b.Steps, c.want[i])
-				wants, bans := []string{"TP-STEP", "bind an existing step", "ref its answer", "arrange call or a probe"}, []string{}
+				wants, bans := []string{"TP-STEP", "bind an existing step", "ref its answer", "a probe of it (on a mutating step)", "arrange call of", "for a different subject"}, []string{}
 				if defect {
 					// Every step is a successful call of the read: TP-FALSIFIABLE refuses a probe on it and no later
 					// step is anything but the same read, so the message may name neither outlet.
-					wants = []string{"TP-STEP", "bind a step of", "arrange call of", "TP-FALSIFIABLE"}
-					bans = []string{"ref its answer", "probe's input", "or a probe", "arrange call or"}
+					wants = []string{"TP-STEP", "bind a step of", "arrange call of", "for a different subject", "TP-FALSIFIABLE"}
+					bans = []string{"ref its answer", "probe's input", "or a probe", "add a probe"}
 				}
 				for _, want := range wants {
 					if !strings.Contains(f.Message, want) {

@@ -409,9 +409,10 @@ func schemaItems(node json.RawMessage, defs map[string]json.RawMessage) (json.Ra
 // of a ResourceAccess, a Utility or a Manager (never an Engine: it runs inline in the Manager's
 // workflow code, so a one-shot fault cannot survive replay), a
 // clock advance is a Go duration, a seed names a Resource component and carries a fixture
-// DecodeResourceSeed admits (a postgres, github or gitRepo seed). A contract call that
-// performs one of the scenario's own stimuli on the plan's component is TP-HOOK: the test
-// would set up by doing the very thing it is meant to observe.
+// DecodeResourceSeed admits (a postgres, github or gitRepo seed). A mutating stimulus of the
+// scenario may not be arranged (TP-HOOK): the test would set up by doing the very thing it is
+// meant to observe. A read-only stimulus may be arranged, since a read builds no state, with
+// inputs that differ from every step of it (TP-HOOK otherwise).
 func (sc tpScope) arrangeFindings(arrange []ArrangeCall) []Finding {
 	var out []Finding
 	for i, a := range arrange {
@@ -464,7 +465,9 @@ func opExists(look opLookup, name string) bool {
 
 // contractCallFindings checks one arrange contract call: the operation is designed, its
 // arguments and expectation are well typed, and the principal it runs as fits the called
-// component's layer (callPrincipalFindings).
+// component's layer (callPrincipalFindings). It is TP-HOOK when it performs a mutating stimulus
+// of the scenario, or when it performs a read-only one with the inputs of a step of it; a
+// read-only stimulus may be arranged with inputs that differ from every step of it.
 func (sc tpScope) contractCallFindings(v ContractCall, i int, section string) []Finding {
 	contract, look := findContract(sc.p, v.Component)
 	cop, ok := look(v.Operation)
@@ -472,10 +475,7 @@ func (sc tpScope) contractCallFindings(v ContractCall, i int, section string) []
 		return []Finding{tpFinding(ruleTPArrange, sc.l, "%s: contractCall %s.%s is not a designed operation", section, v.Component, v.Operation)}
 	}
 	out := sc.callPrincipalFindings(v, contract, section)
-	if sc.performsOwnStimulus(v) {
-		out = append(out, tpFinding(ruleTPHook, sc.l,
-			"%s: the setup calls %s.%s, which is a stimulus of this scenario; arranging by performing the action under test proves nothing about it", section, v.Component, v.Operation))
-	}
+	out = append(out, sc.arrangedStimulusFindings(v, cop, section)...)
 	out = append(out, argFindings(v.Inputs, cop, contract, ruleTPArrange, ruleTPArrange, section, sc.l)...)
 	out = append(out, expectFindings(v.Expect, cop, contract, ruleTPArrange, section, sc.l)...)
 	return append(out, sc.inputRefFindings(v.Inputs, 0, -1, i, section)...)
@@ -547,20 +547,43 @@ func principalKeys(principals map[string]TestPrincipal) string {
 	return strings.Join(keys, ", ")
 }
 
-// performsOwnStimulus reports an arrange call to the plan's own component and one of the
-// scenario's stimulus operations.
-func (sc tpScope) performsOwnStimulus(v ContractCall) bool {
+// arrangedStimulusFindings is TP-HOOK over one arrange contract call of operation cop: a mutating
+// stimulus may not be arranged; a read-only stimulus may, with inputs that differ from every step
+// of it (with a step's inputs it reads what that step reads).
+func (sc tpScope) arrangedStimulusFindings(v ContractCall, cop ContractOperation, section string) []Finding {
+	stimuli := sc.performsOwnStimulus(v)
+	if len(stimuli) == 0 {
+		return nil
+	}
+	if !cop.ReadOnly {
+		return []Finding{tpFinding(ruleTPHook, sc.l,
+			"%s: the setup calls %s.%s, which is a stimulus of this scenario; arranging by performing the action under test proves nothing about it", section, v.Component, v.Operation)}
+	}
+	for _, i := range stimuli {
+		if i < len(sc.steps) && sc.steps[i].Operation == v.Operation && sameInputs(v.Inputs, sc.steps[i].Inputs) {
+			return []Finding{tpFinding(ruleTPHook, sc.l,
+				"%s: the setup calls %s.%s with the inputs of step %d, so it reads what that step reads and cannot disagree with it; arrange the read for a different subject (other inputs) whose answer the null fails", section, v.Component, v.Operation, sc.steps[i].Seq)}
+		}
+	}
+	return nil
+}
+
+// performsOwnStimulus is the indexes of the scenario's stimuli an arrange call performs: those of
+// its operation on the component it calls. Whether that is refused depends on the operation
+// (arrangedStimulusFindings).
+func (sc tpScope) performsOwnStimulus(v ContractCall) []int {
 	callee := scenario.Normalize(v.Component)
-	for _, stim := range sc.scn.Stimuli {
+	var out []int
+	for i, stim := range sc.scn.Stimuli {
 		if stim.Input.Op != v.Operation {
 			continue
 		}
 		own := sc.forStimulus(stim)
 		if callee == scenario.Normalize(own.comp) || callee == scenario.Normalize(own.contract.Component) {
-			return true
+			out = append(out, i)
 		}
 	}
-	return false
+	return out
 }
 
 // isResource reports a Resource component named by id or name.

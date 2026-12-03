@@ -9,7 +9,8 @@ func TestTP_NullSatisfied_AllStepsOutletsPassFalsifiable(t *testing.T) {
 	sc := todosScope(rulesContract())
 	bob := TestArg{Name: "owner", Value: lit(`"bob"`)}
 	read, _ := sc.op("PermitRead")
-	arrange := ContractCall{Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: TestExpect{Result: `{"permitted":true}`}}
+	alice := TestArg{Name: "owner", Value: lit(`"alice"`)} // a different subject: TP-HOOK refuses the step's own inputs
+	arrange := ContractCall{Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{alice}, Expect: TestExpect{Result: `{"permitted":true}`}}
 	for name, b := range map[string]ScenarioBinding{
 		"own-component arrange call the null fails": {Arrange: []ArrangeCall{arrange}, Steps: []StepBinding{rulesStep(1, "PermitRead", `{"permitted":false}`, bob)}},
 		"non-zero answer for the step":              {Steps: []StepBinding{rulesStep(1, "PermitRead", `{"permitted":true}`, bob)}},
