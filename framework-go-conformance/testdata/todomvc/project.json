@@ -6791,6 +6791,28 @@
                       "errorExpected": false,
                       "errorCode": ""
                     }
+                  },
+                  {
+                    "for": "out-team-member",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[{\"id\":\"t1\",\"title\":\"Walk dog\",\"completed\":false},{\"title\":\"Buy milk\",\"completed\":false}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
                   }
                 ]
               }
@@ -7023,6 +7045,28 @@
                       "errorExpected": false,
                       "errorCode": ""
                     }
+                  },
+                  {
+                    "for": "out-team-member-unchanged",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[{\"id\":\"t1\",\"title\":\"Walk dog\",\"completed\":false}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
                   }
                 ],
                 "before": {
@@ -7221,6 +7265,28 @@
                 "probes": [
                   {
                     "for": "n2",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[{\"id\":\"t1\",\"title\":\"Walk dog\",\"completed\":false}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
+                  },
+                  {
+                    "for": "out-team-member",
                     "component": "todoListAccess",
                     "operation": "RecallList",
                     "inputs": [
@@ -7837,6 +7903,28 @@
                       "errorExpected": false,
                       "errorCode": ""
                     }
+                  },
+                  {
+                    "for": "out-team-member",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[{\"id\":\"t2\",\"title\":\"Pay rent\",\"completed\":false}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
                   }
                 ]
               }
@@ -8254,6 +8342,28 @@
                 "probes": [
                   {
                     "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
+                  },
+                  {
+                    "for": "out-team-agent",
                     "component": "todoListAccess",
                     "operation": "RecallList",
                     "inputs": [
@@ -8753,6 +8863,28 @@
                       "errorExpected": false,
                       "errorCode": ""
                     }
+                  },
+                  {
+                    "for": "out-team-agent-refused",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"bob\",\"todos\":[{\"id\":\"t9\",\"title\":\"Secret\",\"completed\":false}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
                   }
                 ]
               }
@@ -8966,6 +9098,28 @@
                 "probes": [
                   {
                     "for": "n2",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[{\"id\":\"t1\",\"title\":\"Walk dog\",\"completed\":true}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
+                  },
+                  {
+                    "for": "out-team-member",
                     "component": "todoListAccess",
                     "operation": "RecallList",
                     "inputs": [
@@ -10365,6 +10519,28 @@
                       "errorExpected": false,
                       "errorCode": ""
                     }
+                  },
+                  {
+                    "for": "out-team-member",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[{\"id\":\"t1\",\"title\":\"Walk the dog\",\"completed\":false}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
                   }
                 ]
               }
@@ -10578,6 +10754,28 @@
                 "probes": [
                   {
                     "for": "n7",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
+                  },
+                  {
+                    "for": "out-team-member-removed",
                     "component": "todoListAccess",
                     "operation": "RecallList",
                     "inputs": [
@@ -11140,6 +11338,28 @@
                       "errorExpected": false,
                       "errorCode": ""
                     }
+                  },
+                  {
+                    "for": "out-team-member-active",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[{\"id\":\"t1\",\"title\":\"Walk dog\",\"completed\":false},{\"id\":\"t2\",\"title\":\"Pay rent\",\"completed\":false}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
                   }
                 ]
               }
@@ -11465,6 +11685,28 @@
                 "probes": [
                   {
                     "for": "n5",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[{\"id\":\"t1\",\"title\":\"Walk dog\",\"completed\":true},{\"id\":\"t2\",\"title\":\"Pay rent\",\"completed\":true}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
+                  },
+                  {
+                    "for": "out-team-member",
                     "component": "todoListAccess",
                     "operation": "RecallList",
                     "inputs": [
@@ -11964,6 +12206,50 @@
                       "errorExpected": false,
                       "errorCode": ""
                     }
+                  },
+                  {
+                    "for": "out-team-member",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
+                  },
+                  {
+                    "for": "out-team-agent",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
                   }
                 ]
               }
@@ -12444,6 +12730,50 @@
                       "errorExpected": false,
                       "errorCode": ""
                     }
+                  },
+                  {
+                    "for": "out-team-member",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
+                  },
+                  {
+                    "for": "out-team-agent",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"alice\",\"todos\":[]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
                   }
                 ]
               }
@@ -12905,6 +13235,50 @@
                 "probes": [
                   {
                     "for": "n9",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"bob\",\"todos\":[{\"id\":\"t9\",\"title\":\"Secret\",\"completed\":false}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
+                  },
+                  {
+                    "for": "out-team-member-refused",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "result": "{\"owner\":\"bob\",\"todos\":[{\"id\":\"t9\",\"title\":\"Secret\",\"completed\":false}]}",
+                      "errorExpected": false,
+                      "errorCode": ""
+                    }
+                  },
+                  {
+                    "for": "out-team-agent-refused",
                     "component": "todoListAccess",
                     "operation": "RecallList",
                     "inputs": [
@@ -13776,35 +14150,6 @@
                       "result": "{\"owner\":\"member-add\",\"sequence\":1}",
                       "errorExpected": false
                     }
-                  },
-                  {
-                    "for": "out-team-member",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-add"
-                          }
-                        }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-add\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
                   }
                 ]
               }
@@ -13839,35 +14184,6 @@
                 "probes": [
                   {
                     "for": "n2",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-clear"
-                          }
-                        }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-clear\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
-                  },
-                  {
-                    "for": "out-team-member",
                     "component": "messageBus",
                     "operation": "Subscribe",
                     "inputs": [
@@ -13954,35 +14270,6 @@
                       "result": "{\"owner\":\"member-discard\",\"sequence\":1}",
                       "errorExpected": false
                     }
-                  },
-                  {
-                    "for": "out-team-member",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-discard"
-                          }
-                        }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-discard\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
                   }
                 ]
               }
@@ -14043,35 +14330,6 @@
                       "result": "{\"owner\":\"member-agent\",\"sequence\":1}",
                       "errorExpected": false
                     }
-                  },
-                  {
-                    "for": "out-team-agent",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-agent"
-                          }
-                        }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-agent\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
                   }
                 ]
               }
@@ -14106,35 +14364,6 @@
                 "probes": [
                   {
                     "for": "n2",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-mark"
-                          }
-                        }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-mark\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
-                  },
-                  {
-                    "for": "out-team-member",
                     "component": "messageBus",
                     "operation": "Subscribe",
                     "inputs": [
@@ -14286,35 +14515,6 @@
                       "result": "{\"owner\":\"member-reword\",\"sequence\":1}",
                       "errorExpected": false
                     }
-                  },
-                  {
-                    "for": "out-team-member",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-reword"
-                          }
-                        }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-reword\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
                   }
                 ]
               }
@@ -14349,35 +14549,6 @@
                 "probes": [
                   {
                     "for": "n7",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-reword-blank"
-                          }
-                        }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-reword-blank\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
-                  },
-                  {
-                    "for": "out-team-member-removed",
                     "component": "messageBus",
                     "operation": "Subscribe",
                     "inputs": [
@@ -14464,35 +14635,6 @@
                       "result": "{\"owner\":\"member-toggle-active\",\"sequence\":1}",
                       "errorExpected": false
                     }
-                  },
-                  {
-                    "for": "out-team-member-active",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-toggle-active"
-                          }
-                        }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-toggle-active\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
                   }
                 ]
               }
@@ -14553,35 +14695,6 @@
                       "result": "{\"owner\":\"member-toggle-done\",\"sequence\":1}",
                       "errorExpected": false
                     }
-                  },
-                  {
-                    "for": "out-team-member",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-toggle-done"
-                          }
-                        }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-toggle-done\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
                   }
                 ]
               }
@@ -14615,38 +14728,7 @@
                 },
                 "probes": [
                   {
-                    "for": "out-team-member",
-                    "component": "messageBus",
-                    "operation": "Subscribe",
-                    "inputs": [
-                      {
-                        "name": "owner",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "member-work"
-                          }
-                        },
-                        "schemaRef": ""
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        },
-                        "schemaRef": ""
-                      }
-                    ],
-                    "expect": {
-                      "result": "{\"owner\":\"member-work\",\"sequence\":1}",
-                      "errorExpected": false
-                    }
-                  },
-                  {
-                    "for": "out-team-agent",
+                    "for": "n7",
                     "component": "messageBus",
                     "operation": "Subscribe",
                     "inputs": [

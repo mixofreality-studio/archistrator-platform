@@ -359,3 +359,23 @@ injected latency holds each of them 1.5 seconds. The wait is now 60 seconds.
 ### Proof accounting of the MCP App (Plan 5 CI fix)
 
 The two discriminate proofs count the MCP App's 16 scenarios as browser scenarios beside the web app's 19 (35 in all): `-discriminate` runs a `uitests/generated/<surface>` spec through the scenario host (the harness MCP host for an mcpApp), never as a Go test, and names it under the surface's contract key. `nullBuildBroken` and `implScenarios` stay 106 (Go scenarios only); `browserSurfaces` names the two browser surfaces and `webPasses` pins apply to each.
+
+## The performer rule (ISS-044-1)
+
+Scenario derivation now attaches a node's outputs, states and hints to the latest stimulus whose callee is, or
+reaches, the component that performs the node, not to the last stimulus opened. In this fixture what an actor is
+shown moved off the trailing `publish(ListChanged)`, the entry step's `Subscribe` and the engine calls onto the
+`ListManager` operation, and a few action outputs moved from `Publish` onto the `TodoListAccess` call. Only
+`.phaseArtifacts.testPlan` bindings changed:
+
+- `listManager`: the step's existing `RecallList` probe is copied for each `sendSignal` its stimulus now
+  carries (`out-<actor>`, with its suffix): the step that adds, clears, discards, marks, rewords or toggles in
+  `add-a-todo-P1/P2`, `clear-completed-todos-P1`, `discard-a-todo-P1`, `mark-a-todo-completed-or-active-P1`,
+  `reword-a-todo-P2/P3` and `toggle-all-todos-P1/P2`, and step 6 of `drive-the-list-from-agent-tooling-P1/P2`
+  and `work-the-list-P1/P2/P3`.
+- `messageBus`: a `Publish` stimulus no longer carries any output. Its `Subscribe` probe still observes the
+  publish (without it the void operation is `TP-NULL-SATISFIED`), so each step keeps exactly one, `for` the node
+  whose call opens the stimulus; the identical copies `for` the `out-<actor>` signals are removed
+  (`add-a-todo-P1`, `clear-completed-todos-P1`, `discard-a-todo-P1`, `drive-the-list-from-agent-tooling-P1`,
+  `mark-a-todo-completed-or-active-P1`, `reword-a-todo-P2/P3`, `toggle-all-todos-P1/P2`, and
+  `work-the-list-P2`, whose two copies become one `for` `n7`).
