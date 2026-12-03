@@ -76,3 +76,13 @@ func (b *messageBus) Subscribe(rc fwra.Context, owner string, afterSequence int6
 		}
 	}
 }
+
+// GetSequence returns the owner's change counter at once; 0 before the first publish.
+func (b *messageBus) GetSequence(_ fwra.Context, owner string) (int64, error) {
+	if owner == "" {
+		return 0, errors.New("messagebus: invalid argument: owner is empty")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.state(owner).seq, nil
+}

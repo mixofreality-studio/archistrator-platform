@@ -379,3 +379,19 @@ shown moved off the trailing `publish(ListChanged)`, the entry step's `Subscribe
   (`add-a-todo-P1`, `clear-completed-todos-P1`, `discard-a-todo-P1`, `drive-the-list-from-agent-tooling-P1`,
   `mark-a-todo-completed-or-active-P1`, `reword-a-todo-P2/P3`, `toggle-all-todos-P1/P2`, and
   `work-the-list-P2`, whose two copies become one `for` `n7`).
+
+## A long poll is no observer (ISS-044-2)
+
+`TP-PROBE-POLLING` is now an Error, and neither `TP-OP-OBSERVABLE` nor `SYS-LEAF-UNOBSERVED` counts a long poll as
+a reader. Those two rules did not fire on this fixture: since the performer rule its `publish` calls owe no effect.
+`TP-PROBE-POLLING` did, on the ten `messageBus` bindings that probed `Publish` with `Subscribe`. The design now has
+the non-blocking read the rules ask for:
+
+- Contract: `MessageBus.GetSequence(owner) → integer`, `readOnly`, the owner's change counter now (0 before the
+  first publish). `impl/.../messagebusutility.go` implements it.
+- Dynamic view `resume-the-list`: `todo-web-app` calls `getSequence(owner) → sequence` on the bus beside its
+  `subscribe`.
+- `messageBus` test plan: the ten `Subscribe` probes are `GetSequence` probes expecting `1`, and
+  `resume-the-list-P3` gains step 2 for the projected `GetSequence` stimulus.
+
+This supersedes the `Subscribe` probes described above.

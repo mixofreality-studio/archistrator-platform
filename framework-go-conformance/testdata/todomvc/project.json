@@ -2978,6 +2978,12 @@
                     "mode": "sync",
                     "label": "subscribe(ListChanged, owner)",
                     "alt": "s1"
+                  },
+                  {
+                    "from": "todo-web-app",
+                    "to": "message-bus",
+                    "mode": "sync",
+                    "label": "getSequence(owner) → sequence"
                   }
                 ]
               }
@@ -4724,7 +4730,7 @@
       "component": "",
       "layer": "Utility",
       "goPackage": "internal/utility/messagebus",
-      "title": "MessageBus — in-process, best-effort pub/sub carrier for bare per-owner ListChanged signals. Publish (ListManager, last step of every kept change) is total and non-blocking. Subscribe (TodoWebApp, TodoMcpServer) is a sequence-cursored long-poll whose lifecycle is the caller's context.",
+      "title": "MessageBus — in-process, best-effort pub/sub carrier for bare per-owner ListChanged signals. Publish (ListManager, last step of every kept change) is total and non-blocking. Subscribe (TodoWebApp, TodoMcpServer) is a sequence-cursored long-poll whose lifecycle is the caller's context. GetSequence is the non-blocking read of an owner's change counter.",
       "$defs": {
         "ListChanged": {
           "additionalProperties": false,
@@ -4799,6 +4805,25 @@
             ],
             "result": {
               "$ref": "#/$defs/ListChangedNotice"
+            },
+            "error": true,
+            "readOnly": true
+          },
+          {
+            "name": "GetSequence",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "description": "Principal id whose change counter to read.",
+                  "type": "string"
+                }
+              }
+            ],
+            "result": {
+              "description": "The owner's change counter now, without waiting: 0 before the first publish. An empty owner is an invalid-argument error.",
+              "minimum": 0,
+              "type": "integer"
             },
             "error": true,
             "readOnly": true
@@ -14125,7 +14150,7 @@
                   {
                     "for": "n4",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14135,19 +14160,10 @@
                             "json": "member-add"
                           }
                         }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-add\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
@@ -14185,7 +14201,7 @@
                   {
                     "for": "n2",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14195,19 +14211,10 @@
                             "json": "member-clear"
                           }
                         }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-clear\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
@@ -14245,7 +14252,7 @@
                   {
                     "for": "n2",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14255,19 +14262,10 @@
                             "json": "member-discard"
                           }
                         }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-discard\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
@@ -14305,7 +14303,7 @@
                   {
                     "for": "n4",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14315,19 +14313,10 @@
                             "json": "member-agent"
                           }
                         }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-agent\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
@@ -14365,7 +14354,7 @@
                   {
                     "for": "n2",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14375,19 +14364,10 @@
                             "json": "member-mark"
                           }
                         }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-mark\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
@@ -14426,6 +14406,28 @@
                 ],
                 "expect": {
                   "result": "{\"owner\":\"member-resume\",\"sequence\":1}",
+                  "errorExpected": false,
+                  "errorCode": ""
+                },
+                "probes": []
+              },
+              {
+                "seq": 2,
+                "operation": "GetSequence",
+                "inputs": [
+                  {
+                    "name": "owner",
+                    "value": {
+                      "kind": "literal",
+                      "model": {
+                        "json": "member-resume"
+                      }
+                    },
+                    "schemaRef": ""
+                  }
+                ],
+                "expect": {
+                  "result": "1",
                   "errorExpected": false,
                   "errorCode": ""
                 },
@@ -14490,7 +14492,7 @@
                   {
                     "for": "n6",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14500,19 +14502,10 @@
                             "json": "member-reword"
                           }
                         }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-reword\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
@@ -14550,7 +14543,7 @@
                   {
                     "for": "n7",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14560,19 +14553,10 @@
                             "json": "member-reword-blank"
                           }
                         }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-reword-blank\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
@@ -14610,7 +14594,7 @@
                   {
                     "for": "n4",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14620,19 +14604,10 @@
                             "json": "member-toggle-active"
                           }
                         }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-toggle-active\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
@@ -14670,7 +14645,7 @@
                   {
                     "for": "n5",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14680,19 +14655,10 @@
                             "json": "member-toggle-done"
                           }
                         }
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        }
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-toggle-done\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
@@ -14730,7 +14696,7 @@
                   {
                     "for": "n7",
                     "component": "messageBus",
-                    "operation": "Subscribe",
+                    "operation": "GetSequence",
                     "inputs": [
                       {
                         "name": "owner",
@@ -14741,20 +14707,10 @@
                           }
                         },
                         "schemaRef": ""
-                      },
-                      {
-                        "name": "afterSequence",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": 0
-                          }
-                        },
-                        "schemaRef": ""
                       }
                     ],
                     "expect": {
-                      "result": "{\"owner\":\"member-work\",\"sequence\":1}",
+                      "result": "1",
                       "errorExpected": false
                     }
                   }
