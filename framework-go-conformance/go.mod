@@ -3,11 +3,11 @@ module github.com/mixofreality-studio/archistrator-platform/framework-go-conform
 go 1.25.4
 
 require (
-	github.com/mixofreality-studio/archistrator-platform/framework-go v0.61.0
-	github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator v0.42.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go v0.62.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator v0.43.0
 	github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel v0.9.0
-	github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost v0.16.0
-	github.com/mixofreality-studio/archistrator-platform/method-assets v0.57.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost v0.17.0
+	github.com/mixofreality-studio/archistrator-platform/method-assets v0.58.0
 )
 
 require (
