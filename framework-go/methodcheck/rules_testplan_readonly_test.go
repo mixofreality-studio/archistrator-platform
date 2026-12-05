@@ -126,7 +126,7 @@ func TestTP_NullSatisfied_ReadOnlyFires(t *testing.T) {
 				if strings.Contains(f.Message, "add a step") {
 					t.Errorf("c3 must not tell the plan to add a step: %s", f.Message)
 				}
-				for _, want := range []string{"contract defect for detailedDesign", "TP-OP-DISTINGUISHABLE", "contract error code"} {
+				for _, want := range []string{"contract defect for detailedDesign", "DISC-E", "contract error code"} {
 					if got := strings.Contains(f.Message, want); got != defect {
 						t.Errorf("c3 message contains %q = %v, want %v (every step calls %s: %v): %s", want, got, defect, c.want[i], defect, f.Message)
 					}

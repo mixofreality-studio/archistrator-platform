@@ -192,7 +192,7 @@ func TestScenarioInput_NoUseCases(t *testing.T) {
 // A contract whose `component` names another component is a facet of it: the
 // adapter carries that as scenario.Contract.FacetOf, so a call into the component
 // lands on the facet that declares the op — for the canonical set, ForComponent
-// (testgen) and TP-OP-REACHED alike.
+// (testgen) and CONTRACT-OP-REACHED alike.
 func TestScenarioInput_CarriesFacetFamilies(t *testing.T) {
 	p := loadProject(t, "scenario_project.json")
 	own := p.ServiceContracts["orderManager"]
@@ -222,7 +222,7 @@ func TestScenarioInput_CarriesFacetFamilies(t *testing.T) {
 	}
 	for _, f := range opReachedFindings(p, all) {
 		if f.Location != nil && f.Location.Section == "serviceContracts.orderIntakeAccess" {
-			t.Errorf("TP-OP-REACHED reports a routed facet op: %s", f.Message)
+			t.Errorf("CONTRACT-OP-REACHED reports a routed facet op: %s", f.Message)
 		}
 	}
 }

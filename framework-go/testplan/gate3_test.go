@@ -105,7 +105,7 @@ func designFindings(p methodcheck.Project) []Finding {
 		fs = append(fs, Unsatisfiable(p, ContractScope{Contract: k})...)
 		fs = append(fs, Unsatisfiable(p, UIDesignScope{Surface: k})...)
 	}
-	return mergeFindings(fs)
+	return Merge(fs)
 }
 
 // findingKey is a finding's identity across rounds: its family, code and locus.

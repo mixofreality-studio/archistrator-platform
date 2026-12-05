@@ -147,7 +147,7 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 		cmd("service-test-plan"): {
 			"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-ARG-REF", "TP-ARRANGE", "TP-PROBE", "TP-STATE",
 			"TP-ACTOR-OBSERVED", "TP-PRINCIPAL", "TP-PRINCIPAL-RESOLVES", "input.actor", "input.viaActors", "never its `input.from`", "vacuous",
-			"TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", "onBehalfOf", "read-only", readOnlyZeroPhrase, "contract error code", "TP-OP-DISTINGUISHABLE", "contract defect for detailedDesign",
+			"TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", "onBehalfOf", "read-only", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign",
 		},
 		cmd("frontend-test-plan"): {
 			"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-UI-TARGET", "TP-UI-ACTION", "UID-ROUTE", "TP-ARG-REF",
@@ -161,10 +161,10 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 			"TP-ARG-REF", "TP-SKIP", "onBehalfOf", "planRef",
 		},
 		cmd("frontend-detailed-design"):                       {"UID-ROLE", "UID-NAME", "UID-ID-UNIQUE", "UID-WITHIN", "UID-ROUTE", "surface check", "latency"},
-		cmd("system-draft"):                                   {"surface", "SYS-CLIENT-SURFACE", "mcpApp", "SYS-SURFACE-REQUIRED", "SYS-SURFACE-ENTRY", "GEN-SURFACE-SUPPORTED", "UC-OUTCOME-AT-ASKING-SURFACE", "SYS-RESOURCE-UNREAD", "SYS-LEAF-UNOBSERVED", "read verb"},
-		cmd("system-critique"):                                {"SYS-RESOURCE-UNREAD", "SYS-LEAF-UNOBSERVED", "read verb"},
-		cmd("service-detailed-design"):                        {"TP-OP-REACHED", "TP-OP-OBSERVABLE", "TP-OP-DISTINGUISHABLE", "SYS-RESOURCE-UNREAD", "readOnly"},
-		".claude/skills/the-method-service-contract/SKILL.md": {"TP-OP-REACHED", "TP-OP-OBSERVABLE", "TP-OP-DISTINGUISHABLE", "SYS-RESOURCE-UNREAD", "readOnly", "does not count"},
+		cmd("system-draft"):                                   {"surface", "SYS-CLIENT-SURFACE", "mcpApp", "SYS-SURFACE-REQUIRED", "SYS-SURFACE-ENTRY", "GEN-SURFACE-SUPPORTED", "UC-OUTCOME-AT-ASKING-SURFACE", "OBS-E", "read verb"},
+		cmd("system-critique"):                                {"OBS-E", "read verb"},
+		cmd("service-detailed-design"):                        {"CONTRACT-OP-REACHED", "OBS-E", "DISC-E", "readOnly"},
+		".claude/skills/the-method-service-contract/SKILL.md": {"CONTRACT-OP-REACHED", "OBS-E", "DISC-E", "readOnly", "does not count"},
 		cmd("mission-draft"):                                  {"deliverySurfaces", "verbatim", "SYS-SURFACE-REQUIRED"},
 		cmd("mission-critique"):                               {"deliverySurfaces", "audience"},
 		cmd("service-integration"):                            {"ARCH-TEST-COMPOSE", "TP-DISCRIMINATE"},
@@ -173,14 +173,14 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 		cmd("frontend-construction"):                          {"ARCH-TEST-COMPOSE", "UID-NAME", "surface check"},
 		cmd("core-use-cases-critique"): {
 			"UC-START-NOT-ACTION", "UC-PATH-OUTCOME", "UC-OUTCOME-AT-ASKING-SURFACE", "CC-DECIDED-BY-ACTOR-STEP",
-			"SCN-UNADDRESSED", "SCN-ACTOR-PATH-CLIENT", "TP-CLIENT-CONTRACTED", "UC-ACTOR-DOOR", "UC-LANE-RESOLVES", "UC-OUTCOME-TO-ASKER",
+			"SCN-UNADDRESSED", "SCN-ACTOR-PATH-CLIENT", "CONTRACT-CLIENT", "UC-ACTOR-DOOR", "UC-LANE-RESOLVES", "UC-OUTCOME-TO-ASKER",
 		},
 		cmd("core-use-cases-draft"):                         {"UC-OUTCOME-TO-ASKER"},
 		".claude/skills/the-method-core-use-cases/SKILL.md": {"UC-OUTCOME-TO-ASKER"},
-		".claude/skills/the-method-architecture/SKILL.md":   {"UC-LANE-RESOLVES", "UC-OUTCOME-AT-ASKING-SURFACE", "SYS-RESOURCE-UNREAD", "SYS-LEAF-UNOBSERVED", "read verb"},
-		".claude/skills/the-method-testing/SKILL.md":        {"writes no test code", "ARCH-TEST-COMPOSE", "TP-DISCRIMINATE", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-STATE", readOnlyZeroPhrase, "contract error code", "TP-OP-DISTINGUISHABLE", "contract defect for detailedDesign"},
+		".claude/skills/the-method-architecture/SKILL.md":   {"UC-LANE-RESOLVES", "UC-OUTCOME-AT-ASKING-SURFACE", "OBS-E", "read verb"},
+		".claude/skills/the-method-testing/SKILL.md":        {"writes no test code", "ARCH-TEST-COMPOSE", "TP-DISCRIMINATE", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-STATE", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign"},
 		".claude/skills/the-method-review-routing/SKILL.md": {"TP-HOOK", "vacuous"},
-		".claude/agents/test-engineer.md":                   {"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", readOnlyZeroPhrase, "contract error code", "TP-OP-DISTINGUISHABLE", "contract defect for detailedDesign"},
+		".claude/agents/test-engineer.md":                   {"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign"},
 	} {
 		body := string(files[path])
 		for _, want := range wants {

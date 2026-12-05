@@ -119,7 +119,7 @@ func analyze(p methodcheck.Project, contractKey string, strict bool) ([]Finding,
 	}
 	fs := u.findings()
 	if strict {
-		fs = mergeFindings(append(fs, u.uiFindings()...))
+		fs = Merge(append(fs, u.uiFindings()...))
 	}
 	if len(fs) > 0 {
 		return fs, TestPlanRecord{}, nil
@@ -205,7 +205,7 @@ func (u unsat) findings() []Finding {
 	fs = append(fs, runAsFindings(u.s.p, u.s.in, u.s.scenarios, authorizes(u.s.kind))...)
 	fs = append(fs, u.noWriterFindings()...)
 	fs = append(fs, valueFindings(u.key, u.s.contract)...)
-	return mergeFindings(fs)
+	return Merge(fs)
 }
 
 // obligationFindings is o's findings (a Precondition is preFinding's). One exhaustive switch: a new
@@ -443,7 +443,7 @@ func (u unsat) uiFindings() []Finding {
 		fs = append(fs, u.contractFinding(OBSE, CodeObsNoUIEntry, op,
 			"the browser surface "+u.key+" has no UI-design entry route, so the replies of "+op+" cannot be observed", AddEntryRoute{}))
 	}
-	return mergeFindings(fs)
+	return Merge(fs)
 }
 
 // preFinding: a step Precondition needs a satisfiable mint option (mintSatisfiable). A nested one is
@@ -744,9 +744,10 @@ func (u unsat) unresolvedFinding(sys methodcheck.System, uc string, st scenario.
 	return nil
 }
 
-// mergeFindings keeps one finding per (family, code, locus), in first-seen order, its remedies the union
-// in first-seen order.
-func mergeFindings(fs []Finding) []Finding {
+// Merge keeps one finding per (family, code, locus), in first-seen order, its remedies the union
+// in first-seen order. One cause raised at several scopes (RUNAS-E at the architecture and at every
+// contract record it reaches) is one finding: validate.Run merges its union of scopes through it.
+func Merge(fs []Finding) []Finding {
 	type key struct {
 		fam  Family
 		code string

@@ -523,7 +523,7 @@ func TestSlotPrefixReplay_ContractsWindowOpensAndCloses(t *testing.T) {
 	if len(activities) == 0 {
 		t.Fatal("the todomvc fixture records no activity list")
 	}
-	contractRules := map[methodcheck.RuleID]bool{"SCN-UNADDRESSED": true, "SCN-ACTOR-PATH-CLIENT": true, "TP-CLIENT-CONTRACTED": true}
+	contractRules := map[methodcheck.RuleID]bool{"SCN-UNADDRESSED": true, "SCN-ACTOR-PATH-CLIENT": true, "CONTRACT-CLIENT": true}
 	severities := func(completed bool) map[methodcheck.Severity]int {
 		rows := map[string]any{}
 		if completed {
@@ -565,7 +565,7 @@ func TestSlotPrefixReplay_ReplayMeetsTheContractsWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contractRules := map[methodcheck.RuleID]bool{"SCN-UNADDRESSED": true, "SCN-ACTOR-PATH-CLIENT": true, "TP-CLIENT-CONTRACTED": true}
+	contractRules := map[methodcheck.RuleID]bool{"SCN-UNADDRESSED": true, "SCN-ACTOR-PATH-CLIENT": true, "CONTRACT-CLIENT": true}
 	advisory := false
 	for _, co := range replayContractOrders {
 		prefix, steps := replay(t, raw, co)
@@ -585,6 +585,6 @@ func TestSlotPrefixReplay_ReplayMeetsTheContractsWindow(t *testing.T) {
 		}
 	}
 	if !advisory {
-		t.Error("no prefix held SCN-UNADDRESSED, SCN-ACTOR-PATH-CLIENT or TP-CLIENT-CONTRACTED as a Warning: the replay never meets the window")
+		t.Error("no prefix held SCN-UNADDRESSED, SCN-ACTOR-PATH-CLIENT or CONTRACT-CLIENT as a Warning: the replay never meets the window")
 	}
 }

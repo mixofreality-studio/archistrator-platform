@@ -266,7 +266,7 @@ const opReachedSubprocessEnv = "METHODCHECK_OPREACHED_SUBPROCESS"
 // Check (the entry point of the scaffolded internal/aiarch_arch_test.go) FAILS a project carrying a
 // contract operation no use case's dynamic view calls. The child drives Check over
 // tp_clean.json plus one unreached op; the parent asserts the child failed on
-// TP-OP-REACHED as an ERROR naming the op.
+// CONTRACT-OP-REACHED as an ERROR naming the op.
 func TestCheck_UnreachedOpFailsCheck(t *testing.T) {
 	if os.Getenv(opReachedSubprocessEnv) == "1" {
 		Check(t, ProjectSpec{SupportedSurfaces: Surfaces(), RepoRoot: writeUnreachedOpState(t)})
@@ -278,8 +278,8 @@ func TestCheck_UnreachedOpFailsCheck(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected Check to FAIL on an unreached op; subprocess passed:\n%s", out)
 	}
-	if !strings.Contains(string(out), "ERROR  [TP-OP-REACHED]  billingManager.Unreached") {
-		t.Fatalf("subprocess failed, but not with TP-OP-REACHED as an ERROR naming billingManager.Unreached:\n%s", out)
+	if !strings.Contains(string(out), "ERROR  [CONTRACT-OP-REACHED]  billingManager.Unreached") {
+		t.Fatalf("subprocess failed, but not with CONTRACT-OP-REACHED as an ERROR naming billingManager.Unreached:\n%s", out)
 	}
 }
 

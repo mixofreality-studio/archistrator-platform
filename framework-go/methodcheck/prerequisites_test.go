@@ -71,7 +71,7 @@ func TestScenarioRules_RunOnceContractsAreRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []RuleID{ruleSCNActorPathClient, ruleSCNUnaddressed, ruleTPClientContracted} {
+	for _, id := range []RuleID{ruleSCNActorPathClient, ruleSCNUnaddressed, ruleContractClient} {
 		if n := countRule(fs, id); n != 0 {
 			t.Errorf("%s needs the contracts, none of which is recorded, yet fired %d time(s)", id, n)
 		}
@@ -327,8 +327,8 @@ func TestDowngradeUntilFullyRecorded(t *testing.T) {
 		return []Finding{
 			{RuleID: ruleSCNUnaddressed, Severity: SeverityError, Message: "a"},
 			{RuleID: ruleSCNActorPathClient, Severity: SeverityError, Message: "b"},
-			{RuleID: ruleTPClientContracted, Severity: SeverityError, Message: "c"},
-			{RuleID: ruleTPClientContracted, Severity: SeverityInfo, Message: "d"},
+			{RuleID: ruleContractClient, Severity: SeverityError, Message: "c"},
+			{RuleID: ruleContractClient, Severity: SeverityInfo, Message: "d"},
 			{RuleID: ruleSysNoUp, Severity: SeverityError, Message: "e"},
 		}
 	}

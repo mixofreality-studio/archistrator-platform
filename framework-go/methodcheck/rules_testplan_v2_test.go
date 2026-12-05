@@ -343,7 +343,7 @@ func TestTP_V2RulesAreRegistered(t *testing.T) {
 	ids := emittedRuleIDs()
 	for _, id := range append([]RuleID{
 		ruleTPHook, ruleTPExpectRequired, ruleTPArgRef, ruleTPArrange, ruleTPActorObserved, ruleTPPrincipal, ruleTPPrincipalResolves,
-		ruleTPClientOps, ruleTPLabelOp, ruleClientMachineMirror,
+		ruleContractClientOps, ruleContractLabelOp, ruleClientMachineMirror,
 	}, uiDesignRuleIDs...) {
 		if !ids[id] {
 			t.Errorf("%s is emitted but not in emittedRuleIDs", id)

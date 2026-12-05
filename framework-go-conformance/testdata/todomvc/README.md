@@ -382,8 +382,8 @@ shown moved off the trailing `publish(ListChanged)`, the entry step's `Subscribe
 
 ## A long poll is no observer (ISS-044-2)
 
-`TP-PROBE-POLLING` is now an Error, and neither `TP-OP-OBSERVABLE` nor `SYS-LEAF-UNOBSERVED` counts a long poll as
-a reader. Those two rules did not fire on this fixture: since the performer rule its `publish` calls owe no effect.
+`TP-PROBE-POLLING` is now an Error, and the design gate `OBS-E` does not count a long poll as
+a reader. The design rules it replaced did not fire on this fixture: since the performer rule its `publish` calls owe no effect.
 `TP-PROBE-POLLING` did, on the ten `messageBus` bindings that probed `Publish` with `Subscribe`. The design now has
 the non-blocking read the rules ask for:
 

@@ -186,7 +186,7 @@ func TestTPClientOps(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, p := clientDesign(t)
 			p = withContracts(t, p, tc.contracts)
-			msg := ruleMessages(clientContractFindings(p), ruleTPClientOps)
+			msg := ruleMessages(clientContractFindings(p), ruleContractClientOps)
 			if (tc.want == "") != (msg == "") || !strings.Contains(msg, tc.want) {
 				t.Errorf("got %q, want %q", msg, tc.want)
 			}
@@ -196,7 +196,7 @@ func TestTPClientOps(t *testing.T) {
 
 func TestTPLabelOp(t *testing.T) {
 	_, _, p := clientDesign(t)
-	if msg := ruleMessages(clientContractFindings(p), ruleTPLabelOp); msg != "" {
+	if msg := ruleMessages(clientContractFindings(p), ruleContractLabelOp); msg != "" {
 		t.Fatalf("a | after the arrow is an outcome, not an alternative: %s", msg)
 	}
 	sys, _, _ := p.System()
@@ -208,7 +208,7 @@ func TestTPLabelOp(t *testing.T) {
 	slot := p.Slots["5"]
 	slot.Model = raw
 	p.Slots["5"] = slot
-	if msg := ruleMessages(clientContractFindings(p), ruleTPLabelOp); !strings.Contains(msg, `"Discard(owner)"`) {
+	if msg := ruleMessages(clientContractFindings(p), ruleContractLabelOp); !strings.Contains(msg, `"Discard(owner)"`) {
 		t.Errorf("an alternative naming no op of a contracted callee must be refused, got %q", msg)
 	}
 }
@@ -315,16 +315,16 @@ func run010Project(t *testing.T, managerOps ...string) Project {
 }
 
 // RUN-010's "|" labels into list-api and list-mcp-server name the Manager's operations; once its
-// contract is recorded they resolve through it onto the clients' derived ones, so TP-LABEL-OP has
+// contract is recorded they resolve through it onto the clients' derived ones, so CONTRACT-LABEL-OP has
 // nothing to say. Before, it raised 24 errors and every later task's arch gate went red.
 func TestTPLabelOpRun010(t *testing.T) {
 	ops := []string{"AddTodo", "RewordTodo", "DiscardTodo", "SetTodoDone", "ToggleAll", "ClearCompleted", "ReviewList"}
 	p := run010Project(t, ops...)
-	if msg := ruleMessages(clientContractFindings(p), ruleTPLabelOp); msg != "" {
+	if msg := ruleMessages(clientContractFindings(p), ruleContractLabelOp); msg != "" {
 		t.Errorf("RUN-010's labels resolve through the Manager the clients front:\n%s", msg)
 	}
 	p = run010Project(t, ops[:6]...)
-	msg := ruleMessages(clientContractFindings(p), ruleTPLabelOp)
+	msg := ruleMessages(clientContractFindings(p), ruleContractLabelOp)
 	for _, client := range []string{"list-api", "list-mcp-server"} {
 		if !strings.Contains(msg, `agent-tooling→`+client) {
 			t.Errorf("a single-op label naming no op into %s is refused, got:\n%s", client, msg)
@@ -355,7 +355,7 @@ func TestTPLabelOpAmbiguous(t *testing.T) {
 	slot := p.Slots["5"]
 	slot.Model = raw
 	p.Slots["5"] = slot
-	msg := ruleMessages(clientContractFindings(p), ruleTPLabelOp)
+	msg := ruleMessages(clientContractFindings(p), ruleContractLabelOp)
 	if !strings.Contains(msg, "more than one Manager") || !strings.Contains(msg, "[ListKeep TagKeep]") {
 		t.Errorf("ambiguous bare op, got %q", msg)
 	}

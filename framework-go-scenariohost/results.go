@@ -142,7 +142,7 @@ func (h *Host) ResultsDir(component string) string {
 // component that projects no scenario at all — gets NO index: its last
 // recorded index stays as it was, and a component with no index at all is
 // what record-check-run refuses (a component that projects zero scenarios is
-// a model defect TP-OP-REACHED reports, never "nothing to test"). A scenario
+// a model defect CONTRACT-OP-REACHED reports, never "nothing to test"). A scenario
 // the replay gate failed is written as a fail whose Stderr names each history
 // that did not replay. A verdict recorded without a component, or under a
 // component the package did not declare, fails the flush before anything is

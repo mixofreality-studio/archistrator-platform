@@ -14,7 +14,7 @@ import (
 const slotKindNetwork = 10
 
 // skipRemedy ends every TP-SKIP cycle message.
-const skipRemedy = "the integration gate refuses every skip, so a skip in the in-flight component's own plan cannot pass integration: bind the scenario, or amend the %s contract so it can be observed (TP-OP-OBSERVABLE, ISS-035-1)"
+const skipRemedy = "the integration gate refuses every skip, so a skip in the in-flight component's own plan cannot pass integration: bind the scenario, or amend the %s contract so it can be observed (OBS-E, ISS-035-1)"
 
 // activityEntry is one row of the activity-list slot the cycle read needs.
 type activityEntry struct {

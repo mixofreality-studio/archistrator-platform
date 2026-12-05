@@ -113,7 +113,7 @@ func TestTP_CleanFixtureIsClean(t *testing.T) {
 }
 
 // A project with no phase artifacts yet is not a defect: only the design-level
-// TP-OP-REACHED can speak, and the clean design reaches every op.
+// CONTRACT-OP-REACHED can speak, and the clean design reaches every op.
 func TestTP_NoPhaseArtifactsIsSilent(t *testing.T) {
 	p := loadProject(t, "tp_clean.json")
 	p.PhaseArtifacts = nil
@@ -423,25 +423,25 @@ func withOp(p Project, contract, op string) {
 	p.ServiceContracts[contract] = sc
 }
 
-// TP-OP-REACHED is the A5 ruling (every API has a use case) and is an Error: an op no
+// CONTRACT-OP-REACHED is the A5 ruling (every API has a use case) and is an Error: an op no
 // dynamic view calls blocks the project. The message names the contract, the op and
 // the fix.
 func TestTP_OpReached_DeadOpIsError(t *testing.T) {
 	p := loadProject(t, "tp_clean.json")
 	withOp(p, "billingManager", "Unreached")
 	fs := runTP(t, p)
-	wantRules(t, fs, ruleTPOpReached, 1)
+	wantRules(t, fs, ruleContractOpReached, 1)
 	f := fs[0]
 	if f.Severity != SeverityError {
-		t.Fatalf("TP-OP-REACHED must be an Error (every API has a use case), got %s", severityLabel(f.Severity))
+		t.Fatalf("CONTRACT-OP-REACHED must be an Error (every API has a use case), got %s", severityLabel(f.Severity))
 	}
 	for _, want := range []string{"billingManager", "Unreached", "add the op's call to a use case's dynamic view, or delete the op"} {
 		if !strings.Contains(f.Message, want) {
-			t.Fatalf("TP-OP-REACHED message must contain %q: %s", want, f.Message)
+			t.Fatalf("CONTRACT-OP-REACHED message must contain %q: %s", want, f.Message)
 		}
 	}
 	if f.Location == nil || f.Location.Section != "serviceContracts.billingManager" {
-		t.Fatalf("TP-OP-REACHED must locate the contract: %+v", f.Location)
+		t.Fatalf("CONTRACT-OP-REACHED must locate the contract: %+v", f.Location)
 	}
 }
 
@@ -450,7 +450,7 @@ func TestTP_OpReached_CalledFromDynamicViewIsClean(t *testing.T) {
 	p := loadProject(t, "tp_clean.json")
 	p.PhaseArtifacts = nil // the plan is not under test; only the design is
 	withOp(p, "orderManager", "CancelOrder")
-	wantRules(t, runTP(t, p), ruleTPOpReached, 1)
+	wantRules(t, runTP(t, p), ruleContractOpReached, 1)
 
 	setSlotModel(t, p, kindSystem, func(m map[string]any) {
 		views := m["dynamicViews"].([]any)
@@ -461,17 +461,17 @@ func TestTP_OpReached_CalledFromDynamicViewIsClean(t *testing.T) {
 			"from": "customer", "to": "order-manager", "mode": "sync", "label": "CancelOrder", "alt": nil,
 		})
 	})
-	if fs := runTP(t, p); hasRuleFindings(fs, ruleTPOpReached) {
+	if fs := runTP(t, p); hasRuleFindings(fs, ruleContractOpReached) {
 		t.Fatalf("an op a dynamic view calls must be reached:\n%s", dumpFindings(fs))
 	}
 }
 
-// TP-OP-REACHED is design-level: it fires with no phase artifacts at all.
+// CONTRACT-OP-REACHED is design-level: it fires with no phase artifacts at all.
 func TestTP_OpReached_WithoutPlan(t *testing.T) {
 	p := loadProject(t, "tp_clean.json")
 	p.PhaseArtifacts = nil
 	withOp(p, "orderManager", "CancelOrder")
-	wantRules(t, runTP(t, p), ruleTPOpReached, 1)
+	wantRules(t, runTP(t, p), ruleContractOpReached, 1)
 }
 
 // Ordering edge: before slot 4 (core use cases) AND slot 5 (system) are both
@@ -484,8 +484,8 @@ func TestTP_OpReached_SilentBeforeArchitecture(t *testing.T) {
 		p.PhaseArtifacts = nil
 		withOp(p, "orderManager", "CancelOrder")
 		uncommit(t, p, kind)
-		if fs := runTP(t, p); hasRuleFindings(fs, ruleTPOpReached) {
-			t.Fatalf("slot %d uncommitted: TP-OP-REACHED must not fire before the architecture exists:\n%s", kind, dumpFindings(fs))
+		if fs := runTP(t, p); hasRuleFindings(fs, ruleContractOpReached) {
+			t.Fatalf("slot %d uncommitted: CONTRACT-OP-REACHED must not fire before the architecture exists:\n%s", kind, dumpFindings(fs))
 		}
 	}
 }
@@ -792,7 +792,7 @@ func TestTP_Skip_UntilThatDependsOnTheComponentIsACycle(t *testing.T) {
 	skipSlots(t, p, map[string][]string{"C-order-manager": {"C-billing-manager"}}, "billingManager", "C-order-manager")
 	fs := runTP(t, p)
 	wantRules(t, fs, ruleTPSkip, 2) // one per skipped binding
-	for _, want := range []string{"C-order-manager depends on C-billing-manager", "cannot integrate before C-billing-manager", "bind the scenario, or amend the billingManager contract", "TP-OP-OBSERVABLE, ISS-035-1"} {
+	for _, want := range []string{"C-order-manager depends on C-billing-manager", "cannot integrate before C-billing-manager", "bind the scenario, or amend the billingManager contract", "OBS-E, ISS-035-1"} {
 		if !strings.Contains(dumpFindings(fs), want) {
 			t.Errorf("finding must say %q, got\n%s", want, dumpFindings(fs))
 		}

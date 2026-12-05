@@ -412,7 +412,7 @@ type Relationship struct {
 	// Ambient marks a dependency on a Utility no use case's flow can honestly narrate:
 	// logging, diagnostics, authentication. It is the only way a static relationship may go
 	// uncalled by every dynamic view (CC-EDGE-REALIZED), and it is legal only on a Utility
-	// target. It exempts nothing else: an operation it would reach still owes TP-OP-REACHED.
+	// target. It exempts nothing else: an operation it would reach still owes CONTRACT-OP-REACHED.
 	Ambient bool `json:"ambient,omitempty"`
 }
 

@@ -403,7 +403,7 @@ func (sc tpScope) nullSatisfiedOp(b ScenarioBinding, name string) (Finding, bool
 // operation, TP-HOOK) whose state something other than a stimulus built, so it cures a branch that fixes
 // the steps' answer to zero. Only when no input of the contract can make the read answer non-zero or fail
 // is it a contract defect for detailedDesign, and the all-steps-call message says so
-// [TP-OP-DISTINGUISHABLE].
+// [DISC-E].
 func (sc tpScope) nullSatisfiedRead(b ScenarioBinding, name string, op ContractOperation) (Finding, bool) {
 	_, seqs, zero := sc.zeroCalls(b.Steps, name, op)
 	if !zero || stepsRefd(b.Steps, seqs) || sc.killedByNullOutsideSteps(b, name, op) {
@@ -421,7 +421,7 @@ func (sc tpScope) nullSatisfiedRead(b ScenarioBinding, name string, op ContractO
 		msg := head + "bind a step of %s to inputs whose contract answer is non-zero (a permitted read for the owner, non-blank wording, a list with an incomplete todo), " +
 			"or, also when the scenario's branch fixes the steps' answer to the zero result, add " + arranged +
 			"; a probe is no outlet here, since TP-FALSIFIABLE refuses a probe on a read-only step. " +
-			"Only when no input of the contract can make %s answer non-zero or fail does no binding cure it: that is a contract defect for detailedDesign [TP-OP-DISTINGUISHABLE] " +
+			"Only when no input of the contract can make %s answer non-zero or fail does no binding cure it: that is a contract defect for detailedDesign [DISC-E] " +
 			"(an outcome enum with no empty member, or the refusal as a contract error code), not the plan's to fix"
 		return tpFinding(ruleTPNullSatisfied, sc.l, msg, sc.comp, sc.scenario, name, seqs, name, name, name), true
 	}

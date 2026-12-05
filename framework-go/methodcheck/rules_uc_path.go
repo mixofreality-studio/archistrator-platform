@@ -36,7 +36,7 @@ import (
 // derivation input is built from the System alone: every component stands in as a
 // contracted component (Client when its kind is client). Stimuli exist per dynamic-
 // view call into a component, which is all these rules read; where a design leaves a
-// component without a contract, TP-CLIENT-CONTRACTED and SCN-UNADDRESSED report it.
+// component without a contract, CONTRACT-CLIENT and SCN-UNADDRESSED report it.
 
 const (
 	ruleUCPathOutcome            RuleID = "UC-PATH-OUTCOME"

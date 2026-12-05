@@ -300,7 +300,7 @@ var (
 var ruleFullSeverity = map[RuleID][]Prerequisite{
 	ruleSCNUnaddressed:     {RequiresContractsSettled{}},
 	ruleSCNActorPathClient: {RequiresContractsSettled{}},
-	ruleTPClientContracted: {RequiresContractsSettled{}},
+	ruleContractClient:     {RequiresContractsSettled{}},
 }
 
 // rulePrerequisites is every rule's prerequisites, grouped by the slot at which the rule first
@@ -333,7 +333,7 @@ var rulePrerequisites = func() map[RuleID][]Prerequisite {
 		ruleSysNoUp, ruleSysNoSide, ruleSysNoSkip, ruleSysPubOrig, ruleSysPubDest, ruleSysDontMtoM, ruleSysDontCli,
 		ruleSysCardMgr, ruleSysCardRatio, ruleSysCardTotal, ruleArchChainCov, ruleSysNameUniq,
 		ruleUseCaseDynamicMissing, ruleSystemLayerDegenerate,
-		ruleSysRAOrphan, ruleSysResourceUnread, ruleSysLeafUnobserved, ruleSysEncapsulates, ruleSysRelDup, ruleSysClientSurface, ruleSysClientOpLabel, ruleSysClientMachineCall,
+		ruleSysRAOrphan, ruleSysEncapsulates, ruleSysRelDup, ruleSysClientSurface, ruleSysClientOpLabel, ruleSysClientMachineCall,
 		ruleDVEdgeEnds, ruleDVEdgeInModel, ruleDVSingleMgr, ruleDVMode, ruleDVKeyUnique,
 		ruleDVStaticCoverage, ruleDVRelCoverage, ruleDVPlannedSkipped, ruleDVRelUtilityExempt, ruleCCEdgeRealized,
 		ruleCCViewUseCase, ruleCCStepNode, ruleCCStepUnique, ruleCCCoverage, ruleCCStepNonempty,
@@ -368,7 +368,7 @@ var rulePrerequisites = func() map[RuleID][]Prerequisite {
 	// ---- service contracts (construction): the derived scenarios against the contract surface ----
 	add(onContracts,
 		ruleSCNUnaddressed, ruleSCNActorPathClient,
-		ruleTPOpReached, ruleTPOpObservable, ruleTPOpDistinguishable, ruleTPClientContracted, ruleTPLabelOp, ruleTPClientOps, ruleClientMachineMirror)
+		ruleContractOpReached, ruleContractClient, ruleContractLabelOp, ruleContractClientOps, ruleClientMachineMirror)
 
 	// ---- UI designs ----
 	add(onUIDesign, ruleUIDRole, ruleUIDName, ruleUIDIDUnique, ruleUIDWithin, ruleUIDRoute)

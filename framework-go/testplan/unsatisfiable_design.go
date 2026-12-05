@@ -50,13 +50,13 @@ func architectureFindings(p methodcheck.Project) []Finding {
 		}
 		fs = append(fs, drawnFindings(p, mc, sys, g, c, scns)...)
 	}
-	return mergeFindings(fs)
+	return Merge(fs)
 }
 
 // proseFindings is one finding per projected stimulus that resolves no op and whose drawn call's label
 // leads with no operation name (prose): the stimulus carries no op, so nothing about it can be asserted.
-// The labels partition: a label leading with op names is TP-LABEL-OP's (a name no contract declares) and,
-// at a contract record, CodeUnresolvedOp's; a prose label, which TP-LABEL-OP leaves alone, is this gate's.
+// The labels partition: a label leading with op names is CONTRACT-LABEL-OP's (a name no contract declares) and,
+// at a contract record, CodeUnresolvedOp's; a prose label, which CONTRACT-LABEL-OP leaves alone, is this gate's.
 func proseFindings(mc *managerChains, scns []scenario.Scenario) []Finding {
 	var fs []Finding
 	for _, sn := range scns {

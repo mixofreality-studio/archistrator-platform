@@ -11,7 +11,7 @@ import (
 
 // A critic's send-back is judged at its slot. RUN-025's defect class, in prose: the core-use-cases
 // critique told the PM to REVISE a path whose Door was NONE and cited SCN-ACTOR-PATH-CLIENT and
-// TP-CLIENT-CONTRACTED as firing when the draft is recorded, while at slot 4 no Client and no
+// CONTRACT-CLIENT as firing when the draft is recorded, while at slot 4 no Client and no
 // contract exists, so every honest draft would have been sent back. methodcheck's prerequisite
 // registry already says which artifacts each rule needs recorded; a REVISE line of a critique may
 // cite a rule only when those are recorded by the slot the critique reviews.

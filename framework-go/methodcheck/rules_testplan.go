@@ -3,7 +3,6 @@ package methodcheck
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -17,7 +16,7 @@ import (
 // The plan under test is `.phaseArtifacts.testPlan[<component>]`: one ScenarioBinding
 // per scenario the derivation projects onto that component (DeriveScenarios +
 // scenario.ForComponent). Every rule here is a check of a binding against the
-// projected scenario and the committed contract surface, except TP-OP-REACHED, which
+// projected scenario and the committed contract surface, except CONTRACT-OP-REACHED, which
 // is a check of the DESIGN: a contract op no use case's dynamic view ever calls. It is
 // an Error (ruling A5, every API has a use case): Check fails the app repo on it, and
 // every aiarch-state write that validates with methodcheck rejects a write that leaves
@@ -27,27 +26,23 @@ import (
 
 // Rule ids of the TP family.
 const (
-	ruleTPKey       RuleID = "TP-KEY"
-	ruleTPBound     RuleID = "TP-BOUND"
-	ruleTPStep      RuleID = "TP-STEP"
-	ruleTPStepOp    RuleID = "TP-STEP-OP"
-	ruleTPArgName   RuleID = "TP-ARG-NAME"
-	ruleTPArgType   RuleID = "TP-ARG-TYPE"
-	ruleTPExpect    RuleID = "TP-EXPECT"
-	ruleTPProbe     RuleID = "TP-PROBE"
-	ruleTPState     RuleID = "TP-STATE"
-	ruleTPOpReached RuleID = "TP-OP-REACHED"
-	// ruleTPOpObservable is the design-time twin of TP-STATE: a ResourceAccess op whose
-	// scenario expects outputs, with no op anywhere that could prove them.
-	ruleTPOpObservable RuleID = "TP-OP-OBSERVABLE"
-	// ruleTPOpDistinguishable is the design-time twin of TP-NULL-SATISFIED c3: a read-only op
-	// whose answer alone decides a scenario's branch, with a zero result that is a valid answer.
-	ruleTPOpDistinguishable RuleID = "TP-OP-DISTINGUISHABLE"
-	ruleTPSkip              RuleID = "TP-SKIP"
-	// ruleTPClientOps holds a browser surface's contract family to the ops its labels derive.
-	ruleTPClientOps RuleID = "TP-CLIENT-OPS"
-	// ruleTPLabelOp refuses a "|" alternative that names no op of a contracted callee.
-	ruleTPLabelOp RuleID = "TP-LABEL-OP"
+	ruleTPKey     RuleID = "TP-KEY"
+	ruleTPBound   RuleID = "TP-BOUND"
+	ruleTPStep    RuleID = "TP-STEP"
+	ruleTPStepOp  RuleID = "TP-STEP-OP"
+	ruleTPArgName RuleID = "TP-ARG-NAME"
+	ruleTPArgType RuleID = "TP-ARG-TYPE"
+	ruleTPExpect  RuleID = "TP-EXPECT"
+	ruleTPProbe   RuleID = "TP-PROBE"
+	ruleTPState   RuleID = "TP-STATE"
+	ruleTPSkip    RuleID = "TP-SKIP"
+	// ruleContractOpReached is a check of the design, not of a plan: every contract op is called by
+	// some use case's dynamic view.
+	ruleContractOpReached RuleID = "CONTRACT-OP-REACHED"
+	// ruleContractClientOps holds a browser surface's contract family to the ops its labels derive.
+	ruleContractClientOps RuleID = "CONTRACT-CLIENT-OPS"
+	// ruleContractLabelOp refuses a "|" alternative that names no op of a contracted callee.
+	ruleContractLabelOp RuleID = "CONTRACT-LABEL-OP"
 	// ruleClientMachineMirror holds a machine client's contract to the Manager behind it.
 	ruleClientMachineMirror RuleID = "CLIENT-MACHINE-MIRROR"
 )
@@ -55,14 +50,12 @@ const (
 // opLookup resolves an operation of one contract by its exact (case-sensitive) name.
 type opLookup func(name string) (ContractOperation, bool)
 
-// testPlanFindings runs the family. TP-OP-REACHED runs over the whole derived set
+// testPlanFindings runs the family. CONTRACT-OP-REACHED runs over the whole derived set
 // regardless of any committed plan (once the architecture is committed); the binding rules run per committed component
 // plan, in key order so the findings are deterministic. all is the project's
 // derived scenario set (DeriveScenarios).
 func testPlanFindings(p Project, all []scenario.Scenario) []Finding {
 	out := opReachedFindings(p, all)
-	out = append(out, opObservableFindings(p, all)...)
-	out = append(out, opDistinguishableFindings(p, all)...)
 	out = append(out, clientContractFindings(p)...)
 	out = append(out, uiDesignRecordFindings(p)...)
 	if p.PhaseArtifacts == nil {
@@ -266,9 +259,9 @@ func (sc tpScope) stepFindings(stim scenario.Stimulus, st StepBinding) []Finding
 // params, and is For a node on the scenario's path; placed counts the probes that name a designed
 // operation and are For a node on the path, the ones that can observe this path at all. A probe
 // that could change state would make the observation part of the experiment. An empty probe
-// result is TP-EXPECT-REQUIRED's. A probe may call exactly what is probeable: TP-PROBE refuses an
-// operation that is not read-only, and TP-PROBE-POLLING (pollingFindings) the read-only long poll,
-// so one defect is one finding.
+// result is TP-EXPECT-REQUIRED's. A probe may call a read-only operation that is no long poll: TP-PROBE
+// refuses an operation that is not read-only, and TP-PROBE-POLLING (pollingFindings) the read-only long
+// poll, so one defect is one finding.
 func (sc tpScope) probeFindings(section string, seq int, probes []Probe) (placed int, out []Finding) {
 	for i, pr := range probes {
 		pc, pop := findContract(sc.p, pr.Component)
@@ -301,7 +294,7 @@ func (sc tpScope) probeFindings(section string, seq int, probes []Probe) (placed
 // observes the write's effect through a read. placed counts the step's probes that name a
 // designed operation For a node on the path (probeFindings); a probe TP-PROBE cannot place
 // observes nothing. There is no unobservable escape: a write no probe can observe is a design
-// defect (TP-OP-OBSERVABLE). A step on a read-only operation is its own observation and owes no
+// defect (OBS-E, the design gate). A step on a read-only operation is its own observation and owes no
 // probe.
 func (sc tpScope) stateFindings(section string, op ContractOperation, placed int) []Finding {
 	if observes(op) || placed > 0 {
@@ -312,22 +305,12 @@ func (sc tpScope) stateFindings(section string, op ContractOperation, placed int
 }
 
 // observes reports an operation that changes nothing: it is readOnly. A step on it is its own
-// observation and owes no probe (TP-STATE), it is owed no effect (unobservedOps), and TP-PROBE refuses a probe
-// on any other. A write that returns a result (a receipt) does not observe. Whether a PROBE can call
-// it to observe a write is the narrower question probeable answers.
+// observation and owes no probe (TP-STATE), and TP-PROBE refuses a probe on any other. A write that
+// returns a result (a receipt) does not observe. A probe may call it only if it is also no long poll
+// (TP-PROBE-POLLING).
 func observes(op ContractOperation) bool { return op.ReadOnly }
 
-// probeable is the one predicate for "this operation can be called by a probe to observe state".
-// The design-time rules (TP-OP-OBSERVABLE, and SYS-LEAF-UNOBSERVED through probeableOp) count as an
-// observer exactly what the test-plan rules (TP-PROBE and TP-PROBE-POLLING) let a probe call, so the
-// design-time rules cannot admit a contract the test-plan rules cannot bind.
-func probeable(op ContractOperation) bool { return probeableOp(op.ReadOnly, op.Name) }
-
-// probeableOp is probeable for an operation known only by whether it reads and by its name, as a
-// dynamic-view call draws it: it reads, and it is no long poll.
-func probeableOp(readOnly bool, name string) bool { return readOnly && !PollingOperation(name) }
-
-// opReachedFindings is TP-OP-REACHED (Error): every operation of every contract is
+// opReachedFindings is CONTRACT-OP-REACHED (Error): every operation of every contract is
 // the input of at least one derived scenario, i.e. some use case's dynamic view calls
 // it. Silent until both slot 4 and slot 5 are committed (architectureCommitted).
 // Contracts are visited in key order.
@@ -347,246 +330,8 @@ func opReachedFindings(p Project, all []scenario.Scenario) []Finding {
 			if reached[scenario.Normalize(key)+"."+op.Name] {
 				continue
 			}
-			out = append(out, tpFinding(ruleTPOpReached, loc(0, "serviceContracts."+key),
+			out = append(out, tpFinding(ruleContractOpReached, loc(0, "serviceContracts."+key),
 				"%s.%s is called by no use case's dynamic view (every API has a use case): add the op's call to a use case's dynamic view, or delete the op", key, op.Name))
-		}
-	}
-	return out
-}
-
-// contractKeyOf is the serviceContracts key of component c: its contractKey, else the
-// key (or the contract's component) that names it.
-func contractKeyOf(p Project, c Component) (string, bool) {
-	if _, ok := p.ServiceContracts[c.ContractKey]; c.ContractKey != "" && ok {
-		return c.ContractKey, true
-	}
-	id := scenario.Normalize(c.ID)
-	keys := make([]string, 0, len(p.ServiceContracts))
-	for key := range p.ServiceContracts {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		if scenario.Normalize(key) == id || scenario.Normalize(p.ServiceContracts[key].Component) == id {
-			return key, true
-		}
-	}
-	return "", false
-}
-
-// opObservableFindings is TP-OP-OBSERVABLE (Error), the design-time twin of TP-STATE, for
-// every contracted component. For a non-ResourceAccess component the only observers are its own
-// contract's ops (ownContractObservableFindings). For a ResourceAccess, a scenario projected
-// onto the RA whose stimulus resolves to a non-readOnly op can be proved only by reading the
-// Resource back through some probeable op (readOnly, no long poll): of this contract or
-// of any other ResourceAccess over the same Resource. With no such reader, and every such
-// other ResourceAccess contracted (else no prediction), no plan can prove the outputs.
-func opObservableFindings(p Project, all []scenario.Scenario) []Finding {
-	if !architectureCommitted(p) {
-		return nil
-	}
-	sys, ok, err := p.System()
-	if err != nil || !ok {
-		return nil
-	}
-	var out []Finding
-	for _, key := range slices.Sorted(maps.Keys(p.ServiceContracts)) {
-		out = append(out, contractObservableFindings(p, sys, all, key)...)
-	}
-	return out
-}
-
-// contractObservableFindings is TP-OP-OBSERVABLE for the one contract key.
-func contractObservableFindings(p Project, sys System, all []scenario.Scenario, key string) []Finding {
-	sc := p.ServiceContracts[key]
-	x, ok := contractComponentOf(sys, key, sc)
-	if !ok {
-		return nil
-	}
-	if x.Kind != kindResourceAccess {
-		return ownContractObservableFindings(p, sys, x, sc, key, scenario.ForComponentAs(all, key, false))
-	}
-	resources, readers, known := raReaders(p, sys, componentIndex(sys), x, sc)
-	if !known || readers || len(resources) == 0 {
-		return nil
-	}
-	var out []Finding
-	unproved := unobservedOps(sc, x.Kind, scenario.ForComponentAs(all, key, false))
-	for _, name := range slices.Sorted(maps.Keys(unproved)) {
-		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
-			"%s.%s is not readOnly and no non-blocking readOnly op of this contract or of another ResourceAccess over %s can probe the effect scenario(s) %s drive (TP-STATE, TP-PROBE); a returned result or receipt does not count, and neither does a long poll (subscribe/await/wait...), which a probe may not call (TP-PROBE-POLLING): add a non-blocking readOnly read (getX, readX, listX) over that Resource that a dynamic view calls (TP-OP-REACHED), else amend the architecture so the Resource is read (SYS-RESOURCE-UNREAD)",
-			key, name, strings.Join(resources, ", "), strings.Join(unproved[name], ", ")))
-	}
-	return out
-}
-
-// ownContractObservableFindings is TP-OP-OBSERVABLE for a contracted component that is not a
-// ResourceAccess. It has no Resource to read back through, so its observers are its own
-// contract's ops and the probeable ops of the contracted components its effect reaches
-// downstream (a probe may name any component, TP-STATE). A reachable uncontracted component
-// makes no prediction possible, so the rule stays silent.
-func ownContractObservableFindings(p Project, sys System, x Component, sc ServiceContract, key string, projected []scenario.Scenario) []Finding {
-	if contractObserves(sc) || downstreamObserves(p, sys, x) {
-		return nil
-	}
-	unproved := unobservedOps(sc, x.Kind, projected)
-	var out []Finding
-	for _, name := range slices.Sorted(maps.Keys(unproved)) {
-		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
-			"%s.%s is not readOnly and no non-blocking readOnly op of the %s contract or of a downstream contracted component can probe the effect scenario(s) %s drive (TP-STATE, TP-PROBE); a returned result or receipt does not count, and neither does a long poll (subscribe/await/wait...), which a probe may not call (TP-PROBE-POLLING): add a NON-BLOCKING readOnly op (getX, readX, listX; for a bus a delivered or sequence read such as getSequence or readDelivered) to this contract or read through a downstream component, and call it from a dynamic view (TP-OP-REACHED)",
-			key, name, key, strings.Join(unproved[name], ", ")))
-	}
-	return out
-}
-
-// downstreamObserves reports whether any component reachable from x by outgoing relationships
-// (transitively) has a contract with a probeable op, or is uncontracted so cannot be ruled
-// out. Resources carry no contract and are skipped.
-func downstreamObserves(p Project, sys System, x Component) bool {
-	return reachableObserves(sys, x, func(c Component) bool {
-		k, contracted := contractKeyOf(p, c)
-		return !contracted || contractObserves(p.ServiceContracts[k])
-	})
-}
-
-// reachableObserves is the one reachability walk of TP-OP-OBSERVABLE and SYS-LEAF-UNOBSERVED: it
-// reports whether observer holds for any non-Resource component reachable from x by outgoing
-// relationships, transitively. The rules differ only in the observer predicate.
-func reachableObserves(sys System, x Component, observer func(Component) bool) bool {
-	idx := componentIndex(sys)
-	for _, id := range reachableFrom(sys, x.ID) {
-		c, ok := idx[id]
-		if !ok || c.Kind == kindResource {
-			continue
-		}
-		if observer(c) {
-			return true
-		}
-	}
-	return false
-}
-
-// reachableFrom lists the component ids reachable from id by outgoing relationships,
-// transitively, excluding id itself.
-func reachableFrom(sys System, id string) []string {
-	seen := map[string]bool{id: true}
-	queue := []string{id}
-	var out []string
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		for _, r := range sys.Relationships {
-			if r.From == cur && !seen[r.To] {
-				seen[r.To] = true
-				queue = append(queue, r.To)
-				out = append(out, r.To)
-			}
-		}
-	}
-	return out
-}
-
-// unobservedOps maps each non-readOnly op of sc, result or not, that a projected scenario's stimulus
-// into a component of kind drives to the ids of those scenarios (owedOps).
-func unobservedOps(sc ServiceContract, kind string, projected []scenario.Scenario) map[string][]string {
-	return owedOps(kind, projected, func(name string) (string, bool) {
-		op, found := findOp(sc, name)
-		return op.Name, found && !observes(op)
-	})
-}
-
-// scenarioOwesWrites reports whether a scenario stimulus into a component of kind owes its writes
-// an observer. Only a ResourceAccess does: it is stateful by layer, and it is where the diagram's
-// drawn states (objectNode) attached before the cut. The diagram now carries sequencing only, so it
-// says nothing about what a Utility, Engine or Manager write owes.
-//
-// EARMARK (S5, SPEC §5.4 / OBS-E): Utility, Engine and Manager writes owe nothing from scenarios
-// until the contract-derived ObserveEffect obligation and its design-time OBS-E land; S5 deletes
-// TP-OP-OBSERVABLE and SYS-LEAF-UNOBSERVED with this predicate.
-func scenarioOwesWrites(kind string) bool { return kind == kindResourceAccess }
-
-// owedOps is the one walk of TP-OP-OBSERVABLE and SYS-LEAF-UNOBSERVED: it maps each op that owed
-// accepts (it returns the op's name and whether it is not readOnly) and that a projected scenario's
-// stimulus drives to the ids of those scenarios, for a component of a kind whose scenario writes are
-// owed an observer (scenarioOwesWrites); nothing otherwise. The rules differ only in how they
-// classify an op.
-func owedOps(kind string, projected []scenario.Scenario, owed func(op string) (string, bool)) map[string][]string {
-	out := map[string][]string{}
-	if !scenarioOwesWrites(kind) {
-		return out
-	}
-	for _, s := range projected {
-		for _, st := range s.Stimuli {
-			name, ok := owed(st.Input.Op)
-			if ok && !slices.Contains(out[name], s.ID) {
-				out[name] = append(out[name], s.ID)
-			}
-		}
-	}
-	return out
-}
-
-// findOp resolves an operation of a contract by its exact name.
-func findOp(sc ServiceContract, name string) (ContractOperation, bool) {
-	for _, op := range sc.Interface.Operations {
-		if op.Name == name {
-			return op, true
-		}
-	}
-	return ContractOperation{}, false
-}
-
-// contractComponentOf is the component a contract belongs to, whatever its kind.
-func contractComponentOf(sys System, key string, sc ServiceContract) (Component, bool) {
-	for _, c := range sys.Components {
-		if c.ContractKey == key || scenario.Normalize(c.ID) == scenario.Normalize(key) || (sc.Component != "" && scenario.Normalize(c.ID) == scenario.Normalize(sc.Component)) {
-			return c, true
-		}
-	}
-	return Component{}, false
-}
-
-// raReaders gathers the Resources x is related to and whether any op of x's contract or of
-// another ResourceAccess over those Resources can observe state. known is false when such
-// another ResourceAccess has no contract, because its ops cannot then be predicted.
-func raReaders(p Project, sys System, idx map[string]Component, x Component, sc ServiceContract) (resources []string, readers, known bool) {
-	known = true
-	readers = contractObserves(sc)
-	for _, res := range relatedResources(sys, idx, x.ID) {
-		resources = append(resources, res.Name)
-		for _, other := range resourceAccessesOf(sys, idx, res.ID) {
-			if other.ID == x.ID {
-				continue
-			}
-			k, ok := contractKeyOf(p, other)
-			known = known && ok
-			readers = readers || (ok && contractObserves(p.ServiceContracts[k]))
-		}
-	}
-	return resources, readers, known
-}
-
-// contractObserves reports whether any op of the contract is probeable, so can serve as a reader.
-func contractObserves(sc ServiceContract) bool {
-	return slices.ContainsFunc(sc.Interface.Operations, probeable)
-}
-
-// relatedResources is the Resource components related to component id by any relationship,
-// in either direction.
-func relatedResources(sys System, idx map[string]Component, id string) []Component {
-	seen := map[string]bool{}
-	var out []Component
-	for _, r := range sys.Relationships {
-		other := ""
-		switch id {
-		case r.From:
-			other = r.To
-		case r.To:
-			other = r.From
-		}
-		if res, ok := idx[other]; ok && res.Kind == kindResource && !seen[res.ID] {
-			seen[res.ID] = true
-			out = append(out, res)
 		}
 	}
 	return out
@@ -618,10 +363,10 @@ func clientContractFindings(p Project) []Finding {
 	return out
 }
 
-// ruleTPClientContracted: every Client component has a serviceContracts entry.
-const ruleTPClientContracted RuleID = "TP-CLIENT-CONTRACTED"
+// ruleContractClient: every Client component has a serviceContracts entry.
+const ruleContractClient RuleID = "CONTRACT-CLIENT"
 
-// clientContractedFindings is TP-CLIENT-CONTRACTED. A Client with no contract has no
+// clientContractedFindings is CONTRACT-CLIENT. A Client with no contract has no
 // operations for a scenario to address, so every stimulus into it is unaddressed and
 // its tests cannot be generated. A contract names a component either by its key or by
 // its `component` field (a facet), compared under scenario.Normalize.
@@ -636,13 +381,13 @@ func clientContractedFindings(p Project, sys System) []Finding {
 		if c.Kind != kindClient || contracted[scenario.Normalize(c.ID)] {
 			continue
 		}
-		out = append(out, tpFinding(ruleTPClientContracted, loc(0, "component "+c.ID),
+		out = append(out, tpFinding(ruleContractClient, loc(0, "component "+c.ID),
 			"client component %q has no serviceContracts entry; every Client's operations are tested through its contract, so record one", c.ID))
 	}
 	return out
 }
 
-// labelOpFindings is TP-LABEL-OP: an op name in a label (a "|" alternative, or a label's one
+// labelOpFindings is CONTRACT-LABEL-OP: an op name in a label (a "|" alternative, or a label's one
 // leading operation) that resolves to no op would silently lose its stimulus, and with it the proof
 // of that op. A bare name that is an operation of several Managers one machine client fronts is
 // ambiguous, and must be named as the client exposes it. A prose label (no op name) is not this rule's:
@@ -662,14 +407,14 @@ func labelOpFindings(sys System, in scenario.Input) []Finding {
 
 func labelOpFinding(at *Location, call Relationship, u scenario.Unresolved) Finding {
 	if len(u.Candidates) > 0 {
-		return tpFinding(ruleTPLabelOp, at,
+		return tpFinding(ruleContractLabelOp, at,
 			"the call %s→%s is labelled %q, and %q is an operation of more than one Manager %s fronts; name the one meant as %s exposes it, one of %v", call.From, call.To, call.Label, u.Alt, call.To, call.To, u.Candidates)
 	}
-	return tpFinding(ruleTPLabelOp, at,
+	return tpFinding(ruleContractLabelOp, at,
 		"the call %s→%s is labelled %q, and %q names no operation of %s's contract; name an operation, or move outcomes after the \"—\"", call.From, call.To, call.Label, u.Alt, call.To)
 }
 
-// browserOpsFindings is TP-CLIENT-OPS: a browser surface's contract is derived from its labels,
+// browserOpsFindings is CONTRACT-CLIENT-OPS: a browser surface's contract is derived from its labels,
 // so its family's ops must equal that set exactly. How they split across facets is free.
 func browserOpsFindings(sys System, in scenario.Input, c Component) []Finding {
 	have, ok := scenario.FamilyOps(in, c.ID)
@@ -684,7 +429,7 @@ func browserOpsFindings(sys System, in scenario.Input, c Component) []Finding {
 	if slices.Equal(have, want) {
 		return nil
 	}
-	return []Finding{tpFinding(ruleTPClientOps, loc(0, "component "+c.ID),
+	return []Finding{tpFinding(ruleContractClientOps, loc(0, "component "+c.ID),
 		"browser surface %q's contract has operations %v, but the labels of the actor calls into it derive %v; a browser contract is derived, so correct the design's labels and re-record the UI design", c.ID, have, want)}
 }
 

@@ -3,8 +3,6 @@ package methodcheck
 import (
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // readVerbs are the Method operation-name prefixes that mark a side-effect-free read in any layer
@@ -36,13 +34,4 @@ func OperationReadOnly(layer, operation string) bool {
 	}
 	verbs := append(slices.Clone(readVerbs), layerReadVerbs[strings.ToLower(layer)]...)
 	return slices.ContainsFunc(verbs, func(v string) bool { return strings.HasPrefix(operation, v) })
-}
-
-// lowerFirst lower-cases the first rune, the spelling a dynamic view draws an op in.
-func lowerFirst(name string) string {
-	r, size := utf8.DecodeRuneInString(name)
-	if size == 0 {
-		return name
-	}
-	return string(unicode.ToLower(r)) + name[size:]
 }

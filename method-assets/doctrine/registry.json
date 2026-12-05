@@ -40,9 +40,9 @@
       "statement": "Every built Client has a contract, so its flows can be bound and tested.",
       "scope": "builtApp",
       "enforcedBy": [
-        {"kind": "methodcheck", "rule": "TP-CLIENT-CONTRACTED", "firedBy": "TestTP_ClientContracted_Fires"}
+        {"kind": "methodcheck", "rule": "CONTRACT-CLIENT", "firedBy": "TestTP_ClientContracted_Fires"}
       ],
-      "promptRefs": ["claude/commands/core-use-cases-critique.md#TP-CLIENT-CONTRACTED"]
+      "promptRefs": ["claude/commands/core-use-cases-critique.md#CONTRACT-CLIENT"]
     },
     {
       "id": "no-hooks",

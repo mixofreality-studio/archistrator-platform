@@ -46,7 +46,7 @@ func emittedRuleIDs() map[RuleID]bool {
 		ruleSystemLayerDegenerate,
 
 		// ---- State-validation twins (rules_statevalidation.go) ----
-		ruleSysRAOrphan, ruleSysResourceUnread, ruleSysLeafUnobserved, ruleSysEncapsulates, ruleSysRelDup, ruleSysClientSurface,
+		ruleSysRAOrphan, ruleSysEncapsulates, ruleSysRelDup, ruleSysClientSurface,
 		ruleSysClientOpLabel, ruleSysClientMachineCall,
 		ruleUCActPresent, ruleUCGuardLabel, ruleUCVariationRef,
 		ruleVolAxisExplicit, ruleStdStatusExplicit, ruleStdFailOpen,
@@ -90,14 +90,14 @@ func emittedRuleIDs() map[RuleID]bool {
 
 		// ---- Per-component test plans (rules_testplan.go) ----
 		ruleTPKey, ruleTPBound, ruleTPStep, ruleTPStepOp, ruleTPArgName, ruleTPArgType,
-		ruleTPExpect, ruleTPProbe, ruleTPState, ruleTPOpReached, ruleTPOpObservable, ruleTPOpDistinguishable, ruleTPSkip,
+		ruleTPExpect, ruleTPProbe, ruleTPState, ruleContractOpReached, ruleTPSkip,
 		ruleTPHook, ruleTPExpectRequired, ruleTPArgRef, ruleTPArrange, ruleTPActorObserved, ruleTPPrincipal, ruleTPPrincipalResolves,
-		ruleTPClientOps, ruleTPLabelOp, ruleClientMachineMirror,
+		ruleContractClientOps, ruleContractLabelOp, ruleClientMachineMirror,
 		ruleTPProbeSelf, ruleTPProbePolling, ruleTPPrincipalDelegation, ruleTPExpectZero, ruleTPNullSatisfied, ruleTPFalsifiable,
 
 		// ---- Use-case I/O kinds (rules_usecase_io.go) ----
 		ruleUCIOKinds, ruleUCNoIO, ruleUCStartRedundant,
-		ruleTPClientContracted,
+		ruleContractClient,
 	}
 	set := make(map[RuleID]bool, len(ids))
 	for _, id := range append(append(append(append(ids, uiDesignRuleIDs...), acceptanceRuleIDs...), surfaceRuleIDs...), ucPathRuleIDs...) {
