@@ -88,7 +88,7 @@ func networkSkipCycle(net Slot, comp, until, cov string) string {
 // systemSkipCycle is the fallback with no network slot: callers depend on callees, so the
 // activity of a component the plan's component reaches is a predecessor.
 func systemSkipCycle(p Project, comp, until, cov string, untilAct activityEntry) string {
-	sys, ok, err := p.system()
+	sys, ok, err := p.System()
 	if !ok || err != nil || untilAct.ComponentID == "" {
 		return ""
 	}

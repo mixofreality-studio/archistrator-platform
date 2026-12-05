@@ -30,7 +30,7 @@ func editSurfaceMission(t *testing.T, p Project, edit func(*MissionStatement)) P
 
 func editSurfaceSystem(t *testing.T, p Project, edit func(*System)) Project {
 	t.Helper()
-	s, ok, err := p.system()
+	s, ok, err := p.System()
 	if err != nil || !ok {
 		t.Fatalf("system: %v ok=%v", err, ok)
 	}

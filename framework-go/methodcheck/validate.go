@@ -122,7 +122,7 @@ func coreUseCasesFindings(p Project) ([]Finding, error) {
 }
 
 func architectureFindings(p Project) ([]Finding, error) {
-	s, ok, err := p.system()
+	s, ok, err := p.System()
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func operationalConceptsFindings(p Project) ([]Finding, error) {
 	if merr != nil {
 		return nil, merr
 	}
-	s, sok, serr := p.system()
+	s, sok, serr := p.System()
 	if serr != nil {
 		return nil, serr
 	}
@@ -176,7 +176,7 @@ func standardCheckFindings(p Project) ([]Finding, error) {
 }
 
 func appCFindings(p Project) ([]Finding, error) {
-	s, sOK, sErr := p.system()
+	s, sOK, sErr := p.System()
 	if sErr != nil || !sOK {
 		return nil, sErr
 	}

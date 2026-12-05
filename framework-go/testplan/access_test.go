@@ -77,8 +77,39 @@ func TestMints_ReturnsMintingOps(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Mints[ListId] = %v, want %v", got, want)
 	}
-	// A write that takes the Def does not mint it, and a read mints nothing.
-	if _, ok := Mints(p, "listManager")["Unknown"]; ok {
-		t.Fatal("unexpected Def")
+	// RenameList takes a ListId, so it does not mint ListId. It mints List, which the read GetList also
+	// returns: the read is not among the minters.
+	got = Mints(p, "listManager")["List"]
+	want = []OpRef{{Component: "listManager", Op: "RenameList"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Mints[List] = %v, want %v", got, want)
+	}
+}
+
+func TestAccessOf_UnknownComponentIsDrawnWrite(t *testing.T) {
+	p := loadKit(t, "bus_longpoll.json")
+	got, src := AccessOf(p, "noSuchComponent", "GetThing")
+	if got != (Writes{}) || src != SourceDrawn {
+		t.Fatalf("AccessOf = %v, %v; want Writes{}, SourceDrawn", got, src)
+	}
+}
+
+func TestAccessOf_DeclaredWriteIgnoresBlocking(t *testing.T) {
+	p := loadKit(t, "bus_longpoll.json")
+	got, src := AccessOf(p, "orderManager", "AwaitApproval")
+	if got != (Writes{}) || src != SourceContract {
+		t.Fatalf("AccessOf = %v, %v; want Writes{}, SourceContract", got, src)
+	}
+}
+
+// A nullable type array must not stop the Def walk: Mints and methodcheck's mintedDefs agree on it.
+func TestMints_NullableTypeArray(t *testing.T) {
+	p := loadKit(t, "nullable_minted.json")
+	got := Mints(p, "listManager")
+	if !reflect.DeepEqual(got["Item"], []OpRef{{Component: "listManager", Op: "CreateList"}}) {
+		t.Fatalf("Mints[Item] = %v", got["Item"])
+	}
+	if !reflect.DeepEqual(got["ListId"], []OpRef{{Component: "listManager", Op: "CreateList"}}) {
+		t.Fatalf("Mints[ListId] = %v", got["ListId"])
 	}
 }

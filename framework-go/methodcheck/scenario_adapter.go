@@ -29,7 +29,7 @@ func ScenarioInput(p Project) (scenario.Input, error) {
 		return in, nil
 	}
 	addUseCases(&in, cu)
-	sys, ok, err := p.system()
+	sys, ok, err := p.System()
 	if err != nil {
 		return in, err
 	}

@@ -539,7 +539,7 @@ func leafUnobservedFindings(t *testing.T, kind, layer string, edit func(m map[st
 	if edit != nil {
 		setSlotModel(t, p, kindSystem, edit)
 	}
-	s, ok, err := p.system()
+	s, ok, err := p.System()
 	if err != nil || !ok {
 		t.Fatalf("system: %v %v", ok, err)
 	}

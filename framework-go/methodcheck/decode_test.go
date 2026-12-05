@@ -55,7 +55,7 @@ func TestDecodeProject_RealFixtureRoundTrip(t *testing.T) {
 	}
 
 	// System decodes components with string-enum kind + layer and the activity diagram.
-	s, _, err := p.system()
+	s, _, err := p.System()
 	if err != nil {
 		t.Fatalf("system: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestDecode_StepKeyedDynamicView(t *testing.T) {
 	if !ok {
 		t.Fatal("expected ok=true for a non-empty document")
 	}
-	sys, sysOK, err := p.system()
+	sys, sysOK, err := p.System()
 	if err != nil || !sysOK {
 		t.Fatalf("system: ok=%v err=%v", sysOK, err)
 	}

@@ -30,6 +30,7 @@
           {"name": "GetOrder", "params": [{"name": "orderId", "schema": {"$ref": "#/$defs/OrderID"}}], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
           {"name": "WatchOrder", "params": [{"name": "orderId", "schema": {"$ref": "#/$defs/OrderID"}}], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": true},
           {"name": "GetOrCreate", "params": [], "result": {"$ref": "#/$defs/OrderID"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "AwaitApproval", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": true},
           {"name": "SubscribeOrders", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
         ]
       }

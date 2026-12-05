@@ -122,7 +122,7 @@ func (c Component) surfaceKind() (SurfaceKind, bool) {
 // resolves to its parent. ok is false when the key names no Client of the committed System, or
 // the Client states no surface of the closed set.
 func (p Project) ClientSurface(contractKey string) (componentID string, s Surface, ok bool) {
-	sys, committed, err := p.system()
+	sys, committed, err := p.System()
 	if err != nil || !committed {
 		return "", "", false
 	}

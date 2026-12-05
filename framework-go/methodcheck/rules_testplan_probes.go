@@ -741,10 +741,10 @@ func mintedDefs(c ServiceContract) map[string]bool {
 		}
 		taken := map[string]bool{}
 		for _, p := range op.Params {
-			collectDefs(p.Schema, c.Defs, 0, taken)
+			addAll(taken, DefsReached(p.Schema, c.Defs))
 		}
 		returned := map[string]bool{}
-		collectDefs(op.Result, c.Defs, 0, returned)
+		addAll(returned, DefsReached(op.Result, c.Defs))
 		for d := range returned {
 			minted[d] = minted[d] || !taken[d]
 		}
@@ -752,8 +752,27 @@ func mintedDefs(c ServiceContract) map[string]bool {
 	return minted
 }
 
-// collectDefs adds to into every $def a schema reaches through $ref, properties and items.
-func collectDefs(node json.RawMessage, defs map[string]json.RawMessage, depth int, into map[string]bool) {
+// DefsReached is every $def a schema reaches, in name order, through $ref, properties and items,
+// following each $def's own schema. A type written as an array ({"type":["null","array"]}) is walked
+// like its non-null type. It is the one structural Def walk: mintedDefs and testplan.Mints share it.
+func DefsReached(schema json.RawMessage, defs map[string]json.RawMessage) []string {
+	reached := map[string]bool{}
+	walkDefs(schema, defs, 0, reached)
+	out := make([]string, 0, len(reached))
+	for d := range reached {
+		out = append(out, d)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func addAll(into map[string]bool, names []string) {
+	for _, n := range names {
+		into[n] = true
+	}
+}
+
+func walkDefs(node json.RawMessage, defs map[string]json.RawMessage, depth int, into map[string]bool) {
 	if depth > 8 || len(node) == 0 {
 		return
 	}
@@ -762,7 +781,7 @@ func collectDefs(node json.RawMessage, defs map[string]json.RawMessage, depth in
 			return
 		}
 		into[tail] = true
-		collectDefs(defs[tail], defs, depth+1, into)
+		walkDefs(defs[tail], defs, depth+1, into)
 		return
 	}
 	var n schemaNode
@@ -770,7 +789,7 @@ func collectDefs(node json.RawMessage, defs map[string]json.RawMessage, depth in
 		return
 	}
 	for _, sub := range n.Properties {
-		collectDefs(sub, defs, depth+1, into)
+		walkDefs(sub, defs, depth+1, into)
 	}
-	collectDefs(n.Items, defs, depth+1, into)
+	walkDefs(n.Items, defs, depth+1, into)
 }

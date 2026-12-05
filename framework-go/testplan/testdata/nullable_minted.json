@@ -1,0 +1,38 @@
+{
+  "id": "nullable-minted",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "Nullable Minted",
+  "slots": {
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {"id": "list-manager", "name": "ListManager", "kind": "manager", "layer": "manager", "encapsulates": "list workflow", "atomicBusinessVerbs": ["create"]}
+        ],
+        "relationships": [],
+        "dynamicViews": []
+      }
+    }
+  },
+  "serviceContracts": {
+    "listManager": {
+      "component": "listManager",
+      "layer": "Manager",
+      "$defs": {
+        "ListId": {"type": "string"},
+        "Item": {"type": "object"},
+        "ListView": {"type": "object", "properties": {"listId": {"$ref": "#/$defs/ListId"}, "items": {"type": ["null", "array"], "items": {"$ref": "#/$defs/Item"}}}}
+      },
+      "interface": {
+        "name": "ListManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "CreateList", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": ["null", "array"], "items": {"$ref": "#/$defs/ListView"}}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    }
+  }
+}

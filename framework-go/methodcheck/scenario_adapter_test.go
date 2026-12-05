@@ -113,7 +113,7 @@ func TestScenarioInputFromProject(t *testing.T) {
 	}
 
 	// Dynamic views project step-by-step with their calls.
-	sys, _, err := p.system()
+	sys, _, err := p.System()
 	if err != nil {
 		t.Fatal(err)
 	}

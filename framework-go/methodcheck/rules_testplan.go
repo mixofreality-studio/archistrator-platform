@@ -385,7 +385,7 @@ func opObservableFindings(p Project, all []scenario.Scenario) []Finding {
 	if !architectureCommitted(p) {
 		return nil
 	}
-	sys, ok, err := p.system()
+	sys, ok, err := p.System()
 	if err != nil || !ok {
 		return nil
 	}
@@ -596,7 +596,7 @@ func relatedResources(sys System, idx map[string]Component, id string) []Compone
 // holds one way of keeping contracts from drifting from what is generated or derived; none
 // fires before the architecture is committed.
 func clientContractFindings(p Project) []Finding {
-	sys, ok, err := p.system()
+	sys, ok, err := p.System()
 	if err != nil || !ok || !architectureCommitted(p) {
 		return nil
 	}
@@ -1087,12 +1087,12 @@ func schemaRefTail(schema json.RawMessage) (string, bool) {
 // "unknown").
 func schemaPrimitiveKind(schema json.RawMessage) string {
 	var node struct {
-		Type string `json:"type"`
+		Type schemaType `json:"type"`
 	}
 	if err := json.Unmarshal(schema, &node); err != nil || node.Type == "" {
 		return "unknown"
 	}
-	return node.Type
+	return string(node.Type)
 }
 
 // schemaKind reduces a schema node to a coarse kindClass, resolving one level of $ref
@@ -1114,7 +1114,7 @@ func schemaKind(schema json.RawMessage, defs map[string]json.RawMessage) kindCla
 // schemaKindFromType maps a schema node's inline JSON-Schema "type" to a kindClass.
 func schemaKindFromType(schema json.RawMessage) kindClass {
 	var node struct {
-		Type string `json:"type"`
+		Type schemaType `json:"type"`
 	}
 	if err := json.Unmarshal(schema, &node); err != nil {
 		return kindClassUnknown

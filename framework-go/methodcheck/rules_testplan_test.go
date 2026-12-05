@@ -185,7 +185,7 @@ func TestTP_StepOp_UnknownOp(t *testing.T) {
 // contract op) the binding's Operation is authoritative and only has to exist.
 func TestTP_StepOp_UnresolvedDerivedAcceptsBinding(t *testing.T) {
 	p := loadProject(t, "tp_clean.json")
-	sys, _, err := p.system()
+	sys, _, err := p.System()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -152,7 +152,7 @@ func TestTP_Hook_LegacyFieldDecodeNamesTheRule(t *testing.T) {
 
 func TestTP_Arrange_Rules(t *testing.T) {
 	p := loadProject(t, "tp2_clean.json")
-	sys, _, err := p.system()
+	sys, _, err := p.System()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestTP_ActorObserved_Fires(t *testing.T) {
 
 func TestTP_ActorObserved_WebClientNeedsUIObservable(t *testing.T) {
 	p := loadProject(t, "tp2_clean.json")
-	sys, _, err := p.system()
+	sys, _, err := p.System()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,7 +358,7 @@ func TestTP_V2RulesAreRegistered(t *testing.T) {
 func ledgerAccessProject(t *testing.T) Project {
 	t.Helper()
 	p := loadProject(t, "tp2_clean.json")
-	sys, _, err := p.system()
+	sys, _, err := p.System()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +499,7 @@ func TestTP_Arrange_FailNextRefusesEngine(t *testing.T) {
 	}
 	setup := func(t *testing.T, withComponent bool) (Project, *ScenarioBinding) {
 		p := loadProject(t, "tp2_clean.json")
-		sys, _, err := p.system()
+		sys, _, err := p.System()
 		if err != nil {
 			t.Fatal(err)
 		}

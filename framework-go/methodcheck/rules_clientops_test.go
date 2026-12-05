@@ -30,7 +30,7 @@ func clientDesign(t *testing.T) (System, CoreUseCases, Project) {
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
 		t.Fatal(err)
 	}
-	sys, ok, err := p.system()
+	sys, ok, err := p.System()
 	if err != nil || !ok {
 		t.Fatalf("no system: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestTPLabelOp(t *testing.T) {
 	if msg := ruleMessages(clientContractFindings(p), ruleTPLabelOp); msg != "" {
 		t.Fatalf("a | after the arrow is an outcome, not an alternative: %s", msg)
 	}
-	sys, _, _ := p.system()
+	sys, _, _ := p.System()
 	sys.DynamicViews[0].Steps[0].Calls[1].Label = "Keep | Discard(owner) — does one"
 	raw, err := json.Marshal(sys)
 	if err != nil {
@@ -342,7 +342,7 @@ func TestTPLabelOpAmbiguous(t *testing.T) {
 	p = withContracts(t, p, `{
 	"tagManager":{"component":"tagManager","layer":"Manager","interface":{"name":"TagManager","layer":"manager","operations":[{"name":"Keep"}]}},
 	"mcpServer":{"component":"mcpServer","layer":"Client","interface":{"name":"McpServerList","layer":"client","operations":[{"name":"ListKeep"},{"name":"TagKeep"}]}}}`)
-	sys, _, _ := p.system()
+	sys, _, _ := p.System()
 	sys.Components = append(sys.Components, Component{ID: "tag-manager", Name: "TagManager", Kind: kindManager})
 	sys.DynamicViews[0].Steps[0].Calls = append(sys.DynamicViews[0].Steps[0].Calls,
 		TraceCall{From: "user", To: "mcp-server", Mode: "sync", Label: "Keep — keeps one"},

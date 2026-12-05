@@ -1052,9 +1052,7 @@ func (p Project) coreUseCases() (CoreUseCases, bool, error) {
 }
 
 // System is the committed System model: ok=false when the slot is not committed.
-func (p Project) System() (System, bool, error) { return p.system() }
-
-func (p Project) system() (System, bool, error) {
+func (p Project) System() (System, bool, error) {
 	s, ok := p.slotByKind(kindSystem)
 	if !ok {
 		return System{}, false, nil

@@ -123,7 +123,7 @@ func answerDecides(s scenario.Scenario, op string) (string, bool) {
 
 // admitNode is the constraint surface of a schema that decides whether its zero value is valid.
 type admitNode struct {
-	Type       string                     `json:"type"`
+	Type       schemaType                 `json:"type"`
 	Const      json.RawMessage            `json:"const"`
 	Enum       []json.RawMessage          `json:"enum"`
 	MinLength  *float64                   `json:"minLength"`

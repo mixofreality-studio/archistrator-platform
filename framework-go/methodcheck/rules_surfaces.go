@@ -36,7 +36,7 @@ type ValidateOptions struct {
 // surfaceFindings runs the three surface rules over the committed slots. A rule that reads a slot
 // that is not committed is skipped.
 func surfaceFindings(p Project, o ValidateOptions) ([]Finding, error) {
-	s, ok, err := p.system()
+	s, ok, err := p.System()
 	if err != nil || !ok {
 		return nil, err
 	}

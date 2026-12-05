@@ -188,7 +188,7 @@ func TestCheck_AlignmentSurfacesMissingPackage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	sys, ok, err := p.system()
+	sys, ok, err := p.System()
 	if err != nil || !ok {
 		t.Fatalf("system: ok=%v err=%v", ok, err)
 	}

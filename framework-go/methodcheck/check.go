@@ -213,7 +213,7 @@ func runLayerAndAlignmentChecks(t *testing.T, spec ProjectSpec, proj Project, pk
 	// (b) Design↔code alignment — only when a System is committed to align
 	// against. With code but no committed System the layer rules above still
 	// ran; the alignment pass simply has nothing to cross-reference.
-	sys, sysOK, sErr := proj.system()
+	sys, sysOK, sErr := proj.System()
 	if sErr != nil {
 		t.Fatalf("methodcheck: decode System for alignment: %v", sErr)
 	}

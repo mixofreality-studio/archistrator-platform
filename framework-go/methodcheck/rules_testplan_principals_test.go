@@ -13,7 +13,7 @@ import (
 func throughClientProject(t *testing.T) Project {
 	t.Helper()
 	p := loadProject(t, "tp2_clean.json")
-	sys, _, err := p.system()
+	sys, _, err := p.System()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestTP_PrincipalResolves_ArrangeAsUsesAKey(t *testing.T) {
 // asEngine returns p with the System component id redrawn as an Engine.
 func asEngine(t *testing.T, p Project, id string) Project {
 	t.Helper()
-	sys, _, err := p.system()
+	sys, _, err := p.System()
 	if err != nil {
 		t.Fatal(err)
 	}

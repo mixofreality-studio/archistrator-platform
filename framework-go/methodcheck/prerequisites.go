@@ -140,7 +140,7 @@ func IsContractBearing(c Component) bool {
 // UncontractedComponents is the id of every contract-bearing component of the committed System
 // that has no contract recorded, in System order. Nil when no System is committed or none is owed.
 func UncontractedComponents(p Project) []string {
-	sys, ok, err := p.system()
+	sys, ok, err := p.System()
 	if err != nil || !ok {
 		return nil
 	}
@@ -172,7 +172,7 @@ func uncontracted(p Project, sys System) []string {
 // covering activity completes. Once it has completed, a missing contract is a defect, so the
 // component leaves this list and the rules that read the contract set hold Error again.
 func ContractsStillToCome(p Project) []string {
-	sys, ok, err := p.system()
+	sys, ok, err := p.System()
 	if err != nil || !ok {
 		return nil
 	}

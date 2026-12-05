@@ -58,7 +58,7 @@ func newTPEnv(p Project) tpEnv {
 		env.actors = in.Actors
 	}
 	env.agents = agentActors(p)
-	if sys, ok, err := p.system(); err == nil && ok {
+	if sys, ok, err := p.System(); err == nil && ok {
 		env.sys, env.sysOK = sys, true
 	}
 	return env
@@ -367,9 +367,33 @@ func walkSegment(cur json.RawMessage, defs map[string]json.RawMessage, seg strin
 	return cur, st
 }
 
+// schemaType is a JSON Schema "type", which is a string or an array of strings. A nullable node
+// ({"type":["null","array"]}) reads as its one non-null type; any other array (a real union) reads as
+// "", which no switch over a type names, so the node stays undetermined.
+type schemaType string
+
+// UnmarshalJSON accepts the string and the array form.
+func (t *schemaType) UnmarshalJSON(b []byte) error {
+	var one string
+	if err := json.Unmarshal(b, &one); err == nil {
+		*t = schemaType(one)
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(b, &many); err != nil {
+		return err
+	}
+	many = slices.DeleteFunc(many, func(s string) bool { return s == "null" })
+	*t = ""
+	if len(many) == 1 {
+		*t = schemaType(many[0])
+	}
+	return nil
+}
+
 // schemaNode is the slice of a JSON Schema node the path walk reads.
 type schemaNode struct {
-	Type       string                     `json:"type"`
+	Type       schemaType                 `json:"type"`
 	Properties map[string]json.RawMessage `json:"properties"`
 	Required   []string                   `json:"required"`
 	Items      json.RawMessage            `json:"items"`

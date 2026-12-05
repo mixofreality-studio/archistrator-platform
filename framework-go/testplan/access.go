@@ -3,9 +3,7 @@
 package testplan
 
 import (
-	"encoding/json"
 	"slices"
-	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
@@ -46,6 +44,7 @@ type OpRef struct{ Component, Op string }
 // and for a drawn, uncontracted operation from its name and the component's layer
 // (methodcheck.OperationReadOnly and methodcheck.PollingOperation). Source says which. A drawn
 // operation of a component the System does not carry is a Writes: nothing licenses calling it a read.
+// A System that fails to decode degrades every drawn operation the same way, to Writes/SourceDrawn.
 func AccessOf(p methodcheck.Project, component, op string) (Access, Source) {
 	if o, ok := declaredOp(p, component, op); ok {
 		if o.ReadOnly {
@@ -94,17 +93,16 @@ func mintedBy(sc methodcheck.ServiceContract, op methodcheck.ContractOperation) 
 	}
 	taken := map[string]bool{}
 	for _, prm := range op.Params {
-		collectDefs(prm.Schema, sc.Defs, 0, taken)
+		for _, d := range methodcheck.DefsReached(prm.Schema, sc.Defs) {
+			taken[d] = true
+		}
 	}
-	returned := map[string]bool{}
-	collectDefs(op.Result, sc.Defs, 0, returned)
 	var out []Def
-	for d := range returned {
+	for _, d := range methodcheck.DefsReached(op.Result, sc.Defs) {
 		if !taken[d] {
 			out = append(out, Def(d))
 		}
 	}
-	slices.Sort(out)
 	return out
 }
 
@@ -145,32 +143,4 @@ func layerOf(p methodcheck.Project, component string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// collectDefs adds to into every $def a schema reaches through $ref, properties and items.
-func collectDefs(node json.RawMessage, defs map[string]json.RawMessage, depth int, into map[string]bool) {
-	if depth > 8 || len(node) == 0 {
-		return
-	}
-	var n struct {
-		Ref        string                     `json:"$ref"`
-		Properties map[string]json.RawMessage `json:"properties"`
-		Items      json.RawMessage            `json:"items"`
-	}
-	if json.Unmarshal(node, &n) != nil {
-		return
-	}
-	if n.Ref != "" {
-		tail := n.Ref[strings.LastIndexByte(n.Ref, '/')+1:] // the $def name, as methodcheck's refTail reads it
-		if into[tail] {
-			return
-		}
-		into[tail] = true
-		collectDefs(defs[tail], defs, depth+1, into)
-		return
-	}
-	for _, sub := range n.Properties {
-		collectDefs(sub, defs, depth+1, into)
-	}
-	collectDefs(n.Items, defs, depth+1, into)
 }
