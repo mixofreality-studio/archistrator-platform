@@ -18,7 +18,7 @@ func getOrderCall(orderID any) map[string]any {
 	return map[string]any{"kind": "contractCall", "model": map[string]any{
 		"component": "orderManager", "operation": "GetOrder", "as": "customer",
 		"inputs": []any{map[string]any{"name": "orderId", "value": orderID}},
-		"expect": map[string]any{"errorExpected": false}}}
+		"expect": succeedsExp()}}
 }
 
 // withArrangeRefs arranges two GetOrder calls, the second reading the first's id, and points billing's
@@ -82,7 +82,7 @@ func TestGo_UnresolvableArrangeRefFailsGeneration(t *testing.T) {
 	seed := map[string]any{"kind": "seedResource", "model": map[string]any{"resource": "orderDB", "fixture": map[string]any{"kind": "postgres", "model": map[string]any{"sql": "select 1"}}}}
 	void := map[string]any{"kind": "contractCall", "model": map[string]any{
 		"component": "orderManager", "operation": "Forget", "as": "customer", "inputs": []any{},
-		"expect": map[string]any{"errorExpected": false}}}
+		"expect": succeedsExp()}}
 	for name, c := range map[string]struct {
 		arrange []any
 		read    int

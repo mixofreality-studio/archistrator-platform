@@ -80,7 +80,10 @@ func generateShopStep(t *testing.T, actions []string, observation string) (Outpu
 		inputs = append(inputs, map[string]any{"name": "action", "value": lit(json.RawMessage(a))})
 	}
 	step["inputs"] = inputs
-	step["expect"] = map[string]any{"result": observation, "errorExpected": false}
+	step["expect"] = succeedsExp() // no observation: a bare success is all a step can assert without one
+	if observation != "" {
+		step["expect"] = returnsExp(observation)
+	}
 	edited, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)

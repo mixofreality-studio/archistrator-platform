@@ -232,7 +232,7 @@ func (w *specWriter) arrangeLiteral(a methodcheck.ArrangeCall) (string, error) {
 // contractCall spells a call on a Manager operation's generated route: `verb, path, args, expect`.
 // Arguments are the literal inputs the route reads (a ref or arrangeRef reads an earlier result,
 // which this emitter does not resolve).
-func (w *specWriter) contractCall(component, operation string, inputs []methodcheck.TestArg, want methodcheck.TestExpect) (string, error) {
+func (w *specWriter) contractCall(component, operation string, inputs []methodcheck.TestArg, want methodcheck.Expect) (string, error) {
 	key, sc, ok := findContractIn(w.web.contracts, component)
 	if !ok {
 		return "", fmt.Errorf("component %q has no service contract to call", component)
@@ -252,7 +252,11 @@ func (w *specWriter) contractCall(component, operation string, inputs []methodch
 	if len(refs) > 0 {
 		return "", fmt.Errorf("argument %q of %s.%s reads the result of %s: a browser call is made without an earlier result", refs[0].param, component, operation, refs[0].reads)
 	}
-	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, tsExpect(want)), nil
+	exp, err := tsExpect(want)
+	if err != nil {
+		return "", fmt.Errorf("%s.%s: %w", component, operation, err)
+	}
+	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, exp), nil
 }
 
 // callAs is the `as` property of a call made as the plan principal (X-Dev-Principal: its subject, which
@@ -267,17 +271,22 @@ func (w *specWriter) callAs(principal string) string {
 	return ", as: " + tsStr(w.plan.Principals[principal].Subject)
 }
 
-// tsExpect is a call's expectation as the runtime's Expectation literal.
-func tsExpect(e methodcheck.TestExpect) string {
-	parts := []string{}
-	if e.Result != "" {
-		parts = append(parts, "result: "+tsStr(e.Result))
+// tsExpect is a call's expectation as the runtime's Expectation literal: the Expect envelope flattened
+// to {kind, value|code}, which the runtime switches over exhaustively. A returns value is JSON, and so
+// already a TypeScript literal. A nil Expect is an error: a call that asserts nothing proves nothing.
+func tsExpect(e methodcheck.Expect) (string, error) {
+	switch v := e.(type) {
+	case methodcheck.Returns:
+		if len(v.Value) == 0 {
+			return "", fmt.Errorf("a returns expectation carries no value")
+		}
+		return "{ kind: 'returns', value: " + string(v.Value) + " }", nil
+	case methodcheck.Fails:
+		return "{ kind: 'fails', code: " + tsStr(v.Code) + " }", nil
+	case methodcheck.Succeeds:
+		return "{ kind: 'succeeds' }", nil
 	}
-	parts = append(parts, fmt.Sprintf("errorExpected: %t", e.ErrorExpected))
-	if e.ErrorCode != "" {
-		parts = append(parts, "errorCode: "+tsStr(e.ErrorCode))
-	}
-	return "{ " + strings.Join(parts, ", ") + " }"
+	return "", fmt.Errorf("the call has no expectation: a test with no assertion proves nothing")
 }
 
 func (w *specWriter) step(st boundStep) error {
@@ -384,17 +393,21 @@ func (w *specWriter) action(in methodcheck.TestArg) error {
 // a generation error: a test with no assertion proves nothing. Every observable is asserted under the
 // default timeout: the only immediate assertions are Layer A's, which the action itself determines.
 func (w *specWriter) observe(st boundStep) error {
-	e := st.Bind.Expect
-	if e.ErrorExpected {
-		w.line("// expected error: %s", e.ErrorCode)
+	var result string
+	switch e := st.Bind.Expect.(type) {
+	case methodcheck.Fails:
+		w.line("// expected error: %s", e.Code)
 		return nil
-	}
-	if e.Result == "" {
+	case methodcheck.Returns:
+		result = string(e.Value)
+	case methodcheck.Succeeds:
+		return fmt.Errorf("the step asserts nothing: a browser step expects at least one thing the user sees")
+	case nil:
 		return fmt.Errorf("the step asserts nothing: a browser step expects at least one thing the user sees")
 	}
-	many, err := methodcheck.ParseUIObservation(e.Result)
+	many, err := methodcheck.ParseUIObservation(result)
 	if err != nil {
-		return fmt.Errorf("expected result %s: %w", e.Result, err)
+		return fmt.Errorf("expected result %s: %w", result, err)
 	}
 	for _, o := range many {
 		if err := w.observable(o); err != nil {

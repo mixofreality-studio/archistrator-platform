@@ -60,7 +60,7 @@ func TestGenerate_GoScenarioFileShape(t *testing.T) {
 		"\"example.com/app/server/internal/scenariocompose\"",
 		"fwm \"github.com/mixofreality-studio/archistrator-platform/framework-go/manager\"",
 		"\"github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost\"",
-		"expect(t, \"track-order-P1\", 1, out1, err1, `{\"result\":\"{\\\"id\\\":\\\"inv-o-2\\\",\\\"state\\\":\\\"paid\\\"}\",\"errorExpected\":false}`)",
+		"expect(t, \"track-order-P1\", 1, out1, err1, `{\"kind\":\"returns\",\"model\":{\"value\":{\"id\":\"inv-o-2\",\"state\":\"paid\"}}}`)",
 	} {
 		if !strings.Contains(string(src), want) {
 			t.Errorf("missing %q in\n%s", want, src)

@@ -14,7 +14,7 @@ import (
 func arrangeCall(component, operation, as string, inputs []any) map[string]any {
 	model := map[string]any{
 		"component": component, "operation": operation, "inputs": inputs,
-		"expect": map[string]any{"errorExpected": false},
+		"expect": succeedsExp(),
 	}
 	if as != "" {
 		model["as"] = as

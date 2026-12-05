@@ -699,8 +699,10 @@
                   }
                 ],
                 "expect": {
-                  "errorExpected": true,
-                  "errorCode": "OrderRejected"
+                  "kind": "fails",
+                  "model": {
+                    "code": "OrderRejected"
+                  }
                 },
                 "probes": []
               }
@@ -730,8 +732,10 @@
                   }
                 ],
                 "expect": {
-                  "result": "o-2",
-                  "errorExpected": false
+                  "kind": "returns",
+                  "model": {
+                    "value": "o-2"
+                  }
                 },
                 "probes": [
                   {
@@ -750,8 +754,13 @@
                       }
                     ],
                     "expect": {
-                      "result": "{\"id\":\"inv-o-2\",\"state\":\"requested\"}",
-                      "errorExpected": false
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "id": "inv-o-2",
+                          "state": "requested"
+                        }
+                      }
                     }
                   }
                 ]
@@ -779,8 +788,13 @@
                   }
                 ],
                 "expect": {
-                  "result": "{\"id\":\"o-2\",\"status\":\"accepted\"}",
-                  "errorExpected": false
+                  "kind": "returns",
+                  "model": {
+                    "value": {
+                      "id": "o-2",
+                      "status": "accepted"
+                    }
+                  }
                 },
                 "probes": []
               }
@@ -828,7 +842,8 @@
                   }
                 ],
                 "expect": {
-                  "errorExpected": false
+                  "kind": "succeeds",
+                  "model": {}
                 },
                 "probes": [
                   {
@@ -847,8 +862,13 @@
                       }
                     ],
                     "expect": {
-                      "result": "{\"id\":\"inv-o-2\",\"state\":\"paid\"}",
-                      "errorExpected": false
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "id": "inv-o-2",
+                          "state": "paid"
+                        }
+                      }
                     }
                   }
                 ]
@@ -875,8 +895,13 @@
                   }
                 ],
                 "expect": {
-                  "result": "{\"id\":\"inv-o-2\",\"state\":\"paid\"}",
-                  "errorExpected": false
+                  "kind": "returns",
+                  "model": {
+                    "value": {
+                      "id": "inv-o-2",
+                      "state": "paid"
+                    }
+                  }
                 },
                 "probes": []
               }
@@ -936,8 +961,19 @@
                   }
                 ],
                 "expect": {
-                  "result": "[{\"kind\":\"visible\",\"model\":{\"target\":{\"element\":\"orders-list\"}}}]",
-                  "errorExpected": false
+                  "kind": "returns",
+                  "model": {
+                    "value": [
+                      {
+                        "kind": "visible",
+                        "model": {
+                          "target": {
+                            "element": "orders-list"
+                          }
+                        }
+                      }
+                    ]
+                  }
                 },
                 "probes": []
               }

@@ -260,7 +260,7 @@ func TestPlaywright_ArrangeOverRESTAndProbes(t *testing.T) {
 		map[string]any{"kind": "contractCall", "model": map[string]any{
 			"component": "orderManager", "operation": "GetOrder",
 			"inputs": []any{map[string]any{"name": "orderId", "value": lit(json.RawMessage(`"o-1"`))}},
-			"expect": map[string]any{"result": `{"id":"o-1"}`, "errorExpected": false},
+			"expect": returnsExp(`{"id":"o-1"}`),
 		}},
 		map[string]any{"kind": "failNext", "model": map[string]any{"component": "billingManager", "operation": "GetInvoice", "errorCode": "NotFound"}},
 		map[string]any{"kind": "seedResource", "model": map[string]any{"resource": "ordersDB", "fixture": map[string]any{"kind": "postgres", "model": map[string]any{"sql": "insert into t values (1)"}}}},
@@ -268,7 +268,7 @@ func TestPlaywright_ArrangeOverRESTAndProbes(t *testing.T) {
 	shopStepOf(doc)["probes"] = []any{map[string]any{
 		"for": "inv-req", "component": "billingManager", "operation": "GetInvoice",
 		"inputs": []any{map[string]any{"name": "invoiceId", "value": lit(json.RawMessage(`"inv-o-1"`))}},
-		"expect": map[string]any{"result": `{"id":"inv-o-1","state":"requested"}`, "errorExpected": false},
+		"expect": returnsExp(`{"id":"inv-o-1","state":"requested"}`),
 	}}
 	out := mustGenerate(t, doc)
 	spec := string(out.Generated[shopSpec])
@@ -311,7 +311,7 @@ func TestPlaywright_ContractArrangeAloneIsNotSkipped(t *testing.T) {
 	shopBinding(doc)["arrange"] = []any{map[string]any{"kind": "contractCall", "model": map[string]any{
 		"component": "orderManager", "operation": "GetOrder",
 		"inputs": []any{map[string]any{"name": "orderId", "value": lit(json.RawMessage(`"o-1"`))}},
-		"expect": map[string]any{"result": `{"id":"o-1"}`, "errorExpected": false},
+		"expect": returnsExp(`{"id":"o-1"}`),
 	}}}
 	spec := string(mustGenerate(t, doc).Generated[shopSpec])
 	requireAbsent(t, "spec", spec, "test.skip(true")
@@ -320,7 +320,7 @@ func TestPlaywright_ContractArrangeAloneIsNotSkipped(t *testing.T) {
 func TestPlaywright_ArrangeRefusesWhatHasNoRoute(t *testing.T) {
 	doc := shopDoc(t)
 	shopBinding(doc)["arrange"] = []any{map[string]any{"kind": "contractCall", "model": map[string]any{
-		"component": "noSuchManager", "operation": "Do", "inputs": []any{}, "expect": map[string]any{"result": "{}", "errorExpected": false},
+		"component": "noSuchManager", "operation": "Do", "inputs": []any{}, "expect": returnsExp(`"{}"`),
 	}}}
 	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "noSuchManager") {
 		t.Errorf("err %v, want a refusal naming the component with no route", err)

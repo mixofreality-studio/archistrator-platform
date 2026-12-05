@@ -696,10 +696,18 @@ func isStringSchema(sc methodcheck.ServiceContract, raw json.RawMessage) bool {
 	return s.Type == "string" || slices.Contains(s.Types, "string")
 }
 
-// expectJSON is the binding expectation as the generated expect helper reads it.
-func expectJSON(e methodcheck.TestExpect) string {
+// expectSpec is the binding expectation as the generated expect helper reads it: the Expect envelope
+// {"kind", "model"}. A nil Expect is spelled null, which the helper fails with "no expectation" (the
+// plan's TP-EXPECT-REQUIRED refuses it long before generation).
+func expectSpec(e methodcheck.Expect) string {
 	raw, _ := json.Marshal(e)
 	return string(raw)
+}
+
+// expectsFailure reports an Expect that asserts the operation fails.
+func expectsFailure(e methodcheck.Expect) bool {
+	_, ok := e.(methodcheck.Fails)
+	return ok
 }
 
 // rawString spells s as a Go string literal: a raw literal when it carries no
@@ -868,42 +876,61 @@ const expectHelpers = `func mustUnmarshal(t *testing.T, raw string, into any) {
 	}
 }
 
-// check judges one outcome against its expectation: an expected error must
-// arrive (carrying the expected code, when one is named); an unexpected error
-// fails; a named result must be a JSON subset of the marshalled outcome. It
-// returns "" when the expectation holds, the failure otherwise.
-func check(scenario string, seq int, out any, err error, expectJSON string) string {
-	var want struct {
-		Result        string %[1]sjson:"result"%[1]s
-		ErrorExpected bool   %[1]sjson:"errorExpected"%[1]s
-		ErrorCode     string %[1]sjson:"errorCode"%[1]s
+// check judges one outcome against its Expect envelope: returns needs no error and a result that is a
+// JSON subset of the marshalled outcome; fails needs an error (carrying the code, when one is named);
+// succeeds needs no error and ignores the result. It returns "" when the expectation holds, the failure
+// otherwise.
+func check(scenario string, seq int, out any, err error, spec string) string {
+	var env struct {
+		Kind  string          %[1]sjson:"kind"%[1]s
+		Model json.RawMessage %[1]sjson:"model"%[1]s
 	}
-	if e := json.Unmarshal([]byte(expectJSON), &want); e != nil {
-		return fmt.Sprintf("testgen: decode %%s: %%v", expectJSON, e)
+	if e := json.Unmarshal([]byte(spec), &env); e != nil {
+		return fmt.Sprintf("testgen: decode %%s: %%v", spec, e)
 	}
-	if want.ErrorExpected {
-		if err == nil {
-			return fmt.Sprintf("%%s step %%d: expected error %%q, got nil", scenario, seq, want.ErrorCode)
+	switch env.Kind {
+	case "returns":
+		var want struct {
+			Value json.RawMessage %[1]sjson:"value"%[1]s
 		}
-		if want.ErrorCode != "" && !errorHasCode(err, want.ErrorCode) {
-			return fmt.Sprintf("%%s step %%d: expected error code %%q, got %%v", scenario, seq, want.ErrorCode, err)
+		if e := json.Unmarshal(env.Model, &want); e != nil {
+			return fmt.Sprintf("testgen: decode %%s: %%v", spec, e)
+		}
+		if err != nil {
+			return fmt.Sprintf("%%s step %%d: unexpected error: %%v", scenario, seq, err)
+		}
+		if !resultMatches(string(want.Value), out) {
+			got, _ := json.Marshal(out)
+			return fmt.Sprintf("%%s step %%d: result %%s is not a subset of %%s", scenario, seq, want.Value, got)
+		}
+		return ""
+	case "fails":
+		var want struct {
+			Code string %[1]sjson:"code"%[1]s
+		}
+		if e := json.Unmarshal(env.Model, &want); e != nil {
+			return fmt.Sprintf("testgen: decode %%s: %%v", spec, e)
+		}
+		if err == nil {
+			return fmt.Sprintf("%%s step %%d: expected error %%q, got nil", scenario, seq, want.Code)
+		}
+		if want.Code != "" && !errorHasCode(err, want.Code) {
+			return fmt.Sprintf("%%s step %%d: expected error code %%q, got %%v", scenario, seq, want.Code, err)
+		}
+		return ""
+	case "succeeds":
+		if err != nil {
+			return fmt.Sprintf("%%s step %%d: unexpected error: %%v", scenario, seq, err)
 		}
 		return ""
 	}
-	if err != nil {
-		return fmt.Sprintf("%%s step %%d: unexpected error: %%v", scenario, seq, err)
-	}
-	if want.Result != "" && !resultMatches(want.Result, out) {
-		got, _ := json.Marshal(out)
-		return fmt.Sprintf("%%s step %%d: result %%s is not a subset of %%s", scenario, seq, want.Result, got)
-	}
-	return ""
+	return fmt.Sprintf("%%s step %%d: no expectation (kind %%q)", scenario, seq, env.Kind)
 }
 
 // expect fails the test unless the outcome meets its expectation.
-func expect(t *testing.T, scenario string, seq int, out any, err error, expectJSON string) {
+func expect(t *testing.T, scenario string, seq int, out any, err error, spec string) {
 	t.Helper()
-	if msg := check(scenario, seq, out, err, expectJSON); msg != "" {
+	if msg := check(scenario, seq, out, err, spec); msg != "" {
 		t.Fatal(msg)
 	}
 }
@@ -916,23 +943,23 @@ func probeTimedOut(err error) bool {
 
 // expectProbe is expect for a probe's read: a read that timed out fails the step with that, instead
 // of being judged against the expectation (an expected error would otherwise accept the timeout).
-func expectProbe(t *testing.T, scenario string, seq int, out any, err error, expectJSON string) {
+func expectProbe(t *testing.T, scenario string, seq int, out any, err error, spec string) {
 	t.Helper()
 	if probeTimedOut(err) {
 		t.Fatalf("%%s step %%d: probe timed out: %%v", scenario, seq, err)
 	}
-	expect(t, scenario, seq, out, err, expectJSON)
+	expect(t, scenario, seq, out, err, spec)
 }
 
-// held reports whether the outcome of run already meets expectJSON: the pre-state
+// held reports whether the outcome of run already meets spec: the pre-state
 // reading of the differential. A read that timed out held nothing: it does not count as the
 // expectation already being true.
-func held(scenario string, seq int, run func() (any, error), expectJSON string) bool {
+func held(scenario string, seq int, run func() (any, error), spec string) bool {
 	out, err := run()
 	if probeTimedOut(err) {
 		return false
 	}
-	return check(scenario, seq, out, err, expectJSON) == ""
+	return check(scenario, seq, out, err, spec) == ""
 }
 
 // differential fails a step whose every probe expectation held before the step

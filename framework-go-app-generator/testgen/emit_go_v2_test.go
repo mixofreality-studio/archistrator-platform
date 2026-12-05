@@ -130,13 +130,13 @@ func withRefSteps(t *testing.T, doc map[string]any) {
 	b["steps"] = []any{
 		map[string]any{"seq": 1, "operation": "GetOrder",
 			"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-2")}},
-			"expect": map[string]any{"result": `{"id":"o-2"}`, "errorExpected": false}, "probes": []any{}},
+			"expect": returnsExp(`{"id":"o-2"}`), "probes": []any{}},
 		map[string]any{"seq": 2, "operation": "PlaceOrder",
 			"inputs": []any{map[string]any{"name": "order", "value": map[string]any{"kind": "ref", "model": map[string]any{"step": 1, "path": ""}}}},
-			"expect": map[string]any{"result": "o-2", "errorExpected": false},
+			"expect": returnsExp(`"o-2"`),
 			"probes": []any{map[string]any{"for": "Order[open]", "component": "billingManager", "operation": "GetInvoice",
 				"inputs": []any{map[string]any{"name": "invoiceId", "value": map[string]any{"kind": "ref", "model": map[string]any{"step": 1, "path": "id"}}}},
-				"expect": map[string]any{"result": `{"id":"inv-o-2"}`, "errorExpected": false}}}},
+				"expect": returnsExp(`{"id":"inv-o-2"}`)}}},
 	}
 }
 
@@ -167,7 +167,7 @@ func TestGo_RefInArrangeIsRefused(t *testing.T) {
 	b["arrange"] = []any{map[string]any{"kind": "contractCall", "model": map[string]any{
 		"component": "orderManager", "operation": "GetOrder",
 		"inputs": []any{map[string]any{"name": "orderId", "value": map[string]any{"kind": "ref", "model": map[string]any{"step": 1, "path": "id"}}}},
-		"expect": map[string]any{"errorExpected": false}}}}
+		"expect": succeedsExp()}}}
 	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "arrange") {
 		t.Fatalf("an arrange argument cannot read a step result that has not run: %v", err)
 	}
@@ -179,7 +179,7 @@ func arrangeAllKinds(doc map[string]any) {
 		map[string]any{"kind": "contractCall", "model": map[string]any{
 			"component": "orderManager", "operation": "GetOrder", "as": "customer",
 			"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-2")}},
-			"expect": map[string]any{"result": `{"id":"o-2"}`, "errorExpected": false}}},
+			"expect": returnsExp(`{"id":"o-2"}`)}},
 		map[string]any{"kind": "advanceClock", "model": map[string]any{"duration": "1h"}},
 		map[string]any{"kind": "failNext", "model": map[string]any{"component": "orderManager", "operation": "PlaceOrder", "errorCode": "Down"}},
 		map[string]any{"kind": "seedResource", "model": map[string]any{"resource": "orderDB", "fixture": map[string]any{"kind": "postgres", "model": map[string]any{"sql": "insert into t values (1)"}}}},
@@ -598,4 +598,96 @@ func TestGo_PrincipalOfTheActorBehindAClient(t *testing.T) {
 	if !strings.Contains(src, `h.ManagerContextAs(t, principal("team-member"))`) || strings.Contains(src, "h.ManagerContext(t)") {
 		t.Errorf("the manager step must run as the actor behind web-app:\n%s", src)
 	}
+}
+
+// expectProbeFile is a test file dropped beside the generated scenarios: it calls the generated
+// check helper directly, with the envelope spec the emitter writes, so each Expect variant's judgment
+// is proven in the code the generated tests actually carry.
+const expectProbeFile = `package billing_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestExpectSpec_Returns(t *testing.T) {
+	spec := ` + "`" + `{"kind":"returns","model":{"value":{"id":"o-1"}}}` + "`" + `
+	if msg := check("s", 1, map[string]any{"id": "o-1", "extra": 2}, nil, spec); msg != "" {
+		t.Fatalf("a superset result must satisfy a returns: %s", msg)
+	}
+	if msg := check("s", 1, map[string]any{"id": "o-2"}, nil, spec); msg == "" {
+		t.Fatal("a differing field must fail a returns")
+	}
+	if msg := check("s", 1, nil, errors.New("boom"), spec); msg == "" {
+		t.Fatal("an error must fail a returns")
+	}
+}
+
+func TestExpectSpec_Fails(t *testing.T) {
+	spec := ` + "`" + `{"kind":"fails","model":{"code":"notFound"}}` + "`" + `
+	if msg := check("s", 1, nil, nil, spec); msg == "" {
+		t.Fatal("a nil error must fail a fails")
+	}
+	if msg := check("s", 1, nil, errors.New("conflict: x"), spec); msg == "" || !strings.Contains(msg, "notFound") {
+		t.Fatalf("code conflict must fail fails{notFound}, naming the code: %q", msg)
+	}
+	if msg := check("s", 1, nil, errors.New("notFound: x"), spec); msg != "" {
+		t.Fatalf("the expected code must pass: %s", msg)
+	}
+	if msg := check("s", 1, nil, errors.New("anything"), ` + "`" + `{"kind":"fails","model":{"code":""}}` + "`" + `); msg != "" {
+		t.Fatalf("an empty code accepts any error: %s", msg)
+	}
+}
+
+func TestExpectSpec_Succeeds(t *testing.T) {
+	spec := ` + "`" + `{"kind":"succeeds","model":{}}` + "`" + `
+	if msg := check("s", 1, map[string]any{"ignored": true}, nil, spec); msg != "" {
+		t.Fatalf("a nil error must satisfy succeeds whatever the result: %s", msg)
+	}
+	if msg := check("s", 1, nil, errors.New("boom"), spec); msg == "" {
+		t.Fatal("an error must fail a succeeds")
+	}
+	if msg := check("s", 1, nil, nil, ` + "`" + `{"kind":"bogus","model":{}}` + "`" + `); msg == "" {
+		t.Fatal("an unknown kind must fail, never pass")
+	}
+}
+`
+
+// runExpectProbe compiles the generated file with expectProbeFile beside it and runs the named test.
+func runExpectProbe(t *testing.T, run string) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("compiles a module")
+	}
+	generated := generate(t).Generated
+	root := writeModule(t, map[string]string{
+		"internal/manager/billing/billing.go":                    stubBilling,
+		"internal/scenariocompose/compose.go":                    stubCompose,
+		"internal/manager/billing/manager_scenarios.gen_test.go": string(generated[billingGen]),
+		billingNull: string(generated[billingNull]),
+		"internal/manager/billing/expect_probe_test.go": expectProbeFile,
+	}, moduleOpts{})
+	if out, err := goIn(root, nil, "test", "-count=1", "-run", run, "./internal/manager/billing/"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestEmit_ExpectReturnsIsSubsetMatch(t *testing.T) { runExpectProbe(t, "^TestExpectSpec_Returns$") }
+func TestEmit_ExpectFailsChecksCode(t *testing.T)      { runExpectProbe(t, "^TestExpectSpec_Fails$") }
+func TestEmit_ExpectSucceedsIgnoresResult(t *testing.T) {
+	runExpectProbe(t, "^TestExpectSpec_Succeeds$")
+}
+
+// The Expect envelope as a decoded-JSON map, for tests that edit the document before generating.
+func returnsExp(value string) map[string]any {
+	return map[string]any{"kind": "returns", "model": map[string]any{"value": json.RawMessage(value)}}
+}
+
+func failsExp(code string) map[string]any {
+	return map[string]any{"kind": "fails", "model": map[string]any{"code": code}}
+}
+
+func succeedsExp() map[string]any {
+	return map[string]any{"kind": "succeeds", "model": map[string]any{}}
 }

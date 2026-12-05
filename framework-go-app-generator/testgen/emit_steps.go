@@ -38,16 +38,16 @@ func (g *goEmit) emitStep(d stepDialect, plan componentPlan, bs boundScenario, s
 	line("var out%d any", seq)
 	line("var err%d error", seq)
 	g.emitProbeClosures(d, plan, bs, st)
-	differential := !st.Bind.Expect.ErrorExpected && !st.Op.ReadOnly
+	differential := !expectsFailure(st.Bind.Expect) && !st.Op.ReadOnly
 	pre := g.emitPreState(id, st, differential)
 	for _, l := range d.stepCall(plan, bs, st, fmt.Sprintf("out%d", seq), fmt.Sprintf("err%d", seq)) {
 		line("%s", l)
 	}
-	line("expect(t, %q, %d, out%d, err%d, %s)", id, seq, seq, seq, rawString(expectJSON(st.Bind.Expect)))
+	line("expect(t, %q, %d, out%d, err%d, %s)", id, seq, seq, seq, rawString(expectSpec(st.Bind.Expect)))
 	for i, pr := range st.Bind.Probes {
 		n := i + 1
 		line("pout%d_%d, perr%d_%d = run%d_%d()", seq, n, seq, n, seq, n)
-		line("expectProbe(t, %q, %d, pout%d_%d, perr%d_%d, %s)", fmt.Sprintf("%s probe %d.%d", id, seq, n), seq, seq, n, seq, n, rawString(expectJSON(pr.Expect)))
+		line("expectProbe(t, %q, %d, pout%d_%d, perr%d_%d, %s)", fmt.Sprintf("%s probe %d.%d", id, seq, n), seq, seq, n, seq, n, rawString(expectSpec(pr.Expect)))
 	}
 	if differential && strings.Join(pre, "") != strings.Repeat("false", len(pre)) {
 		line("differential(t, %q, %d, %s)", id, seq, strings.Join(pre, ", "))
@@ -83,13 +83,13 @@ func (g *goEmit) emitPreState(id string, st boundStep, differential bool) []stri
 		switch {
 		case i == 0 && st.Bind.Before != nil:
 			line("pout%d_%d, perr%d_%d = run%d_%d()", seq, n, seq, n, seq, n)
-			line("expectProbe(t, %q, %d, pout%d_%d, perr%d_%d, %s)", label+" before", seq, seq, n, seq, n, rawString(expectJSON(*st.Bind.Before)))
+			line("expectProbe(t, %q, %d, pout%d_%d, perr%d_%d, %s)", label+" before", seq, seq, n, seq, n, rawString(expectSpec(st.Bind.Before)))
 			pre = append(pre, "false")
 		case !differential || readsStep(pr.Inputs, seq):
 			pre = append(pre, "false")
 		default:
 			name := fmt.Sprintf("pre%d_%d", seq, n)
-			line("%s := held(%q, %d, run%d_%d, %s)", name, label+" before", seq, seq, n, rawString(expectJSON(pr.Expect)))
+			line("%s := held(%q, %d, run%d_%d, %s)", name, label+" before", seq, seq, n, rawString(expectSpec(pr.Expect)))
 			pre = append(pre, name)
 		}
 	}

@@ -1010,7 +1010,7 @@ func expectFindings(expect Expect, op ContractOperation, contract ServiceContrac
 		}
 		return nil // an error-expected step asserts no result value
 	case Succeeds:
-		if len(op.Result) != 0 {
+		if declaresResult(op) {
 			return []Finding{tpFinding(rule, l, "%s: the step expects bare success but operation %q declares a result; assert the result it returns (returns), not that it succeeds", section, op.Name)}
 		}
 		return nil
@@ -1026,7 +1026,7 @@ func returnsFindings(v Returns, op ContractOperation, contract ServiceContract, 
 	if resultText(v) == "" {
 		return nil // no result asserted → nothing to shape-check
 	}
-	if len(op.Result) == 0 {
+	if !declaresResult(op) {
 		return []Finding{tpFinding(rule, l, "%s: the step asserts a result value but operation %q declares no result (void)", section, op.Name)}
 	}
 	resultKind := schemaKind(op.Result, contract.Defs)
@@ -1294,4 +1294,9 @@ func refParams(op ContractOperation, def string) map[string]bool {
 func observesUI(op ContractOperation, e Expect) bool {
 	tail, ok := schemaRefTail(op.Result)
 	return ok && tail == "UIObservation" && resultText(e) != ""
+}
+
+// declaresResult reports an operation with a result schema: a missing result and a JSON null both mean void.
+func declaresResult(op ContractOperation) bool {
+	return len(op.Result) != 0 && string(op.Result) != "null"
 }

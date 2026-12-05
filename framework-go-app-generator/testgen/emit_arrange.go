@@ -172,7 +172,7 @@ func (g *goEmit) arrangeContractCall(plan componentPlan, label string, n int, v 
 	for _, l := range g.directLines(call, func(c string) string { return assignStmt(op, c, "aout", "aerr") }) {
 		fmt.Fprintf(&g.body, "\t\t\t%s\n", l)
 	}
-	fmt.Fprintf(&g.body, "\t\t\texpect(t, %q, 0, aout, aerr, %s)\n", label, rawString(expectJSON(v.Expect)))
+	fmt.Fprintf(&g.body, "\t\t\texpect(t, %q, 0, aout, aerr, %s)\n", label, rawString(expectSpec(v.Expect)))
 	if keep != "" {
 		fmt.Fprintf(&g.body, "\t\t\t%s = aout\n", keep)
 	}

@@ -33,10 +33,10 @@ import type { TestInfo } from '@playwright/test';
 import { contractCall, mcpCall, probe, type ContractCall, type ToolCall } from './runtime';
 
 export async function usage(testInfo: TestInfo): Promise<unknown> {
-  const as: ContractCall = { verb: 'GET', path: '/api/v1/list/openList', args: {}, expect: { errorExpected: false }, as: 'agent-1' };
+  const as: ContractCall = { verb: 'GET', path: '/api/v1/list/openList', args: {}, expect: { kind: 'succeeds' }, as: 'agent-1' };
   await probe(testInfo, as);
   await contractCall(testInfo, as);
-  const tool: ToolCall = { tool: 'listOpenList', args: {}, expect: { errorExpected: false }, as: 'agent-1' };
+  const tool: ToolCall = { tool: 'listOpenList', args: {}, expect: { kind: 'succeeds' }, as: 'agent-1' };
   expect(tool.as).toBe('agent-1');
   return mcpCall(testInfo, tool);
 }
@@ -91,7 +91,7 @@ func acceptanceDoc(t *testing.T, mutate func(plan map[string]any)) []byte {
 	webProbe := map[string]any{
 		"for": "out-team-member", "component": "todoWebApp", "operation": "OpenList", "as": accBrowserUser,
 		"inputs": []any{map[string]any{"name": "action", "value": accLit(map[string]any{"kind": "navigate", "model": map[string]any{"route": "#/"}})}},
-		"expect": map[string]any{"result": `[{"kind":"text","model":{"target":{"element":"items-left"},"text":"1 item left"}}]`, "errorExpected": false},
+		"expect": returnsExp(`[{"kind":"text","model":{"target":{"element":"items-left"},"text":"1 item left"}}]`),
 	}
 	managerProbe := map[string]any{
 		"for": "out-team-member", "component": "listManager", "operation": "OpenList", "as": accBrowserUser,
@@ -99,7 +99,7 @@ func acceptanceDoc(t *testing.T, mutate func(plan map[string]any)) []byte {
 			map[string]any{"name": "owner", "value": accLit("bob")},
 			map[string]any{"name": "view", "value": accLit("all")},
 		},
-		"expect": map[string]any{"errorExpected": true, "errorCode": "Refused"},
+		"expect": failsExp("Refused"),
 	}
 	plan := map[string]any{
 		"principals": map[string]any{
@@ -116,7 +116,7 @@ func acceptanceDoc(t *testing.T, mutate func(plan map[string]any)) []byte {
 					map[string]any{"name": "wording", "value": accPlanRef("todoApi", "work-the-list-P1", 1, "wording")},
 					map[string]any{"name": "requestId", "value": accPlanRef("todoApi", "work-the-list-P1", 1, "requestId")},
 				},
-				"expect": map[string]any{"result": `{"outcome":"added"}`, "errorExpected": false},
+				"expect": returnsExp(`{"outcome":"added"}`),
 				"probes": []any{webProbe},
 			}}},
 			map[string]any{"scenario": accGoVariant, "arrange": []any{}, "steps": []any{map[string]any{
@@ -125,7 +125,7 @@ func acceptanceDoc(t *testing.T, mutate func(plan map[string]any)) []byte {
 					map[string]any{"name": "owner", "value": accPlanRef("todoApi", "resume-the-list-P1", 1, "owner")},
 					map[string]any{"name": "view", "value": accPlanRef("todoApi", "resume-the-list-P1", 1, "view")},
 				},
-				"expect": map[string]any{"errorExpected": true, "errorCode": "Refused"},
+				"expect": failsExp("Refused"),
 				"probes": []any{managerProbe},
 			}}},
 		},

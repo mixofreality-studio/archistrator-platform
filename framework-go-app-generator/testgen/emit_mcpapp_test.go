@@ -30,7 +30,7 @@ func shopSurfaceDoc(t *testing.T, surface string, actions []string, observation 
 		inputs = append(inputs, map[string]any{"name": "action", "value": lit(json.RawMessage(a))})
 	}
 	step["inputs"] = inputs
-	step["expect"] = map[string]any{"result": observation, "errorExpected": false}
+	step["expect"] = returnsExp(observation)
 	return doc
 }
 

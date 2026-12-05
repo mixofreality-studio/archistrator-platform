@@ -190,7 +190,7 @@ func (a *accSpec) browserStep(st boundStep) error {
 
 // call emits a call that is not a browser action, made as actor: an mcpCall for an MCP client's tool,
 // a contractCall for a step (probe for a probe) of a REST client's route or a Manager reached directly.
-func (a *accSpec) call(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, want methodcheck.TestExpect, actor, role string) error {
+func (a *accSpec) call(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, want methodcheck.Expect, actor, role string) error {
 	w := a.specWriter
 	if t.client && t.dialect == dialectMCP {
 		call, err := a.toolCall(t, op, inputs, want)
@@ -266,17 +266,21 @@ func (a *accSpec) probe(st boundStep, n int, pr methodcheck.Probe) error {
 }
 
 // toolCall spells an MCP client's operation as the runtime's ToolCall: `tool, args, expect`.
-func (a *accSpec) toolCall(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, want methodcheck.TestExpect) (string, error) {
+func (a *accSpec) toolCall(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, want methodcheck.Expect) (string, error) {
 	args, err := a.literalArgs(t, op, inputs)
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("tool: %s, args: %s, expect: %s", tsStr(toolName(op)), args, tsExpect(want)), nil
+	exp, err := tsExpect(want)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", op.Name, err)
+	}
+	return fmt.Sprintf("tool: %s, args: %s, expect: %s", tsStr(toolName(op)), args, exp), nil
 }
 
 // routeCall spells an operation reached by its generated route as the runtime's ContractCall: a REST
 // client's route (planned under the client's op name) or the route of a Manager reached directly.
-func (a *accSpec) routeCall(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, want methodcheck.TestExpect) (string, error) {
+func (a *accSpec) routeCall(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, want methodcheck.Expect) (string, error) {
 	var route restRoute
 	var err error
 	if t.client {
@@ -294,7 +298,11 @@ func (a *accSpec) routeCall(t accTarget, op methodcheck.ContractOperation, input
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, tsExpect(want)), nil
+	exp, err := tsExpect(want)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", op.Name, err)
+	}
+	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, exp), nil
 }
 
 // literalArgs is the JSON object of a call's literal inputs. A ref or arrangeRef reads an earlier result,

@@ -75,14 +75,14 @@ func withShopTools(t *testing.T, doc map[string]any) {
 		"bindings": []any{map[string]any{"scenario": "track-order-P1", "skip": nil, "arrange": []any{}, "steps": []any{map[string]any{
 			"seq": 1, "operation": "OrderGetOrder",
 			"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-1")}},
-			"expect": map[string]any{"result": `{"result":{"state":"open"}}`, "errorExpected": false},
+			"expect": returnsExp(`{"result":{"state":"open"}}`),
 			"probes": []any{
 				map[string]any{"for": "Order[open]", "component": "shopTools", "operation": "OrderGetOrder",
 					"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-1")}},
-					"expect": map[string]any{"result": `{"result":{"id":"o-1"}}`, "errorExpected": false}},
+					"expect": returnsExp(`{"result":{"id":"o-1"}}`)},
 				map[string]any{"for": "Order[open]", "component": "orderManager", "operation": "GetOrder",
 					"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-1")}},
-					"expect": map[string]any{"result": `{"id":"o-1"}`, "errorExpected": false}},
+					"expect": returnsExp(`{"id":"o-1"}`)},
 			},
 		}}}},
 	}
@@ -120,7 +120,7 @@ func TestGenerate_MCPClientCallsToolsOverTheWire(t *testing.T) {
 		"// step 1: OrderGetOrder → tool orderGetOrder (node ask-order)",
 		"args1 := `{\"orderId\":\"o-1\"}`",
 		"out1, err1 = subjectAsCustomer.Call(h.Context(t), \"orderGetOrder\", args1)",
-		"expect(t, \"track-order-P1\", 1, out1, err1, `{\"result\":\"{\\\"result\\\":{\\\"state\\\":\\\"open\\\"}}\",\"errorExpected\":false}`)",
+		"expect(t, \"track-order-P1\", 1, out1, err1, `{\"kind\":\"returns\",\"model\":{\"value\":{\"result\":{\"state\":\"open\"}}}}`)",
 		// the same-contract probe is a tool call inline
 		"return subjectAsCustomer.Call(pc.Context(t), \"orderGetOrder\", args)",
 		// a probe on another component is a direct call on the generated component
