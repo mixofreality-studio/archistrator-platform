@@ -230,7 +230,7 @@ func TestContractCall_AsRoundTrips(t *testing.T) {
 }
 
 // A resource-seeding kind is no arrange kind: a scenario reaches its state by real contract calls only.
-func TestArrange_SeedResourceKindRefused(t *testing.T) {
+func TestArrange_RemovedSeedKindRefused(t *testing.T) {
 	kind := "seed" + "Resource"
 	_, err := UnmarshalArrangeCall([]byte(`{"kind":"` + kind + `","model":{"resource":"OrderDB","fixture":{"kind":"postgres","model":{"sql":"SELECT 1"}}}}`))
 	if err == nil {
