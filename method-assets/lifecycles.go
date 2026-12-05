@@ -181,12 +181,15 @@ func (l Lifecycle) clone() Lifecycle {
 //     phase's gate is a review task IN that phase which every other task of
 //     the phase is upstream of — so "gate passed" means "phase complete";
 //   - a dispatch's SendsBackTo is safe to re-open (checkSendBackRoutes): it names a review
-//     the dispatch waits on, so the dispatch cannot run before that review has passed.
-//   - in a lifecycle with an STP dispatch, every Integration dispatch waits on that plan's
-//     review (checkIntegrationWaitsOnPlanReview): its scenario checks are generated from it.
+//     the dispatch waits on (DependsOn or WaitsOn), so the dispatch cannot run before that
+//     review has passed.
+//   - in a lifecycle with an STP dispatch, every Integration dispatch DEPENDS ON (an input,
+//     not a mere WaitsOn) that plan's review (checkIntegrationWaitsOnPlanReview): its
+//     scenario checks are generated from it.
 //   - only a dispatch carries SendsUpstreamTo, and each entry names another type and a
 //     gate (what those name is checked against the whole catalog: ValidateLifecycles).
-//   - a review names (Reviews) a dispatch task it transitively depends on. Only
+//   - a review names (Reviews) a dispatch task it transitively DEPENDS ON (input edges only;
+//     a WaitsOn does not make a task the review's subject). Only
 //     a lifecycle with no dispatch task at all may have a review that names
 //     none, and that review then carries the artifactKind itself.
 func ValidateLifecycle(l Lifecycle) []string {
@@ -345,15 +348,20 @@ func dispatchIsComplete(t LifecycleTask) bool {
 
 func (v *lifecycleValidator) ancestorsOf(t LifecycleTask) map[string]bool {
 	out := map[string]bool{}
-	for _, dep := range slices.Concat(t.DependsOn, t.WaitsOn) {
-		upstream, earlier := v.ancestors[dep]
-		if !earlier {
-			v.addf("task %q depends on %q, which is not an earlier task (an unknown id, a self or forward reference, or a cycle)", t.ID, dep)
-			continue
-		}
-		out[dep] = true
-		for a := range upstream {
-			out[a] = true
+	for _, edge := range []struct {
+		kind string
+		ids  []string
+	}{{"depends on", t.DependsOn}, {"waits on", t.WaitsOn}} {
+		for _, dep := range edge.ids {
+			upstream, earlier := v.ancestors[dep]
+			if !earlier {
+				v.addf("task %q %s %q, which is not an earlier task (an unknown id, a self or forward reference, or a cycle)", t.ID, edge.kind, dep)
+				continue
+			}
+			out[dep] = true
+			for a := range upstream {
+				out[a] = true
+			}
 		}
 	}
 	return out
@@ -441,8 +449,13 @@ func (v *lifecycleValidator) checkReviews() {
 // dispatch task and names a review with a Reviews target, that review does not wait on the
 // source (the source could then never run), and everything that CONSUMES the review's output
 // (input-downstream: DependsOn only) waits on the source too, so a re-open cannot leave a stale
-// pass standing behind it. A WaitsOn edge is ordering only and makes nothing stale; the engine
-// re-opens just the judged pair, so only input-downstream work needs holding behind the source.
+// pass standing behind it. "Consumes" covers both the review and the dispatch it judges. A
+// WaitsOn edge is ordering only and makes nothing stale.
+//
+// Engine contract (task 5.7 implements it in APP): re-opening a review restages every task that
+// is input-downstream of it and has passed. That is why chained send-backs are accepted here,
+// e.g. integration -> stpReview and then stp -> designReview: the second re-open restages the
+// plan, its review and everything that consumes them, so no stale pass survives either route.
 func (v *lifecycleValidator) checkSendBackRoutes() {
 	for _, t := range v.l.Tasks {
 		if t.SendsBackTo != "" {
@@ -463,10 +476,20 @@ func (v *lifecycleValidator) checkSendBackRoute(t LifecycleTask) {
 	}
 	v.checkSendBackOrder(t)
 	for _, other := range v.l.Tasks {
-		if other.ID != t.ID && v.inputAncestors[other.ID][t.SendsBackTo] && !v.ancestors[other.ID][t.ID] {
+		if v.staleBehindSendBack(t, target, other) {
 			v.addf("task %q sends back to %q, but %q passes behind that review without waiting on %q", t.ID, t.SendsBackTo, other.ID, t.ID)
 		}
 	}
+}
+
+// staleBehindSendBack: other consumes (DependsOn) the review or the dispatch it judges, and does
+// not wait on the source, so a re-open would leave it passed on input that is being redone.
+func (v *lifecycleValidator) staleBehindSendBack(t, target, other LifecycleTask) bool {
+	if other.ID == t.ID || other.ID == target.ID || other.ID == target.Reviews {
+		return false
+	}
+	consumes := v.inputAncestors[other.ID][t.SendsBackTo] || v.inputAncestors[other.ID][target.Reviews]
+	return consumes && !v.ancestors[other.ID][t.ID]
 }
 
 // checkIntegrationWaitsOnPlanReview holds every Integration dispatch of a lifecycle that has an
@@ -487,7 +510,7 @@ func (v *lifecycleValidator) checkIntegrationsWaitOnReviewsOf(plan LifecycleTask
 			continue
 		}
 		for _, integ := range v.l.Tasks {
-			if isIntegrationDispatch(integ) && !v.ancestors[integ.ID][review.ID] {
+			if isIntegrationDispatch(integ) && !v.inputAncestors[integ.ID][review.ID] {
 				v.addf("task %q integrates before the test plan review %q has passed; its scenario checks are generated from that plan", integ.ID, review.ID)
 			}
 		}
@@ -516,7 +539,7 @@ func (v *lifecycleValidator) checkReview(t LifecycleTask, dispatches int) {
 		return
 	}
 	target, ok := v.tasks[t.Reviews]
-	if !ok || !producesArtifact(target) || !v.ancestors[t.ID][t.Reviews] {
+	if !ok || !producesArtifact(target) || !v.inputAncestors[t.ID][t.Reviews] {
 		v.addf("review task %q reviews %q, which is not an ancestor dispatch task (or venue job)", t.ID, t.Reviews)
 	}
 }

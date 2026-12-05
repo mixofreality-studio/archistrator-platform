@@ -48,7 +48,6 @@ func TestLifecycles_ClosedOrderedTypeSet(t *testing.T) {
 
 // The acceptance test plan (Amendment C) is one dispatch and its gate: the plan binds the
 // residual use-case variants and the stpReview gate holds the ATP-* and TP-* rules.
-// Task 5.5 ruling: the shipped set validates with stp sending back to designReview and construction waiting on stpReview.
 func TestLifecycles_AcceptancePlanIsOneDispatchAndOneGate(t *testing.T) {
 	l, ok := LifecycleFor("testing:acceptancePlan")
 	if !ok {
@@ -74,7 +73,6 @@ func TestLifecycles_AcceptancePlanIsOneDispatchAndOneGate(t *testing.T) {
 
 // The acceptance milestone (Amendment C) is one venue job (no agent, no prompt, no workerClass)
 // and the testing review that judges its recorded run. The task ids are Figure A-1 ledger keys.
-// Task 5.5 ruling: the shipped set validates with stp sending back to designReview and construction waiting on stpReview.
 func TestLifecycles_AcceptanceIsAJobAndItsReview(t *testing.T) {
 	l, ok := LifecycleFor("milestone:acceptance")
 	if !ok {
@@ -247,7 +245,7 @@ func TestLifecycles_ServiceAndFrontendForkPerFigureA1(t *testing.T) {
 		// reviewed plan (task 5.5 ruling), so the order is: the Test Plan (stp, stpReview),
 		// then the Construction trunk (construction, codeReview), then the joins (integration, testing).
 		if l.Tasks[2].ID != "detailedDesign" || l.Tasks[4].ID != "stp" || l.Tasks[5].ID != "stpReview" || l.Tasks[6].ID != "construction" || l.Tasks[8].ID != "integration" || l.Tasks[9].ID != "testing" {
-			t.Errorf("%s: the order must be construction, codeReview, stp, stpReview, then the integration and testing joins", key)
+			t.Errorf("%s: the order must be stp, stpReview, construction, codeReview, then the integration and testing joins", key)
 		}
 	}
 }
@@ -554,6 +552,10 @@ func TestValidateLifecycle_ChecksSendBackRoutes(t *testing.T) {
 		}, "which it does not wait on"},
 		"to its own review":           {func(l *Lifecycle) { l.Tasks[2].SendsBackTo = "bReview" }, "which waits on it"},
 		"a waitsOn on a missing task": {func(l *Lifecycle) { l.Tasks[2].WaitsOn = []string{"ghost"} }, "not an earlier task"},
+		"consuming the reopened dispatch": {func(l *Lifecycle) {
+			l.Tasks = append(l.Tasks, LifecycleTask{ID: "consumer", Kind: LifecycleTaskDispatch, Title: "Consumer", Phase: "b", DependsOn: []string{"aDraft"}, Command: "glossary-draft", WorkerClass: "system-architect", ArtifactKind: "K"})
+			l.Tasks[2].SendsBackTo = "aReview"
+		}, "passes behind that review"},
 		"leaving a stale pass": {func(l *Lifecycle) {
 			l.Tasks = append(l.Tasks, LifecycleTask{ID: "other", Kind: LifecycleTaskReview, Title: "Other", Phase: "b", DependsOn: []string{"aReview"}, Reviews: "aDraft"})
 		}, "passes behind that review"},
@@ -659,11 +661,58 @@ func TestValidateLifecycle_WaitsOnOrdersButIsNotAnInput(t *testing.T) {
 	if got := base(func(l *Lifecycle) { l.Tasks[4].WaitsOn = []string{"plan"} }); len(got) != 0 {
 		t.Errorf("a waitsOn on the source itself was refused: %v", got)
 	}
-	// An ordering-only wait on the reopened review is not an input, so nothing is stale behind it.
+	// Depending on the reopened dispatch itself consumes it, whatever else the task waits on.
 	if got := base(func(l *Lifecycle) {
 		l.Tasks[4].DependsOn = []string{"design"}
 		l.Tasks[4].WaitsOn = []string{"designRev"}
-	}); len(got) != 0 {
-		t.Errorf("an ordering-only wait on the reopened review was treated as an input: %v", got)
+	}); !strings.Contains(strings.Join(got, ";"), "passes behind that review") {
+		t.Errorf("a task consuming the reopened dispatch was accepted: %v", got)
+	}
+}
+
+// An integration or a review needs its subject as an INPUT; an ordering-only waitsOn is not one.
+func TestValidateLifecycle_OrderingEdgeDoesNotSatisfyAnInputRequirement(t *testing.T) {
+	for _, key := range []string{"service", "frontend"} {
+		l, _ := LifecycleFor(key)
+		integ := slices.IndexFunc(l.Tasks, func(x LifecycleTask) bool { return x.ID == "integration" })
+		l.Tasks[integ].DependsOn = []string{"codeReview"}
+		l.Tasks[integ].WaitsOn = []string{"stpReview"}
+		if got := strings.Join(ValidateLifecycle(l), ";"); !strings.Contains(got, "integrates before the test plan review") {
+			t.Errorf("%s: an integration that only waitsOn stpReview was accepted: %s", key, got)
+		}
+		l, _ = LifecycleFor(key)
+		rv := slices.IndexFunc(l.Tasks, func(x LifecycleTask) bool { return x.ID == "stpReview" })
+		l.Tasks[rv].DependsOn = []string{"designReview"}
+		l.Tasks[rv].WaitsOn = []string{"stp"}
+		if got := strings.Join(ValidateLifecycle(l), ";"); !strings.Contains(got, "not an ancestor dispatch task") {
+			t.Errorf("%s: a review that only waitsOn its dispatch was accepted: %s", key, got)
+		}
+	}
+	l, _ := LifecycleFor("service")
+	c := slices.IndexFunc(l.Tasks, func(x LifecycleTask) bool { return x.ID == "construction" })
+	l.Tasks[c].WaitsOn = []string{"ghost"}
+	if got := strings.Join(ValidateLifecycle(l), ";"); !strings.Contains(got, `waits on "ghost"`) {
+		t.Errorf("a bad waitsOn reference must name its edge kind: %s", got)
+	}
+}
+
+// Chained send-backs (integration -> stpReview, then stp -> designReview) are accepted because
+// the engine restages every passed task input-downstream of a reopened review (checkSendBackRoutes
+// doc, task 5.7); the shipped service and frontend lifecycles hold exactly this shape.
+func TestLifecycles_ChainedSendBacksAreAcceptedBecauseTheEngineRestages(t *testing.T) {
+	for _, key := range []string{"service", "frontend"} {
+		l, _ := LifecycleFor(key)
+		got := map[string]string{}
+		for _, task := range l.Tasks {
+			if task.SendsBackTo != "" {
+				got[task.ID] = task.SendsBackTo
+			}
+		}
+		if got["integration"] != "stpReview" || got["stp"] != "designReview" {
+			t.Fatalf("%s: send-backs = %v, want the chain integration->stpReview, stp->designReview", key, got)
+		}
+		if problems := ValidateLifecycle(l); len(problems) != 0 {
+			t.Errorf("%s: the chained send-backs were refused: %v", key, problems)
+		}
 	}
 }
