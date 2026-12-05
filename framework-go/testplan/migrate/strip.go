@@ -17,8 +17,9 @@ type NodeRef struct{ UseCase, Node string }
 // StripReport is what StripObservations changed (or refused to change).
 type StripReport struct {
 	ObjectNodes     []NodeRef // deleted nodes
-	Fields          int       // inState + anchor fields deleted from surviving nodes
+	Fields          int       // inState + anchor fields deleted, including those on the deleted objectNodes
 	MalformedGuards []NodeRef // an objectNode with a guarded out-edge: refused, the document is not rewritten
+	Dangling        []NodeRef // an objectNode with no in-edge or no out-edge: refused, the document is not rewritten
 }
 
 // ordObj is a JSON object that remembers its key order.
@@ -113,7 +114,6 @@ func writeValue(buf *bytes.Buffer, v any) error {
 	}
 	var sb bytes.Buffer
 	enc := json.NewEncoder(&sb)
-	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
 		return err
 	}
@@ -159,7 +159,9 @@ func writeArray(buf *bytes.Buffer, a []any) error {
 //
 // An activity diagram is any object carrying a "nodes" and an "edges" array; its use case is the id of
 // the object that holds it under "activity". If any objectNode has a guarded out-edge the document is
-// refused: the input is returned unchanged with an error and the node named in MalformedGuards.
+// refused: the input is returned unchanged with an error and the node named in MalformedGuards. An
+// objectNode with no in-edge or no out-edge (a self-loop counts as neither) cannot be rewired and is
+// refused the same way, named in Dangling.
 func StripObservations(raw []byte) ([]byte, StripReport, error) {
 	var rep StripReport
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -172,8 +174,8 @@ func StripObservations(raw []byte) ([]byte, StripReport, error) {
 		return nil, rep, errors.New("strip: trailing data after the JSON document")
 	}
 	walk(root, "", &rep)
-	if len(rep.MalformedGuards) > 0 {
-		return raw, rep, malformedError(rep.MalformedGuards)
+	if len(rep.MalformedGuards) > 0 || len(rep.Dangling) > 0 {
+		return raw, rep, refusedError(rep)
 	}
 	var compact bytes.Buffer
 	if err := writeValue(&compact, root); err != nil {
@@ -186,12 +188,17 @@ func StripObservations(raw []byte) ([]byte, StripReport, error) {
 	return out.Bytes(), rep, nil
 }
 
-func malformedError(refs []NodeRef) error {
-	names := make([]string, 0, len(refs))
+func refusedError(rep StripReport) error {
+	return fmt.Errorf("strip: document not rewritten: objectNode with a guarded out-edge: [%s]; objectNode with no in-edge or no out-edge: [%s]",
+		names(rep.MalformedGuards), names(rep.Dangling))
+}
+
+func names(refs []NodeRef) string {
+	ns := make([]string, 0, len(refs))
 	for _, m := range refs {
-		names = append(names, m.UseCase+"/"+m.Node)
+		ns = append(ns, m.UseCase+"/"+m.Node)
 	}
-	return fmt.Errorf("strip: objectNode with a guarded out-edge, document not rewritten: %s", strings.Join(names, ", "))
+	return strings.Join(ns, ", ")
 }
 
 func walk(v any, uc string, rep *StripReport) {
@@ -247,9 +254,11 @@ func stripDiagram(uc string, d diagram, rep *StripReport) {
 			objIDs = append(objIDs, no.str("id"))
 		}
 	}
-	bad := guardedOutEdges(uc, objIDs, d.edges)
-	if len(bad) > 0 { // refuse before touching anything
-		rep.MalformedGuards = append(rep.MalformedGuards, bad...)
+	guarded := guardedOutEdges(uc, objIDs, d.edges)
+	dangling := danglingNodes(uc, objIDs, d.edges)
+	if len(guarded) > 0 || len(dangling) > 0 { // refuse before touching anything
+		rep.MalformedGuards = append(rep.MalformedGuards, guarded...)
+		rep.Dangling = append(rep.Dangling, dangling...)
 		return
 	}
 	edges := d.edges
@@ -272,6 +281,30 @@ func guardedOutEdges(uc string, objIDs []string, edges []any) []NodeRef {
 		}
 	}
 	return bad
+}
+
+// danglingNodes names the object nodes with no in-edge or no out-edge; a self-loop is neither.
+func danglingNodes(uc string, objIDs []string, edges []any) []NodeRef {
+	var bad []NodeRef
+	for _, id := range objIDs {
+		if in, out := hasInOut(id, edges); !in || !out {
+			bad = append(bad, NodeRef{uc, id})
+		}
+	}
+	return bad
+}
+
+// hasInOut reports whether id has an in-edge and an out-edge, ignoring self-loops.
+func hasInOut(id string, edges []any) (in, out bool) {
+	for _, e := range edges {
+		eo, ok := e.(*ordObj)
+		if !ok || eo.str("from") == eo.str("to") {
+			continue
+		}
+		in = in || eo.str("to") == id
+		out = out || eo.str("from") == id
+	}
+	return in, out
 }
 
 // rewire removes node id from the edge list: each in-edge is replaced, in place, by one copy per
@@ -319,12 +352,13 @@ func rewired(in *ordObj, outs []*ordObj, seen map[string]bool) []any {
 	return res
 }
 
-// survivingNodes drops the object nodes (recording them) and deletes inState and anchor from the rest.
+// survivingNodes drops the object nodes (recording them and counting their fields) and deletes inState and anchor from the rest.
 func survivingNodes(uc string, nodes []any, rep *StripReport) []any {
 	kept := []any{}
 	for _, n := range nodes {
 		if no, ok := isObjectNode(n); ok {
 			rep.ObjectNodes = append(rep.ObjectNodes, NodeRef{uc, no.str("id")})
+			rep.Fields += deleteFields(no, "inState", "anchor")
 			continue
 		}
 		if no, ok := n.(*ordObj); ok {

@@ -13,6 +13,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -60,37 +61,65 @@ func one(path string, write bool, out io.Writer) error {
 	}
 	stripped, rep, err := migrate.StripObservations(raw)
 	say(out, "%s", path)
+	if err != nil {
+		for _, n := range rep.MalformedGuards {
+			say(out, "  MALFORMED guarded out-edge: %s / %s", n.UseCase, n.Node)
+		}
+		for _, n := range rep.Dangling {
+			say(out, "  MALFORMED no in-edge or no out-edge: %s / %s", n.UseCase, n.Node)
+		}
+		return err
+	}
 	say(out, "  objectNodes deleted: %d", len(rep.ObjectNodes))
 	for _, n := range rep.ObjectNodes {
 		say(out, "    %s / %s", n.UseCase, n.Node)
 	}
 	say(out, "  inState/anchor fields deleted: %d", rep.Fields)
-	if err != nil {
-		for _, n := range rep.MalformedGuards {
-			say(out, "  MALFORMED guarded out-edge: %s / %s", n.UseCase, n.Node)
-		}
+	if err := reportLostOutcomes(out, stripped); err != nil {
 		return err
 	}
-	reportLostOutcomes(out, stripped)
 	if !write {
 		return nil
 	}
-	// The file exists (it was just read), so the mode below only applies if it vanished.
-	if err := os.WriteFile(path, stripped, 0o600); err != nil { //nolint:gosec // path is the operator's own command-line argument
+	if err := writeAtomic(path, stripped); err != nil {
 		return err
 	}
 	say(out, "  rewritten")
 	return nil
 }
 
+// writeAtomic replaces path with data: a temp file in the same directory, renamed over it, with
+// the existing file's mode.
+func writeAtomic(path string, data []byte) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".stripobs-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	_, werr := tmp.Write(data)
+	cerr := tmp.Close()
+	if err := errors.Join(werr, cerr, os.Chmod(name, info.Mode().Perm())); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	return nil
+}
+
 // reportLostOutcomes lists the UC-PATH-OUTCOME findings of the stripped document: the paths that
 // lost their only outcome (an objectNode) and now need a sendSignal to the actor.
-func reportLostOutcomes(out io.Writer, stripped []byte) {
+func reportLostOutcomes(out io.Writer, stripped []byte) error {
 	say(out, "  paths that lost their only outcome:")
 	findings, err := methodcheck.ValidateProjectJSON(stripped, methodcheck.ValidateOptions{})
 	if err != nil {
-		say(out, "    (not checked: %v)", err)
-		return
+		return fmt.Errorf("methodcheck refused the stripped document, not written: %w", err)
 	}
 	lost := 0
 	for _, f := range findings {
@@ -107,4 +136,5 @@ func reportLostOutcomes(out io.Writer, stripped []byte) {
 	if lost == 0 {
 		say(out, "    none")
 	}
+	return nil
 }

@@ -8,7 +8,7 @@
           {
             "useCase": {
               "id": "find-thing",
-              "name": "Find <thing> & show",
+              "name": "Find \u003cthing\u003e \u0026 show",
               "activity": {
                 "nodes": [
                   {

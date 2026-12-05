@@ -174,7 +174,34 @@ func TestStrip_Golden(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("golden mismatch:\n%s", got)
 	}
-	if !reflect.DeepEqual(rep.ObjectNodes, []NodeRef{{"find-thing", "found"}}) || rep.Fields != 3 {
+	if !bytes.Contains(got, []byte(`Find \u003cthing\u003e \u0026 show`)) {
+		t.Fatalf("HTML escapes were not kept as the codec writes them:\n%s", got)
+	}
+	if !reflect.DeepEqual(rep.ObjectNodes, []NodeRef{{"find-thing", "found"}}) || rep.Fields != 4 {
 		t.Fatalf("report = %+v", rep)
+	}
+}
+
+func TestStrip_DanglingObjectNodeIsRefused(t *testing.T) {
+	cases := map[string][]tEdge{
+		"no-in":     {{"obj", "b", "controlFlow", ""}},
+		"no-out":    {{"a", "obj", "controlFlow", ""}},
+		"self-loop": {{"a", "obj", "controlFlow", ""}, {"obj", "obj", "controlFlow", ""}},
+		"isolated":  {},
+	}
+	for name, edges := range cases {
+		t.Run(name, func(t *testing.T) {
+			in := doc(t, `[{"id":"a","kind":"action"},{"id":"obj","kind":"objectNode"},{"id":"b","kind":"action"}]`, edges)
+			out, rep, err := StripObservations(in)
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			if !reflect.DeepEqual(rep.Dangling, []NodeRef{{"uc1", "obj"}}) {
+				t.Fatalf("Dangling = %v", rep.Dangling)
+			}
+			if !bytes.Equal(out, in) {
+				t.Fatalf("a refused document must come back unchanged, got %s", out)
+			}
+		})
 	}
 }
