@@ -15,11 +15,11 @@ import (
 // (no composition root) with the harvested todoListAccess body: the chain builds and vets it, and the scenario host runs it against a real store, where RemoveTodo answers true only
 // if the threaded id is the recorded todo's.
 func TestArrangeRef_DiscardFirstScenarioRuns(t *testing.T) {
-	raw, err := Fixture(seedFixture)
+	raw, err := Fixture(arrangeRefFixture)
 	if err != nil {
 		t.Fatal(err)
 	}
-	harvest, err := FixtureImpl(seedFixture)
+	harvest, err := FixtureImpl(arrangeRefFixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestArrangeRef_DiscardFirstScenarioRuns(t *testing.T) {
 	dir := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
 	defer cancel()
-	if _, err := RunChainOn(ctx, seedFixture, withArrangeRefTarget(t, raw), dir, WithoutServerComposition(), WithImpl(fstest.MapFS{body: {Data: src}})); err != nil {
+	if _, err := RunChainOn(ctx, arrangeRefFixture, withArrangeRefTarget(t, raw), dir, WithoutServerComposition(), WithImpl(fstest.MapFS{body: {Data: src}})); err != nil {
 		t.Fatalf("RunChain: %v", err)
 	}
 	const name = "TestScenario_discard_a_todo_P1"

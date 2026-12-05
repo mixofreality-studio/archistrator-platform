@@ -16,6 +16,7 @@ import (
 // arrangeref_run_test.go (tag conformance) builds the app and runs the generated test.
 
 const (
+	arrangeRefFixture  = "todomvc"
 	arrangeRefPlan     = "todoListAccess"
 	arrangeRefScenario = "discard-a-todo-P1" // RemoveTodo is its step 1
 )
@@ -55,7 +56,7 @@ func withArrangeRefTarget(t *testing.T, raw []byte) []byte {
 }
 
 func TestArrangeRef_DiscardFirstScenarioIsAdmittedAndThreaded(t *testing.T) {
-	raw, err := Fixture(seedFixture)
+	raw, err := Fixture(arrangeRefFixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +70,7 @@ func TestArrangeRef_DiscardFirstScenarioIsAdmittedAndThreaded(t *testing.T) {
 			t.Errorf("%s: %s", f.RuleID, f.Message)
 		}
 	}
-	out, err := testgen.Generate(planned, testgen.Config{ModulePath: "example.com/conformance/" + seedFixture})
+	out, err := testgen.Generate(planned, testgen.Config{ModulePath: "example.com/conformance/" + arrangeRefFixture})
 	if err != nil {
 		t.Fatalf("testgen.Generate: %v", err)
 	}
