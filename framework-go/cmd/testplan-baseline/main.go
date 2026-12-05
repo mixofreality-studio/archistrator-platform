@@ -235,6 +235,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	entries, err := readList(*list)
+	if err == nil {
+		err = ensureDir(*trimDir)
+	}
 	if err != nil {
 		say(stderr, "%v", err)
 		return 1
@@ -254,6 +257,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		report(stdout, e.id, stripped)
 	}
 	return 0
+}
+
+// ensureDir creates the -trim directory before any row prints, so a missing one cannot cut the table short.
+func ensureDir(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	return os.MkdirAll(dir, 0o750)
 }
 
 // writeHalt writes a halt-marked run's document to dir/runNNN.json; it does nothing without -trim.
