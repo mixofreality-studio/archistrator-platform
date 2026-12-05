@@ -149,6 +149,13 @@ func buildBillingEngine(s *subject) enginebilling.BillingEngine {
 	})
 }
 
+// NewRealBillingEngine is the BillingEngine a scenario's setup calls: the instance NewBillingEngine wraps, without its fault
+// seam, so a failNext registered for the stimulus is never consumed by setup.
+func NewRealBillingEngine(t *testing.T, h *scenariohost.Host) enginebilling.BillingEngine {
+	t.Helper()
+	return buildBillingEngine(subjectFor(t, h))
+}
+
 // NewBillingEngine builds the real BillingEngine the scenario drives: the generated component over the
 // substrates the scenario host booted. A test's constructors share their components.
 func NewBillingEngine(t *testing.T, h *scenariohost.Host) enginebilling.BillingEngine {
@@ -188,6 +195,13 @@ func buildBillingManager(s *subject) managerbilling.BillingManager {
 		s.t.Cleanup(w.Stop)
 		return m
 	})
+}
+
+// NewRealBillingManager is the BillingManager a scenario's setup calls: the instance NewBillingManager wraps, without its fault
+// seam, so a failNext registered for the stimulus is never consumed by setup.
+func NewRealBillingManager(t *testing.T, h *scenariohost.Host) managerbilling.BillingManager {
+	t.Helper()
+	return buildBillingManager(subjectFor(t, h))
 }
 
 // NewBillingManager builds the real BillingManager the scenario drives: the generated component over the
@@ -241,6 +255,13 @@ func buildFulfillmentManager(s *subject) fulfillment.FulfillmentManager {
 		s.t.Cleanup(w.Stop)
 		return m
 	})
+}
+
+// NewRealFulfillmentManager is the FulfillmentManager a scenario's setup calls: the instance NewFulfillmentManager wraps, without its fault
+// seam, so a failNext registered for the stimulus is never consumed by setup.
+func NewRealFulfillmentManager(t *testing.T, h *scenariohost.Host) fulfillment.FulfillmentManager {
+	t.Helper()
+	return buildFulfillmentManager(subjectFor(t, h))
 }
 
 // NewFulfillmentManager builds the real FulfillmentManager the scenario drives: the generated component over the
@@ -308,6 +329,13 @@ func buildLedgerStateAccess(s *subject) ledgerstate.LedgerStateAccess {
 	})
 }
 
+// NewRealLedgerStateAccess is the LedgerStateAccess a scenario's setup calls: the instance NewLedgerStateAccess wraps, without its fault
+// seam, so a failNext registered for the stimulus is never consumed by setup.
+func NewRealLedgerStateAccess(t *testing.T, h *scenariohost.Host) ledgerstate.LedgerStateAccess {
+	t.Helper()
+	return buildLedgerStateAccess(subjectFor(t, h))
+}
+
 // NewLedgerStateAccess builds the real LedgerStateAccess the scenario drives: the generated component over the
 // substrates the scenario host booted. A test's constructors share their components.
 // The instance fails the operations the scenario registered with failNext.
@@ -361,6 +389,13 @@ func buildOrderManager(s *subject) order.OrderManager {
 	})
 }
 
+// NewRealOrderManager is the OrderManager a scenario's setup calls: the instance NewOrderManager wraps, without its fault
+// seam, so a failNext registered for the stimulus is never consumed by setup.
+func NewRealOrderManager(t *testing.T, h *scenariohost.Host) order.OrderManager {
+	t.Helper()
+	return buildOrderManager(subjectFor(t, h))
+}
+
 // NewOrderManager builds the real OrderManager the scenario drives: the generated component over the
 // substrates the scenario host booted. A test's constructors share their components.
 // The instance fails the operations the scenario registered with failNext.
@@ -410,6 +445,13 @@ func buildOrderStateAccess(s *subject) orderstate.Access {
 	return memoize(s, "orderStateAccess", func() orderstate.Access {
 		return orderstate.NewMemoryAccess()
 	})
+}
+
+// NewRealAccess is the Access a scenario's setup calls: the instance NewAccess wraps, without its fault
+// seam, so a failNext registered for the stimulus is never consumed by setup.
+func NewRealAccess(t *testing.T, h *scenariohost.Host) orderstate.Access {
+	t.Helper()
+	return buildOrderStateAccess(subjectFor(t, h))
 }
 
 // NewAccess builds the real Access the scenario drives: the generated component over the
@@ -555,6 +597,13 @@ func buildPricingEngine(s *subject) pricing.PricingEngine {
 	return memoize(s, "pricingEngine", func() pricing.PricingEngine {
 		return pricing.NewPricingEngine()
 	})
+}
+
+// NewRealPricingEngine is the PricingEngine a scenario's setup calls: the instance NewPricingEngine wraps, without its fault
+// seam, so a failNext registered for the stimulus is never consumed by setup.
+func NewRealPricingEngine(t *testing.T, h *scenariohost.Host) pricing.PricingEngine {
+	t.Helper()
+	return buildPricingEngine(subjectFor(t, h))
 }
 
 // NewPricingEngine builds the real PricingEngine the scenario drives: the generated component over the

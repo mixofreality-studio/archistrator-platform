@@ -32,7 +32,7 @@ func TestArrange_ManagerCallRunsAsItsPrincipal(t *testing.T) {
 	})
 	src := string(out.Generated[billingGen])
 	requireContains(t, "billing scenarios", src,
-		`scenariocompose.NewOrderManager(t, h).GetOrder(h.ManagerContextAs(t, principal("customer")), in.OrderId)`,
+		`scenariocompose.NewRealOrderManager(t, h).GetOrder(h.ManagerContextAs(t, principal("customer")), in.OrderId)`,
 		"func principal(", // usesAs: the helper and the table are emitted
 	)
 }
@@ -42,7 +42,7 @@ func TestArrange_ManagerCallWithoutAsRunsAnonymously(t *testing.T) {
 		planBindingNoT(doc, "billingManager", "process-order-P2")["arrange"] = []any{arrangeCall("orderManager", "GetOrder", "", getOrderInputs())}
 	})
 	src := string(out.Generated[billingGen])
-	if !strings.Contains(src, "NewOrderManager(t, h).GetOrder(h.ManagerContext(t), in.OrderId)") {
+	if !strings.Contains(src, "NewRealOrderManager(t, h).GetOrder(h.ManagerContext(t), in.OrderId)") {
 		t.Errorf("a call that names no principal is anonymous:\n%s", src)
 	}
 }
@@ -92,7 +92,7 @@ func TestArrange_MachineClientRunsAsThatPrincipal(t *testing.T) {
 	}
 	requireContains(t, "tools scenarios", string(out.Generated[toolsGen]),
 		`app := h.LaunchDevstack(t, "", principal("customer"))`,
-		`scenariocompose.NewOrderManager(t, h).GetOrder(h.ManagerContextAs(t, principal("customer")), in.OrderId)`,
+		`scenariocompose.NewRealOrderManager(t, h).GetOrder(h.ManagerContextAs(t, principal("customer")), in.OrderId)`,
 	)
 }
 

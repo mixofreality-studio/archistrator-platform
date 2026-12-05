@@ -700,6 +700,13 @@ func dependsOn(c *projectmodel.Contract, key string) bool {
 // emitConstructor renders the exported New<Iface>: the memoized instance, in its fault wrapper
 // when the component has a fault seam (see faultable).
 func (g *scenarioGen) emitConstructor(comp scenarioComp) {
+	// NewReal<Iface> is the same memoized component with no fault seam: what a scenario's setup
+	// (its arrange contract calls) runs on, so a registered failNext is consumed by the stimulus only.
+	fmt.Fprintf(&g.body, "// NewReal%s is the %s a scenario's setup calls: the instance New%s wraps, without its fault\n", comp.iface, comp.iface, comp.iface)
+	g.body.WriteString("// seam, so a failNext registered for the stimulus is never consumed by setup.\n")
+	fmt.Fprintf(&g.body, "func NewReal%s(t *testing.T, h *scenariohost.Host) %s.%s {\n", comp.iface, comp.alias, comp.iface)
+	fmt.Fprintf(&g.body, "\tt.Helper()\n\treturn %s(subjectFor(t, h))\n}\n\n", buildFuncName(comp.key))
+
 	fmt.Fprintf(&g.body, "// New%s builds the real %s the scenario drives: the generated component over the\n", comp.iface, comp.iface)
 	g.body.WriteString("// substrates the scenario host booted. A test's constructors share their components.\n")
 	if g.faultable(comp) {

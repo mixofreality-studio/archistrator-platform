@@ -115,15 +115,28 @@ func (g *goEmit) arrangeRefProblem(plan componentPlan, arrange []methodcheck.Arr
 	return ""
 }
 
-// realSubjectVar is the variable holding plan's REAL subject. The scenario's `subject` is that value
-// run through nullSubject<Iface>, so a null-subject run replaces the stimulus operations; setup is a
-// real contract call and must never meet the null, so an arrange call on the plan's own component is
+// realSubjectVar is the variable holding plan's REAL component (scenariocompose.NewReal<Iface>: no
+// fault seam). The scenario's `subject` is the fault-seamed component run through nullSubject<Iface>,
+// so a null-subject run replaces the stimulus operations and a failNext fires on the stimulus; setup is
+// a real contract call and must never meet either, so an arrange call on the plan's own component is
 // made on this variable and never on `subject`.
 func realSubjectVar(plan componentPlan) string { return "real" + ifaceName(plan) }
 
+// arrangesOwn reports a binding whose setup calls the plan's own component, which then needs
+// realSubjectVar declared (Go refuses an unused variable).
+func (g *goEmit) arrangesOwn(plan componentPlan, bs boundScenario) bool {
+	for _, a := range bs.Binding.Arrange {
+		if c, ok := a.(methodcheck.ContractCall); ok && sameComponent(plan, c.Component) {
+			return true
+		}
+	}
+	return false
+}
+
 // arrangeTarget is the component an arrange call is made on and the expression calling it: the plan's
-// real subject (realSubjectVar) when it is the plan's own, the generated compose package's
-// constructor otherwise. Both are real constructors; neither is the null wrapper.
+// real subject (realSubjectVar) when it is the plan's own, the generated compose package's NewReal
+// constructor otherwise. Setup is real in both runtimes: neither the null wrapper nor the fault seam
+// applies to it, so a failNext is consumed only by the stimulus.
 func (g *goEmit) arrangeTarget(plan componentPlan, component string) (target, string, error) {
 	if sameComponent(plan, component) {
 		if g.tools {
@@ -135,7 +148,7 @@ func (g *goEmit) arrangeTarget(plan componentPlan, component string) (target, st
 	if err != nil {
 		return target{}, "", err
 	}
-	return tgt, tgt.construct(), nil
+	return tgt, tgt.constructReal(), nil
 }
 
 // arrangeContractCall calls a contract operation to build up state, as the plan principal the call

@@ -42,7 +42,7 @@ func TestNull_EmitsTestMainSwitch(t *testing.T) {
 	if strings.Contains(scenarios, "func TestMain") {
 		t.Errorf("the scenarios file must leave TestMain to the null file:\n%s", scenarios)
 	}
-	if !strings.Contains(scenarios, "var subject billing.BillingManager = nullSubjectBillingManager(realBillingManager)") {
+	if !strings.Contains(scenarios, "subject = nullSubjectBillingManager(subject)") {
 		t.Errorf("the scenarios file must route its subject through the null switch:\n%s", scenarios)
 	}
 }
@@ -191,6 +191,7 @@ func (s *subject) GetInvoice(fwm.Context, string) (billing.Invoice, error) {
 }
 
 func NewBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManager { return &subject{} }
+func NewRealBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManager { return &subject{} }
 
 type nullBilling struct {
 	inner billing.BillingManager
@@ -285,10 +286,11 @@ func TestNull_ArrangeUsesRealConstructor(t *testing.T) {
 	})
 	src := string(out.Generated[billingGen])
 	for _, want := range []string{
-		"var realBillingManager billing.BillingManager = scenariocompose.NewBillingManager(",
-		"var subject billing.BillingManager = nullSubjectBillingManager(realBillingManager)",
+		"var realBillingManager billing.BillingManager = scenariocompose.NewRealBillingManager(t, h)",
+		"var subject billing.BillingManager = scenariocompose.NewBillingManager(t, h)",
+		"subject = nullSubjectBillingManager(subject)",
 		"realBillingManager.RecordPayment(h.ManagerContextAs(t, principal(\"customer\")), ",
-		"scenariocompose.NewOrderManager(t, h).GetOrder(",
+		"scenariocompose.NewRealOrderManager(t, h).GetOrder(",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("missing %q in\n%s", want, src)

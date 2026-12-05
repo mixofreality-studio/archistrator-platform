@@ -130,3 +130,32 @@ func TestComposegen_ArrangeRouteBypassesNull(t *testing.T) {
 		t.Fatalf("GET the arrange route with the op nulled = %d %q, want the real operation's answer", code, body)
 	}
 }
+
+// Setup is real in both runtimes: a failNext is consumed by the stimulus only. The stub scenario host
+// answers every /faults/take with a registered fault; the normal route (the stimulus) fails with its
+// code while the arrange route (setup) runs the real operation and succeeds.
+func TestComposegen_ArrangeRouteIsNotFaulted(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and boots a sandbox binary")
+	}
+	dir := buildSurfacesSandbox(t)
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/faults/take" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"errorCode":"NotFound"}`))
+	}))
+	t.Cleanup(host.Close)
+	base := bootSandbox(t, dir, "APP_DEV_PRINCIPAL=dev-user", "APP_SCENARIOHOST_URL="+host.URL)
+
+	code, body := get(t, base+composegen.ArrangeContractPrefix+"/api/v1/list/greet")
+	if code != http.StatusOK || !strings.Contains(body, "hello dev-user") {
+		t.Fatalf("GET the arrange route with a fault registered = %d %q, want the real operation's answer", code, body)
+	}
+	code, body = get(t, base+"/api/v1/list/greet")
+	if code == http.StatusOK || !strings.Contains(body, "scenario fault: NotFound") {
+		t.Fatalf("GET the stimulus route with a fault registered = %d %q, want the registered fault", code, body)
+	}
+}

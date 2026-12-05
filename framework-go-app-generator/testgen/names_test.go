@@ -74,8 +74,8 @@ func TestGenerate_SharedPackageInfixesTheInterface(t *testing.T) {
 		"func TestScenario_OrderManager_process_order_P2(t *testing.T) {",
 		"type inputBillingManagerProcessOrderP2S1 struct {",
 		"type inputOrderManagerProcessOrderP2S1 struct {",
-		"var realBillingManager billing.BillingManager = scenariocompose.NewBillingManager(t, h)",
-		"var realOrderManager billing.OrderManager = scenariocompose.NewOrderManager(t, h)",
+		"var subject billing.BillingManager = scenariocompose.NewBillingManager(t, h)",
+		"var subject billing.OrderManager = scenariocompose.NewOrderManager(t, h)",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("shared generated file lacks %q:\n%s", want, src)

@@ -236,6 +236,12 @@ func (t target) construct() string {
 	return scenarioComposeName + ".New" + t.iface + "(t, h)"
 }
 
+// constructReal is the expression building the target for setup: the same component without the fault
+// seam (scenariocompose's NewReal<Iface>), so only the stimulus consumes a failNext.
+func (t target) constructReal() string {
+	return scenarioComposeName + ".NewReal" + t.iface + "(t, h)"
+}
+
 // targetFor resolves a probe's or an arrange call's component to its contract, importing its package.
 func (g *goEmit) targetFor(component string) (target, error) {
 	key, sc, ok := g.findContract(component)
@@ -421,8 +427,11 @@ func (g *goEmit) emitScenario(plan componentPlan, bs boundScenario) {
 		fmt.Fprintf(&g.body, "\t\tt.Skip(%q)\n", bs.Binding.Skip.Reason+" (until "+bs.Binding.Skip.Until+")")
 	default:
 		g.imports[g.cfg.ModulePath+"/"+scenarioComposeDir] = true
-		fmt.Fprintf(&g.body, "\t\tvar %s %s = %s // setup (arrange) runs on this real subject, never on the null\n", realSubjectVar(plan), g.subjectType(plan), g.ownTarget(plan).construct())
-		fmt.Fprintf(&g.body, "\t\tvar subject %s = %s(%s) // the null-subject run (AIARCH_NULL_OPS) swaps the stimulus subject here\n", g.subjectType(plan), nullSubjectFunc(plan), realSubjectVar(plan))
+		if g.arrangesOwn(plan, bs) {
+			fmt.Fprintf(&g.body, "\t\tvar %s %s = %s // setup runs on the real component: no null, no fault seam\n", realSubjectVar(plan), g.subjectType(plan), g.ownTarget(plan).constructReal())
+		}
+		fmt.Fprintf(&g.body, "\t\tvar subject %s = %s\n", g.subjectType(plan), g.ownTarget(plan).construct())
+		fmt.Fprintf(&g.body, "\t\tsubject = %s(subject) // the null-subject run (AIARCH_NULL_OPS) swaps the stimulus subject here\n", nullSubjectFunc(plan))
 		if len(bs.Steps) == 0 {
 			g.body.WriteString("\t\t_ = subject // the binding carries no steps\n")
 		}

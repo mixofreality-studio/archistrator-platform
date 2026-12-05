@@ -49,7 +49,7 @@ func TestGo_NoHooksFileEmitted(t *testing.T) {
 	src := string(out.Generated[billingGen])
 	for _, want := range []string{
 		// the subject and the replay registration come from the generated scenariocompose package
-		"var realBillingManager billing.BillingManager = scenariocompose.NewBillingManager(t, h)",
+		"var subject billing.BillingManager = scenariocompose.NewBillingManager(t, h)",
 		"\"example.com/app/server/internal/scenariocompose\"",
 	} {
 		if !strings.Contains(src, want) {
@@ -199,7 +199,7 @@ func TestGo_ArrangeExhaustive(t *testing.T) {
 	out := generateMutated(t, arrangeAllKinds)
 	src := string(out.Generated[billingGen])
 	want := []string{
-		"scenariocompose.NewOrderManager(t, h).GetOrder(h.ManagerContextAs(t, principal(\"customer\")), in.OrderId)",
+		"scenariocompose.NewRealOrderManager(t, h).GetOrder(h.ManagerContextAs(t, principal(\"customer\")), in.OrderId)",
 		"expect(t, \"process-order-P2 arrange 1\", 0, aout, aerr,",
 		"h.AdvanceClock(t, time.Duration(3600000000000))",
 		"h.FailNext(t, \"orderManager\", \"PlaceOrder\", \"Down\")",
@@ -318,6 +318,10 @@ func NewBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManage
 	return &subject{null: mode == "null", blocking: mode == "blocking", hung: mode == "hung"}
 }
 
+func NewRealBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManager {
+	return NewBillingManager(t, h)
+}
+
 func NullBillingManager(inner billing.BillingManager, ops ...string) billing.BillingManager { return inner }
 
 func Workflows() scenariohost.Workflows { return scenariohost.Workflows{} }
@@ -412,6 +416,8 @@ import (
 
 func NewBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManager { return nil }
 func NewOrderManager(t *testing.T, h *scenariohost.Host) order.OrderManager       { return nil }
+func NewRealBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManager { return nil }
+func NewRealOrderManager(t *testing.T, h *scenariohost.Host) order.OrderManager       { return nil }
 
 func NullBillingManager(inner billing.BillingManager, ops ...string) billing.BillingManager {
 	return inner

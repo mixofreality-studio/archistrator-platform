@@ -329,6 +329,7 @@ import (
 )
 
 func NewListManager(t *testing.T, h *scenariohost.Host) list.ListManager { return nil }
+func NewRealListManager(t *testing.T, h *scenariohost.Host) list.ListManager { return nil }
 `
 
 // The generated acceptance Go type-checks against the real scenario host (sessions, the launch and

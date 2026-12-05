@@ -31,7 +31,7 @@ import (
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/utilities/security"
 )
 
-type Host struct{}
+type Host struct{ faults map[string]string }
 type Principal struct {
 	Subject    string
 	Roles      []string
@@ -94,7 +94,19 @@ func (p ProbeCalls) ManagerContextAs(t *testing.T, pr Principal) fwm.Context {
 	return fwm.Context{Context: p.PrincipalContext(t, pr)}
 }
 func (h *Host) AdvanceClock(t *testing.T, d time.Duration) {}
-func (h *Host) FailNext(t *testing.T, component, op, errorCode string) {}
+func (h *Host) FailNext(t *testing.T, component, op, errorCode string) {
+	if h.faults == nil {
+		h.faults = map[string]string{}
+	}
+	h.faults[component+"."+op] = errorCode
+}
+
+// TakeFault mirrors the real host's: a registered fault is consumed by the first call that asks.
+func (h *Host) TakeFault(component, op string) (string, bool) {
+	code, ok := h.faults[component+"."+op]
+	delete(h.faults, component+"."+op)
+	return code, ok
+}
 `
 
 // moduleOpts shapes the throwaway module.
