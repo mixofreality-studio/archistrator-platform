@@ -16,8 +16,10 @@ import (
 
 // Witness is a deterministic plan of contract contractKey: a TestPlanRecord that fills every hole of its
 // form (Form) by the SPEC §12 gate 1 rules, valid against FormSchema. It proves the design admits a legal
-// plan before any agent is dispatched. It gates on Unsatisfiable: a contract with a gap has no plan, and
-// the error is ErrUnsatisfiable naming the gaps.
+// plan before any agent is dispatched. It gates on Unsatisfiable: a contract with any finding has no plan,
+// and the error is ErrUnsatisfiable naming the findings. It judges the plan now, not the contract record's
+// prediction: a read only drawn (not yet declared) cannot be called, and a browser surface's replies need
+// its UI design (UIDesignScope).
 //   - A Precondition takes its first satisfiable mint option (no cycle on its branch, every nested
 //     Precondition satisfiable: mintSatisfiable); an effect takes, of the probes it can fill, the one its
 //     variant picks (the first, for variant 0); a call runs as the first principal; the free setup and
@@ -36,12 +38,12 @@ import (
 //
 // Any other error is Form's, or an engine defect (a hole Unsatisfiable said could be filled).
 func Witness(p methodcheck.Project, contractKey string) (TestPlanRecord, error) {
-	gaps, r, err := analyze(p, contractKey)
+	fs, r, err := analyze(p, contractKey, true)
 	if err != nil {
 		return TestPlanRecord{}, err
 	}
-	if len(gaps) > 0 {
-		return TestPlanRecord{}, ErrUnsatisfiable{Gaps: gaps}
+	if len(fs) > 0 {
+		return TestPlanRecord{}, ErrUnsatisfiable{Findings: fs}
 	}
 	return r, nil
 }
@@ -58,7 +60,7 @@ func (e ErrNoCanonicalValue) Error() string {
 	return fmt.Sprintf("testplan: no canonical value for hole %s: %s %s", e.Hole, e.Keyword, e.Detail)
 }
 
-// buildWitness fills the form of u's contract. u has no design gap.
+// buildWitness fills the form of u's contract. u has no finding.
 func buildWitness(u unsat) (TestPlanRecord, error) {
 	f, err := Form(u.s.p, u.key)
 	if err != nil {

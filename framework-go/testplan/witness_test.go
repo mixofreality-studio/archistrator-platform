@@ -25,6 +25,7 @@ var gapKits = map[string]string{
 	"bus_longpoll_declared.json":      "messageBus.Publish has only a blocking long poll to observe it (OBS-E) and no result or error (DISC-E)",
 	"mint_cycle.json":                 "ApplyTag has no read to observe it (OBS-E); its TagId mint options include a cycle (CreateTag ↔ CreateGroup), exercised by TestUnsatisfiable_PreconditionIsExistsOverOptions",
 	"cross_manager_precondition.json": "approvalManager's ReportId is minted only off its Surface (PRE-E: a Precondition with no mint option)",
+	"reads_without_writer.json":       "the catalog's reads are asserted and nothing on its surface writes it (PRE-E: no writer)",
 }
 
 // witnessFixtures is todomvc, greenfield and every kit, by name.
@@ -57,16 +58,16 @@ func TestWitness_ExistsForSatisfiableFixtures(t *testing.T) {
 		_, isGapKit := gapKits[name]
 		kitGaps := 0
 		for _, key := range sortedKeys(p.ServiceContracts) {
-			gaps := Unsatisfiable(p, key)
+			gaps := Unsatisfiable(p, ContractScope{Contract: key})
 			kitGaps += len(gaps)
 			if len(gaps) > 0 {
 				if !isGapKit {
-					t.Errorf("%s/%s: Unsatisfiable = %s; want none (a satisfiable fixture)", name, key, renderGaps(gaps))
+					t.Errorf("%s/%s: Unsatisfiable = %s; want none (a satisfiable fixture)", name, key, renderFindings(gaps))
 				}
-				// The converse: Witness gates on the gaps and names exactly them.
+				// The converse: Witness gates on the findings and names every one of them.
 				var unsat ErrUnsatisfiable
-				if _, err := Witness(p, key); !errors.As(err, &unsat) || !reflect.DeepEqual(unsat.Gaps, gaps) {
-					t.Errorf("%s/%s: Witness error = %v, want ErrUnsatisfiable with %s", name, key, err, renderGaps(gaps))
+				if _, err := Witness(p, key); !errors.As(err, &unsat) || !containsFindings(unsat.Findings, gaps) {
+					t.Errorf("%s/%s: Witness error = %v, want ErrUnsatisfiable with %s", name, key, err, renderFindings(gaps))
 				}
 				continue
 			}
@@ -168,7 +169,7 @@ func TestWitness_SeparatePairsGetDistinctValues(t *testing.T) {
 	for _, name := range sortedKeys(fx) {
 		p := fx[name]
 		for _, key := range sortedKeys(p.ServiceContracts) {
-			if len(Unsatisfiable(p, key)) > 0 {
+			if len(Unsatisfiable(p, ContractScope{Contract: key})) > 0 {
 				continue
 			}
 			var seps []Separate
@@ -273,28 +274,29 @@ func blankStrings(t *testing.T, raw []byte) []byte {
 func TestUnsatisfiable_BusLongPollOnly(t *testing.T) {
 	// bus_longpoll, declared: order-manager publishes on the message bus, whose only read is the blocking
 	// long poll Subscribe. Publish is a Writes op of a stateful Utility that no non-blocking read observes
-	// (OBS-E), and with no result and no error nothing can kill it (DISC-E).
+	// (OBS-E), and with no result and no error nothing can kill it (DISC-E). The detailed design of
+	// messageBus owns both.
 	p := loadKit(t, "bus_longpoll_declared.json")
-	got := Unsatisfiable(p, "messageBus")
-	at := StepRef{Scenario: "place-order-P1", Seq: 1}
-	want := []Gap{
-		{Family: OBSE, Obligation: ObserveEffect{At: at}},
-		{Family: DISCE, Obligation: Kill{Op: "Publish"}},
+	got := Unsatisfiable(p, ContractScope{Contract: "messageBus"})
+	at := ContractLocus{Contract: "messageBus", Op: "Publish"}
+	if len(got) != 2 {
+		t.Fatalf("Unsatisfiable = %s, want OBS-E and DISC-E on Publish", renderFindings(got))
 	}
-	if len(got) != len(want) {
-		t.Fatalf("Unsatisfiable = %s, want %v", renderGaps(got), want)
-	}
-	for i := range want {
-		if got[i].Family != want[i].Family || !reflect.DeepEqual(got[i].Obligation, want[i].Obligation) || got[i].Why == "" {
-			t.Fatalf("gap %d = %+v, want %+v with a reason", i, got[i], want[i])
+	for i, want := range []struct {
+		fam  Family
+		code string
+	}{{OBSE, CodeObsNoReader}, {DISCE, CodeDiscNoKill}} {
+		if got[i].Family != want.fam || got[i].Code != want.code || got[i].At() != Locus(at) ||
+			got[i].Owner() != Owner(DetailedDesign{Component: "messageBus"}) || got[i].Message() == "" {
+			t.Fatalf("finding %d = %s, want %s %s at %+v owned by DetailedDesign{messageBus}", i, renderFindings(got[i:i+1]), want.fam, want.code, at)
 		}
 	}
 	if _, err := Witness(p, "messageBus"); err == nil {
 		t.Fatal("Witness(messageBus) succeeded on an unsatisfiable contract")
 	}
 	// The manager that publishes is satisfiable: its own read observes its write.
-	if gaps := Unsatisfiable(p, "orderManager"); len(gaps) != 0 {
-		t.Fatalf("Unsatisfiable(orderManager) = %s, want none", renderGaps(gaps))
+	if gaps := Unsatisfiable(p, ContractScope{Contract: "orderManager"}); len(gaps) != 0 {
+		t.Fatalf("Unsatisfiable(orderManager) = %s, want none", renderFindings(gaps))
 	}
 }
 
@@ -328,12 +330,12 @@ func TestUnsatisfiable_PreconditionIsExistsOverOptions(t *testing.T) {
 		})
 		return p
 	}
-	if gaps := Unsatisfiable(loadKit(t, "mint_cycle.json"), "tagManager"); slices.ContainsFunc(gaps, func(g Gap) bool { return g.Family == PREE }) {
-		t.Fatalf("mint_cycle: Unsatisfiable = %s, want no PRE-E (CopyTag is acyclic)", renderGaps(gaps))
+	if gaps := Unsatisfiable(loadKit(t, "mint_cycle.json"), ContractScope{Contract: "tagManager"}); slices.ContainsFunc(gaps, func(g Finding) bool { return g.Family == PREE }) {
+		t.Fatalf("mint_cycle: Unsatisfiable = %s, want no PRE-E (CopyTag is acyclic)", renderFindings(gaps))
 	}
 	p := withRead()
-	if gaps := Unsatisfiable(p, "tagManager"); len(gaps) != 0 {
-		t.Fatalf("mint_cycle + a read: Unsatisfiable = %s, want none", renderGaps(gaps))
+	if gaps := Unsatisfiable(p, ContractScope{Contract: "tagManager"}); len(gaps) != 0 {
+		t.Fatalf("mint_cycle + a read: Unsatisfiable = %s, want none", renderFindings(gaps))
 	}
 	r, err := Witness(p, "tagManager")
 	if err != nil {
@@ -349,17 +351,16 @@ func TestUnsatisfiable_PreconditionIsExistsOverOptions(t *testing.T) {
 	editOps(cyclic, "tagManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
 		return slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.Name == "CopyTag" })
 	})
-	gaps := Unsatisfiable(cyclic, "tagManager")
-	if len(gaps) != 1 || gaps[0].Family != PREE || !strings.Contains(gaps[0].Why, "cyclic mint chain TagId → GroupId → TagId") {
-		t.Fatalf("mint_cycle without CopyTag: Unsatisfiable = %s, want one PRE-E naming the cycle", renderGaps(gaps))
+	gaps := Unsatisfiable(cyclic, ContractScope{Contract: "tagManager"})
+	if len(gaps) != 1 || gaps[0].Family != PREE || !strings.Contains(gaps[0].Message(), "cyclic mint chain TagId → GroupId → TagId") {
+		t.Fatalf("mint_cycle without CopyTag: Unsatisfiable = %s, want one PRE-E naming the cycle", renderFindings(gaps))
 	}
 
 	// cross_manager_precondition: approvalManager takes a ReportId that only report-manager, off its
 	// Surface, mints. The Precondition has no mint option.
-	none := Unsatisfiable(loadKit(t, "cross_manager_precondition.json"), "approvalManager")
-	want := Precondition{At: StepRef{Scenario: "approve-P1", Seq: 1}, Param: "reportId", Def: "ReportId"}
-	if len(none) != 1 || none[0].Family != PREE || !reflect.DeepEqual(none[0].Obligation, want) {
-		t.Fatalf("cross_manager_precondition: Unsatisfiable = %s, want one PRE-E on %+v", renderGaps(none), want)
+	none := Unsatisfiable(loadKit(t, "cross_manager_precondition.json"), ContractScope{Contract: "approvalManager"})
+	if len(none) != 1 || none[0].Family != PREE || none[0].Code != CodePreNoMint || !strings.Contains(none[0].Message(), "ReportId") {
+		t.Fatalf("cross_manager_precondition: Unsatisfiable = %s, want one PRE-E on ReportId", renderFindings(none))
 	}
 }
 
@@ -368,15 +369,16 @@ func TestUnsatisfiable_PreconditionIsExistsOverOptions(t *testing.T) {
 func TestUnsatisfiable_KillNeedsADecidableAssertion(t *testing.T) {
 	p := loadKit(t, "engine_zero_refusal.json")
 	setOp(p, "policyEngine", "Evaluate", `{"type":"object"}`, false)
-	gaps := Unsatisfiable(p, "policyEngine")
-	if !slices.ContainsFunc(gaps, func(g Gap) bool { return g.Family == DISCE && g.Obligation == Obligation(Kill{Op: "Evaluate"}) }) {
-		t.Fatalf("bare object, no error: Unsatisfiable = %s, want DISC-E Kill{Evaluate}", renderGaps(gaps))
+	evaluate := Locus(ContractLocus{Contract: "policyEngine", Op: "Evaluate"})
+	gaps := Unsatisfiable(p, ContractScope{Contract: "policyEngine"})
+	if !slices.ContainsFunc(gaps, func(g Finding) bool { return g.Family == DISCE && g.Code == CodeDiscNoOutcome && g.At() == evaluate }) {
+		t.Fatalf("bare object, no error: Unsatisfiable = %s, want DISC-E no-outcome on Evaluate", renderFindings(gaps))
 	}
 	// A result the null satisfies decidably ({permitted:false} required, the only value) kills nothing.
 	p = loadKit(t, "engine_zero_refusal.json")
 	setOp(p, "policyEngine", "Evaluate", `{"type":"object","required":["permitted"],"properties":{"permitted":{"type":"boolean","enum":[false]}}}`, false)
-	if gaps := Unsatisfiable(p, "policyEngine"); !slices.ContainsFunc(gaps, func(g Gap) bool { return g.Obligation == Obligation(Kill{Op: "Evaluate"}) }) {
-		t.Fatalf("zero-only result: Unsatisfiable = %s, want DISC-E Kill{Evaluate}", renderGaps(gaps))
+	if gaps := Unsatisfiable(p, ContractScope{Contract: "policyEngine"}); !slices.ContainsFunc(gaps, func(g Finding) bool { return g.Code == CodeDiscNoKill && g.At() == evaluate }) {
+		t.Fatalf("zero-only result: Unsatisfiable = %s, want DISC-E no-kill on Evaluate", renderFindings(gaps))
 	}
 }
 
@@ -450,8 +452,8 @@ func stepKills(sc methodcheck.ServiceContract, op methodcheck.ContractOperation,
 func TestWitness_SeparateFallsBackToFails(t *testing.T) {
 	p := loadKit(t, "engine_zero_refusal.json")
 	setOp(p, "policyEngine", "Evaluate", `{"type":"object","properties":{"permitted":{"const":true}}}`, true)
-	if gaps := Unsatisfiable(p, "policyEngine"); len(gaps) != 0 {
-		t.Fatalf("const result with an error: Unsatisfiable = %s, want none", renderGaps(gaps))
+	if gaps := Unsatisfiable(p, ContractScope{Contract: "policyEngine"}); len(gaps) != 0 {
+		t.Fatalf("const result with an error: Unsatisfiable = %s, want none", renderFindings(gaps))
 	}
 	r, err := Witness(p, "policyEngine")
 	if err != nil {
@@ -472,23 +474,17 @@ func TestUnsatisfiable_ReplyGaps(t *testing.T) {
 	t.Run("browser surface without a UI design", func(t *testing.T) {
 		p := loadKit(t, "browser_surface.json")
 		p.PhaseArtifacts.UIDesign = nil
-		gaps := Unsatisfiable(p, "webApp")
-		if len(gaps) == 0 || !slices.ContainsFunc(gaps, func(g Gap) bool {
-			_, isReply := g.Obligation.(ObserveReply)
-			return g.Family == OBSE && isReply
-		}) {
-			t.Fatalf("Unsatisfiable(webApp) = %s, want OBS-E on its replies", renderGaps(gaps))
+		gaps := Unsatisfiable(p, UIDesignScope{Surface: "webApp"})
+		if len(gaps) == 0 || !slices.ContainsFunc(gaps, func(g Finding) bool { return g.Family == OBSE && g.Code == CodeObsNoUIEntry }) {
+			t.Fatalf("Unsatisfiable(webApp) = %s, want OBS-E on its replies", renderFindings(gaps))
 		}
 	})
 	t.Run("machine reply with neither result nor error", func(t *testing.T) {
 		p := loadKit(t, "browser_surface.json")
 		setOp(p, "webApi", "CreateRequest", ``, false)
-		gaps := Unsatisfiable(p, "webApi")
-		if !slices.ContainsFunc(gaps, func(g Gap) bool {
-			r, isReply := g.Obligation.(ObserveReply)
-			return g.Family == OBSE && isReply && r.Surface == Machine
-		}) {
-			t.Fatalf("Unsatisfiable(webApi) = %s, want OBS-E on the machine reply", renderGaps(gaps))
+		gaps := Unsatisfiable(p, ContractScope{Contract: "webApi"})
+		if !slices.ContainsFunc(gaps, func(g Finding) bool { return g.Family == OBSE && g.Code == CodeObsReplyUnstated }) {
+			t.Fatalf("Unsatisfiable(webApi) = %s, want OBS-E on the machine reply", renderFindings(gaps))
 		}
 	})
 }
@@ -499,18 +495,18 @@ func TestUnsatisfiable_ReplyGaps(t *testing.T) {
 // result is there to assert.
 func TestUnsatisfiable_SeparateNeedsAVaryingAssertion(t *testing.T) {
 	p := loadKit(t, "engine_zero_refusal.json")
-	if gaps := Unsatisfiable(p, "policyEngine"); len(gaps) != 0 {
-		t.Fatalf("boolean result: Unsatisfiable = %s, want none", renderGaps(gaps))
+	if gaps := Unsatisfiable(p, ContractScope{Contract: "policyEngine"}); len(gaps) != 0 {
+		t.Fatalf("boolean result: Unsatisfiable = %s, want none", renderFindings(gaps))
 	}
 	sc := p.ServiceContracts["policyEngine"]
 	ops := slices.Clone(sc.Interface.Operations)
 	ops[0].Result = json.RawMessage(`{"type":"object","properties":{"permitted":{"const":true}}}`)
 	sc.Interface.Operations = ops
 	p.ServiceContracts["policyEngine"] = sc
-	got := Unsatisfiable(p, "policyEngine")
-	want := Separate{A: "request-access-P1", B: "request-access-P2", Decision: "d1", From: 1}
-	if len(got) != 1 || got[0].Family != DISCE || got[0].Obligation != Obligation(want) {
-		t.Fatalf("const result: Unsatisfiable = %s, want one DISC-E on %+v", renderGaps(got), want)
+	got := Unsatisfiable(p, ContractScope{Contract: "policyEngine"})
+	if len(got) != 1 || got[0].Family != DISCE || got[0].Code != CodeDiscSeparate ||
+		!strings.Contains(got[0].Message(), "request-access-P1 and request-access-P2") {
+		t.Fatalf("const result: Unsatisfiable = %s, want one DISC-E on the request-access pair", renderFindings(got))
 	}
 }
 
@@ -599,24 +595,26 @@ func TestWitnessValue_Constraints(t *testing.T) {
 			t.Errorf("witnessValue(%s) error = %v, want ErrNoCanonicalValue", s, err)
 		}
 	}
-	// Through Unsatisfiable, such a value is a platform gap, not a witness error.
+	// Through Unsatisfiable, such a value is a platform finding, not a witness error.
 	p := loadKit(t, "engine_zero_refusal.json")
 	editOps(p, "policyEngine", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
 		ops[0].Params = []methodcheck.ContractParam{{Name: "resource", Schema: json.RawMessage(`{"type":"string","pattern":"^r"}`)}}
 		return ops
 	})
-	gaps := Unsatisfiable(p, "policyEngine")
-	if len(gaps) != 1 || gaps[0].Platform != "witness-value" || gaps[0].Family != VALUE || gaps[0].Obligation != nil {
-		t.Fatalf("pattern param: Unsatisfiable = %s, want one platform gap", renderGaps(gaps))
+	gaps := Unsatisfiable(p, ContractScope{Contract: "policyEngine"})
+	if len(gaps) != 1 || gaps[0].Owner() != Owner(Platform{Capability: "witness-value"}) || gaps[0].Family != VALUE || gaps[0].Code != CodeValuePlatform {
+		t.Fatalf("pattern param: Unsatisfiable = %s, want one platform finding", renderFindings(gaps))
 	}
 }
 
-func renderGaps(gs []Gap) string {
-	parts := make([]string, 0, len(gs))
-	for _, g := range gs {
-		parts = append(parts, fmt.Sprintf("%s %T%+v (%s)", g.Family, g.Obligation, g.Obligation, g.Why))
+// containsFindings: every finding of want is in got.
+func containsFindings(got, want []Finding) bool {
+	for _, w := range want {
+		if !slices.ContainsFunc(got, func(g Finding) bool { return reflect.DeepEqual(g, w) }) {
+			return false
+		}
 	}
-	return "[" + strings.Join(parts, "; ") + "]"
+	return true
 }
 
 func mustJSON(t *testing.T, v any) []byte {

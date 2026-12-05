@@ -78,11 +78,20 @@ type AddWriterOp struct{ Over string }
 // WidenResult widens the result: the answer must be able to differ between branches.
 type WidenResult struct{}
 
+// WidenParam widens a parameter whose schema admits no value.
+type WidenParam struct{ Param string }
+
+// AddEntryRoute gives a browser surface's UI design (its frontend's detailed design) a screen with a route
+// a test can enter at and observe replies on.
+type AddEntryRoute struct{}
+
 func (AddReadOp) contractChange()       {}
 func (MarkNonBlocking) contractChange() {}
 func (AddMintOp) contractChange()       {}
 func (AddWriterOp) contractChange()     {}
 func (WidenResult) contractChange()     {}
+func (WidenParam) contractChange()      {}
+func (AddEntryRoute) contractChange()   {}
 
 // ViewChange is a change to a use case's dynamic view.
 //
@@ -95,8 +104,13 @@ type DrawRead struct{ Over string }
 // DrawMint draws a call that creates this id in the same layer.
 type DrawMint struct{ Def string }
 
+// Relabel relabels the drawn call (its scenario provenance, "<useCase>/<node>/<index>") so that it names
+// an operation the callee's contract declares.
+type Relabel struct{ Call string }
+
 func (DrawRead) viewChange() {}
 func (DrawMint) viewChange() {}
+func (Relabel) viewChange()  {}
 
 // UseCaseChange is a change to a use case.
 //

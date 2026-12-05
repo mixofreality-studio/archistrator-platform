@@ -4,95 +4,147 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
-// Gap is one obligation of a contract's plan that no legal plan can meet (the report form of the
-// existential design gates, SPEC §6): Family is the obligation family's design twin (OBS-E, PRE-E,
-// RUNAS-E, DISC-E) and Why says what is missing. A platform gap is the generator's, never the design's:
-// Platform names the capability ("witness-value"), Family is VALUE and Obligation is nil. Task 5.2
-// replaces Gap with the typed Finding (a platform gap becomes Owner Platform{Capability}).
-type Gap struct {
-	Family     Family
-	Obligation Obligation
-	Why        string
-	Platform   string
-}
+// Scope is where an existential design gate runs (SPEC §6 "Where the gates run"). Every switch over it is
+// exhaustive (gochecksumtype).
+//
+//sumtype:decl
+type Scope interface{ scope() }
 
-// ErrUnsatisfiable is Witness's error for a contract whose plan has gaps: no legal plan exists.
-type ErrUnsatisfiable struct{ Gaps []Gap }
+// ArchitectureScope is the architecture record: every drawn op of the System, classified by its name and
+// layer (AccessOf, SourceDrawn), whether or not a contract declares it.
+type ArchitectureScope struct{}
+
+// ContractScope is a contract record: the contract's declared ops, plus the drawn ops of its
+// uncontracted peers (a prediction the peer's own record later bounds, CONTRACT-OP-REACHED).
+type ContractScope struct{ Contract string }
+
+// UIDesignScope is a UI-design record of a browser surface (a contract key): its replies.
+type UIDesignScope struct{ Surface string }
+
+func (ArchitectureScope) scope() {}
+func (ContractScope) scope()     {}
+func (UIDesignScope) scope()     {}
+
+// The codes of the existential findings (Finding.Code), one per fire condition of SPEC §6.
+const (
+	CodeObsNoReader      = "OBS-E/no-reader"      // a write no non-blocking read observes
+	CodeObsReplyUnstated = "OBS-E/reply-unstated" // a machine reply with neither a result nor an error
+	CodeObsNoUIEntry     = "OBS-E/no-ui-entry"    // a browser reply with no UI-design entry route
+	CodePreNoMint        = "PRE-E/no-mint"        // a Precondition with no mint option
+	CodePreCycle         = "PRE-E/cycle"          // every mint option of a Precondition is cyclic
+	CodePreNoWriter      = "PRE-E/no-writer"      // a stateful surface whose asserted reads have no writer
+	CodeRunAsNoActor     = "RUNAS-E/no-actor"     // an actor-originated stimulus with no actor
+	CodeRunAsPlatform    = "RUNAS-E/platform"     // the harness cannot give a principal
+	CodeDiscNoOutcome    = "DISC-E/no-outcome"    // an op whose outcome cannot be stated
+	CodeDiscNoKill       = "DISC-E/no-kill"       // an op no assertion can kill
+	CodeDiscSeparate     = "DISC-E/separate"      // a Separate pair that cannot assert differently
+	CodeUnresolvedOp     = "DISC-E/unresolved-op" // a drawn call naming no declared op
+	CodeUnderivable      = "DISC-E/underivable"   // the obligations cannot be derived at all
+	CodeValueAdmitsNone  = "VALUE/admits-none"    // a schema of the contract admits no value
+	CodeValuePlatform    = "VALUE/platform"       // a value the witness generator cannot spell
+)
+
+// ErrUnsatisfiable is Witness's error for a contract with findings: no legal plan exists.
+type ErrUnsatisfiable struct{ Findings []Finding }
 
 func (e ErrUnsatisfiable) Error() string {
-	whys := make([]string, 0, len(e.Gaps))
-	for _, g := range e.Gaps {
-		whys = append(whys, string(g.Family)+": "+g.Why)
+	msgs := make([]string, 0, len(e.Findings))
+	for _, f := range e.Findings {
+		msgs = append(msgs, f.Code+": "+f.message)
 	}
-	return "testplan: no legal plan: " + strings.Join(whys, "; ")
+	return "testplan: no legal plan: " + strings.Join(msgs, "; ")
 }
 
-// Unsatisfiable is every obligation of contract contractKey's plan that admits no legal discharge, over
-// the platform harness (DefaultCapabilities): an exact ∃ over the same discharge constructors the form
-// offers (Discharges) and the same outcome and value rules the witness fills by, so a contract with no
-// gap has a plan (Witness), and one with a gap has none. In Obligations order:
-//   - an ObserveEffect with no usable probe (a declared, non-blocking read whose outcome can be stated:
-//     outcomeStatable);
-//   - an ObserveReply on a browser surface with no UIObserve (no UI-design entry); on a machine surface,
-//     on an op whose outcome cannot be stated without Succeeds (no error, no non-empty result);
-//   - a step Precondition none of whose mint options is satisfiable (mintSatisfiable: no cycle on its
-//     branch and every nested Precondition satisfiable), once per step Precondition;
-//   - a RunAs with no principal;
-//   - a Kill whose op no step can state the outcome of, or that admits no kill (SPEC §5.11 k1–k4: an
-//     error, a Returns the null decidably fails (returnsKills), an effect probe or an observable browser
-//     reply). Kill and Separate have no discharge choice: their empty Discharges set is never a gap;
-//   - a Separate whose steps at or after From have no assertion able to differ (canDiffer);
+// Unsatisfiable is the existential design gate (SPEC §6): every reason no legal plan can exist, as typed
+// findings with an owner and remedies, over scope:
+//   - ArchitectureScope: per System component, over its drawn ops (no contract is read): OBS-E on a
+//     stimulated write with no drawn non-blocking read in its layer's surface (Architecture, DrawRead);
+//     PRE-E on a stateful component whose stimulated reads have no drawn writer (Architecture, DrawMint);
+//     RUNAS-E on an actor-originated stimulus with no actor (UseCases, LinkActor). Ids are not drawn, so
+//     the mint chain is judged at contract record only, and results are not drawn, so DISC-E is too.
+//   - ContractScope: the contract's obligations (Obligations), an exact ∃ over the discharge
+//     constructors (Discharges) with the drawn ops of uncontracted peers counting as reads to come: OBS-E
+//     (no reader: AddReadOp / MarkNonBlocking; a machine reply that cannot be stated: WidenResult); PRE-E
+//     (a Precondition with no satisfiable mint option, once per Def: AddMintOp; a stateful surface with
+//     asserted reads and no writer: AddWriterOp); RUNAS-E (as above); DISC-E (an op admitting no kill:
+//     WidenResult, plus AddReadOp for a stateful write; a Separate pair that cannot differ: WidenResult); a
+//     step whose drawn label names no declared op (Architecture: Relabel); a schema of the contract that
+//     admits no value (VALUE, the contract's: WidenParam / WidenResult). With none, the witness is built
+//     and a value its generator cannot spell is a platform finding. Browser replies are the UI design's.
+//   - UIDesignScope: a browser surface's replies with no UI-design entry route (AddEntryRoute).
 //
-// then a DISC-E gap per step whose op the contract does not declare (an unresolved drawn label): nothing
-// about it can be asserted. With no design gap, the witness is built: a value its generator cannot make
-// (a pattern, an unknown format) is a platform gap.
-//
-// A contract whose obligations cannot be derived (unknown, or an underivable project) reports nothing
-// here; Form and Witness return that error. (I-7, carried to Task 5.2, whose Finding can carry it.)
-func Unsatisfiable(p methodcheck.Project, contractKey string) []Gap {
-	gaps, _, _ := analyze(p, contractKey)
-	return gaps
+// A derivation error is one platform finding naming it (CodeUnderivable), never an empty result.
+// Findings that share family, code and locus are one finding, its remedies merged.
+func Unsatisfiable(p methodcheck.Project, scope Scope) []Finding {
+	switch s := scope.(type) {
+	case ArchitectureScope:
+		return architectureFindings(p)
+	case ContractScope:
+		fs, _, _ := analyze(p, s.Contract, false)
+		return fs
+	case UIDesignScope:
+		u, err := newUnsat(p, s.Surface, false)
+		if err != nil {
+			return []Finding{underivable(s.Surface, err)}
+		}
+		return u.uiFindings()
+	}
+	return nil
 }
 
-// analyze is the contract's gaps and, when there are none, its witness. err is a derivation error, or a
-// witness failure that is no gap (a defect of the engine).
-func analyze(p methodcheck.Project, contractKey string) ([]Gap, TestPlanRecord, error) {
-	u, err := newUnsat(p, contractKey)
+// underivable is the platform finding of a contract whose obligations cannot be derived.
+func underivable(contractKey string, err error) Finding {
+	return platformFinding(DISCE, CodeUnderivable, ContractLocus{Contract: contractKey},
+		"the obligations of "+contractKey+" cannot be derived: "+err.Error(), PlatformGap{Capability: "derive: " + err.Error()})
+}
+
+// analyze is contract contractKey's findings and, when there are none, its witness. Strict is the plan
+// now (Witness): only declared ops can be called and a browser reply needs its UI design; otherwise the
+// contract record's prediction (ContractScope). err is a witness failure that is no finding (an engine
+// defect); a derivation error is a finding.
+func analyze(p methodcheck.Project, contractKey string, strict bool) ([]Finding, TestPlanRecord, error) {
+	u, err := newUnsat(p, contractKey, strict)
 	if err != nil {
-		return nil, TestPlanRecord{}, err
+		return []Finding{underivable(contractKey, err)}, TestPlanRecord{}, nil
 	}
-	var gaps []Gap
-	for _, o := range u.obs {
-		gaps = append(gaps, u.gaps(o)...)
+	fs := u.findings()
+	if strict {
+		fs = mergeFindings(append(fs, u.uiFindings()...))
 	}
-	gaps = append(gaps, u.unresolvedSteps()...)
-	if len(gaps) > 0 {
-		return gaps, TestPlanRecord{}, nil
+	if len(fs) > 0 {
+		return fs, TestPlanRecord{}, nil
 	}
+	u.strict = true
 	r, err := buildWitness(u)
 	var noValue ErrNoCanonicalValue
 	if errors.As(err, &noValue) {
-		return []Gap{{Family: VALUE, Why: noValue.Error(), Platform: "witness-value"}}, TestPlanRecord{}, nil
+		return []Finding{platformFinding(VALUE, CodeValuePlatform, HoleLocus{Hole: noValue.Hole}, noValue.Error(), PlatformGap{Capability: "witness-value"})}, TestPlanRecord{}, nil
+	}
+	if err != nil && !strict {
+		return nil, TestPlanRecord{}, nil // a predicted read is not yet callable: the contract record admits it
 	}
 	return nil, r, err
 }
 
 // unsat judges one contract's obligations.
 type unsat struct {
-	s     subject
-	key   string
-	h     HarnessCapabilities
-	obs   []Obligation
-	steps map[StepRef]string // every projected step's op
+	s      subject
+	key    string
+	h      HarnessCapabilities
+	obs    []Obligation
+	steps  map[StepRef]string // every projected step's op
+	strict bool
 }
 
-func newUnsat(p methodcheck.Project, contractKey string) (unsat, error) {
+func newUnsat(p methodcheck.Project, contractKey string, strict bool) (unsat, error) {
 	s, err := newSubject(p, contractKey)
 	if err != nil {
 		return unsat{}, err
@@ -101,7 +153,7 @@ func newUnsat(p methodcheck.Project, contractKey string) (unsat, error) {
 	if err != nil {
 		return unsat{}, err
 	}
-	u := unsat{s: s, key: contractKey, h: DefaultCapabilities(p), obs: obs, steps: map[StepRef]string{}}
+	u := unsat{s: s, key: contractKey, h: DefaultCapabilities(p), obs: obs, steps: map[StepRef]string{}, strict: strict}
 	for _, sn := range s.scenarios {
 		for _, st := range sn.Stimuli {
 			u.steps[StepRef{Scenario: sn.ID, Seq: st.Seq}] = st.Input.Op
@@ -110,36 +162,148 @@ func newUnsat(p methodcheck.Project, contractKey string) (unsat, error) {
 	return u, nil
 }
 
-// gaps is obligation o's gaps. One exhaustive switch: a new Obligation variant must say.
-func (u unsat) gaps(o Obligation) []Gap {
+// findings is the contract's design findings, in Obligations order, then the unresolved steps, the
+// actorless stimuli, a surface with no writer and the schemas that admit no value.
+func (u unsat) findings() []Finding {
+	var fs []Finding
+	preDefs := map[string]bool{}
+	for _, o := range u.obs {
+		if pre, ok := o.(Precondition); ok {
+			if preDefs[pre.Def] {
+				continue // one finding per (contract, Def): the first step that takes it locates it
+			}
+			if f, ok := u.preFinding(pre); ok {
+				preDefs[pre.Def] = true
+				fs = append(fs, f)
+			}
+			continue
+		}
+		fs = append(fs, u.obligationFindings(o)...)
+	}
+	fs = append(fs, u.unresolvedFindings()...)
+	fs = append(fs, runAsFindings(u.s.p, u.s.in, u.s.scenarios)...)
+	fs = append(fs, u.noWriterFindings()...)
+	fs = append(fs, valueFindings(u.key, u.s.contract)...)
+	return mergeFindings(fs)
+}
+
+// obligationFindings is o's findings (a Precondition is preFinding's). One exhaustive switch: a new
+// Obligation variant must say.
+func (u unsat) obligationFindings(o Obligation) []Finding {
 	switch o := o.(type) {
 	case ObserveEffect:
-		return gapUnless(len(u.usableProbes(o)) > 0, OBSE, o, "no declared, non-blocking read on the surface whose outcome can be stated observes the effect of "+u.steps[o.At])
+		if len(u.usableProbes(o)) > 0 {
+			return nil
+		}
+		op := u.steps[o.At]
+		return []Finding{u.contractFinding(OBSE, CodeObsNoReader, op,
+			"no non-blocking read on the surface whose outcome can be stated observes the effect of "+op,
+			AddReadOp{Over: u.stateOver(op)})}
 	case ObserveReply:
-		return u.replyGaps(o)
+		return u.replyFindings(o)
 	case Precondition:
-		return u.preGaps(o)
+		return nil
 	case RunAs:
-		return gapUnless(u.discharged(o), RUNASE, o, "no principal can be given for actor "+o.Actor)
+		if u.discharged(o) {
+			return nil
+		}
+		return []Finding{platformFinding(RUNASE, CodeRunAsPlatform, ContractLocus{Contract: u.key},
+			"the harness cannot give a principal for actor "+o.Actor, PlatformGap{Capability: "principal"})}
 	case Kill:
-		return u.killGaps(o)
+		return u.killFindings(o)
 	case Separate:
-		return gapUnless(u.separable(o), DISCE, o, fmt.Sprintf("%s and %s cannot assert differently at or after step %d: no error, no result admitting two values, no varying probe and no observable reply", o.A, o.B, o.From))
+		return u.separateFindings(o)
 	}
 	return nil
 }
 
-// gapUnless is one gap, unless ok.
-func gapUnless(ok bool, fam Family, o Obligation, why string) []Gap {
-	if ok {
-		return nil
+// contractFinding is a finding owned by this contract's detailed design, at op, with one AmendContract per
+// change (in order). An OBS-E no-reader finding also offers to make each blocking read of the surface
+// non-blocking, in Surface order.
+func (u unsat) contractFinding(fam Family, code, op, message string, changes ...ContractChange) Finding {
+	rs := make([]AmendContract, 0, len(changes))
+	for _, c := range changes {
+		rs = append(rs, AmendContract{Contract: u.key, Op: op, Change: c})
 	}
-	return []Gap{{Family: fam, Obligation: o, Why: why}}
+	if code == CodeObsNoReader {
+		rs = append(rs, u.markNonBlocking()...)
+	}
+	return contractFinding(fam, code, ContractLocus{Contract: u.key, Op: op}, DetailedDesign{Component: u.key}, message, rs[0], rs[1:]...)
+}
+
+// markNonBlocking is one MarkNonBlocking per declared blocking read of the surface.
+func (u unsat) markNonBlocking() []AmendContract {
+	var out []AmendContract
+	for _, so := range u.s.surface {
+		if r, ok := so.Access.(Reads); ok && r.Blocking && so.Declared {
+			if key, ok := contractKeyDeclaring(u.s.p, so.Component, so.Op); ok {
+				out = append(out, AmendContract{Contract: key, Op: so.Op, Change: MarkNonBlocking{}})
+			}
+		}
+	}
+	return out
+}
+
+// contractKeyDeclaring is the key of the contract (of the component's, in key order) that declares op.
+func contractKeyDeclaring(p methodcheck.Project, component, op string) (string, bool) {
+	want := scenario.Normalize(component)
+	for _, k := range sortedContractKeys(p) {
+		sc := p.ServiceContracts[k]
+		target := sc.Component
+		if target == "" {
+			target = k
+		}
+		if scenario.Normalize(k) != want && scenario.Normalize(target) != want {
+			continue
+		}
+		if _, ok := contractOp(sc, op); ok {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+func sortedContractKeys(p methodcheck.Project) []string {
+	keys := make([]string, 0, len(p.ServiceContracts))
+	for k := range p.ServiceContracts {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// stateOver is the state op touches, named for a remedy: the first Def its result reaches that is not an
+// id, else the first its parameters reach, else the contract's interface name (its key when unnamed).
+func (u unsat) stateOver(op string) string {
+	return stateOf(u.key, u.s.contract, op)
+}
+
+func stateOf(key string, sc methodcheck.ServiceContract, op string) string {
+	o, _ := contractOp(sc, op)
+	schemas := []json.RawMessage{o.Result}
+	for _, prm := range o.Params {
+		schemas = append(schemas, prm.Schema)
+	}
+	for _, raw := range schemas {
+		if isAbsent(raw) {
+			continue
+		}
+		for _, d := range methodcheck.DefsReached(raw, sc.Defs) {
+			if !isIDSchema(sc.Defs[d]) {
+				return d
+			}
+		}
+	}
+	if sc.Interface.Name != "" {
+		return sc.Interface.Name
+	}
+	return key
 }
 
 func (u unsat) discharged(o Obligation) bool { return len(Discharges(u.s.p, u.key, o, u.h)) > 0 }
 
-// usableProbes is the effect's probes whose outcome can be stated, in Discharges order.
+// usableProbes is the effect's probes whose outcome can be stated, in Discharges order; at a contract
+// record (not strict), then every drawn, uncontracted non-blocking read of the surface (a read to come).
 func (u unsat) usableProbes(o ObserveEffect) []ProbeVia {
 	var out []ProbeVia
 	for _, d := range Discharges(u.s.p, u.key, o, u.h) {
@@ -151,37 +315,67 @@ func (u unsat) usableProbes(o ObserveEffect) []ProbeVia {
 			out = append(out, pv)
 		}
 	}
+	if u.strict {
+		return out
+	}
+	return append(out, u.drawnReads()...)
+}
+
+// drawnReads is every drawn, uncontracted non-blocking read of the surface, in Surface order.
+func (u unsat) drawnReads() []ProbeVia {
+	var out []ProbeVia
+	for _, so := range u.s.surface {
+		if r, ok := so.Access.(Reads); ok && !r.Blocking && !so.Declared {
+			out = append(out, ProbeVia{Component: so.Component, Op: so.Op})
+		}
+	}
 	return out
 }
 
-// replyGaps: a browser reply needs the surface's UI entry (UIObserve); a machine reply IS the response,
-// so its op's outcome must be statable without Succeeds.
-func (u unsat) replyGaps(o ObserveReply) []Gap {
-	if !u.discharged(o) {
-		return []Gap{{Family: OBSE, Obligation: o, Why: "the browser surface " + u.key + " has no UI-design entry route, so its replies cannot be observed"}}
-	}
+// replyFindings: a machine reply IS the response, so its op's outcome must be statable without Succeeds.
+// A browser reply is judged at UI-design record (uiFindings).
+func (u unsat) replyFindings(o ObserveReply) []Finding {
 	if o.Surface != Machine {
 		return nil
 	}
-	op, ok := contractOp(u.s.contract, u.steps[o.At])
-	return gapUnless(!ok || outcomeStatable(u.s.contract, op, false), OBSE, o,
-		u.steps[o.At]+" carries a reply but has neither an error nor a result that can state it")
+	name := u.steps[o.At]
+	op, ok := contractOp(u.s.contract, name)
+	if !ok || outcomeStatable(u.s.contract, op, false) {
+		return nil
+	}
+	return []Finding{u.contractFinding(OBSE, CodeObsReplyUnstated, name, name+" carries a reply but has neither an error nor a result that can state it", WidenResult{})}
 }
 
-// preGaps: a step Precondition needs a satisfiable mint option (mintSatisfiable). A nested one is judged
-// through its step's.
-func (u unsat) preGaps(o Precondition) []Gap {
+// uiFindings: on a browser surface, every reply needs the surface's UI-design entry route (UIObserve).
+func (u unsat) uiFindings() []Finding {
+	var fs []Finding
+	for _, o := range u.obs {
+		r, ok := o.(ObserveReply)
+		if !ok || r.Surface != Browser || u.discharged(r) {
+			continue
+		}
+		op := u.steps[r.At]
+		fs = append(fs, u.contractFinding(OBSE, CodeObsNoUIEntry, op,
+			"the browser surface "+u.key+" has no UI-design entry route, so the replies of "+op+" cannot be observed", AddEntryRoute{}))
+	}
+	return mergeFindings(fs)
+}
+
+// preFinding: a step Precondition needs a satisfiable mint option (mintSatisfiable). A nested one is
+// judged through its step's.
+func (u unsat) preFinding(o Precondition) (Finding, bool) {
 	if o.Nested != nil {
-		return nil
+		return Finding{}, false
 	}
 	d := Def(o.Def)
 	ok, cycles := u.s.mintSatisfiable(d, []Def{d})
 	if ok {
-		return nil
+		return Finding{}, false
 	}
-	why := "no declared write on the surface mints " + o.Def
+	op := u.steps[o.At]
+	code, why := CodePreNoMint, "no declared write on the surface mints "+o.Def+", which "+op+" takes as "+o.Param
 	if len(u.s.mintOptions(d)) > 0 {
-		why = "every mint option of " + o.Def + " is cyclic or needs an id no option mints"
+		code, why = CodePreCycle, "every mint option of "+o.Def+" is cyclic or needs an id no option mints"
 		var msgs []string
 		for _, c := range cycles {
 			if m := c.Error(); !slices.Contains(msgs, m) {
@@ -192,7 +386,7 @@ func (u unsat) preGaps(o Precondition) []Gap {
 			why += ": " + strings.Join(msgs, "; ")
 		}
 	}
-	return []Gap{{Family: PREE, Obligation: o, Why: why}}
+	return u.contractFinding(PREE, code, op, why, AddMintOp{Def: o.Def}), true
 }
 
 // mintSatisfiable: some mint option of d (Surface order) is satisfiable under the Defs being minted
@@ -231,17 +425,55 @@ func (s subject) optionSatisfiable(via OpRef, stack []Def) (bool, []ErrMintCycle
 	return true, nil
 }
 
-// killGaps: every step on the op can state its outcome, and some assertion kills it. An undeclared op is
-// reported per step (unresolvedSteps).
-func (u unsat) killGaps(o Kill) []Gap {
+// noWriterFindings: a stateful surface (the component's drawn chains reach a Resource) whose scenarios
+// assert reads of the contract, with no write anywhere on the surface (declared or drawn), can only ever
+// be read empty. One finding, at the first such read.
+func (u unsat) noWriterFindings() []Finding {
+	if u.s.isKind("engine") || !u.s.stateful() {
+		return nil
+	}
+	if slices.ContainsFunc(u.s.surface, func(so SurfaceOp) bool { _, w := so.Access.(Writes); return w }) {
+		return nil
+	}
+	for _, sn := range u.s.scenarios {
+		for _, st := range sn.Stimuli {
+			if op, ok := contractOp(u.s.contract, st.Input.Op); ok && op.ReadOnly {
+				return []Finding{u.contractFinding(PREE, CodePreNoWriter, op.Name,
+					"the scenarios assert "+op.Name+", but nothing on the surface of "+u.key+" writes the state it reads", AddWriterOp{Over: u.stateOver(op.Name)})}
+			}
+		}
+	}
+	return nil
+}
+
+// stateful: the component's drawn call chains reach a Resource.
+func (s subject) stateful() bool {
+	sys, committed, err := s.p.System()
+	if err != nil || !committed {
+		return false
+	}
+	c, found := findComponent(sys, s.component)
+	return found && len(newChains(sys).resourcesFrom(c.ID)) > 0
+}
+
+// killFindings: every step on the op can state its outcome, and some assertion kills it. An undeclared op
+// is reported per drawn call (unresolvedFindings).
+func (u unsat) killFindings(o Kill) []Finding {
 	op, ok := contractOp(u.s.contract, o.Op)
 	if !ok {
 		return nil
 	}
-	if !outcomeStatable(u.s.contract, op, true) {
-		return []Gap{{Family: DISCE, Obligation: o, Why: o.Op + " cannot state its outcome: no error, and its result admits no non-empty value"}}
+	changes := []ContractChange{WidenResult{}}
+	if !op.ReadOnly && !u.s.isKind("engine") && !u.s.isKind("client") {
+		changes = append(changes, AddReadOp{Over: u.stateOver(o.Op)})
 	}
-	return gapUnless(u.killable(op), DISCE, o, o.Op+" admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply")
+	if !outcomeStatable(u.s.contract, op, true) {
+		return []Finding{u.contractFinding(DISCE, CodeDiscNoOutcome, o.Op, o.Op+" cannot state its outcome: no error, and its result admits no non-empty value", changes...)}
+	}
+	if u.killable(op) {
+		return nil
+	}
+	return []Finding{u.contractFinding(DISCE, CodeDiscNoKill, o.Op, o.Op+" admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply", changes...)}
 }
 
 // killable: some assertion on op can fail under its null (SPEC §5.11): an error (k1), a Returns the null
@@ -258,26 +490,42 @@ func (u unsat) killable(op methodcheck.ContractOperation) bool {
 }
 
 // observedAt is the step an obligation observes when the harness can observe it: an ObserveEffect with a
-// usable probe, or a browser ObserveReply with UIObserve.
+// usable probe, or a browser ObserveReply with UIObserve (at a contract record, the UI design is to come).
 func (u unsat) observedAt(o Obligation) (StepRef, bool) {
 	switch o := o.(type) {
 	case ObserveEffect:
 		return o.At, len(u.usableProbes(o)) > 0
 	case ObserveReply:
-		return o.At, o.Surface == Browser && u.discharged(o)
+		return o.At, u.browserObserved(o)
 	case Precondition, RunAs, Kill, Separate:
 	}
 	return StepRef{}, false
 }
 
-// separable: some step of A or B at or after From has an assertion able to differ between them.
-func (u unsat) separable(sp Separate) bool {
-	for at, op := range u.steps {
-		if (at.Scenario == sp.A || at.Scenario == sp.B) && at.Seq >= sp.From && u.canDiffer(at, op) {
-			return true
+// browserObserved: a browser reply's UI observation can be made (strict), or will be (a contract record).
+func (u unsat) browserObserved(o ObserveReply) bool {
+	return o.Surface == Browser && (!u.strict || u.discharged(o))
+}
+
+// separateFindings: some step of A or B at or after From has an assertion able to differ between them. A
+// pair with an unresolved step there is reported by that step alone (unresolvedFindings).
+func (u unsat) separateFindings(sp Separate) []Finding {
+	var steps []StepRef
+	for at := range u.steps {
+		if (at.Scenario == sp.A || at.Scenario == sp.B) && at.Seq >= sp.From {
+			steps = append(steps, at)
 		}
 	}
-	return false
+	if slices.ContainsFunc(steps, func(at StepRef) bool { _, ok := contractOp(u.s.contract, u.steps[at]); return !ok }) {
+		return nil
+	}
+	if slices.ContainsFunc(steps, func(at StepRef) bool { return u.canDiffer(at, u.steps[at]) }) {
+		return nil
+	}
+	op := u.steps[StepRef{Scenario: sp.A, Seq: sp.From}]
+	return []Finding{u.contractFinding(DISCE, CodeDiscSeparate, op, fmt.Sprintf(
+		"%s and %s cannot assert differently at or after step %d (%s): no error, no result admitting two values, no varying probe and no observable reply",
+		sp.A, sp.B, sp.From, op), WidenResult{})}
 }
 
 // canDiffer: step at (on op) has an assertion able to differ between two scenarios: an error (the later
@@ -293,34 +541,64 @@ func (u unsat) canDiffer(at StepRef, op string) bool {
 		case ObserveEffect:
 			return o.At == at && u.probesCanDiffer(o)
 		case ObserveReply:
-			return o.At == at && o.Surface == Browser && u.discharged(o)
+			return o.At == at && u.browserObserved(o)
 		case Precondition, RunAs, Kill, Separate:
 		}
 		return false
 	})
 }
 
-// probesCanDiffer: two usable probes, or one whose outcome can differ.
+// probesCanDiffer: two usable probes, or one whose outcome can differ (a read to come can be designed to).
 func (u unsat) probesCanDiffer(o ObserveEffect) bool {
 	probes := u.usableProbes(o)
 	return len(probes) >= 2 || slices.ContainsFunc(probes, func(pv ProbeVia) bool {
-		sc, op, _ := declaredContractOp(u.s.p, pv.Component, pv.Op)
-		return op.Error || resultVaries(sc, op)
+		sc, op, declared := declaredContractOp(u.s.p, pv.Component, pv.Op)
+		return !declared || op.Error || resultVaries(sc, op)
 	})
 }
 
-// unresolvedSteps is a DISC-E gap per projected step whose op the contract does not declare: its expect
-// accepts nothing, so nothing about the step can be asserted.
-func (u unsat) unresolvedSteps() []Gap {
-	var out []Gap
+// unresolvedFindings is one finding per drawn call into the contract whose label names no operation the
+// contract declares: its expect accepts nothing, so nothing about the step can be asserted. The
+// architecture owns the label.
+func (u unsat) unresolvedFindings() []Finding {
+	var out []Finding
 	for _, sn := range u.s.scenarios {
 		for _, st := range sn.Stimuli {
 			if _, ok := contractOp(u.s.contract, st.Input.Op); ok {
 				continue
 			}
-			out = append(out, Gap{Family: DISCE, Obligation: Kill{Op: st.Input.Op}, Why: fmt.Sprintf(
-				"step s%d of %s (call %q) names no operation the contract declares (op %q): nothing can be asserted",
-				st.Seq, sn.ID, st.Input.Call, st.Input.Op)})
+			at := ViewLocus{UseCase: sn.UseCase, Node: st.Node}
+			out = append(out, viewFinding(DISCE, CodeUnresolvedOp, at, fmt.Sprintf(
+				"the call %q into %s names no operation its contract declares (op %q): nothing about the step can be asserted",
+				st.Input.Call, u.key, st.Input.Op), AmendView{UseCase: at.UseCase, Node: at.Node, Change: Relabel{Call: st.Input.Call}}))
+		}
+	}
+	return out
+}
+
+// mergeFindings keeps one finding per (family, code, locus), in first-seen order, its remedies the union
+// in first-seen order.
+func mergeFindings(fs []Finding) []Finding {
+	type key struct {
+		fam  Family
+		code string
+		at   Locus
+	}
+	var out []Finding
+	index := map[key]int{}
+	for _, f := range fs {
+		k := key{f.Family, f.Code, f.at}
+		i, seen := index[k]
+		if !seen {
+			index[k] = len(out)
+			f.remedies = slices.Clone(f.remedies)
+			out = append(out, f)
+			continue
+		}
+		for _, r := range f.remedies {
+			if !slices.ContainsFunc(out[i].remedies, func(x Remedy) bool { return reflect.DeepEqual(x, r) }) {
+				out[i].remedies = append(out[i].remedies, r)
+			}
 		}
 	}
 	return out

@@ -1,5 +1,6 @@
 // Command testplan-baseline runs the test-plan obligation engine over archived bench runs and prints a
-// markdown table: per run and contract, the obligations by family, the existential gaps by family, and
+// markdown table: per run and contract, the obligations by family, the existential findings by family
+// (Unsatisfiable at ContractScope), and
 // whether a witness plan exists. It is a measurement; nothing here tunes the engine.
 //
 // Usage:
@@ -310,7 +311,7 @@ func reportContract(w io.Writer, id string, p methodcheck.Project, key string) {
 		oc[o.Family()]++
 	}
 	gc := map[testplan.Family]int{}
-	for _, g := range testplan.Unsatisfiable(p, key) {
+	for _, g := range testplan.Unsatisfiable(p, testplan.ContractScope{Contract: key}) {
 		gc[g.Family]++
 	}
 	wit := "yes"
