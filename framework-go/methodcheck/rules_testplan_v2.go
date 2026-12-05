@@ -104,6 +104,17 @@ func (e tpEnv) isWeb(comp string, sc ServiceContract) bool {
 	return ok && c.isBrowserSurface()
 }
 
+// isClient reports whether the plan's component (the facet's parent when the contract is a
+// facet) is a Client of any surface.
+func (e tpEnv) isClient(comp string, sc ServiceContract) bool {
+	target := comp
+	if sc.Component != "" {
+		target = sc.Component
+	}
+	c, ok := e.component(target)
+	return ok && strings.EqualFold(c.Layer, kindClient)
+}
+
 // ---- TP-EXPECT-REQUIRED ----
 
 // emptyValue reports a Returns value that asserts nothing: absent, whitespace, null or {}. A

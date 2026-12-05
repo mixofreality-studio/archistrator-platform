@@ -256,6 +256,9 @@ func (sc tpScope) stepFindings(stim scenario.Stimulus, st StepBinding) []Finding
 		out = append(out, sc.falsifiableFindings(st, cop, section)...)
 	}
 	out = append(out, sc.actorObservedFindings(stim, st, cop, section)...)
+	if sc.env.isClient(sc.comp, sc.contract) {
+		return out // a Client observes the reply the actor is shown (TP-ACTOR-OBSERVED), not a stateful effect
+	}
 	return append(out, sc.stateFindings(section, cop, placed)...)
 }
 
@@ -292,7 +295,8 @@ func (sc tpScope) probeFindings(section string, seq int, probes []Probe) (placed
 	return placed, out
 }
 
-// stateFindings is TP-STATE (interim predicate until S6, SPEC §14 S3): a step whose operation
+// stateFindings is TP-STATE (interim predicate until S6, SPEC §14 S3), the ObserveEffect obligation
+// of a stateful component; a Client plan owes ObserveReply instead and never reaches it: a step whose operation
 // writes (its contract does not mark it readOnly) carries at least one probe, so the test
 // observes the write's effect through a read. placed counts the step's probes that name a
 // designed operation For a node on the path (probeFindings); a probe TP-PROBE cannot place

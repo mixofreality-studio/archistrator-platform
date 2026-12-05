@@ -324,6 +324,9 @@ func TestTP_State_EveryWriteStepHasProbe(t *testing.T) {
 	// every write step of the fixture, stripped of its probes, is one finding each
 	writes := 0
 	for comp, rec := range p.PhaseArtifacts.TestPlan {
+		if c, ok := newTPEnv(p).component(comp); ok && strings.EqualFold(c.Layer, kindClient) {
+			continue // a Client plan owes ObserveReply, not ObserveEffect
+		}
 		_, look := findContract(p, comp)
 		for bi := range rec.Bindings {
 			for si := range rec.Bindings[bi].Steps {
@@ -335,8 +338,8 @@ func TestTP_State_EveryWriteStepHasProbe(t *testing.T) {
 			}
 		}
 	}
-	if writes < 4 {
-		t.Fatalf("fixture must carry write steps on several plans, found %d", writes)
+	if writes < 3 {
+		t.Fatalf("fixture must carry write steps on several non-Client plans, found %d", writes)
 	}
 	wantRules(t, runTP(t, p), ruleTPState, writes)
 
@@ -908,4 +911,37 @@ func TestTP_ExpectRequired_EmptyReturnsRefused(t *testing.T) {
 	}
 	b.Steps[0].Expect = Returns{Value: json.RawMessage(`[]`)}
 	wantRules(t, runTP(t, p), ruleTPExpectRequired, 0)
+}
+
+// TP-STATE is ObserveEffect only: a Client plan's write step needs no probe (it observes the reply the
+// actor is shown, TP-ACTOR-OBSERVED), while a Manager or ResourceAccess plan's still does.
+func TestTP_State_NotOwedByClientPlans(t *testing.T) {
+	p := loadProject(t, "tp2_clean.json")
+	clientWrites, otherWrites := 0, 0
+	for comp, rec := range p.PhaseArtifacts.TestPlan {
+		c, ok := newTPEnv(p).component(comp)
+		if !ok {
+			continue
+		}
+		_, look := findContract(p, comp)
+		for bi := range rec.Bindings {
+			for si := range rec.Bindings[bi].Steps {
+				st := &rec.Bindings[bi].Steps[si]
+				op, ok := look(st.Operation)
+				if !ok || op.ReadOnly {
+					continue
+				}
+				st.Probes = nil
+				if strings.EqualFold(c.Layer, kindClient) {
+					clientWrites++
+				} else {
+					otherWrites++
+				}
+			}
+		}
+	}
+	if clientWrites == 0 || otherWrites == 0 {
+		t.Fatalf("fixture must carry unprobed write steps on Client (%d) and non-Client (%d) plans", clientWrites, otherWrites)
+	}
+	wantRules(t, runTP(t, p), ruleTPState, otherWrites)
 }
