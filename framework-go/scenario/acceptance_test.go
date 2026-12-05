@@ -214,23 +214,34 @@ func TestIsResidual(t *testing.T) {
 	}
 }
 
-// LaterOutcome is computed from Reply.To against the stimulus's Input.Actor: a reply to another
-// actor is residual, a reply to the asker is the client projection's.
+// LaterOutcome is computed from Reply.To against the actors who made the stimulus (Input.Actor and,
+// for a collapsed alt stimulus, Input.ViaActors): a reply to another actor is residual, a reply to
+// an actor who made it is the client projection's.
 func TestAcceptance_LaterOutcomeFromReplyTo(t *testing.T) {
-	walk := func(to string) []Scenario {
+	walk := func(to string, in InputEv) []Scenario {
 		return []Scenario{{ID: "ask-P1", Stimuli: []Stimulus{{
-			Seq: 1, Node: "n1",
-			Input:   InputEv{Kind: "action", From: "member", To: "clienta", Op: "Ask", Actor: "member"},
+			Seq: 1, Node: "n1", Input: in,
 			Replies: []Reply{{Node: "told", To: to, Lane: "Member"}},
 		}}}}
 	}
+	single := InputEv{Kind: "action", From: "member", To: "clienta", Op: "Ask", Actor: "member"}
 	clients := []string{"clientA"}
-	other := AcceptanceResidual(walk("agent"), clients)
+	other := AcceptanceResidual(walk("agent", single), clients)
 	if want := (LaterOutcome{OutcomeNode: "told", AfterStimulus: "n1"}); !hasReason(other, "ask-P1@clientA", want) {
 		t.Errorf("a reply to another actor must be residual %v, got %v", want, other)
 	}
-	if asker := AcceptanceResidual(walk("member"), clients); len(asker) != 0 {
+	if asker := AcceptanceResidual(walk("member", single), clients); len(asker) != 0 {
 		t.Errorf("a reply to the asker is not residual, got %v", asker)
+	}
+	// an alt group's calls from member and agent into clientA collapsed to one stimulus: a reply
+	// to the via-actor agent is addressed to an actor who made it
+	collapsed := InputEv{Kind: "action", From: "member", To: "clienta", Op: "Ask", Actor: "member",
+		Via: []string{"member", "agent"}, ViaActors: []string{"member", "agent"}}
+	if via := AcceptanceResidual(walk("agent", collapsed), clients); len(via) != 0 {
+		t.Errorf("a reply to a via-actor is not residual, got %v", via)
+	}
+	if stranger := AcceptanceResidual(walk("auditor", collapsed), clients); len(stranger) != 1 {
+		t.Errorf("a reply to an actor outside Actor ∪ ViaActors is residual, got %v", stranger)
 	}
 }
 

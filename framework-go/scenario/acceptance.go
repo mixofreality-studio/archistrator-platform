@@ -49,7 +49,7 @@ type CrossClient struct{ Clients []string }
 type EventEntered struct{ Node string }
 
 // LaterOutcome: a reply to stimulus AfterStimulus is addressed to an actor who did not make the
-// stimulus (Reply.To != Input.Actor), or the stimulus's To is not a client (no client
+// stimulus (Reply.To ∉ {Input.Actor} ∪ Input.ViaActors), or the stimulus's To is not a client (no client
 // projection keeps its Replies: stimuliTo zeroes them for a non-client).
 type LaterOutcome struct{ OutcomeNode, AfterStimulus string }
 
@@ -213,12 +213,13 @@ func eventEntered(v Scenario, ks clientSet) (EventEntered, bool) {
 
 // laterOutcomes: the replies no client projection asserts for the actor they are addressed to.
 // A reply is the client projection's when the stimulus lands on a client and the reply is
-// addressed to the actor who made the stimulus (Reply.To == Input.Actor).
+// addressed to an actor who made the stimulus: its Actor, or one of the ViaActors of an alt
+// group's callers that collapsed into it.
 func laterOutcomes(v Scenario, ks clientSet) []LaterOutcome {
 	var out []LaterOutcome
 	for _, st := range v.Stimuli {
 		for _, rp := range st.Replies {
-			if ks.has(st.Input.To) && Normalize(rp.To) == Normalize(st.Input.Actor) {
+			if ks.has(st.Input.To) && madeBy(st.Input, rp.To) {
 				continue
 			}
 			r := LaterOutcome{OutcomeNode: rp.Node, AfterStimulus: st.Node}
@@ -228,4 +229,10 @@ func laterOutcomes(v Scenario, ks clientSet) []LaterOutcome {
 		}
 	}
 	return out
+}
+
+// madeBy reports whether actor made the stimulus: its Actor, or one of its ViaActors.
+func madeBy(in InputEv, actor string) bool {
+	key := Normalize(actor)
+	return Normalize(in.Actor) == key || slices.ContainsFunc(in.ViaActors, func(a string) bool { return Normalize(a) == key })
 }

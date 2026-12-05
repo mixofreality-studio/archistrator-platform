@@ -2,7 +2,6 @@ package methodcheck
 
 import (
 	"encoding/json"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -260,15 +259,10 @@ func assertObservableMessage(t *testing.T, fs []Finding) {
 	}
 }
 
-// TestTP_OpObservableTrailingPublish: a void publish that trails the Manager's step is a write a
-// scenario drives, so it is owed an observer of its own (SPEC §13, RUN-044: the bus's non-blocking
-// read discharges it). Nothing of the Manager's replies attaches to it (TestDerive_NoA1Attachment);
-// what it owes comes from its contract.
+// TestTP_OpObservableTrailingPublish pins ISS-044-1: a void publish that only trails the step
+// inherits nothing of the Manager's replies (TestDerive_NoA1Attachment), so nothing is owed by it.
 func TestTP_OpObservableTrailingPublish(t *testing.T) {
 	p := busProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish})
-	wantRules(t, runTP(t, p), ruleTPOpObservable, 1)
-	drain := ContractOperation{Name: "Drain", Params: []ContractParam{}, ReadOnly: true}
-	p = busProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish, drain})
 	wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
 }
 
@@ -302,62 +296,40 @@ func busProject(t *testing.T, kind, layer string, ops []ContractOperation) Proje
 var voidPublish = ContractOperation{Name: "Publish", Params: []ContractParam{{Name: "announcement", Schema: json.RawMessage(`{"type":"string"}`)}}}
 
 // TestTP_OpObservableNonRA pins TP-OP-OBSERVABLE for a contracted component that is not a
-// ResourceAccess (RUN-035): its observers are only its own contract's ops.
+// ResourceAccess (RUN-035). After the diagram cut no scenario stimulus into a Utility, Engine or
+// Manager owes its writes an observer (scenarioOwesWrites): the diagram no longer draws the states
+// that made one owed, and the contract-derived duty arrives with OBS-E in S5, which deletes this
+// rule. Until then the branch is silent on every shape it used to judge.
 func TestTP_OpObservableNonRA(t *testing.T) {
 	receipt := voidPublish
 	receipt.Result = json.RawMessage(`{"type":"string"}`)
 	drain := ContractOperation{Name: "Drain", Params: []ContractParam{}, ReadOnly: true}
+	subscribe := ContractOperation{Name: "Subscribe", Params: []ContractParam{}, ReadOnly: true, Result: json.RawMessage(`{"type":"string"}`)}
+	getSequence := ContractOperation{Name: "GetSequence", Params: []ContractParam{}, ReadOnly: true, Result: json.RawMessage(`{"type":"integer"}`)}
 	cases := []struct {
 		name        string
 		kind, layer string
 		ops         []ContractOperation
-		want        int
 	}{
-		{"utility with only void Publish", kindUtility, layerUtility, []ContractOperation{voidPublish}, 1},
-		{"engine with only void Publish", kindEngine, layerEngine, []ContractOperation{voidPublish}, 1},
-		{"utility plus a readOnly op", kindUtility, layerUtility, []ContractOperation{voidPublish, drain}, 0},
-		{"Publish returns a receipt", kindUtility, layerUtility, []ContractOperation{receipt}, 1},
-		{"Publish returns a receipt plus a readOnly Drain", kindUtility, layerUtility, []ContractOperation{receipt, drain}, 0},
+		{"utility with only void Publish", kindUtility, layerUtility, []ContractOperation{voidPublish}},
+		{"engine with only void Publish", kindEngine, layerEngine, []ContractOperation{voidPublish}},
+		{"utility plus a readOnly op", kindUtility, layerUtility, []ContractOperation{voidPublish, drain}},
+		{"Publish returns a receipt", kindUtility, layerUtility, []ContractOperation{receipt}},
+		{"Publish returns a receipt plus a readOnly Drain", kindUtility, layerUtility, []ContractOperation{receipt, drain}},
+		// ISS-044-2 (RUN-044): Publish + readOnly Subscribe
+		{"a utility whose only reader is a Subscribe long poll", kindUtility, layerUtility, []ContractOperation{voidPublish, subscribe}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			fs := runTP(t, busProject(t, tc.kind, tc.layer, tc.ops))
-			wantRules(t, fs, ruleTPOpObservable, tc.want)
-			assertObservableMessage(t, fs)
-			for _, f := range fs {
-				if f.RuleID == ruleTPOpObservable && (f.Severity != SeverityError || !strings.Contains(f.Message, "messageBus.Publish")) {
-					t.Errorf("finding = %+v, want an Error naming messageBus.Publish", f)
-				}
-			}
+			wantRules(t, runTP(t, busProject(t, tc.kind, tc.layer, tc.ops)), ruleTPOpObservable, 0)
 		})
 	}
-	// ISS-044-2 (RUN-044): Publish + readOnly Subscribe has no probeable observer.
-	subscribe := ContractOperation{Name: "Subscribe", Params: []ContractParam{}, ReadOnly: true, Result: json.RawMessage(`{"type":"string"}`)}
-	getSequence := ContractOperation{Name: "GetSequence", Params: []ContractParam{}, ReadOnly: true, Result: json.RawMessage(`{"type":"integer"}`)}
-	t.Run("a utility whose only reader is a Subscribe long poll fires", func(t *testing.T) {
-		fs := runTP(t, busProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish, subscribe}))
-		wantRules(t, fs, ruleTPOpObservable, 1)
-		assertObservableMessage(t, fs)
-		for _, f := range fs {
-			if f.RuleID != ruleTPOpObservable {
-				continue
-			}
-			if f.Severity != SeverityError || !strings.Contains(f.Message, "messageBus.Publish") || strings.Contains(f.Message, "messageBus.Subscribe") {
-				t.Errorf("finding = %+v, want an Error for Publish only", f)
-			}
-			for _, want := range []string{"non-blocking", "getSequence", "long poll", "TP-PROBE-POLLING"} {
-				if !strings.Contains(f.Message, want) {
-					t.Errorf("message %q lacks %q", f.Message, want)
-				}
-			}
-		}
-	})
-	t.Run("a non-blocking read a dynamic view calls clears it", func(t *testing.T) {
+	t.Run("a non-blocking read a dynamic view calls stays silent", func(t *testing.T) {
 		p := busProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish, subscribe, getSequence})
 		setSlotModel(t, p, kindSystem, addBusCall("getSequence(owner) → seq"))
 		wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
 	})
-	t.Run("a Manager whose reachable components all lack a reader fires", func(t *testing.T) {
+	t.Run("a Manager whose reachable components all lack a reader owes nothing until OBS-E", func(t *testing.T) {
 		p := loadProject(t, "tp_clean.json")
 		for k, sc := range p.ServiceContracts {
 			for i := range sc.Interface.Operations {
@@ -365,12 +337,10 @@ func TestTP_OpObservableNonRA(t *testing.T) {
 			}
 			p.ServiceContracts[k] = sc
 		}
-		found := false
 		for _, f := range runTP(t, p) {
-			found = found || (f.RuleID == ruleTPOpObservable && strings.Contains(f.Message, "orderManager."))
-		}
-		if !found {
-			t.Error("want a TP-OP-OBSERVABLE finding naming orderManager when no reachable component observes")
+			if f.RuleID == ruleTPOpObservable && strings.Contains(f.Message, "orderManager.") {
+				t.Errorf("a Manager write owes nothing from scenarios: %s", f.Message)
+			}
 		}
 	})
 	// downstream builds busProject(void Publish) and chains the given (id, kind, ops) components
@@ -408,22 +378,20 @@ func TestTP_OpObservableNonRA(t *testing.T) {
 		})
 		wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
 	})
-	t.Run("a downstream Subscribe-only contract does not observe", func(t *testing.T) {
+	t.Run("a downstream Subscribe-only contract: still silent", func(t *testing.T) {
 		p := downstream(t, []hop{{id: "sink-utility", key: "sinkUtility", kind: kindUtility, layer: layerUtility,
 			ops: []ContractOperation{{Name: "Subscribe", Params: []ContractParam{}, ReadOnly: true}}}})
-		if !slices.ContainsFunc(runTP(t, p), func(f Finding) bool {
+		if slices.ContainsFunc(runTP(t, p), func(f Finding) bool {
 			return f.RuleID == ruleTPOpObservable && strings.Contains(f.Message, "messageBus.Publish")
 		}) {
-			t.Error("want TP-OP-OBSERVABLE for messageBus.Publish")
+			t.Error("a Utility write owes nothing from scenarios until OBS-E")
 		}
 	})
-	t.Run("a driven void op is owed an observer; an undriven one is not", func(t *testing.T) {
+	t.Run("a driven void Utility op owes nothing", func(t *testing.T) {
 		sc := ServiceContract{Interface: ContractInterface{Name: "MessageBus", Operations: []ContractOperation{voidPublish}}}
 		projected := []scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}}}}}
-		if fs := ownContractObservableFindings(Project{}, System{}, Component{}, sc, "messageBus", projected); len(fs) != 1 || !strings.Contains(fs[0].Message, "messageBus.Publish") {
-			t.Errorf("findings = %v, want one for messageBus.Publish", fs)
-		}
-		if fs := ownContractObservableFindings(Project{}, System{}, Component{}, sc, "messageBus", nil); len(fs) != 0 {
+		bus := Component{ID: "message-bus", Kind: kindUtility}
+		if fs := ownContractObservableFindings(Project{}, System{}, bus, sc, "messageBus", projected); len(fs) != 0 {
 			t.Errorf("findings = %v, want none", fs)
 		}
 	})
@@ -461,11 +429,11 @@ func TestSysResourceUnreadTaughtFixesStayLegal(t *testing.T) {
 	}
 }
 
-// TestUnobservedOpsIsTheTwinOfTPState pins the predicate that makes TP-OP-OBSERVABLE the
-// design-time twin of the interim TP-STATE (every step on a write carries a probe): every
-// non-readOnly op a projected stimulus drives is owed an observer; a readOnly op, or an op no
-// stimulus drives, is not.
-func TestUnobservedOpsIsTheTwinOfTPState(t *testing.T) {
+// TestUnobservedOpsOwedOnResourceAccess pins the scenario predicate of TP-OP-OBSERVABLE after the
+// diagram cut: a non-readOnly op a projected stimulus drives into a ResourceAccess is owed an
+// observer; a readOnly op, or an op no stimulus drives, is not. A Utility, Engine or Manager write
+// owes nothing from scenarios until OBS-E (S5, scenarioOwesWrites).
+func TestUnobservedOpsOwedOnResourceAccess(t *testing.T) {
 	peek := ContractOperation{Name: "Peek", Params: []ContractParam{}, ReadOnly: true}
 	sc := ServiceContract{Interface: ContractInterface{Name: "OrderAccess", Operations: []ContractOperation{voidAnnounce, peek}}}
 	stim := func(ops ...string) []scenario.Scenario {
@@ -487,10 +455,15 @@ func TestUnobservedOpsIsTheTwinOfTPState(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := len(unobservedOps(sc, stim(tc.ops...))); got != tc.want {
+			if got := len(unobservedOps(sc, kindResourceAccess, stim(tc.ops...))); got != tc.want {
 				t.Errorf("unobservedOps = %d ops, want %d", got, tc.want)
 			}
 		})
+	}
+	for _, kind := range []string{kindUtility, kindEngine, kindManager} {
+		if got := unobservedOps(sc, kind, stim("AnnounceOrder")); len(got) != 0 {
+			t.Errorf("%s: a driven write owes nothing from scenarios until OBS-E, got %v", kind, got)
+		}
 	}
 }
 
@@ -610,33 +583,20 @@ func addBusCall(label string) func(m map[string]any) {
 	}
 }
 
-// TestSysLeafUnobserved pins SYS-LEAF-UNOBSERVED (ISS-037-2): a Utility only written to, as
-// RUN-037's message-bus was, needs its receiving side drawn in the architecture.
+// TestSysLeafUnobserved pins SYS-LEAF-UNOBSERVED (ISS-037-2). After the diagram cut no scenario
+// stimulus into a Utility owes its writes an observer (scenarioOwesWrites): the diagram no longer
+// draws the states that made one owed, and the contract-derived duty arrives with OBS-E in S5,
+// which deletes this rule. Until then it is silent on every shape it used to judge.
 func TestSysLeafUnobserved(t *testing.T) {
-	t.Run("a Utility with only publish fires once", func(t *testing.T) {
-		fs := leafUnobservedFindings(t, kindUtility, layerUtility, nil)
-		if len(fs) != 1 {
-			t.Fatalf("findings = %v, want 1", fs)
-		}
-		f := fs[0]
-		for _, want := range []string{"MessageBus", "publish", "not a read by name", "NON-BLOCKING read", "getSequence", "long poll", "TP-PROBE-POLLING", "TP-OP-OBSERVABLE", "TP-OP-REACHED"} {
-			if !strings.Contains(f.Message, want) {
-				t.Errorf("message %q lacks %q", f.Message, want)
-			}
-		}
-		if strings.Contains(f.Message, "subscribe(") {
-			t.Errorf("message %q offers subscribe(...) as the cure", f.Message)
-		}
-		if f.Severity != SeverityError || !strings.Contains(f.Location.Section, "MessageBus") {
-			t.Errorf("finding = %+v, want an Error located at the component", f)
+	t.Run("a Utility with only publish is silent until OBS-E", func(t *testing.T) {
+		if fs := leafUnobservedFindings(t, kindUtility, layerUtility, nil); len(fs) != 0 {
+			t.Fatalf("findings = %v, want none", fs)
 		}
 	})
-	// ISS-044-2: a long poll is a read by name that no probe may call, so it observes nothing.
 	for _, poll := range []string{"subscribe(ListChanged) → notice", "awaitChange(owner) → notice", "waitForChange(owner) → notice"} {
-		t.Run("a long poll into the Utility does not discharge: "+poll, func(t *testing.T) {
-			fs := leafUnobservedFindings(t, kindUtility, layerUtility, addBusCall(poll))
-			if len(fs) != 1 || fs[0].Severity != SeverityError || !strings.Contains(fs[0].Message, "publish") {
-				t.Errorf("findings = %v, want one Error for publish", fs)
+		t.Run("a long poll into the Utility is silent until OBS-E: "+poll, func(t *testing.T) {
+			if fs := leafUnobservedFindings(t, kindUtility, layerUtility, addBusCall(poll)); len(fs) != 0 {
+				t.Errorf("findings = %v, want none", fs)
 			}
 		})
 	}
@@ -649,14 +609,14 @@ func TestSysLeafUnobserved(t *testing.T) {
 			t.Errorf("findings = %v, want none", fs)
 		}
 	})
-	t.Run("a long poll downstream does not discharge", func(t *testing.T) {
+	t.Run("a long poll downstream is silent until OBS-E", func(t *testing.T) {
 		fs := leafUnobservedFindings(t, kindUtility, layerUtility, func(m map[string]any) {
 			m["components"] = append(m["components"].([]any), map[string]any{"id": "sink-utility", "name": "SinkUtility", "kind": kindUtility, "layer": layerUtility, "encapsulates": "x"})
 			m["relationships"] = append(m["relationships"].([]any), map[string]any{"from": "message-bus", "to": "sink-utility", "mode": modeSync, "label": ""})
 			addOtherViewCall(m, map[string]any{"from": "message-bus", "to": "sink-utility", "mode": modeSync, "label": "subscribe(topic) → y"})
 		})
-		if !slices.ContainsFunc(fs, func(f Finding) bool { return strings.Contains(f.Location.Section, "MessageBus") }) {
-			t.Errorf("findings = %v, want one for MessageBus", fs)
+		if len(fs) != 0 {
+			t.Errorf("findings = %v, want none", fs)
 		}
 	})
 	t.Run("an Engine is exempt", func(t *testing.T) {
@@ -674,13 +634,11 @@ func TestSysLeafUnobserved(t *testing.T) {
 			t.Errorf("findings = %v, want none", fs)
 		}
 	})
-	t.Run("a driven publish is owed; a driven read is not", func(t *testing.T) {
-		owed := owedOps([]scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{
-			{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}},
-			{Seq: 2, Input: scenario.InputEv{Kind: "call", Op: "GetSequence"}},
-		}}}, func(op string) (string, bool) { return op, !OperationReadOnly(kindUtility, op) })
-		if want := map[string][]string{"Publish": {"S1"}}; !reflect.DeepEqual(owed, want) {
-			t.Errorf("owed = %v, want %v", owed, want)
+	t.Run("a publish stimulus into a Utility owes nothing", func(t *testing.T) {
+		owed := owedOps(kindUtility, []scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}}}}},
+			func(op string) (string, bool) { return op, !OperationReadOnly(kindUtility, op) })
+		if len(owed) != 0 {
+			t.Errorf("owed = %v, want none", owed)
 		}
 	})
 }

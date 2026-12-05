@@ -407,7 +407,7 @@ func contractObservableFindings(p Project, sys System, all []scenario.Scenario, 
 		return nil
 	}
 	var out []Finding
-	unproved := unobservedOps(sc, scenario.ForComponentAs(all, key, false))
+	unproved := unobservedOps(sc, x.Kind, scenario.ForComponentAs(all, key, false))
 	for _, name := range slices.Sorted(maps.Keys(unproved)) {
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
 			"%s.%s is not readOnly and no non-blocking readOnly op of this contract or of another ResourceAccess over %s can probe the effect scenario(s) %s drive (TP-STATE, TP-PROBE); a returned result or receipt does not count, and neither does a long poll (subscribe/await/wait...), which a probe may not call (TP-PROBE-POLLING): add a non-blocking readOnly read (getX, readX, listX) over that Resource that a dynamic view calls (TP-OP-REACHED), else amend the architecture so the Resource is read (SYS-RESOURCE-UNREAD)",
@@ -425,7 +425,7 @@ func ownContractObservableFindings(p Project, sys System, x Component, sc Servic
 	if contractObserves(sc) || downstreamObserves(p, sys, x) {
 		return nil
 	}
-	unproved := unobservedOps(sc, projected)
+	unproved := unobservedOps(sc, x.Kind, projected)
 	var out []Finding
 	for _, name := range slices.Sorted(maps.Keys(unproved)) {
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
@@ -483,21 +483,34 @@ func reachableFrom(sys System, id string) []string {
 }
 
 // unobservedOps maps each non-readOnly op of sc, result or not, that a projected scenario's stimulus
-// drives to the ids of those scenarios.
-func unobservedOps(sc ServiceContract, projected []scenario.Scenario) map[string][]string {
-	return owedOps(projected, func(name string) (string, bool) {
+// into a component of kind drives to the ids of those scenarios (owedOps).
+func unobservedOps(sc ServiceContract, kind string, projected []scenario.Scenario) map[string][]string {
+	return owedOps(kind, projected, func(name string) (string, bool) {
 		op, found := findOp(sc, name)
 		return op.Name, found && !observes(op)
 	})
 }
 
-// owedOps is the one walk of TP-OP-OBSERVABLE and SYS-LEAF-UNOBSERVED: it maps each op that
-// owed accepts (it returns the op's name and whether it is not readOnly) and that a projected
-// scenario's stimulus drives to the ids of those scenarios. It is the design-time twin of the
-// interim TP-STATE: every step on a write carries a probe, so every write a scenario drives is
-// owed an observer. The rules differ only in how they classify an op.
-func owedOps(projected []scenario.Scenario, owed func(op string) (string, bool)) map[string][]string {
+// scenarioOwesWrites reports whether a scenario stimulus into a component of kind owes its writes
+// an observer. Only a ResourceAccess does: it is stateful by layer, and it is where the diagram's
+// drawn states (objectNode) attached before the cut. The diagram now carries sequencing only, so it
+// says nothing about what a Utility, Engine or Manager write owes.
+//
+// EARMARK (S5, SPEC §5.4 / OBS-E): Utility, Engine and Manager writes owe nothing from scenarios
+// until the contract-derived ObserveEffect obligation and its design-time OBS-E land; S5 deletes
+// TP-OP-OBSERVABLE and SYS-LEAF-UNOBSERVED with this predicate.
+func scenarioOwesWrites(kind string) bool { return kind == kindResourceAccess }
+
+// owedOps is the one walk of TP-OP-OBSERVABLE and SYS-LEAF-UNOBSERVED: it maps each op that owed
+// accepts (it returns the op's name and whether it is not readOnly) and that a projected scenario's
+// stimulus drives to the ids of those scenarios, for a component of a kind whose scenario writes are
+// owed an observer (scenarioOwesWrites); nothing otherwise. The rules differ only in how they
+// classify an op.
+func owedOps(kind string, projected []scenario.Scenario, owed func(op string) (string, bool)) map[string][]string {
 	out := map[string][]string{}
+	if !scenarioOwesWrites(kind) {
+		return out
+	}
 	for _, s := range projected {
 		for _, st := range s.Stimuli {
 			name, ok := owed(st.Input.Op)

@@ -280,12 +280,10 @@ func drawnOps(s System) map[string][]string {
 }
 
 // leafUnobservedAt is one Error per op of the unobserved Utility x that a projected scenario
-// drives.
+// drives and owes an observer (owedOps; until S5 no Utility write is owed one, scenarioOwesWrites).
 func leafUnobservedAt(i int, x Component, projected []scenario.Scenario) []Finding {
-	owed := owedOps(projected, func(op string) (string, bool) {
-		// a long poll (Subscribe/Await/Wait...) only waits: it changes nothing, so it owes no
-		// observer, though no probe may call it either (TP-PROBE-POLLING)
-		return op, op != "" && !OperationReadOnly(x.Kind, op) && !pollingOperation(op)
+	owed := owedOps(x.Kind, projected, func(op string) (string, bool) {
+		return op, op != "" && !OperationReadOnly(x.Kind, op)
 	})
 	label := componentName(x, i)
 	var out []Finding

@@ -690,7 +690,9 @@ func TestTP_DriftFixture(t *testing.T) {
 	p := loadProject(t, "tp_drift.json")
 	fs := runTP(t, p)
 	wantRules(t, fs, ruleTPBound, 3) // both managers bind the vanished P2; billingManager never bound the renumbered P1
-	wantRules(t, fs, ruleTPState, 1) // orderManager P1: the accepted path's PlaceOrder write carries no probe
+	// It fires because the stale P1 PlaceOrder step has no probe: the interim TP-STATE cannot express
+	// "the probe observes the wrong node", since probes are no longer matched to drawn states.
+	wantRules(t, fs, ruleTPState, 1)
 	for _, f := range fs {
 		if f.RuleID == ruleTPState && !strings.Contains(f.Message, "orderManager process-order-P1 step 1") {
 			t.Errorf("TP-STATE must be the stale P1 binding's: %s", f.Message)
