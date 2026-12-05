@@ -1101,3 +1101,17 @@ func TestForm_AdvanceClockOnlyWithClock(t *testing.T) {
 		}
 	}
 }
+
+// A form never carries two holes with one id: the witness map would collapse them silently.
+func TestForm_RefusesDuplicateHoleIDs(t *testing.T) {
+	reply := newHole(ReplyHole("s-P1", 1, "told"), HoleKindReply, nil)
+	f := PlanForm{Contract: "c", Scenarios: []ScenarioForm{{ID: "s-P1", Setup: newHole("setup", HoleKindSetup, nil), Env: newHole("env", HoleKindEnv, nil), Steps: []StepForm{{Seq: 1, Replies: []Hole{reply, reply}}}}}}
+	err := f.checkUniqueHoleIDs()
+	if err == nil || !strings.Contains(err.Error(), string(reply.ID)) {
+		t.Fatalf("want a duplicate-hole-id error naming %s, got %v", reply.ID, err)
+	}
+	f.Scenarios[0].Steps[0].Replies = []Hole{reply}
+	if err := f.checkUniqueHoleIDs(); err != nil {
+		t.Fatalf("unique ids refused: %v", err)
+	}
+}

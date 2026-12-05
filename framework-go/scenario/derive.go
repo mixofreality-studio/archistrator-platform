@@ -137,6 +137,7 @@ func stimuli(in Input, g graph, d Diagram, view *View, rp rawPath) []Stimulus {
 	w := stimulusWalk{in: in}
 	guards := visitGuards(rp)
 	for _, id := range rp.nodes {
+		w.visit++
 		n := g.nodes[id]
 		cls := classify(n, in)
 		guard := guards.next(id)
@@ -148,6 +149,7 @@ func stimuli(in Input, g graph, d Diagram, view *View, rp rawPath) []Stimulus {
 			// resolved one at a time: a later call of this node inherits from the earlier ones
 			w.resolveActors(&ev, n)
 			w.out = append(w.out, Stimulus{Seq: len(w.out) + 1, Node: id, Input: ev})
+			w.visits = append(w.visits, w.visit)
 		}
 		if cls == classReply {
 			w.observeReply(n)
@@ -244,6 +246,10 @@ func (c guardCursor) next(node string) string {
 type stimulusWalk struct {
 	in  Input
 	out []Stimulus
+	// visits is, per stimulus of out, the visit of its node that opened it: a node a loop
+	// revisits opens its stimuli under a new visit each time.
+	visits []int
+	visit  int
 }
 
 // lastActor is the index of the nearest stimulus opened so far that an actor
@@ -259,12 +265,13 @@ func (w *stimulusWalk) lastActor() (int, bool) {
 
 // actorStimuli is the stimuli a reply attaches to: the nearest actor-originated
 // stimulus at index last and its alternatives, the actor-originated stimuli of the
-// same node (an alt group's calls into different clients each keep their own
-// stimulus, and each client's actor is told).
+// same visit of the same node (an alt group's calls into different clients each keep
+// their own stimulus, and each client's actor is told). A reply belongs to the visit
+// that reached it: an earlier visit of a node a loop revisits is not told again.
 func (w *stimulusWalk) actorStimuli(last int) []*Stimulus {
 	var ss []*Stimulus
 	for i := 0; i <= last; i++ {
-		if w.out[i].Input.Kind != "call" && w.out[i].Node == w.out[last].Node {
+		if w.out[i].Input.Kind != "call" && w.out[i].Node == w.out[last].Node && w.visits[i] == w.visits[last] {
 			ss = append(ss, &w.out[i])
 		}
 	}

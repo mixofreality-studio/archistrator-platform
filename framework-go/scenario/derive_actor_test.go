@@ -124,3 +124,44 @@ func TestDerive_ActorFromEarlierStimulusAtActorlessDecision(t *testing.T) {
 	delete(in.Contracts, "hostedToolApp")
 	assertActors(t, in, []wantActor{{to: "", actor: "team-member"}, {to: "todolistmanager", actor: "team-member"}})
 }
+
+// A reply belongs to the visit that reached it. A loop that revisits an actor stimulus
+// (ask -> told -> decide -> ask ...) tells the actor again at the second visit; that
+// reply attaches to the second visit's stimulus only, never to the first's.
+func TestDerive_ReplyAttachesToItsOwnVisit(t *testing.T) {
+	nodes := []Node{
+		{ID: "start", Kind: "start"},
+		{ID: "ask", Kind: "action", LinkedActorID: "team-member"},
+		{ID: "told", Kind: "sendSignal", LinkedActorID: "team-member", RoleName: "Member"},
+		{ID: "decide", Kind: "decision"},
+		{ID: "end", Kind: "end"},
+	}
+	edges := []Edge{
+		{From: "start", To: "ask"}, {From: "ask", To: "told"}, {From: "told", To: "decide"},
+		{From: "decide", To: "ask", Guard: "again"}, {From: "decide", To: "end", Guard: "done"},
+	}
+	in := Input{
+		Diagrams:  []Diagram{{UseCaseID: "uc", Title: "t", Nodes: nodes, Edges: edges}},
+		Views:     []View{{UseCaseID: "uc", Steps: []Step{{NodeID: "ask", Calls: []Call{{From: "team-member", To: "web-app"}}}}}},
+		Actors:    map[string]bool{"team-member": true},
+		Contracts: map[string]Contract{"webApp": {Component: "webApp"}},
+	}
+	var looped *Scenario
+	all := must(Derive(in))
+	for i := range all {
+		if slices.Equal(all[i].Path, []string{"start", "ask", "told", "decide", "ask", "told", "decide", "end"}) {
+			looped = &all[i]
+		}
+	}
+	if looped == nil {
+		t.Fatalf("no looping scenario among %+v", all)
+	}
+	if len(looped.Stimuli) != 2 {
+		t.Fatalf("want 2 stimuli (one per visit of ask), got %+v", looped.Stimuli)
+	}
+	for i, st := range looped.Stimuli {
+		if len(st.Replies) != 1 || st.Replies[0].Node != "told" {
+			t.Errorf("visit %d stimulus Replies = %+v, want exactly one reply at told", i+1, st.Replies)
+		}
+	}
+}

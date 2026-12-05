@@ -150,8 +150,65 @@ func formWith(p methodcheck.Project, contractKey string, h HarnessCapabilities) 
 	rename, table := b.schemas.finalKeys()
 	f.Schemas = table
 	f.rekeySchemas(rename)
+	if err := f.checkUniqueHoleIDs(); err != nil {
+		return PlanForm{}, err
+	}
 	f.Digest = digestOf(f)
 	return f, nil
+}
+
+// checkUniqueHoleIDs refuses a form in which two holes share an id: a witness is a map by hole id,
+// so a duplicate would collapse silently into one fill and the record and the form would disagree.
+// The holes of one scope must differ: the form's principals, each scenario's, and each option's own
+// holes (alternatives of a choice, or entries of a catalog, are separate scopes: only one is taken).
+func (f PlanForm) checkUniqueHoleIDs() error {
+	if err := uniqueHoleIDs(f.Contract, f.Principals); err != nil {
+		return err
+	}
+	for _, o := range f.Catalog {
+		if err := uniqueHoleIDs(f.Contract, o.Holes); err != nil {
+			return err
+		}
+	}
+	for _, sf := range f.Scenarios {
+		if err := uniqueHoleIDs(f.Contract, sf.holes()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// holes is every hole of the scenario outside an option: its setup and env lists, Preconditions and
+// each step's inputs, expect, effect and replies.
+func (sf ScenarioForm) holes() []Hole {
+	scope := []Hole{sf.Setup, sf.Env}
+	scope = append(scope, sf.Pre...)
+	for _, st := range sf.Steps {
+		scope = append(scope, st.Inputs...)
+		scope = append(scope, st.Expect)
+		if st.Effect != nil {
+			scope = append(scope, *st.Effect)
+		}
+		scope = append(scope, st.Replies...)
+	}
+	return scope
+}
+
+// uniqueHoleIDs checks one scope, then each option of its holes as a scope of its own.
+func uniqueHoleIDs(contract string, hs []Hole) error {
+	seen := map[HoleID]bool{}
+	for _, h := range hs {
+		if seen[h.ID] {
+			return fmt.Errorf("form of %s: duplicate hole id %q", contract, h.ID)
+		}
+		seen[h.ID] = true
+		for _, o := range h.Options {
+			if err := uniqueHoleIDs(contract, o.Holes); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // rekeySchemas replaces every provisional schema key of the form by its final key.
