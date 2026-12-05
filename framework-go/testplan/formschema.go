@@ -282,14 +282,14 @@ func itemsObject(item any) map[string]any {
 }
 
 // refTargetSchema admits one of the listed targets or a free setup call's result.
-func refTargetSchema(targets []RefTarget) any {
+func refTargetSchema(targets []RefTargetID) any {
 	setup := map[string]any{"type": "string", "pattern": setupRefPattern}
 	if len(targets) == 0 {
 		return setup
 	}
 	ids := make([]any, 0, len(targets))
 	for _, t := range targets {
-		ids = append(ids, string(t.ID))
+		ids = append(ids, string(t))
 	}
 	return map[string]any{"anyOf": []any{map[string]any{"enum": ids}, setup}}
 }

@@ -25,6 +25,12 @@ import (
 // Schemas is a second recorded erratum to the SPEC §5.6/§5.8 shape (controller ruling, Task 4.5 fix
 // round 2): every JSON Schema of the form is interned once in Schemas, and a Hole's Schema and a
 // RefTarget's Schema are its key there (SchemaKey), not the schema inline.
+//
+// Three more recorded errata to the SPEC §5.6/§5.8 shape (controller ruling, Task 4.5 fix round 3):
+// a RefTarget is {ID, Schema}, its source and path parsed from its ID (ParseRefTargetID) rather than
+// stored beside it; each scenario defines its ref targets once (ScenarioForm.Targets) and an input hole
+// lists target ids (Hole.RefTargets); and teaching is one form-level line per FillKind (Teach), not a
+// line per hole.
 type PlanForm struct {
 	Contract string `json:"contract"`
 	// Digest is the hex sha256 of the form's structure (formStructure), which the fill stores.
@@ -39,6 +45,8 @@ type PlanForm struct {
 	Catalog []Option `json:"catalog"`
 	// Schemas is every schema of the form, once, by its content-derived key. It is structure.
 	Schemas map[SchemaKey]json.RawMessage `json:"schemas"`
+	// Teach is one line of teaching per fill kind. It is not structure: it never moves the Digest.
+	Teach map[FillKind]string `json:"teach"`
 }
 
 // FormContext is what the engineer reads values from: the contract ($defs, op descriptions), the
@@ -62,6 +70,9 @@ type ScenarioForm struct {
 	Env   Hole           `json:"env"`   // the environment list
 	Pre   []Hole         `json:"pre"`   // the Precondition choices
 	Steps []StepForm     `json:"steps"`
+	// Targets is every earlier result (or part of one) some input hole of the scenario may reference,
+	// once, in source order (step seq, then its probe options) and, within a source, depth first.
+	Targets []RefTarget `json:"targets"`
 	// Skip is set by the platform, never by the engineer (SPEC §8).
 	Skip *DerivedSkip `json:"skip,omitempty"`
 }
@@ -118,7 +129,7 @@ func formWith(p methodcheck.Project, contractKey string, h HarnessCapabilities) 
 		return PlanForm{}, err
 	}
 	f := PlanForm{
-		Contract: contractKey, Context: b.context(), Catalog: b.catalog,
+		Contract: contractKey, Context: b.context(), Catalog: b.catalog, Teach: teachTable(),
 		Subjects: newHole(SubjectsHole, HoleKindSubjects, []FillKind{FillSubjects}),
 	}
 	for _, r := range b.runAs {
@@ -150,6 +161,9 @@ func (f *PlanForm) rekeySchemas(rename map[SchemaKey]SchemaKey) {
 	}
 	for i := range f.Scenarios {
 		sf := &f.Scenarios[i] // its setup and env holes carry no schema
+		for j := range sf.Targets {
+			sf.Targets[j].Schema = rename[sf.Targets[j].Schema]
+		}
 		rekeyHoles(sf.Pre, rename)
 		for j := range sf.Steps {
 			st := &sf.Steps[j]
@@ -169,12 +183,9 @@ func rekeyHoles(hs []Hole, rename map[SchemaKey]SchemaKey) {
 	}
 }
 
-// rekeyHole rekeys the hole's schema, its ref targets' and its options' holes'.
+// rekeyHole rekeys the hole's schema and its options' holes'.
 func rekeyHole(h *Hole, rename map[SchemaKey]SchemaKey) {
 	h.Schema = rename[h.Schema]
-	for j := range h.RefTargets {
-		h.RefTargets[j].Schema = rename[h.RefTargets[j].Schema]
-	}
 	for j := range h.Options {
 		rekeyHoles(h.Options[j].Holes, rename)
 	}
@@ -193,6 +204,7 @@ type formBuilder struct {
 	catalog                  []Option
 	principals, setups, envs []OptionID
 	schemas                  *schemaTable
+	targets                  map[RefTargetID]RefTarget // the current scenario's referenced targets
 }
 
 // buildCatalog defines, once per form, the options that are the same in every scenario: a principal
@@ -294,8 +306,9 @@ type resultSource struct {
 }
 
 func (b formBuilder) scenarioForm(sn scenario.Scenario) (ScenarioForm, error) {
-	sf := ScenarioForm{ID: sn.ID, Title: sn.Title, Guards: sn.Guards, Path: b.pathView(sn), Pre: []Hole{}}
+	sf := ScenarioForm{ID: sn.ID, Title: sn.Title, Guards: sn.Guards, Path: b.pathView(sn), Pre: []Hole{}, Targets: []RefTarget{}}
 	sf.Setup, sf.Env = b.setupHole(sn.ID), b.envHole(sn.ID)
+	b.targets = map[RefTargetID]RefTarget{} // this scenario's; b is this call's copy
 	var earlier []resultSource
 	for _, st := range sn.Stimuli {
 		step, pre, results, err := b.stepForm(sn.ID, st, earlier)
@@ -305,6 +318,14 @@ func (b formBuilder) scenarioForm(sn scenario.Scenario) (ScenarioForm, error) {
 		sf.Steps = append(sf.Steps, step)
 		sf.Pre = append(sf.Pre, pre...)
 		earlier = append(earlier, results...)
+	}
+	// The referenced targets, in source order and depth first within a source.
+	for _, src := range earlier {
+		for _, sub := range subSchemas(src.schema) {
+			if t, ok := b.targets[refTargetID(src.from, sub.path)]; ok {
+				sf.Targets = append(sf.Targets, t)
+			}
+		}
 	}
 	return sf, nil
 }
@@ -757,9 +778,10 @@ func (b formBuilder) setupExpectHole(id HoleID, sc methodcheck.ServiceContract, 
 }
 
 // refTargets is every part of an earlier result whose schema fits param, in source order and, within a
-// source, depth first (members by name, items at Index 0).
-func (b formBuilder) refTargets(param json.RawMessage, earlier []resultSource) ([]RefTarget, error) {
-	var out []RefTarget
+// source, depth first (members by name, items at Index 0), by id. Each is recorded once in the
+// scenario's target table.
+func (b formBuilder) refTargets(param json.RawMessage, earlier []resultSource) ([]RefTargetID, error) {
+	var out []RefTargetID
 	for _, src := range earlier {
 		for _, sub := range subSchemas(src.schema) {
 			raw, err := json.Marshal(sub.schema)
@@ -767,7 +789,9 @@ func (b formBuilder) refTargets(param json.RawMessage, earlier []resultSource) (
 				return nil, err
 			}
 			if schemaFits(param, raw) {
-				out = append(out, RefTarget{ID: refTargetID(src.from, sub.path), From: src.from, Path: sub.path, Schema: b.schemas.intern(nil, raw)})
+				id := refTargetID(src.from, sub.path)
+				b.targets[id] = RefTarget{ID: id, Schema: b.schemas.intern(nil, raw)}
+				out = append(out, id)
 			}
 		}
 	}
@@ -850,11 +874,12 @@ type formStructure struct {
 }
 
 type scenarioStructure struct {
-	ID    string          `json:"id"`
-	Setup holeStructure   `json:"setup"`
-	Env   holeStructure   `json:"env"`
-	Pre   []holeStructure `json:"pre"`
-	Steps []stepStructure `json:"steps"`
+	ID      string          `json:"id"`
+	Setup   holeStructure   `json:"setup"`
+	Env     holeStructure   `json:"env"`
+	Pre     []holeStructure `json:"pre"`
+	Steps   []stepStructure `json:"steps"`
+	Targets []RefTarget     `json:"targets"`
 }
 
 type stepStructure struct {
@@ -873,7 +898,7 @@ type holeStructure struct {
 	Schema     SchemaKey         `json:"schema"`
 	Options    []optionStructure `json:"options"`
 	Catalog    []OptionID        `json:"catalog"`
-	RefTargets []RefTarget       `json:"refTargets"`
+	RefTargets []RefTargetID     `json:"refTargets"`
 }
 
 type optionStructure struct {
@@ -911,7 +936,7 @@ func formStructureOf(f PlanForm) formStructure {
 		Catalog: optionStructures(f.Catalog), Schemas: f.Schemas,
 	}
 	for _, sf := range f.Scenarios {
-		ss := scenarioStructure{ID: sf.ID, Setup: structureOf(sf.Setup), Env: structureOf(sf.Env), Pre: structuresOf(sf.Pre)}
+		ss := scenarioStructure{ID: sf.ID, Setup: structureOf(sf.Setup), Env: structureOf(sf.Env), Pre: structuresOf(sf.Pre), Targets: sf.Targets}
 		for _, st := range sf.Steps {
 			step := stepStructure{Seq: st.Seq, Op: st.Op, Inputs: structuresOf(st.Inputs), Expect: structureOf(st.Expect), Replies: structuresOf(st.Replies)}
 			if st.Effect != nil {

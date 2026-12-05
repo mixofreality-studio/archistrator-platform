@@ -2,6 +2,9 @@ package testplan
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -99,10 +102,10 @@ type Hole struct {
 	// environment list, the principal a call runs as), its closed and ordered options by id; each is
 	// defined once in PlanForm.Catalog.
 	Catalog []OptionID `json:"catalog,omitempty"`
-	// RefTargets is, for an input hole, the closed catalog of earlier results whose schema fits.
-	RefTargets []RefTarget `json:"refTargets,omitempty"`
-	// Teach is one line of teaching for the accepted fills.
-	Teach string `json:"teach"`
+	// RefTargets is, for an input hole, the closed catalog of earlier results whose schema fits, by id;
+	// each is defined once in its scenario's ScenarioForm.Targets. (Teaching for the accepted fills is
+	// PlanForm.Teach, per FillKind.)
+	RefTargets []RefTargetID `json:"refTargets,omitempty"`
 }
 
 // Option is one legal answer to a choice hole, or one entry of a list hole's catalog.
@@ -116,13 +119,24 @@ type Option struct {
 	Holes []Hole `json:"holes,omitempty"`
 }
 
-// RefTarget is one earlier result, or a part of it, an input may reference.
+// RefTarget is one earlier result, or a part of it, an input may reference. Its source and path are its
+// ID's (ParseRefTargetID); the ID is the one place they are written.
 type RefTarget struct {
-	ID   RefTargetID `json:"id"`
-	From RefSource   `json:"from"`
-	Path []PathSeg   `json:"path"`
+	ID RefTargetID `json:"id"`
 	// Schema is the key in PlanForm.Schemas of the target's schema.
 	Schema SchemaKey `json:"schema"`
+}
+
+// From is the call whose result the target names, parsed from its ID.
+func (t RefTarget) From() (RefSource, error) {
+	from, _, err := ParseRefTargetID(t.ID)
+	return from, err
+}
+
+// Path is the target's path into that result, parsed from its ID.
+func (t RefTarget) Path() ([]PathSeg, error) {
+	_, path, err := ParseRefTargetID(t.ID)
+	return path, err
 }
 
 // SchemaKey names one schema of PlanForm.Schemas. It is derived from the schema's content: the $def name
@@ -152,7 +166,8 @@ type ProbeResult struct {
 	N   int `json:"n"`
 }
 
-// PlanLiteral is a literal of another component's plan; the acceptance plan only.
+// PlanLiteral is a literal of another component's plan; the acceptance plan only. Scenario is Hole's
+// scenario (its first segment), so the rendered id "plan:<component>:<hole>…" carries it.
 type PlanLiteral struct {
 	Component string `json:"component"`
 	Scenario  string `json:"scenario"`
@@ -299,19 +314,171 @@ func failNextTarget(id OptionID) (component, op string, ok bool) {
 	return rest[:i], rest[i+1:], true
 }
 
-// ---- RefTargetID rendering ----
+// ---- RefTargetID: the one renderer and the one parser ----
+//
+//	id     = head ".result" { seg }
+//	head   = "s" N | "setup" N | "probe" N "." N | "plan:" component ":" hole
+//	seg    = "." ident | "[" index "]" | "[" json-string "]"
+//
+// N is a positive integer, index a non-negative one, both without leading zeros. A member whose name is
+// an ident ([A-Za-z_$][A-Za-z0-9_$-]*) renders ".name"; any other name renders as a JSON string in
+// brackets, so every path renders to exactly one id and parses back.
+
+var (
+	identRE   = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$-]*`)
+	positive  = regexp.MustCompile(`^[1-9][0-9]*`)
+	nonNegRE  = regexp.MustCompile(`^(0|[1-9][0-9]*)`)
+	wholeName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$-]*$`)
+)
 
 func renderPath(path []PathSeg) string {
 	var b strings.Builder
 	for _, seg := range path {
 		switch s := seg.(type) {
 		case Member:
-			b.WriteString("." + s.Name)
+			if wholeName.MatchString(s.Name) {
+				b.WriteString("." + s.Name)
+			} else {
+				q, _ := json.Marshal(s.Name)
+				b.WriteString("[" + string(q) + "]")
+			}
 		case Index:
 			b.WriteString("[" + strconv.Itoa(s.N) + "]")
 		}
 	}
 	return b.String()
+}
+
+// ParseRefTargetID is the inverse of the renderer: the source and path a RefTargetID names.
+func ParseRefTargetID(id RefTargetID) (RefSource, []PathSeg, error) {
+	from, rest, err := parseRefHead(string(id))
+	if err != nil {
+		return nil, nil, fmt.Errorf("testplan: ref target %q: %w", id, err)
+	}
+	path, err := parseRefPath(rest)
+	if err != nil {
+		return nil, nil, fmt.Errorf("testplan: ref target %q: %w", id, err)
+	}
+	return from, path, nil
+}
+
+// parseRefHead reads the head and ".result"; rest is the path.
+func parseRefHead(s string) (RefSource, string, error) {
+	if body, ok := strings.CutPrefix(s, "plan:"); ok {
+		return parsePlanHead(body)
+	}
+	from, rest, err := parseCallHead(s)
+	if err != nil {
+		return nil, "", err
+	}
+	rest, ok := strings.CutPrefix(rest, ".result")
+	if !ok {
+		return nil, "", fmt.Errorf("want .result after the source")
+	}
+	return from, rest, nil
+}
+
+// parsePlanHead reads "<component>:<hole>.result" after "plan:".
+func parsePlanHead(body string) (RefSource, string, error) {
+	component, hole, found := strings.Cut(body, ":")
+	hole, rest, hasResult := strings.Cut(hole, ".result")
+	if !found || component == "" || hole == "" || !hasResult {
+		return nil, "", fmt.Errorf("want plan:<component>:<hole>.result")
+	}
+	// A plan hole's scenario is its id's first segment (the HoleID grammar).
+	scn, _, _ := strings.Cut(hole, "/")
+	return PlanLiteral{Component: component, Scenario: scn, Hole: HoleID(hole)}, rest, nil
+}
+
+// parseCallHead reads "s<seq>", "setup<i>" or "probe<seq>.<n>".
+func parseCallHead(s string) (RefSource, string, error) {
+	switch {
+	case strings.HasPrefix(s, "setup"):
+		n, rest, err := readInt(strings.TrimPrefix(s, "setup"), positive)
+		return SetupResult{Index: n}, rest, err
+	case strings.HasPrefix(s, "probe"):
+		return parseProbeHead(strings.TrimPrefix(s, "probe"))
+	case strings.HasPrefix(s, "s"):
+		n, rest, err := readInt(strings.TrimPrefix(s, "s"), positive)
+		return StepResult{Seq: n}, rest, err
+	}
+	return nil, "", fmt.Errorf("want s<seq>, setup<i>, probe<seq>.<n> or plan:<component>:<hole>")
+}
+
+func parseProbeHead(s string) (RefSource, string, error) {
+	seq, rest, err := readInt(s, positive)
+	if err != nil {
+		return nil, "", err
+	}
+	rest, ok := strings.CutPrefix(rest, ".")
+	if !ok {
+		return nil, "", fmt.Errorf("want probe<seq>.<n>")
+	}
+	n, rest, err := readInt(rest, positive)
+	return ProbeResult{Seq: seq, N: n}, rest, err
+}
+
+// readInt reads the integer re matches at the start of s.
+func readInt(s string, re *regexp.Regexp) (int, string, error) {
+	m := re.FindString(s)
+	if m == "" {
+		return 0, "", fmt.Errorf("want a number at %q", s)
+	}
+	n, err := strconv.Atoi(m)
+	return n, s[len(m):], err
+}
+
+// parseRefPath reads the segments of a rendered path.
+func parseRefPath(s string) ([]PathSeg, error) {
+	path := []PathSeg{}
+	for s != "" {
+		seg, rest, err := parseRefSeg(s)
+		if err != nil {
+			return nil, err
+		}
+		path, s = append(path, seg), rest
+	}
+	return path, nil
+}
+
+func parseRefSeg(s string) (PathSeg, string, error) {
+	if rest, ok := strings.CutPrefix(s, "."); ok {
+		name := identRE.FindString(rest)
+		if name == "" {
+			return nil, "", fmt.Errorf("want a member name at %q", s)
+		}
+		return Member{Name: name}, rest[len(name):], nil
+	}
+	rest, ok := strings.CutPrefix(s, "[")
+	if !ok {
+		return nil, "", fmt.Errorf("want .name or [ at %q", s)
+	}
+	if strings.HasPrefix(rest, `"`) {
+		return parseQuotedMember(rest)
+	}
+	n, rest, err := readInt(rest, nonNegRE)
+	if err != nil {
+		return nil, "", err
+	}
+	rest, ok = strings.CutPrefix(rest, "]")
+	if !ok {
+		return nil, "", fmt.Errorf("want ] at %q", rest)
+	}
+	return Index{N: n}, rest, nil
+}
+
+// parseQuotedMember reads `"name"]`: a member whose name is not an ident.
+func parseQuotedMember(s string) (PathSeg, string, error) {
+	dec := json.NewDecoder(strings.NewReader(s))
+	var name string
+	if err := dec.Decode(&name); err != nil {
+		return nil, "", fmt.Errorf("want a quoted member name at %q", s)
+	}
+	rest, ok := strings.CutPrefix(s[dec.InputOffset():], "]")
+	if !ok || wholeName.MatchString(name) {
+		return nil, "", fmt.Errorf("want ] after a quoted name that is not an ident at %q", s)
+	}
+	return Member{Name: name}, rest, nil
 }
 
 // refTargetID renders the target's canonical id from its source and path.
@@ -351,20 +518,14 @@ var teachPlaceholder = map[FillKind]string{
 	FillSubjects:       "subjects: other identities of an actor role the plan uses",
 }
 
-// teach is the hole's teaching line: the placeholder of each accepted fill, in Accepts order.
-func teach(accepts []FillKind) string {
-	lines := make([]string, 0, len(accepts))
-	for _, k := range accepts {
-		lines = append(lines, teachPlaceholder[k])
-	}
-	return strings.Join(lines, "; ")
-}
+// teachTable is the form's teaching: one line per FillKind (PlanForm.Teach).
+func teachTable() map[FillKind]string { return maps.Clone(teachPlaceholder) }
 
-// newHole is a hole with its teaching line. A hole that accepts nothing (an unresolved op's expect, a
-// reply the harness cannot observe) carries an empty Accepts, never a missing one.
+// newHole is a hole. A hole that accepts nothing (an unresolved op's expect, a reply the harness cannot
+// observe) carries an empty Accepts, never a missing one.
 func newHole(id HoleID, kind HoleKind, accepts []FillKind) Hole {
 	if accepts == nil {
 		accepts = []FillKind{}
 	}
-	return Hole{ID: id, Kind: kind, Accepts: accepts, Teach: teach(accepts)}
+	return Hole{ID: id, Kind: kind, Accepts: accepts}
 }

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -281,6 +282,122 @@ func optionIDs(os []Option) []OptionID {
 	return out
 }
 
+// checkEarlierFitting: target rt of hole h, read before step seq, comes from a step or probe result
+// earlier than seq, and its schema fits the hole's.
+func checkEarlierFitting(t *testing.T, f PlanForm, k string, h Hole, seq int, rt RefTarget) {
+	t.Helper()
+	from, err := rt.From()
+	if err != nil {
+		t.Fatalf("%s %s: %v", k, h.ID, err)
+	}
+	var at int
+	switch src := from.(type) {
+	case StepResult:
+		at = src.Seq
+	case ProbeResult:
+		at = src.Seq
+	case SetupResult, PlanLiteral:
+		t.Fatalf("%s %s: target %s from %T, want a step or probe result", k, h.ID, rt.ID, src)
+	}
+	if at >= seq {
+		t.Fatalf("%s %s: target %s is from s%d, not earlier than s%d", k, h.ID, rt.ID, at, seq)
+	}
+	param, target := f.Schemas[h.Schema], f.Schemas[rt.Schema]
+	if len(param) == 0 || len(target) == 0 {
+		t.Fatalf("%s %s: schema keys %q / %q are not in the form's table", k, h.ID, h.Schema, rt.Schema)
+	}
+	if !schemaFits(param, target) {
+		t.Fatalf("%s %s: target %s schema %s does not fit %s", k, h.ID, rt.ID, target, param)
+	}
+}
+
+// Render then parse gives back the source and path: every target of every form (its path re-resolved
+// in its source's result schema to the target's own schema), and the grammar's edge cases.
+func TestRefTargetID_RoundTrip(t *testing.T) {
+	cases := []struct {
+		from RefSource
+		path []PathSeg
+		id   RefTargetID
+	}{
+		{StepResult{Seq: 3}, []PathSeg{}, "s3.result"},
+		{StepResult{Seq: 1}, []PathSeg{Member{"todo"}, Member{"id"}}, "s1.result.todo.id"},
+		{StepResult{Seq: 12}, []PathSeg{Member{"todos"}, Index{0}, Member{"id"}}, "s12.result.todos[0].id"},
+		{SetupResult{Index: 2}, []PathSeg{Member{"items"}, Index{10}}, "setup2.result.items[10]"},
+		{ProbeResult{Seq: 4, N: 2}, []PathSeg{Member{"a"}, Member{"b_c"}, Index{3}, Index{0}}, "probe4.2.result.a.b_c[3][0]"},
+		{StepResult{Seq: 1}, []PathSeg{Member{"a.b"}, Member{"x[0]"}, Member{""}}, `s1.result["a.b"]["x[0]"][""]`},
+		{PlanLiteral{Component: "list-api", Scenario: "add-P1", Hole: "add-P1/s1/in/title"}, []PathSeg{}, "plan:list-api:add-P1/s1/in/title.result"},
+	}
+	for _, c := range cases {
+		if got := refTargetID(c.from, c.path); got != c.id {
+			t.Fatalf("render %v %v = %s, want %s", c.from, c.path, got, c.id)
+		}
+		from, path, err := ParseRefTargetID(c.id)
+		if err != nil || !reflect.DeepEqual(from, c.from) || !reflect.DeepEqual(path, c.path) {
+			t.Fatalf("parse %s = %v %v %v, want %v %v", c.id, from, path, err, c.from, c.path)
+		}
+	}
+	for _, bad := range []RefTargetID{"", "x1.result", "s0.result", "s01.result", "s1", "s1.res", "probe1.result", "s1.result.", "s1.result[", "s1.result[01]", "s1.result[-1]", `s1.result["ok"]`, "s1.result.a..b", "plan:x.result"} {
+		if _, _, err := ParseRefTargetID(bad); err == nil {
+			t.Fatalf("ParseRefTargetID(%q) accepted a malformed id", bad)
+		}
+	}
+	n := 0
+	for name, p := range fixtures(t) {
+		for key := range p.ServiceContracts {
+			f := formOf(t, p, key)
+			for _, sf := range f.Scenarios {
+				for _, rt := range sf.Targets {
+					n++
+					from, path, err := ParseRefTargetID(rt.ID)
+					if err != nil {
+						t.Fatalf("%s/%s %s: %v", name, key, sf.ID, err)
+					}
+					if refTargetID(from, path) != rt.ID {
+						t.Fatalf("%s/%s %s: %s re-renders as %s", name, key, sf.ID, rt.ID, refTargetID(from, path))
+					}
+					if got := resolveTarget(t, p, key, sf, from, path); !bytes.Equal(got, f.Schemas[rt.Schema]) {
+						t.Fatalf("%s/%s %s: %s resolves to %s, want its schema %s", name, key, sf.ID, rt.ID, got, f.Schemas[rt.Schema])
+					}
+				}
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no ref target in any form: vacuous")
+	}
+}
+
+// resolveTarget is the schema at path in the result of source from, rebuilt from the contracts.
+func resolveTarget(t *testing.T, p methodcheck.Project, key string, sf ScenarioForm, from RefSource, path []PathSeg) json.RawMessage {
+	t.Helper()
+	var sc methodcheck.ServiceContract
+	var op methodcheck.ContractOperation
+	switch src := from.(type) {
+	case StepResult:
+		st := sf.Steps[slices.IndexFunc(sf.Steps, func(s StepForm) bool { return s.Seq == src.Seq })]
+		sc = p.ServiceContracts[key]
+		op, _ = contractOp(sc, st.Op)
+	case ProbeResult:
+		st := sf.Steps[slices.IndexFunc(sf.Steps, func(s StepForm) bool { return s.Seq == src.Seq })]
+		pv := st.Effect.Options[src.N-1].Discharge.(ProbeVia)
+		sc, op, _ = declaredContractOp(p, pv.Component, pv.Op)
+	case SetupResult, PlanLiteral:
+		t.Fatalf("unexpected source %T", src)
+	}
+	v, err := inlineDecoded(sc.Defs, op.Result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range subSchemas(v) {
+		if reflect.DeepEqual(sub.path, path) {
+			raw, _ := json.Marshal(sub.schema)
+			return raw
+		}
+	}
+	t.Fatalf("path %v not in the result schema", path)
+	return nil
+}
+
 func TestForm_RefTargetsOnlyEarlier(t *testing.T) {
 	f := formOf(t, loadProjectFile(t, todomvcPath), "listManager")
 	// work-the-list-P1: AddTodo, RewordTodo, DiscardTodo(owner, todoId), MarkTodo, …
@@ -294,44 +411,47 @@ func TestForm_RefTargetsOnlyEarlier(t *testing.T) {
 	if todoID == nil {
 		t.Fatalf("s3 inputs = %v, want a todoId hole", holeIDs(st.Inputs))
 	}
-	var ids []RefTargetID
-	for _, rt := range todoID.RefTargets {
-		ids = append(ids, rt.ID)
-	}
+	ids := todoID.RefTargets
 	for _, want := range []RefTargetID{"s1.result.todo.id", "s2.result.todo.id"} {
 		if !slices.Contains(ids, want) {
 			t.Fatalf("s3 todoId targets = %v, want %s among them", ids, want)
 		}
 	}
-	// Every target of every input hole of every form comes from an earlier step or an earlier step's
-	// probe, never from the step itself or a later one, and its schema fits the hole's.
+	// Every target of every input hole of every form is in its scenario's target table, comes from an
+	// earlier step or an earlier step's probe (never the step itself or a later one), and its schema fits
+	// the hole's. Every table entry is referenced.
 	keys, forms := everyForm(t)
 	for _, k := range keys {
 		for _, sf := range forms[k].Scenarios {
+			table := map[RefTargetID]RefTarget{}
+			for _, rt := range sf.Targets {
+				table[rt.ID] = rt
+			}
+			used := map[RefTargetID]bool{}
 			for _, st := range sf.Steps {
 				for _, h := range st.Inputs {
-					for _, rt := range h.RefTargets {
-						var seq int
-						switch src := rt.From.(type) {
-						case StepResult:
-							seq = src.Seq
-						case ProbeResult:
-							seq = src.Seq
-						case SetupResult, PlanLiteral:
-							t.Fatalf("%s %s: target %s from %T, want a step or probe result", k, h.ID, rt.ID, src)
+					for _, id := range h.RefTargets {
+						rt, ok := table[id]
+						if !ok {
+							t.Fatalf("%s %s: target %s is not in the scenario's table", k, h.ID, id)
 						}
-						if seq >= st.Seq {
-							t.Fatalf("%s %s: target %s is from s%d, not earlier than s%d", k, h.ID, rt.ID, seq, st.Seq)
-						}
-						param, target := forms[k].Schemas[h.Schema], forms[k].Schemas[rt.Schema]
-						if len(param) == 0 || len(target) == 0 {
-							t.Fatalf("%s %s: schema keys %q / %q are not in the form's table", k, h.ID, h.Schema, rt.Schema)
-						}
-						if !schemaFits(param, target) {
-							t.Fatalf("%s %s: target %s schema %s does not fit %s", k, h.ID, rt.ID, target, param)
+						used[id] = true
+						checkEarlierFitting(t, forms[k], k, h, st.Seq, rt)
+					}
+				}
+				if st.Effect != nil { // a probe reads after its step: it may take the step's own result
+					for _, o := range st.Effect.Options {
+						for _, h := range o.Holes {
+							for _, id := range h.RefTargets {
+								used[id] = true
+								checkEarlierFitting(t, forms[k], k, h, st.Seq+1, table[id])
+							}
 						}
 					}
 				}
+			}
+			if len(used) != len(sf.Targets) {
+				t.Fatalf("%s %s: %d targets in the table, %d referenced", k, sf.ID, len(sf.Targets), len(used))
 			}
 		}
 	}
@@ -500,8 +620,11 @@ func TestForm_DeterministicDigest(t *testing.T) {
 
 	// A Teach edit changes the teaching, never the digest.
 	taught := formOf(t, p, "listManager")
-	taught.Scenarios[0].Steps[0].Expect.Teach = "edited"
-	taught.Principals[0].Teach = "edited"
+	if len(taught.Teach) != len(teachPlaceholder) {
+		t.Fatalf("form teach table has %d lines, want one per FillKind (%d)", len(taught.Teach), len(teachPlaceholder))
+	}
+	taught.Teach[FillReturns] = "edited"
+	delete(taught.Teach, FillChoose)
 	if digestOf(taught) != a.Digest {
 		t.Fatal("a Teach edit changed the digest")
 	}
@@ -862,8 +985,10 @@ func TestForm_SchemasInternedOnce(t *testing.T) {
 		}
 		for _, h := range allHoles(f) {
 			note(string(h.ID), h.Schema)
-			for _, rt := range h.RefTargets {
-				note(string(h.ID)+" "+string(rt.ID), rt.Schema)
+		}
+		for _, sf := range f.Scenarios {
+			for _, rt := range sf.Targets {
+				note(sf.ID+" "+string(rt.ID), rt.Schema)
 			}
 		}
 		if len(used) != len(f.Schemas) {
