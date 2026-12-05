@@ -731,7 +731,25 @@ func validateSchema(schema, instance json.RawMessage) []string {
 	return errs
 }
 
-var ignoredKeywords = map[string]bool{"$schema": true, "title": true, "description": true, "$defs": true, "x-enum-varnames": true, "x-go-base": true, "x-go-type": true}
+// ignoredKeywords are annotations: they never constrain a value. contentEncoding is annotation-only in
+// 2020-12; the x-go-* keywords are the codec's Go-binding annotations.
+var ignoredKeywords = map[string]bool{
+	"$schema": true, "title": true, "description": true, "$defs": true, "contentEncoding": true,
+	"x-enum-varnames": true, "x-go-base": true, "x-go-type": true, "x-go-name": true, "x-go-import": true, "x-go-sumtype": true,
+}
+
+// validateBranch is the violations of branch br by v. A keyword the validator cannot judge inside the
+// branch is not a mismatch: it is propagated to errs, so it fails the validation loudly at the top.
+func validateBranch(root map[string]any, br, v any, at string, errs *[]string) []string {
+	var sub []string
+	validateNode(root, br, v, at, &sub)
+	for _, e := range sub {
+		if strings.Contains(e, ": unsupported ") {
+			*errs = append(*errs, e)
+		}
+	}
+	return sub
+}
 
 func validateNode(root map[string]any, s, v any, at string, errs *[]string) {
 	fail := func(format string, args ...any) { *errs = append(*errs, at+": "+fmt.Sprintf(format, args...)) }
@@ -779,9 +797,7 @@ func validateNode(root map[string]any, s, v any, at string, errs *[]string) {
 		case "oneOf", "anyOf":
 			n := 0
 			for _, br := range kv.([]any) {
-				var sub []string
-				validateNode(root, br, v, at, &sub)
-				if len(sub) == 0 {
+				if len(validateBranch(root, br, v, at, errs)) == 0 {
 					n++
 				}
 			}
@@ -789,10 +805,18 @@ func validateNode(root map[string]any, s, v any, at string, errs *[]string) {
 				fail("%s: %d branches match", k, n)
 			}
 		case "not":
-			var sub []string
-			validateNode(root, kv, v, at, &sub)
-			if len(sub) == 0 {
+			if len(validateBranch(root, kv, v, at, errs)) == 0 {
 				fail("not: matched")
+			}
+		case "pattern":
+			s, isString := v.(string)
+			pat, _ := kv.(string)
+			re, err := regexp.Compile(pat)
+			switch {
+			case err != nil:
+				fail("unsupported pattern %q: %v", pat, err)
+			case isString && !re.MatchString(s):
+				fail("pattern %q, got %q", pat, s)
 			}
 		case "required":
 			validateRequired(m, v, at, errs)
@@ -944,6 +968,43 @@ func TestValidateSchema_Rejects(t *testing.T) {
 	for _, good := range []string{`{"a":"ok"}`, `{"a":"ok","b":1.5,"m":{"x":true}}`} {
 		if errs := validateSchema(schema, json.RawMessage(good)); len(errs) != 0 {
 			t.Errorf("%s: %v", good, errs)
+		}
+	}
+}
+
+// The codec's x-go-* keywords and contentEncoding are annotations: they constrain nothing.
+func TestValidateSchema_AnnotationsConstrainNothing(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","x-go-name":"T","x-go-import":"p","x-go-sumtype":"S","properties":{"b":{"type":"string","contentEncoding":"base64"}}}`)
+	if errs := validateSchema(schema, json.RawMessage(`{"b":"not base64 at all!"}`)); len(errs) != 0 {
+		t.Fatalf("annotations constrained: %v", errs)
+	}
+}
+
+// pattern is an assertion (regexp), and a pattern the validator cannot compile fails loudly.
+func TestValidateSchema_Pattern(t *testing.T) {
+	schema := json.RawMessage(`{"type":"string","pattern":"^r[0-9]+$"}`)
+	if errs := validateSchema(schema, json.RawMessage(`"r12"`)); len(errs) != 0 {
+		t.Errorf("r12: %v", errs)
+	}
+	if errs := validateSchema(schema, json.RawMessage(`"x12"`)); len(errs) == 0 {
+		t.Error("x12 validated against ^r[0-9]+$")
+	}
+	if errs := validateSchema(json.RawMessage(`{"pattern":"("}`), json.RawMessage(`"a"`)); len(errs) == 0 {
+		t.Error("an uncompilable pattern validated")
+	}
+}
+
+// A keyword the validator cannot judge inside a oneOf, anyOf or not branch is propagated as unsupported,
+// never counted as a branch mismatch (which an anyOf with another matching branch would hide).
+func TestValidateSchema_UnsupportedInBranchPropagates(t *testing.T) {
+	for _, schema := range []string{
+		`{"anyOf":[{"type":"string","bogusKeyword":1},{"type":"string"}]}`,
+		`{"oneOf":[{"type":"integer"},{"type":"string","bogusKeyword":1}]}`,
+		`{"not":{"type":"integer","bogusKeyword":1}}`,
+	} {
+		errs := validateSchema(json.RawMessage(schema), json.RawMessage(`"a"`))
+		if !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, "unsupported keyword bogusKeyword") }) {
+			t.Errorf("%s: errors %v do not name the unsupported keyword", schema, errs)
 		}
 	}
 }

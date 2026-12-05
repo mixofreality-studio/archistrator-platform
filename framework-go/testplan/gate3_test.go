@@ -219,8 +219,8 @@ func variantNames(vs []any) []string {
 	return slices.Sorted(slices.Values(out))
 }
 
-// assertAlternativesWitnessed: each later remedy of f, applied in place of the first, also leads to a
-// witness (the rest by first remedies), a sub-test per alternative.
+// assertAlternativesWitnessed: each later remedy of f, applied in place of the first, clears f on its own
+// and leads to a witness (the rest by first remedies), a sub-test per alternative.
 func assertAlternativesWitnessed(t *testing.T, p methodcheck.Project, f Finding) {
 	t.Helper()
 	for i, alt := range f.Remedies()[1:] {
@@ -228,6 +228,11 @@ func assertAlternativesWitnessed(t *testing.T, p methodcheck.Project, f Finding)
 			q, err := ApplyRemedy(p, f.At(), alt)
 			if err != nil {
 				t.Fatalf("ApplyRemedy(%T%+v): %v", alt, alt, err)
+			}
+			// It must clear f on its own: the fixpoint's first remedies would rescue an alternative that
+			// does nothing.
+			if stillOffers(designFindings(q), f, alt) {
+				t.Fatalf("the alternative %T%+v does not clear %s", alt, alt, renderFindings([]Finding{f}))
 			}
 			assertWitnessed(t, q)
 		})
