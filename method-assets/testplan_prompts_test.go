@@ -35,9 +35,9 @@ func TestTestPlanAndContractPromptsCarryTheirRules(t *testing.T) {
 		{serviceTestPlan, "never leave a blank placeholder"},
 		{frontendTestPlan, "never leave a blank placeholder"},
 		{testEngineer, "never a blank placeholder"},
-		{serviceTestPlan, "errorExpected"},
-		{testEngineer, "errorExpected"},
-		{reviewRouting, "errorExpected"},
+		{serviceTestPlan, `{"kind":"fails","model":{"code":"<code>"}}`},
+		{testEngineer, `{"kind":"fails","model":{"code":"<code>"}}`},
+		{reviewRouting, "a `fails` expect with its code"},
 		// The browser behaviour the design owes the user: FIX-062.
 		{frontendConstruction, "reflects the user's change in the same interaction (optimistic)"},
 		{frontendConstruction, "roll it back and show the user a notice"},

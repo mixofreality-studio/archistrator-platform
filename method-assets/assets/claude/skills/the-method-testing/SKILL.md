@@ -157,7 +157,7 @@ The scenarios are derived on read and never stored — only the test-engineer's
 **bindings** are committed, keyed by stable scenario id — and `testgen`
 generates all of the black-box integration test code from them: each scenario's
 subject, principals, arranged world and expectations. No part of a test is left
-for an agent to fill. The full design is
+for an agent to fill. An `expect` is the sum `{"kind":"returns","model":{"value":<json>}}`, `{"kind":"fails","model":{"code":"<code>"}}` or `{"kind":"succeeds","model":{}}` `[TP-EXPECT]`; a missing `expect`, `null` and `{}` are refused `[TP-EXPECT-REQUIRED]`. A plan is dry-run with `checkTestPlan` until it reports nothing, then recorded once with `recordPhaseArtifact` `[TP-EXPECT-REQUIRED]`. The full design is
 `docs/superpowers/specs/2026-10-02-deterministic-component-testing-design.md`
 (archistrator repo); the mechanical rules are `framework-go/scenario`
 (derivation), the TP-* and UID-* methodcheck rules (binding and UI-design
