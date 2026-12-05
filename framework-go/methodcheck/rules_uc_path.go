@@ -16,8 +16,6 @@ import (
 //
 //	UC-PATH-OUTCOME             every path with an actor-classified node carries a
 //	                            sendSignal after the first of them
-//	UC-PATH-OUTCOME-DISTINCT    two paths a decision separates do not end on the same
-//	                            outcome nodes: each guarded branch states its own
 //	UC-OUTCOME-TO-ASKER         the outcome is not told only to another actor than the one
 //	                            who asked: some outcome of the path is addressed to the
 //	                            asker or to nobody (the actor half of the asking-surface
@@ -42,7 +40,6 @@ import (
 
 const (
 	ruleUCPathOutcome            RuleID = "UC-PATH-OUTCOME"
-	ruleUCPathOutcomeDistinct    RuleID = "UC-PATH-OUTCOME-DISTINCT"
 	ruleUCOutcomeAtAskingSurface RuleID = "UC-OUTCOME-AT-ASKING-SURFACE"
 	ruleUCOutcomeToAsker         RuleID = "UC-OUTCOME-TO-ASKER"
 	ruleUCStartNotAction         RuleID = "UC-START-NOT-ACTION"
@@ -53,7 +50,7 @@ const (
 // coreUseCaseRuleIDs are the rules whose finding is a defect of the core use cases'
 // own shape, which no System or contract can discharge.
 var coreUseCaseRuleIDs = []RuleID{
-	ruleUCPathOutcome, ruleUCPathOutcomeDistinct, ruleUCOutcomeAtAskingSurface, ruleUCOutcomeToAsker, ruleUCStartNotAction,
+	ruleUCPathOutcome, ruleUCOutcomeAtAskingSurface, ruleUCOutcomeToAsker, ruleUCStartNotAction,
 	ruleUCActorDoor, ruleUCActorUnserved, ruleUCLaneResolves,
 }
 
@@ -187,123 +184,6 @@ func (p pathWalk) pathOutcome() []Finding {
 			"state what the actor sees when this path ends (a sendSignal to the actor), not only a note",
 			p.sc.ID, p.uc.ID, p.sc.Path[first]),
 	}}
-}
-
-// distinctOutcomeFindings is UC-PATH-OUTCOME-DISTINCT over the derived scenarios of one
-// use case (in derivation order): for each pair whose paths are equal up to a decision
-// (or switch) node and then take different next nodes, each side's sendSignal
-// ids after that decision must include at least one the other side lacks (equal sets and
-// strict subsets both fire). A fork is not a
-// guard, so only a decision or switch can separate the pair; an empty set is
-// UC-PATH-OUTCOME's business. One finding per (use case, decision, scenario pair).
-func distinctOutcomeFindings(uc UseCase, scs []scenario.Scenario) []Finding {
-	kinds := map[string]string{}
-	for _, n := range uc.Activity.Nodes {
-		kinds[n.ID] = n.Kind
-	}
-	var out []Finding
-	for i, a := range scs {
-		for _, b := range scs[i+1:] {
-			if f, ok := sharedOutcomeAfterDecision(uc, kinds, a, b); ok {
-				out = append(out, f)
-			}
-		}
-	}
-	return out
-}
-
-// sharedOutcomeAfterDecision is the finding for the pair a, b when their paths are equal
-// up to a decision or switch node, then diverge, and one side's outcome nodes after it are
-// all shared by the other (equal or a subset).
-func sharedOutcomeAfterDecision(uc UseCase, kinds map[string]string, a, b scenario.Scenario) (Finding, bool) {
-	k := commonPrefixLen(a.Path, b.Path)
-	if k == 0 || k >= len(a.Path) || k >= len(b.Path) || !ccResolvesBranch(kinds[a.Path[k-1]]) {
-		return Finding{}, false
-	}
-	// A side that comes back to the decision before it ends has repeated the guarded arm
-	// (a retry or steer loop): its last pass takes the other arm's tail, so its outcomes
-	// contain the other side's by construction and no drawing can give the DIRECT side an
-	// outcome of its own; that direction is exempt. The LOOPING side can be given one (a
-	// "retry requested" signal on the retry arm), so it must carry an outcome the other lacks.
-	dec := a.Path[k-1]
-	loopA, loopB := slices.Contains(a.Path[k:], dec), slices.Contains(b.Path[k:], dec)
-	oa, ob := outcomeIDs(kinds, a.Path[k:]), outcomeIDs(kinds, b.Path[k:])
-	if !outcomesIndistinctLoop(oa, ob, loopA, loopB) {
-		return Finding{}, false
-	}
-	return Finding{
-		RuleID: ruleUCPathOutcomeDistinct, Severity: SeverityError,
-		Location: ucLoc(0, "useCase "+uc.ID+" scenario "+a.ID, uc.ID, a.ID),
-		Message: fmt.Sprintf("use case %s: scenarios %s and %s are separated by decision %q (they take %q and %q) but one of them has no outcome the other lacks (shared outcome node(s) %s), "+
-			"so a test derived from that branch passes when the other ran; give each guarded branch its own outcome "+
-			"(split a \"X, or Y\" sendSignal into one sendSignal per branch, drawn before the merge)",
-			uc.ID, a.ID, b.ID, a.Path[k-1], a.Path[k], b.Path[k], strings.Join(sharedIDs(oa, ob), ", ")),
-	}, true
-}
-
-// outcomesIndistinct: both sides carry outcomes, yet one has none the other lacks. Each
-// side needs an outcome of its own: equal sets, or one a subset of the other, leave a
-// test derived from the smaller side passing when the wrong branch ran. An empty side is
-// UC-PATH-OUTCOME's business.
-func outcomesIndistinct(oa, ob []string) bool {
-	return len(oa) > 0 && len(ob) > 0 && (!hasOwnOutcome(oa, ob) || !hasOwnOutcome(ob, oa))
-}
-
-// outcomesIndistinctLoop is outcomesIndistinct with the loop exemption: when exactly one
-// side loops back to the decision, only that side must carry an outcome the other lacks.
-func outcomesIndistinctLoop(oa, ob []string, loopA, loopB bool) bool {
-	if len(oa) == 0 || len(ob) == 0 {
-		return false
-	}
-	switch {
-	case loopA && !loopB:
-		return !hasOwnOutcome(oa, ob)
-	case loopB && !loopA:
-		return !hasOwnOutcome(ob, oa)
-	}
-	return outcomesIndistinct(oa, ob)
-}
-
-// commonPrefixLen is the length of the longest shared prefix of two paths.
-func commonPrefixLen(a, b []string) int {
-	k := 0
-	for k < len(a) && k < len(b) && a[k] == b[k] {
-		k++
-	}
-	return k
-}
-
-// sharedIDs is the ids of a that b also carries.
-func sharedIDs(a, b []string) []string {
-	var out []string
-	for _, id := range a {
-		if slices.Contains(b, id) {
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
-// hasOwnOutcome reports whether mine carries an outcome id that other lacks.
-func hasOwnOutcome(mine, other []string) bool {
-	for _, id := range mine {
-		if !slices.Contains(other, id) {
-			return true
-		}
-	}
-	return false
-}
-
-// outcomeIDs is the sorted, de-duplicated ids of the sendSignal nodes of path.
-func outcomeIDs(kinds map[string]string, path []string) []string {
-	var ids []string
-	for _, id := range path {
-		if kinds[id] == kindSendSignal {
-			ids = append(ids, id)
-		}
-	}
-	sort.Strings(ids)
-	return slices.Compact(ids)
 }
 
 // outcomeToAsker is UC-OUTCOME-TO-ASKER, the actor half of the asking-surface check.

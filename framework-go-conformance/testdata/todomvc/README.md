@@ -31,10 +31,10 @@ holds the result to zero Error findings, with no waiver. Every judgement made:
   became an unlabelled start followed by the actor's act as its own `action` node
   `n1a` (lane and `linkedActorId` = the actor). The actor-to-Client calls of the
   system's first step moved onto a step of `n1a`; the Client-to-Manager calls stay.
-- UC-PATH-OUTCOME / UC-OUTCOME-AT-ASKING-SURFACE / UC-PATH-OUTCOME-DISTINCT: every path
+- UC-PATH-OUTCOME / UC-OUTCOME-AT-ASKING-SURFACE: every path
   now ends in one `sendSignal` per originating actor (`out-<actor>`, in the actor's lane).
-  Each guarded branch has its own, drawn before the merge, so two paths a decision separates
-  never end on the same outcome nodes: the permitted, accepted or primary branch keeps
+  Each guarded branch has its own, drawn before the merge (the design as authored; no rule
+  now requires distinct replies per branch, test-plan redesign S3): the permitted, accepted or primary branch keeps
   `out-<actor>`, the other takes a suffixed id (`-refused` in work-the-list, resume-the-list
   and drive-the-list-from-agent-tooling; `-unchanged` in add-a-todo; `-active` in
   toggle-all-todos; `-removed` in reword-a-todo). Where two actors originate (work-the-list,

@@ -105,3 +105,31 @@ func TestUCActorUnserved_AnAgentIsAskedOnlyForItsOutcome(t *testing.T) {
 		t.Fatalf("the agent is told its outcome: %v", m)
 	}
 }
+
+// UC-ACTOR-UNSERVED's outcome half is a reply: a sendSignal linked to the actor. An
+// action, an accepted event or a note linked to it, or a reply linked to another actor,
+// leaves the actor unserved.
+func TestUC_ActorUnserved_ReplyToActor(t *testing.T) {
+	notReplies := map[string]ActivityNode{
+		"action in its lane":     {ID: "x", Kind: nodeAction, Label: "shown", RoleName: "Team agent", LinkedActorID: "team-agent"},
+		"acceptEvent":            {ID: "x", Kind: kindAcceptEvent, Label: "shown", LinkedActorID: "team-agent"},
+		"note in its lane":       {ID: "x", Kind: kindNote, Label: "shown", RoleName: "Team agent", LinkedActorID: "team-agent"},
+		"reply to another actor": {ID: "x", Kind: kindSendSignal, Label: "shown", LinkedActorID: "team-member"},
+		"unlinked reply in lane": {ID: "x", Kind: kindSendSignal, Label: "shown", RoleName: "Team agent"},
+	}
+	for name, n := range notReplies {
+		uc, c := servedByTeamMember(t)
+		uc.Activity.Nodes = append(uc.Activity.Nodes, ActivityNode{ID: "sigm", Kind: kindSendSignal, LinkedActorID: "team-member"}, n)
+		m := messagesFor(ucSlotPathFindings(c), ruleUCActorUnserved)
+		if len(m) != 1 || !anyContains(m, "actor team-agent is shown no outcome") {
+			t.Errorf("%s is not a reply to team-agent (want exactly 1 finding): %v", name, m)
+		}
+	}
+	uc, c := servedByTeamMember(t)
+	uc.Activity.Nodes = append(uc.Activity.Nodes,
+		ActivityNode{ID: "sigm", Kind: kindSendSignal, LinkedActorID: "team-member"},
+		ActivityNode{ID: "siga", Kind: kindSendSignal, Label: "agent told", RoleName: "Elsewhere", LinkedActorID: "team-agent"})
+	if m := messagesFor(ucSlotPathFindings(c), ruleUCActorUnserved); len(m) != 0 {
+		t.Fatalf("a sendSignal linked to the actor serves it, in whatever lane: %v", m)
+	}
+}

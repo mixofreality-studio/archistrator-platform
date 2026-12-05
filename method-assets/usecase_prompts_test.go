@@ -216,7 +216,7 @@ func TestUseCasePrompts_CoverageColumnIsReplies(t *testing.T) {
 	if strings.Contains(body, "Outcomes the actor sees") {
 		t.Errorf("%s still names the retired \"Outcomes the actor sees\" column", critique)
 	}
-	if strings.Contains(body, "UC-PATH-OUTCOME-DISTINCT") {
+	if strings.Contains(body, "UC-PATH-OUTCOME"+"-DISTINCT") {
 		t.Errorf("%s still teaches the deleted one-reply-per-branch rule", critique)
 	}
 }

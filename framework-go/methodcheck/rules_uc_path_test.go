@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -284,158 +285,11 @@ func TestScenarioProblems_UnknownCodeIsNotMislabelled(t *testing.T) {
 	}
 }
 
-// distinctFixture is one clientAction use case: the team member acts (n2), then a
-// node n3 (a decision, or a fork in the fork test) separates branches n4 and n5; the
-// caller supplies the rest of the nodes and the edges.
-func distinctFixture(nodes []ActivityNode, edges []ActivityEdge) CoreUseCases {
-	base := []ActivityNode{
-		{ID: "n1", Kind: nodeStart},
-		{ID: "n2", Kind: "action", Label: "member asks", LinkedActorID: "team-member"},
-		{ID: "n3", Kind: nodeDecision, Label: "which?", DecidedBy: "team-member"},
-		{ID: "n4", Kind: "action", Label: "system does A"},
-		{ID: "n5", Kind: "action", Label: "system does B"},
-		{ID: "end", Kind: nodeEnd},
-	}
-	uc := UseCase{
-		ID: "do-it", Name: "Do it", Classification: classCore, Trigger: triggerClientAction,
-		Actors: []Actor{{ID: "team-member", Role: "Team Member"}},
-		Activity: &ActivityDiagram{Nodes: append(base, nodes...), Edges: append([]ActivityEdge{
-			{From: "n1", To: "n2"}, {From: "n2", To: "n3"},
-		}, edges...)},
-	}
-	return CoreUseCases{Decisions: []UseCaseDecision{{UseCase: uc}}}
-}
-
-func TestUC_PathOutcomeDistinct_FiresOnSharedOutcomeAfterMerge(t *testing.T) {
-	c := distinctFixture(
-		[]ActivityNode{{ID: "n6", Kind: nodeMerge}, {ID: "sig", Kind: kindSendSignal, Label: "shows A, or B", LinkedActorID: "team-member"}},
-		[]ActivityEdge{
-			{From: "n3", To: "n4", Guard: "[a]"}, {From: "n3", To: "n5", Guard: "[else]"},
-			{From: "n4", To: "n6"}, {From: "n5", To: "n6"}, {From: "n6", To: "sig"}, {From: "sig", To: "end"},
-		})
-	fs := ucSlotPathFindings(c)
-	msgs := messagesFor(fs, ruleUCPathOutcomeDistinct)
-	if len(msgs) != 1 {
-		t.Fatalf("one finding per (use case, decision, scenario pair); got %v", msgs)
-	}
-	for _, want := range []string{"do-it", `"n3"`, "do-it-P1", "do-it-P2", "sig", "own outcome"} {
-		if !strings.Contains(msgs[0], want) {
-			t.Fatalf("finding must name %q: %s", want, msgs[0])
-		}
-	}
-	for _, f := range fs {
-		if f.RuleID == ruleUCPathOutcomeDistinct && f.Severity != SeverityError {
-			t.Fatalf("UC-PATH-OUTCOME-DISTINCT must be an Error: %+v", f)
-		}
-	}
-	if m := messagesFor(fs, ruleUCPathOutcome); len(m) != 0 {
-		t.Fatalf("each path does carry an outcome, so UC-PATH-OUTCOME is satisfied: %v", m)
-	}
-}
-
-func TestUC_PathOutcomeDistinct_PassesWhenEachBranchHasItsOwnOutcome(t *testing.T) {
-	c := distinctFixture(
-		[]ActivityNode{
-			{ID: "n6", Kind: nodeMerge},
-			{ID: "sigA", Kind: kindSendSignal, Label: "shows A", LinkedActorID: "team-member"},
-			{ID: "sigB", Kind: kindSendSignal, Label: "shows B", LinkedActorID: "team-member"},
-		},
-		[]ActivityEdge{
-			{From: "n3", To: "n4", Guard: "[a]"}, {From: "n3", To: "n5", Guard: "[else]"},
-			{From: "n4", To: "sigA"}, {From: "n5", To: "sigB"},
-			{From: "sigA", To: "n6"}, {From: "sigB", To: "n6"}, {From: "n6", To: "end"},
-		})
-	if m := messagesFor(ucSlotPathFindings(c), ruleUCPathOutcomeDistinct); len(m) != 0 {
-		t.Fatalf("each branch states its own outcome: %v", m)
-	}
-}
-
-func TestUC_PathOutcomeDistinct_FiresWhenOneBranchOutcomesAreASubsetOfTheOther(t *testing.T) {
-	c := distinctFixture(
-		[]ActivityNode{
-			{ID: "n6", Kind: nodeMerge},
-			{ID: "sigCommon", Kind: kindSendSignal, Label: "shows done", LinkedActorID: "team-member"},
-			{ID: "sigB", Kind: kindSendSignal, Label: "shows B happened", LinkedActorID: "team-member"},
-		},
-		[]ActivityEdge{
-			{From: "n3", To: "n4", Guard: "[a]"}, {From: "n3", To: "n5", Guard: "[else]"},
-			{From: "n4", To: "n6"}, {From: "n5", To: "sigB"}, {From: "sigB", To: "n6"},
-			{From: "n6", To: "sigCommon"}, {From: "sigCommon", To: "end"},
-		})
-	msgs := messagesFor(ucSlotPathFindings(c), ruleUCPathOutcomeDistinct)
-	if len(msgs) != 1 || !strings.Contains(msgs[0], "sigCommon") || strings.Contains(msgs[0], "sigB,") {
-		t.Fatalf("the branch whose outcomes are a subset of the other's must fire, naming the shared outcome: %v", msgs)
-	}
-}
-
-func loopFixture(retryOutcome bool) CoreUseCases {
-	nodes := []ActivityNode{{ID: "sig", Kind: kindSendSignal, Label: "shows done", LinkedActorID: "team-member"}}
-	edges := []ActivityEdge{
-		{From: "n3", To: "sig", Guard: "[yes]"}, {From: "n3", To: "n4", Guard: "[no: retry]"},
-		{From: "n4", To: "n3"}, {From: "sig", To: "end"},
-	}
-	if retryOutcome {
-		nodes = append(nodes, ActivityNode{ID: "sigRetry", Kind: kindSendSignal, Label: "shows retry requested", LinkedActorID: "team-member"})
-		edges[2] = ActivityEdge{From: "n4", To: "sigRetry"}
-		edges = append(edges, ActivityEdge{From: "sigRetry", To: "n3"})
-	}
-	return distinctFixture(nodes, edges)
-}
-
-func TestUC_PathOutcomeDistinct_FiresWhenTheLoopingArmDrawsNoOutcomeOfItsOwn(t *testing.T) {
-	c := loopFixture(false)
-	rep, err := scenario.DeriveReport(pathScenarioInput(c, System{}))
-	if err != nil || len(rep.Scenarios) < 2 {
-		t.Fatalf("fixture must derive the direct and the looped scenario: %v %+v", err, rep.Scenarios)
-	}
-	if m := messagesFor(ucSlotPathFindings(c), ruleUCPathOutcomeDistinct); len(m) == 0 {
-		t.Fatal("a retry arm with no outcome leaves the retry and direct scenarios indistinguishable")
-	}
-}
-
-func TestUC_PathOutcomeDistinct_PassesWhenTheLoopingArmHasItsOwnOutcome(t *testing.T) {
-	c := loopFixture(true)
-	rep, err := scenario.DeriveReport(pathScenarioInput(c, System{}))
-	if err != nil || len(rep.Scenarios) < 2 {
-		t.Fatalf("fixture must derive the direct and the looped scenario: %v %+v", err, rep.Scenarios)
-	}
-	if m := messagesFor(ucSlotPathFindings(c), ruleUCPathOutcomeDistinct); len(m) != 0 {
-		t.Fatalf("the retry arm states its own outcome; the direct side is exempt: %v", m)
-	}
-}
-
-func TestUC_PathOutcomeDistinct_ForkBranchesNeverFire(t *testing.T) {
-	c := distinctFixture(
-		[]ActivityNode{
-			{ID: "j", Kind: nodeJoin},
-			{ID: "sig", Kind: kindSendSignal, Label: "shows A and B", LinkedActorID: "team-member"},
-		},
-		[]ActivityEdge{
-			{From: "n3", To: "n4"}, {From: "n3", To: "n5"}, {From: "n4", To: "j"}, {From: "n5", To: "j"},
-			{From: "j", To: "sig"}, {From: "sig", To: "end"},
-		})
-	c.Decisions[0].UseCase.Activity.Nodes[2] = ActivityNode{ID: "n3", Kind: nodeFork} // the "decision" slot is a fork here
-	if m := messagesFor(ucSlotPathFindings(c), ruleUCPathOutcomeDistinct); len(m) != 0 {
-		t.Fatalf("a fork is not a guard: %v", m)
-	}
-}
-
-// RUN-026 drafted guarded branches that rejoin before one "shows X, or Y" signal.
-func TestUC_PathOutcomeDistinct_FiresOnRUN026(t *testing.T) {
-	fs, err := ValidateProjectJSON(readFixture(t, "run026_todomvc_through_core_use_cases.json"), ValidateOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if countRule(fs, ruleUCPathOutcomeDistinct) == 0 {
-		t.Fatalf("RUN-026's shared-outcome branches must fire UC-PATH-OUTCOME-DISTINCT: %s", dumpFindings(fs))
-	}
-}
-
 // ---- UC-OUTCOME-TO-ASKER (RUN-030, ISS-030-1) ----
 
 // askerUC is the RUN-030 shape: each actor's entry merges at "m", then an unlinked
-// decision splits into one reply per actor. outcome is the reply node kind.
-func askerUC(split bool, outcome string) CoreUseCases {
+// decision splits into one reply per actor.
+func askerUC(split bool) CoreUseCases {
 	uc := UseCase{
 		ID: "shape", Name: "shape", Classification: classCore, Trigger: triggerClientAction,
 		Actors:   []Actor{{ID: "member", Role: "Team Member"}, {ID: "agent", Role: "Team Agent"}},
@@ -455,8 +309,8 @@ func askerUC(split bool, outcome string) CoreUseCases {
 	if split {
 		n("m", nodeMerge, "", "")
 		n("which", nodeDecision, "", "")
-		n("tell-m", outcome, "Team Member", "member")
-		n("tell-a", outcome, "Team Agent", "agent")
+		n("tell-m", kindSendSignal, "Team Member", "member")
+		n("tell-a", kindSendSignal, "Team Agent", "agent")
 		e("s1", "ask-m", "")
 		e("s2", "ask-a", "")
 		e("ask-m", "m", "")
@@ -467,8 +321,8 @@ func askerUC(split bool, outcome string) CoreUseCases {
 		e("tell-m", "end", "")
 		e("tell-a", "end", "")
 	} else {
-		n("tell-m", outcome, "Team Member", "member")
-		n("tell-a", outcome, "Team Agent", "agent")
+		n("tell-m", kindSendSignal, "Team Member", "member")
+		n("tell-a", kindSendSignal, "Team Agent", "agent")
 		e("s1", "ask-m", "")
 		e("s2", "ask-a", "")
 		e("ask-m", "tell-m", "")
@@ -480,7 +334,7 @@ func askerUC(split bool, outcome string) CoreUseCases {
 }
 
 func TestUC_OutcomeToAsker_FiresOnMergeThenSplitByAsker(t *testing.T) {
-	m := messagesFor(ucSlotPathFindings(askerUC(true, kindSendSignal)), ruleUCOutcomeToAsker)
+	m := messagesFor(ucSlotPathFindings(askerUC(true)), ruleUCOutcomeToAsker)
 	if len(m) != 2 {
 		t.Fatalf("2 actors merged then split: the 2 crossed paths fire, the 2 matched do not: %v", m)
 	}
@@ -494,13 +348,13 @@ func TestUC_OutcomeToAsker_FiresOnMergeThenSplitByAsker(t *testing.T) {
 }
 
 func TestUC_OutcomeToAsker_PassesPerActorPaths(t *testing.T) {
-	if m := messagesFor(ucSlotPathFindings(askerUC(false, kindSendSignal)), ruleUCOutcomeToAsker); len(m) != 0 {
+	if m := messagesFor(ucSlotPathFindings(askerUC(false)), ruleUCOutcomeToAsker); len(m) != 0 {
 		t.Fatalf("each entry has its own reply: %v", m)
 	}
 }
 
 func TestUC_OutcomeToAsker_UnlinkedOutcomeInComponentLanePasses(t *testing.T) {
-	c := askerUC(true, kindSendSignal)
+	c := askerUC(true)
 	for i := range c.Decisions[0].UseCase.Activity.Nodes {
 		nd := &c.Decisions[0].UseCase.Activity.Nodes[i]
 		if nd.Kind == kindSendSignal {
@@ -556,5 +410,161 @@ func TestUC_OutcomeToAsker_FiresOnRUN030(t *testing.T) {
 	}
 	if per["review-the-list"] < 6 {
 		t.Fatalf("review-the-list has the same shape and must fail on >= 6 scenarios, got %v", per)
+	}
+}
+
+// ---- Task 3.4: the use-case rules read sequencing only ----
+
+// replyTailUC is one clientAction use case: start, the member's act, then the given tail
+// nodes in sequence, then end. It is the fixture of the "what ends the path" tests.
+func replyTailUC(tail ...ActivityNode) CoreUseCases {
+	nodes := append([]ActivityNode{
+		{ID: "s", Kind: nodeStart},
+		{ID: "ask", Kind: nodeAction, Label: "member asks", RoleName: "Team Member", LinkedActorID: "member"},
+	}, tail...)
+	nodes = append(nodes, ActivityNode{ID: "end", Kind: nodeEnd})
+	var edges []ActivityEdge
+	for i := 1; i < len(nodes); i++ {
+		edges = append(edges, ActivityEdge{From: nodes[i-1].ID, To: nodes[i].ID})
+	}
+	return CoreUseCases{Decisions: []UseCaseDecision{{UseCase: UseCase{
+		ID: "tail", Name: "tail", Classification: classCore, Trigger: triggerClientAction,
+		Actors:   []Actor{{ID: "member", Role: "Team Member"}},
+		Activity: &ActivityDiagram{Nodes: nodes, Edges: edges},
+	}}}}
+}
+
+// UC-PATH-OUTCOME: the only outcome-like node is a reply (sendSignal). Every other node
+// that could once read as an outcome (a note, an actor's own action, an accepted event,
+// a system step) leaves the path without one.
+func TestUC_PathOutcome_SendSignalOnly(t *testing.T) {
+	notReplies := map[string]ActivityNode{
+		"note":        {ID: "x", Kind: kindNote, Label: "title shown"},
+		"actor lane":  {ID: "x", Kind: nodeAction, Label: "title shown", RoleName: "Team Member", LinkedActorID: "member"},
+		"acceptEvent": {ID: "x", Kind: kindAcceptEvent, Label: "title shown", LinkedActorID: "member"},
+		"system step": {ID: "x", Kind: nodeAction, Label: "title shown"},
+	}
+	for name, n := range notReplies {
+		m := messagesFor(ucSlotPathFindings(replyTailUC(n)), ruleUCPathOutcome)
+		if len(m) != 1 || !anyContains(m, `input at node "ask"`) {
+			t.Errorf("%s is not a reply, so the path has no outcome (want exactly 1 finding naming the asking node): %v", name, m)
+		}
+	}
+	if m := messagesFor(ucSlotPathFindings(replyTailUC()), ruleUCPathOutcome); len(m) != 1 {
+		t.Errorf("a path with nothing after the actor's act has no reply: %v", m)
+	}
+	reply := ActivityNode{ID: "r", Kind: kindSendSignal, Label: "show title", LinkedActorID: "member"}
+	for name, tail := range map[string][]ActivityNode{
+		"reply alone":       {reply},
+		"note then reply":   {{ID: "x", Kind: kindNote, Label: "n"}, reply},
+		"reply then note":   {reply, {ID: "x", Kind: kindNote, Label: "n"}},
+		"unaddressed reply": {{ID: "r", Kind: kindSendSignal, Label: "show title"}},
+	} {
+		if m := messagesFor(ucSlotPathFindings(replyTailUC(tail...)), ruleUCPathOutcome); len(m) != 0 {
+			t.Errorf("%s: a sendSignal after the actor's act is the outcome: %v", name, m)
+		}
+	}
+	// a reply BEFORE the first actor node does not count: the outcome follows the act.
+	c := replyTailUC(ActivityNode{ID: "x", Kind: kindNote, Label: "n"})
+	uc := &c.Decisions[0].UseCase
+	uc.Activity.Nodes = append(uc.Activity.Nodes, ActivityNode{ID: "early", Kind: kindSendSignal, LinkedActorID: "member"})
+	uc.Activity.Edges = []ActivityEdge{{From: "s", To: "early"}, {From: "early", To: "ask"}, {From: "ask", To: "x"}, {From: "x", To: "end"}}
+	if m := messagesFor(ucSlotPathFindings(c), ruleUCPathOutcome); len(m) != 1 {
+		t.Errorf("a reply drawn before the actor's act is not its outcome: %v", m)
+	}
+}
+
+// The one-reply-per-branch rule (UC-PATH-OUTCOME plus a distinctness suffix) is gone from every registry: it judged distinctness by node
+// identity as a proxy for value, which under the engineer-owned values is checked in the plan.
+func TestUC_PathOutcomeDistinct_IsGone(t *testing.T) {
+	id := RuleID("UC-PATH-OUTCOME" + "-DISTINCT")
+	if IsCoreUseCaseRule(id) || slices.Contains(CoreUseCaseRules(), id) || slices.Contains(ucPathRuleIDs, id) {
+		t.Errorf("%s must not be a core-use-case or path rule", id)
+	}
+	if emittedRuleIDs()[id] {
+		t.Errorf("%s must not be registered as emitted", id)
+	}
+	if _, ok := rulePrerequisites[id]; ok {
+		t.Errorf("%s must have no prerequisites entry", id)
+	}
+	// two guarded branches that rejoin before ONE reply (the shape it used to refuse) are clean.
+	c := CoreUseCases{Decisions: []UseCaseDecision{{UseCase: UseCase{
+		ID: "shared", Name: "shared", Classification: classCore, Trigger: triggerClientAction,
+		Actors: []Actor{{ID: "member", Role: "Team Member"}},
+		Activity: &ActivityDiagram{
+			Nodes: []ActivityNode{
+				{ID: "s", Kind: nodeStart},
+				{ID: "ask", Kind: nodeAction, Label: "asks", RoleName: "Team Member", LinkedActorID: "member"},
+				{ID: "d", Kind: nodeDecision, Label: "which", DecidedBy: "member"},
+				{ID: "a", Kind: nodeAction, Label: "does A"},
+				{ID: "b", Kind: nodeAction, Label: "does B"},
+				{ID: "m", Kind: nodeMerge},
+				{ID: "r", Kind: kindSendSignal, Label: "show result", LinkedActorID: "member"},
+				{ID: "end", Kind: nodeEnd},
+			},
+			Edges: []ActivityEdge{
+				{From: "s", To: "ask"}, {From: "ask", To: "d"}, {From: "d", To: "a", Guard: "[a]"}, {From: "d", To: "b", Guard: "[else]"},
+				{From: "a", To: "m"}, {From: "b", To: "m"}, {From: "m", To: "r"}, {From: "r", To: "end"},
+			},
+		},
+	}}}}
+	if fs := ucSlotPathFindings(c); len(fs) != 0 {
+		t.Errorf("a reply shared across guarded branches must be clean:\n%s", dumpFindings(fs))
+	}
+}
+
+// UC-OUTCOME-AT-ASKING-SURFACE reads the reply clause only: a sendSignal linked to the
+// asking actor, unlaned or in the asking Client's or the actor's lane. Nothing else
+// (not an action, not an unlinked signal) shows the outcome at the surface.
+func TestUC_OutcomeAtAskingSurface_ReplyClauseOnly(t *testing.T) {
+	run := func(n ActivityNode) []string {
+		s, c := ucPathFixture(t)
+		onlyWebApp(&s)
+		endWith(&c, n)
+		return messagesFor(ucPathFindings(c, s), ruleUCOutcomeAtAskingSurface)
+	}
+	for _, lane := range []string{"", "todo-web-app", "Team Member"} {
+		if m := run(ActivityNode{ID: "sig", Kind: kindSendSignal, Label: "shown", LinkedActorID: "team-member", RoleName: lane}); len(m) != 0 {
+			t.Errorf("a reply to the asker in lane %q shows it at the surface: %v", lane, m)
+		}
+	}
+	for name, n := range map[string]ActivityNode{
+		"reply in another component's lane": {ID: "sig", Kind: kindSendSignal, Label: "x", LinkedActorID: "team-member", RoleName: "todo-mcp-server"},
+		"unlinked reply":                    {ID: "sig", Kind: kindSendSignal, Label: "x", RoleName: "todo-web-app"},
+		"action linked to the asker":        {ID: "sig", Kind: nodeAction, Label: "x", LinkedActorID: "team-member", RoleName: "todo-web-app"},
+		"note in the Client lane":           {ID: "sig", Kind: kindNote, Label: "x", RoleName: "todo-web-app"},
+	} {
+		if m := run(n); !anyContains(m, "reword-a-todo-P2") || !anyContains(m, "todowebapp") {
+			t.Errorf("%s does not show the outcome at the asking surface: %v", name, m)
+		}
+	}
+}
+
+// addressee's lane-by-role branch: a sendSignal linked to no declared actor that is drawn in
+// another actor's lane is told to that actor, so a path whose only reply sits there replies to
+// someone who did not ask (the lane-by-role half of UC-OUTCOME-TO-ASKER).
+func TestUC_OutcomeToAsker_UnlinkedReplyInAnotherActorsLaneFails(t *testing.T) {
+	c := askerUC(true)
+	for i := range c.Decisions[0].UseCase.Activity.Nodes {
+		nd := &c.Decisions[0].UseCase.Activity.Nodes[i]
+		if nd.Kind == kindSendSignal {
+			nd.LinkedActorID = ""
+		}
+	}
+	m := messagesFor(ucSlotPathFindings(c), ruleUCOutcomeToAsker)
+	// merged entries, then one lane-addressed reply per actor: the 2 crossed paths fail, the 2 matched pass.
+	if len(m) != 2 || !anyContains(m, `actor member asks at node "ask-m"`) || !anyContains(m, "(agent)") ||
+		!anyContains(m, `actor agent asks at node "ask-a"`) || !anyContains(m, "(member)") {
+		t.Fatalf("an unlinked reply in the other actor's lane is addressed to that actor (want exactly 2 findings): %v", m)
+	}
+	// the same replies in an unrelated component's lane address nobody and pass.
+	for i := range c.Decisions[0].UseCase.Activity.Nodes {
+		nd := &c.Decisions[0].UseCase.Activity.Nodes[i]
+		if nd.Kind == kindSendSignal {
+			nd.RoleName = "Todo list"
+		}
+	}
+	if m := messagesFor(ucSlotPathFindings(c), ruleUCOutcomeToAsker); len(m) != 0 {
+		t.Fatalf("a reply in a component lane addresses nobody: %v", m)
 	}
 }

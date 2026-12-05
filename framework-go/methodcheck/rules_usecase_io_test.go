@@ -224,3 +224,32 @@ func TestUCStartRedundant_Wired(t *testing.T) {
 		t.Fatal("UC-START-REDUNDANT missing from the emitted-rule registry")
 	}
 }
+
+// UC-IO-KINDS reads one thing: a sendSignal names a declared receiving actor. No other
+// kind is judged (acceptEvent, note and the structural kinds carry no receiver).
+func TestUCIO_SendSignalNamesReceiver(t *testing.T) {
+	build := func(out ActivityNode) CoreUseCases {
+		return ioUseCase([]ActivityNode{
+			{ID: "s", Kind: nodeStart},
+			{ID: "in", Kind: kindAcceptEvent, LinkedActorID: "customer"},
+			{ID: "x", Kind: kindNote, Label: "unlinked note"},
+			out,
+			{ID: "e", Kind: nodeEnd},
+		}, ioLinear("s", "in", "x", "out", "e"))
+	}
+	good := build(ActivityNode{ID: "out", Kind: kindSendSignal, Label: "Send invoice", LinkedActorID: "customer"})
+	if fs := useCaseIORules(good, allActorIDs(good)); len(fs) != 0 {
+		t.Fatalf("a reply naming a declared actor is clean:\n%s", dumpFindings(fs))
+	}
+	for name, actor := range map[string]string{"no receiver": "", "undeclared receiver": "order-manager"} {
+		c := build(ActivityNode{ID: "out", Kind: kindSendSignal, Label: "Send invoice", LinkedActorID: actor})
+		fs := useCaseIORules(c, allActorIDs(c))
+		wantRules(t, fs, ruleUCIOKinds, 1)
+		if !strings.Contains(fs[0].Message, "must name a receiving actor") {
+			t.Errorf("%s: %+v", name, fs[0])
+		}
+	}
+	// an unlinked non-reply node is not UC-IO-KINDS' business.
+	c := build(ActivityNode{ID: "out", Kind: nodeAction, Label: "not a reply"})
+	wantRules(t, useCaseIORules(c, allActorIDs(c)), ruleUCIOKinds, 0)
+}
