@@ -58,10 +58,10 @@ func snippetErrors(t *testing.T, body string) []string {
 }
 
 func TestFinding_PlanRemedyRejectsContractRemedy(t *testing.T) {
-	if errs := snippetErrors(t, `planFinding(OBS, "x", "h", FillHole{})`); len(errs) != 0 {
+	if errs := snippetErrors(t, `planFinding(OBS, "x", "h", "m", FillHole{})`); len(errs) != 0 {
 		t.Fatalf("a plan remedy must typecheck: %v", errs)
 	}
-	errs := snippetErrors(t, `planFinding(OBS, "x", "h", AmendContract{})`)
+	errs := snippetErrors(t, `planFinding(OBS, "x", "h", "m", AmendContract{})`)
 	if len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), "does not implement PlanRemedy") {
 		t.Fatalf("a contract remedy on a plan finding must not compile: %v", errs)
 	}
@@ -75,44 +75,86 @@ func TestFinding_ConstructorRequiresARemedy(t *testing.T) {
 }
 
 func TestFinding_ToMethodcheck(t *testing.T) {
-	f := planFinding(OBS, "OBS/no-reader", "h1", FillHole{Hole: "h1"}, PickOption{Hole: "h1", Options: []OptionID{"a"}}).
-		WithMessage("nothing reads it")
-	if len(f.Remedies) != 2 {
-		t.Fatalf("remedies = %d, want 2", len(f.Remedies))
+	f := planFinding(OBS, "OBS/no-reader", "h1", "nothing reads it", FillHole{Hole: "h1"}, PickOption{Hole: "h1", Options: []OptionID{"a"}})
+	if len(f.Remedies()) != 2 {
+		t.Fatalf("remedies = %d, want 2", len(f.Remedies()))
 	}
-	if _, ok := f.Owner.(ThisPlan); !ok {
-		t.Fatalf("owner = %T, want ThisPlan", f.Owner)
+	if _, ok := f.Owner().(ThisPlan); !ok {
+		t.Fatalf("owner = %T, want ThisPlan", f.Owner())
 	}
 	m := f.ToMethodcheck()
+	if m.Message != "OBS/no-reader: nothing reads it" || m.Location == nil || m.Location.Section != "hole h1" {
+		t.Fatalf("message/location: %+v", m)
+	}
 	if m.RuleID != "OBS" || m.Severity != methodcheck.SeverityError || !strings.HasPrefix(m.Message, "OBS/no-reader:") {
 		t.Fatalf("got %+v", m)
 	}
-	w := planFinding(STALE, CodeStaleExtra, "h2", FillHole{Hole: "h2"}).ToMethodcheck()
+	w := planFinding(STALE, CodeStaleExtra, "h2", "extra", FillHole{Hole: "h2"}).ToMethodcheck()
 	if w.Severity != methodcheck.SeverityWarning {
 		t.Fatalf("STALE-EXTRA severity = %v, want Warning", w.Severity)
 	}
 }
 
 func TestFinding_OwnersFixRemedyKinds(t *testing.T) {
-	c := contractFinding(OBSE, "OBS-E/no-read", ContractLocus{Contract: "C", Op: "Op"}, DetailedDesign{Component: "C"}, AmendContract{Contract: "C", Op: "Op", Change: AddReadOp{Over: "S"}})
-	v := viewFinding(PREE, "PRE-E/mint", ViewLocus{UseCase: "UC", Node: "n"}, AmendView{UseCase: "UC", Node: "n", Change: DrawMint{Def: "Id"}})
-	u := useCaseFinding(RUNASE, "RUNAS-E/actor", UseCaseLocus{UseCase: "UC", Node: "n"}, AmendUseCase{UseCase: "UC", Node: "n", Change: LinkActor{Actor: "A"}})
-	p := platformFinding(VALUE, "VALUE/platform", HoleLocus{Hole: "h"}, PlatformGap{Capability: "witness-value"})
-	if _, ok := c.Owner.(DetailedDesign); !ok {
-		t.Fatalf("contract owner %T", c.Owner)
+	c := contractFinding(OBSE, "OBS-E/no-read", ContractLocus{Contract: "C", Op: "Op"}, DetailedDesign{Component: "C"}, "no read", AmendContract{Contract: "C", Op: "Op", Change: AddReadOp{Over: "S"}})
+	v := viewFinding(PREE, "PRE-E/mint", ViewLocus{UseCase: "UC", Node: "n"}, "no mint", AmendView{UseCase: "UC", Node: "n", Change: DrawMint{Def: "Id"}})
+	u := useCaseFinding(RUNASE, "RUNAS-E/actor", UseCaseLocus{UseCase: "UC", Node: "n"}, "no actor", AmendUseCase{UseCase: "UC", Node: "n", Change: LinkActor{Actor: "A"}})
+	p := platformFinding(VALUE, "VALUE/platform", HoleLocus{Hole: "h"}, "gap", PlatformGap{Capability: "witness-value"})
+	if _, ok := c.Owner().(DetailedDesign); !ok {
+		t.Fatalf("contract owner %T", c.Owner())
 	}
-	if _, ok := v.Owner.(Architecture); !ok {
-		t.Fatalf("view owner %T", v.Owner)
+	if _, ok := v.Owner().(Architecture); !ok {
+		t.Fatalf("view owner %T", v.Owner())
 	}
-	if _, ok := u.Owner.(UseCases); !ok {
-		t.Fatalf("use case owner %T", u.Owner)
+	if _, ok := u.Owner().(UseCases); !ok {
+		t.Fatalf("use case owner %T", u.Owner())
 	}
-	if o, ok := p.Owner.(Platform); !ok || o.Capability != "witness-value" {
-		t.Fatalf("platform owner %#v", p.Owner)
+	if o, ok := p.Owner().(Platform); !ok || o.Capability != "witness-value" {
+		t.Fatalf("platform owner %#v", p.Owner())
 	}
-	for _, f := range []Finding{c, v, u, p} {
-		if len(f.Remedies) != 1 || f.ToMethodcheck().Location == nil {
-			t.Fatalf("finding %+v", f)
+	want := map[string]Finding{
+		"contract C op Op": c, "view UC node n": v, "use case UC node n": u, "hole h": p,
+	}
+	for section, f := range want {
+		if len(f.Remedies()) != 1 || f.ToMethodcheck().Location == nil || f.ToMethodcheck().Location.Section != section {
+			t.Fatalf("finding %+v, want section %q", f, section)
 		}
 	}
+}
+
+func TestFinding_RemediesIsACopy(t *testing.T) {
+	f := planFinding(OBS, "x", "h", "m", FillHole{Hole: "h"})
+	f.Remedies()[0] = PickOption{}
+	if _, ok := f.Remedies()[0].(FillHole); !ok {
+		t.Fatal("mutating the returned slice changed the finding")
+	}
+}
+
+// TestFinding_LiteralCannotSetOwnerOrRemedies typechecks from OUTSIDE the package: the unexported fields
+// make the constructors the only way to build a finding with an owner and remedies.
+func TestFinding_LiteralCannotSetOwnerOrRemedies(t *testing.T) {
+	for _, field := range []string{"owner: testplan.ThisPlan{}", "remedies: nil", "at: nil", "message: \"m\""} {
+		errs := externalErrors(t, "testplan.Finding{"+field+"}")
+		if len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), "unexported field") {
+			t.Errorf("%s: a struct literal must not compile: %v", field, errs)
+		}
+	}
+}
+
+// externalErrors typechecks body as an expression in a package outside testplan that imports it.
+func externalErrors(t *testing.T, body string) []string {
+	t.Helper()
+	fset := token.NewFileSet()
+	const snip = "external_snippet.go"
+	f, err := parser.ParseFile(fset, snip, "package outside\n\nimport \"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan\"\n\nvar _ = "+body+"\n", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errs []string
+	conf := types.Config{
+		Importer: importer.ForCompiler(fset, "source", nil),
+		Error:    func(e error) { errs = append(errs, e.Error()) },
+	}
+	_, _ = conf.Check("outside", fset, []*ast.File{f}, nil)
+	return errs
 }

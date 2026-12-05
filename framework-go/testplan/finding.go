@@ -2,6 +2,7 @@ package testplan
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
@@ -15,13 +16,29 @@ const CodeStaleExtra = "STALE-EXTRA"
 // as "OBS/no-reader". Owner says who must act and Remedies (never empty: the constructors require one)
 // what they may do, typed by owner.
 type Finding struct {
-	Family   Family
-	Code     string
-	At       Locus
-	Owner    Owner
-	Remedies []Remedy
-	Message  string
+	Family Family
+	Code   string
+
+	// at, owner, remedies and message are unexported: a Finding is built only by the typed constructors
+	// (planFinding, contractFinding, viewFinding, useCaseFinding, platformFinding), so every finding has
+	// an owner, at least one remedy of that owner's kind and a message (SPEC §5.10).
+	at       Locus
+	owner    Owner
+	remedies []Remedy
+	message  string
 }
+
+// At is where the finding sits.
+func (f Finding) At() Locus { return f.at }
+
+// Owner is who must act on the finding.
+func (f Finding) Owner() Owner { return f.owner }
+
+// Remedies is a copy of the finding's remedies (at least one).
+func (f Finding) Remedies() []Remedy { return slices.Clone(f.remedies) }
+
+// Message is the finding's human message.
+func (f Finding) Message() string { return f.message }
 
 // Locus is where a finding sits. Every switch over it is exhaustive (gochecksumtype).
 //
@@ -72,50 +89,44 @@ func (UseCases) owner()       {}
 func (Platform) owner()       {}
 
 // planFinding is a finding owned by this plan: it can offer only plan remedies, and at least one.
-func planFinding(f Family, code string, h HoleID, r PlanRemedy, more ...PlanRemedy) Finding {
+func planFinding(f Family, code string, h HoleID, message string, r PlanRemedy, more ...PlanRemedy) Finding {
 	rs := []Remedy{r}
 	for _, m := range more {
 		rs = append(rs, m)
 	}
-	return Finding{Family: f, Code: code, At: HoleLocus{Hole: h}, Owner: ThisPlan{}, Remedies: rs}
+	return Finding{Family: f, Code: code, at: HoleLocus{Hole: h}, owner: ThisPlan{}, remedies: rs, message: message}
 }
 
 // contractFinding is a finding owned by the detailed design of a contract.
-func contractFinding(f Family, code string, at ContractLocus, owner DetailedDesign, r AmendContract, more ...AmendContract) Finding {
+func contractFinding(f Family, code string, at ContractLocus, owner DetailedDesign, message string, r AmendContract, more ...AmendContract) Finding {
 	rs := []Remedy{r}
 	for _, m := range more {
 		rs = append(rs, m)
 	}
-	return Finding{Family: f, Code: code, At: at, Owner: owner, Remedies: rs}
+	return Finding{Family: f, Code: code, at: at, owner: owner, remedies: rs, message: message}
 }
 
 // viewFinding is a finding owned by the architecture.
-func viewFinding(f Family, code string, at ViewLocus, r AmendView, more ...AmendView) Finding {
+func viewFinding(f Family, code string, at ViewLocus, message string, r AmendView, more ...AmendView) Finding {
 	rs := []Remedy{r}
 	for _, m := range more {
 		rs = append(rs, m)
 	}
-	return Finding{Family: f, Code: code, At: at, Owner: Architecture{}, Remedies: rs}
+	return Finding{Family: f, Code: code, at: at, owner: Architecture{}, remedies: rs, message: message}
 }
 
 // useCaseFinding is a finding owned by the use cases.
-func useCaseFinding(f Family, code string, at UseCaseLocus, r AmendUseCase, more ...AmendUseCase) Finding {
+func useCaseFinding(f Family, code string, at UseCaseLocus, message string, r AmendUseCase, more ...AmendUseCase) Finding {
 	rs := []Remedy{r}
 	for _, m := range more {
 		rs = append(rs, m)
 	}
-	return Finding{Family: f, Code: code, At: at, Owner: UseCases{}, Remedies: rs}
+	return Finding{Family: f, Code: code, at: at, owner: UseCases{}, remedies: rs, message: message}
 }
 
 // platformFinding is a harness gap: owned by the platform, with exactly its PlatformGap remedy.
-func platformFinding(f Family, code string, at Locus, r PlatformGap) Finding {
-	return Finding{Family: f, Code: code, At: at, Owner: Platform(r), Remedies: []Remedy{r}}
-}
-
-// WithMessage is f with its human message set.
-func (f Finding) WithMessage(m string) Finding {
-	f.Message = m
-	return f
+func platformFinding(f Family, code string, at Locus, message string, r PlatformGap) Finding {
+	return Finding{Family: f, Code: code, at: at, owner: Platform(r), remedies: []Remedy{r}, message: message}
 }
 
 // ToMethodcheck renders f as a methodcheck finding: RuleID is the family (waivers key on it), the code
@@ -128,14 +139,14 @@ func (f Finding) ToMethodcheck() methodcheck.Finding {
 	return methodcheck.Finding{
 		RuleID:   methodcheck.RuleID(f.Family),
 		Severity: sev,
-		Message:  f.Code + ": " + f.Message,
+		Message:  f.Code + ": " + f.message,
 		Location: f.location(),
 	}
 }
 
 // location is the methodcheck location of f.At.
 func (f Finding) location() *methodcheck.Location {
-	switch at := f.At.(type) {
+	switch at := f.at.(type) {
 	case HoleLocus:
 		return &methodcheck.Location{Section: "hole " + string(at.Hole)}
 	case ContractLocus:
@@ -145,5 +156,5 @@ func (f Finding) location() *methodcheck.Location {
 	case UseCaseLocus:
 		return &methodcheck.Location{Section: fmt.Sprintf("use case %s node %s", at.UseCase, at.Node), UseCase: at.UseCase}
 	}
-	return nil
+	panic(fmt.Sprintf("testplan: finding at unknown locus %T", f.at))
 }
