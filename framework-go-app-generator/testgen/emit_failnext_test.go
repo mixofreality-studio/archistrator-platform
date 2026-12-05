@@ -90,8 +90,9 @@ func TestGo_FailNextIsConsumedByTheStimulusNotBySetup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("setup must not consume the failNext, the stimulus must receive it: %v\n%s", err, msg)
 	}
-	// the control: were setup on the fault-seamed component, it would consume the fault and fail
-	src := strings.ReplaceAll(string(out.Generated[billingGen]), "scenariocompose.NewRealBillingManager(", "scenariocompose.NewBillingManager(")
+	// the control: were setup on the fault-seamed component and outside the scope, it would consume
+	// the fault and fail
+	src := unscoped(strings.ReplaceAll(string(out.Generated[billingGen]), "scenariocompose.NewRealBillingManager(", "scenariocompose.NewBillingManager("))
 	root = writeModule(t, map[string]string{
 		"internal/manager/billing/billing.go":                    stubBilling,
 		"internal/scenariocompose/compose.go":                    stubComposeFaults,
@@ -99,6 +100,122 @@ func TestGo_FailNextIsConsumedByTheStimulusNotBySetup(t *testing.T) {
 		billingNull: string(out.Generated[billingNull]),
 	}, moduleOpts{})
 	if msg, err := goIn(root, nil, "test", "-count=1", "-run", "TestScenario_process_order_P2", "./internal/manager/billing/"); err == nil {
-		t.Fatalf("the control (setup on the fault-seamed component) must fail, proving the test can tell:\n%s", msg)
+		t.Fatalf("the control (setup on the fault-seamed component, no scope) must fail, proving the test can tell:\n%s", msg)
+	}
+}
+
+// unscoped removes the non-stimulus scope the generated tests open around setup and probes.
+func unscoped(src string) string {
+	src = strings.ReplaceAll(src, "endSetup := h.BeginNonStimulus()", "endSetup := func() {}")
+	return strings.ReplaceAll(src, "defer h.BeginNonStimulus()()", "")
+}
+
+// stubComposeDeep is a scenariocompose whose Manager calls a fault-seamed ResourceAccess: the fault is
+// asked for inside the Manager, below the top-level seam, which is how an RA fault fires in the real
+// compose. NewReal<Iface> keeps the top level off the seam but the dependency stays seamed.
+const stubComposeDeep = `package scenariocompose
+
+import (
+	"errors"
+	"testing"
+
+	"example.com/app/server/internal/manager/billing"
+	fwm "github.com/mixofreality-studio/archistrator-platform/framework-go/manager"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost"
+)
+
+type charger struct{ h *scenariohost.Host }
+
+// Charge is the RA op the failNext arms; it asks the host like the generated fault wrapper does.
+func (c charger) Charge() error {
+	if code, ok := c.h.TakeFault("orderManager", "PlaceOrder"); ok {
+		return errors.New("scenario fault: " + code)
+	}
+	return nil
+}
+
+type manager struct {
+	ra   charger
+	paid bool
+}
+
+func (m *manager) RecordPayment(fwm.Context, string, int64) error {
+	if err := m.ra.Charge(); err != nil {
+		return err
+	}
+	m.paid = true
+	return nil
+}
+func (m *manager) GetInvoice(fwm.Context, string) (billing.Invoice, error) {
+	return billing.Invoice{ID: "inv-o-2", State: "requested"}, nil
+}
+
+var shared = map[*scenariohost.Host]*manager{}
+
+func bare(h *scenariohost.Host) *manager {
+	if shared[h] == nil {
+		shared[h] = &manager{ra: charger{h}}
+	}
+	return shared[h]
+}
+
+func NewBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManager { return bare(h) }
+func NewRealBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManager { return bare(h) }
+func NullBillingManager(inner billing.BillingManager, ops ...string) billing.BillingManager { return inner }
+func Workflows() scenariohost.Workflows { return scenariohost.Workflows{} }
+`
+
+// The scope holds at depth: a setup call into a Manager that reaches the faulted RA op does not consume
+// the armed fault, and the stimulus reaching the same op does.
+func TestGo_FailNextOnADependencyIsConsumedByTheStimulusOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compiles a module")
+	}
+	out := generateMutated(t, func(doc map[string]any) {
+		b := planBindingNoT(doc, "billingManager", "process-order-P2")
+		b["arrange"] = []any{
+			map[string]any{"kind": "failNext", "model": map[string]any{"component": "orderManager", "operation": "PlaceOrder", "errorCode": "Down"}},
+			map[string]any{"kind": "contractCall", "model": map[string]any{
+				"component": "billingManager", "operation": "RecordPayment", "as": "customer",
+				"inputs": []any{
+					map[string]any{"name": "invoiceId", "value": lit("inv-o-2")},
+					map[string]any{"name": "amount", "value": lit(1)},
+				},
+				"expect": succeedsExp()}},
+		}
+		step := b["steps"].([]any)[0].(map[string]any)
+		step["expect"] = failsExp("Down")
+		step["probes"] = []any{}
+	})
+	run := func(src string) (string, error) {
+		root := writeModule(t, map[string]string{
+			"internal/manager/billing/billing.go":                    stubBilling,
+			"internal/scenariocompose/compose.go":                    stubComposeDeep,
+			"internal/manager/billing/manager_scenarios.gen_test.go": src,
+			billingNull: string(out.Generated[billingNull]),
+		}, moduleOpts{})
+		return goIn(root, nil, "test", "-count=1", "-run", "TestScenario_process_order_P2", "./internal/manager/billing/")
+	}
+	if msg, err := run(string(out.Generated[billingGen])); err != nil {
+		t.Fatalf("a setup call reaching the faulted dependency must leave the fault for the stimulus: %v\n%s", err, msg)
+	}
+	if msg, err := run(unscoped(string(out.Generated[billingGen]))); err == nil {
+		t.Fatalf("the control (no scope) must fail, proving the test can tell:\n%s", msg)
+	}
+}
+
+// Every probe closure and every setup call is emitted inside the non-stimulus scope.
+func TestGo_ProbesAndSetupRunInTheNonStimulusScope(t *testing.T) {
+	out := generateMutated(t, func(doc map[string]any) { arrangeAllKinds(doc) })
+	src := string(out.Generated[billingGen])
+	probes, setups := strings.Count(src, "// probe "), strings.Count(src, "endSetup := h.BeginNonStimulus()")
+	if probes == 0 || setups == 0 {
+		t.Fatalf("fixture has %d probes and %d setup calls, want both", probes, setups)
+	}
+	if got := strings.Count(src, "defer h.BeginNonStimulus()()"); got != probes {
+		t.Errorf("%d probe closures but %d scoped:\n%s", probes, got, src)
+	}
+	if got := strings.Count(src, "endSetup()"); got != setups {
+		t.Errorf("%d setup calls open a scope but %d close it", setups, got)
 	}
 }

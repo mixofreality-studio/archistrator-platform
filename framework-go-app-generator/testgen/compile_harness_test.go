@@ -31,7 +31,10 @@ import (
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/utilities/security"
 )
 
-type Host struct{ faults map[string]string }
+type Host struct {
+	faults      map[string]string
+	nonStimulus int
+}
 type Principal struct {
 	Subject    string
 	Roles      []string
@@ -101,8 +104,22 @@ func (h *Host) FailNext(t *testing.T, component, op, errorCode string) {
 	h.faults[component+"."+op] = errorCode
 }
 
-// TakeFault mirrors the real host's: a registered fault is consumed by the first call that asks.
+// BeginNonStimulus opens a non-stimulus scope and returns the function that closes it. Scopes nest.
+// The generated tests open one around every setup (arrange) contract call and every probe; the stub
+// counts them like the real host must (atomically: workers call TakeFault from their own goroutines).
+func (h *Host) BeginNonStimulus() (end func()) {
+	h.nonStimulus++
+	return func() { h.nonStimulus-- }
+}
+
+// TakeFault mirrors the real host's: a registered fault is consumed by the first call that asks,
+// except while a non-stimulus scope is open, when it answers ("", false) and leaves the fault pending.
+// The scope covers synchronous setup and probes only: async work a setup call started must be quiescent
+// before the stimulus, or it can still consume the fault.
 func (h *Host) TakeFault(component, op string) (string, bool) {
+	if h.nonStimulus > 0 {
+		return "", false
+	}
 	code, ok := h.faults[component+"."+op]
 	delete(h.faults, component+"."+op)
 	return code, ok

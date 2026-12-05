@@ -64,6 +64,8 @@ func (g *goEmit) emitProbeClosures(d stepDialect, plan componentPlan, bs boundSc
 		line("var pout%d_%d any", seq, n)
 		line("var perr%d_%d error", seq, n)
 		line("run%d_%d := func() (any, error) {", seq, n)
+		// A probe reads outside the stimulus scope: no failNext is consumed while it runs (Host.BeginNonStimulus).
+		line("\tdefer h.BeginNonStimulus()()")
 		for _, l := range d.probeBody(plan, bs, st, n, pr) {
 			line("\t%s", l)
 		}

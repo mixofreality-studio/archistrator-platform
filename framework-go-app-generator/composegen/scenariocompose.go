@@ -90,7 +90,8 @@ type scenarioGen struct {
 // ResourceAccess or a Utility is wrapped in a fault<Iface> that asks Host.TakeFault, with the
 // contract key and the operation, before each call, and answers a registered fault with the
 // error of its code (a Manager error kind; a non-retryable ResourceAccess error kind, so the
-// activity retry policy cannot hide the one arranged failure). Each ResourceAccess and Utility
+// activity retry policy cannot hide the one arranged failure). A fault is consumed only by the stimulus: while a
+// setup call or a probe is in flight (Host.BeginNonStimulus) TakeFault answers none and leaves it pending. Each ResourceAccess and Utility
 // handed to a Manager as a dependency is wrapped the same way, so a fault arranged on it fires
 // when the Manager's activity calls it. Engines have no seam: they run inline in workflow code,
 // and a failNext into one is refused at planning. Workflows() has none either: its

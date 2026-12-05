@@ -185,9 +185,13 @@ func (g *goEmit) arrangeContractCall(plan componentPlan, label string, n int, v 
 		inVar: "in", scenario: label,
 	}
 	g.body.WriteString("\t\t{\n\t\t\tvar aout any\n\t\t\tvar aerr error\n")
+	// A setup call is outside the stimulus scope: while it runs the host consumes no failNext, at any
+	// depth, so an armed fault stays pending for the stimulus (scenariohost.Host.BeginNonStimulus).
+	g.body.WriteString("\t\t\tendSetup := h.BeginNonStimulus()\n")
 	for _, l := range g.directLines(call, func(c string) string { return assignStmt(op, c, "aout", "aerr") }) {
 		fmt.Fprintf(&g.body, "\t\t\t%s\n", l)
 	}
+	g.body.WriteString("\t\t\tendSetup()\n")
 	fmt.Fprintf(&g.body, "\t\t\texpect(t, %q, 0, aout, aerr, %s)\n", label, rawString(expectSpec(v.Expect)))
 	if keep != "" {
 		fmt.Fprintf(&g.body, "\t\t\t%s = aout\n", keep)
