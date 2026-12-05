@@ -106,7 +106,6 @@ func TestGo_FailNextIsConsumedByTheStimulusNotBySetup(t *testing.T) {
 
 // unscoped removes the non-stimulus scope the generated tests open around setup and probes.
 func unscoped(src string) string {
-	src = strings.ReplaceAll(src, "endSetup := h.BeginNonStimulus()", "endSetup := func() {}")
 	return strings.ReplaceAll(src, "defer h.BeginNonStimulus()()", "")
 }
 
@@ -208,14 +207,99 @@ func TestGo_FailNextOnADependencyIsConsumedByTheStimulusOnly(t *testing.T) {
 func TestGo_ProbesAndSetupRunInTheNonStimulusScope(t *testing.T) {
 	out := generateMutated(t, func(doc map[string]any) { arrangeAllKinds(doc) })
 	src := string(out.Generated[billingGen])
-	probes, setups := strings.Count(src, "// probe "), strings.Count(src, "endSetup := h.BeginNonStimulus()")
+	probes, setups := strings.Count(src, "// probe "), strings.Count(src, "var aout any") // advanceClock and failNext are not calls
 	if probes == 0 || setups == 0 {
 		t.Fatalf("fixture has %d probes and %d setup calls, want both", probes, setups)
 	}
-	if got := strings.Count(src, "defer h.BeginNonStimulus()()"); got != probes {
-		t.Errorf("%d probe closures but %d scoped:\n%s", probes, got, src)
+	if got := strings.Count(src, "defer h.BeginNonStimulus()()"); got != probes+setups {
+		t.Errorf("%d probe closures and %d setup calls but %d deferred scopes:\n%s", probes, setups, got, src)
 	}
-	if got := strings.Count(src, "endSetup()"); got != setups {
-		t.Errorf("%d setup calls open a scope but %d close it", setups, got)
+}
+
+// stubComposeBreaks is a scenariocompose whose setup component panics or t.Fatals (STUB_MODE) when called.
+const stubComposeBreaks = `package scenariocompose
+
+import (
+	"os"
+	"testing"
+
+	"example.com/app/server/internal/manager/billing"
+	fwm "github.com/mixofreality-studio/archistrator-platform/framework-go/manager"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost"
+)
+
+type breaks struct{ t *testing.T }
+
+func (b breaks) RecordPayment(fwm.Context, string, int64) error {
+	if os.Getenv("STUB_MODE") == "fatal" {
+		b.t.Fatal("setup fataled")
+	}
+	panic("setup panicked")
+}
+func (b breaks) GetInvoice(fwm.Context, string) (billing.Invoice, error) {
+	return billing.Invoice{}, nil
+}
+
+func NewBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManager { return breaks{t} }
+func NewRealBillingManager(t *testing.T, h *scenariohost.Host) billing.BillingManager { return breaks{t} }
+func NullBillingManager(inner billing.BillingManager, ops ...string) billing.BillingManager { return inner }
+func Workflows() scenariohost.Workflows { return scenariohost.Workflows{} }
+`
+
+// zz_scope_test.go runs after the generated scenarios (file order) and checks the host's scope counter.
+const scopeClosedTest = `package billing_test
+
+import (
+	"testing"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost"
+)
+
+func TestZ_ScopeIsClosed(t *testing.T) {
+	if d := scenariohost.Last.NonStimulusDepth(); d != 0 {
+		t.Fatalf("a non-stimulus scope leaked: depth %d", d)
+	}
+}
+`
+
+// A setup call that panics or t.Fatals must leave the non-stimulus scope closed: the host is one per
+// package process, so a leaked scope would suppress every later scenario's failNext.
+func TestGo_ArrangeScopeIsClosedWhenSetupPanicsOrFatals(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compiles a module")
+	}
+	out := generateMutated(t, func(doc map[string]any) {
+		b := planBindingNoT(doc, "billingManager", "process-order-P2")
+		b["arrange"] = []any{
+			map[string]any{"kind": "contractCall", "model": map[string]any{
+				"component": "billingManager", "operation": "RecordPayment", "as": "customer",
+				"inputs": []any{
+					map[string]any{"name": "invoiceId", "value": lit("inv-o-2")},
+					map[string]any{"name": "amount", "value": lit(1)},
+				},
+				"expect": succeedsExp()}},
+		}
+		b["steps"].([]any)[0].(map[string]any)["probes"] = []any{}
+	})
+	run := func(src, mode string) (string, error) {
+		root := writeModule(t, map[string]string{
+			"internal/manager/billing/billing.go":                    stubBilling,
+			"internal/scenariocompose/compose.go":                    stubComposeBreaks,
+			"internal/manager/billing/manager_scenarios.gen_test.go": src,
+			"internal/manager/billing/zz_scope_test.go":              scopeClosedTest,
+			billingNull: string(out.Generated[billingNull]),
+		}, moduleOpts{})
+		return goIn(root, []string{"STUB_MODE=" + mode}, "test", "-count=1", "-v", "-run", "TestScenario_process_order_P2|TestZ_", "./internal/manager/billing/")
+	}
+	for _, mode := range []string{"panic", "fatal"} {
+		msg, _ := run(string(out.Generated[billingGen]), mode) // the scenario itself fails: setup broke
+		if !strings.Contains(msg, "--- PASS: TestZ_ScopeIsClosed") {
+			t.Errorf("%s: the scope leaked out of a broken setup call:\n%s", mode, msg)
+		}
+	}
+	// the control: a scope opened and never closed is seen as a leak
+	leaky := strings.ReplaceAll(string(out.Generated[billingGen]), "defer h.BeginNonStimulus()()", "_ = h.BeginNonStimulus()")
+	if msg, _ := run(leaky, "panic"); !strings.Contains(msg, "--- FAIL: TestZ_ScopeIsClosed") {
+		t.Errorf("the control (scope never closed) must show a leak, proving the test can tell:\n%s", msg)
 	}
 }

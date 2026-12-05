@@ -150,9 +150,13 @@ async function callHost(testInfo: TestInfo, call: Exclude<ArrangeCall, { kind: '
   expect(res.status, 'arrange ' + kind + ' failed: ' + res.status + ' ' + text).toBeLessThan(400);
 }
 
-/** Runs one probe: a read-only operation observed after the step. */
+/**
+ * Runs one probe: a read-only operation observed after the step. It reads the real component through
+ * the arrange route (outside the fault seam and the null-operation middleware), so a probe consumes no
+ * failNext and a null-subject run cannot null what it reads.
+ */
 export async function probe(testInfo: TestInfo, call: ContractCall): Promise<void> {
-  return callContract(testInfo, call, 'probe');
+  return callContract(testInfo, call, 'probe', arrangeContractPath);
 }
 
 /**

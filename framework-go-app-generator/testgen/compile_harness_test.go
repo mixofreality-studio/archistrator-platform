@@ -22,6 +22,8 @@ const stubScenariohost = `package scenariohost
 import (
 	"context"
 	"os"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,8 +35,14 @@ import (
 
 type Host struct {
 	faults      map[string]string
-	nonStimulus int
+	nonStimulus atomic.Int32
 }
+
+// Last is the host the most recent Start returned, so a test can look at its scope counter afterwards.
+var Last *Host
+
+// NonStimulusDepth is the number of open non-stimulus scopes (a stub-only accessor for the leak test).
+func (h *Host) NonStimulusDepth() int { return int(h.nonStimulus.Load()) }
 type Principal struct {
 	Subject    string
 	Roles      []string
@@ -43,10 +51,18 @@ type Principal struct {
 type Worker interface{}
 type Workflows struct{ Register func(Worker) }
 
-func Start(t *testing.T) *Host                                              { return &Host{} }
+func Start(t *testing.T) *Host                                              { Last = &Host{}; return Last }
 func Main(m *testing.M, components ...string)                               { os.Exit(m.Run()) }
 func MainWithWorkflows(m *testing.M, wf Workflows, components ...string)    { os.Exit(m.Run()) }
-func (h *Host) RunScenario(t *testing.T, component, id string, fn func(t *testing.T)) { fn(t) }
+// RunScenario recovers a panic the way the real host does, failing the scenario with it.
+func (h *Host) RunScenario(t *testing.T, component, id string, fn func(t *testing.T)) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("scenario %s panicked: %v", id, r)
+		}
+	}()
+	fn(t)
+}
 func (h *Host) Context(t *testing.T) context.Context                        { return t.Context() }
 func (h *Host) PrincipalContext(t *testing.T, p Principal) context.Context {
 	return security.WithPrincipal(t.Context(), security.Principal{Kind: security.PrincipalUser, Subject: p.Subject, Roles: p.Roles})
@@ -105,19 +121,28 @@ func (h *Host) FailNext(t *testing.T, component, op, errorCode string) {
 }
 
 // BeginNonStimulus opens a non-stimulus scope and returns the function that closes it. Scopes nest.
-// The generated tests open one around every setup (arrange) contract call and every probe; the stub
-// counts them like the real host must (atomically: workers call TakeFault from their own goroutines).
+// The generated tests open one around every setup (arrange) contract call and every probe, and close
+// it with a defer so a panic or t.Fatal cannot leak it (the host is one per package process). The stub
+// counts them like the real host must: atomically (workers call TakeFault from their own goroutines),
+// and end is idempotent.
 func (h *Host) BeginNonStimulus() (end func()) {
-	h.nonStimulus++
-	return func() { h.nonStimulus-- }
+	h.nonStimulus.Add(1)
+	var once sync.Once
+	return func() { once.Do(func() { h.nonStimulus.Add(-1) }) }
 }
 
 // TakeFault mirrors the real host's: a registered fault is consumed by the first call that asks,
 // except while a non-stimulus scope is open, when it answers ("", false) and leaves the fault pending.
-// The scope covers synchronous setup and probes only: async work a setup call started must be quiescent
-// before the stimulus, or it can still consume the fault.
+//
+// A failNext is consumed only by the stimulus, at any depth. The scope is host-wide and covers the
+// synchronous span of a setup call or probe only, so it fails in both directions: async work a setup
+// call started that runs after the scope closes still sees the fault, and a probe or setup scope open
+// while the stimulus's own async work asks TakeFault suppresses that fault. Setup must leave nothing
+// running, and a probe must not overlap the stimulus's async work. Exception: a probe that is not a
+// route call (an MCP tool call, a page navigation) runs outside the scope's bypass and can consume a
+// fault on the exact top-level operation it reads.
 func (h *Host) TakeFault(component, op string) (string, bool) {
-	if h.nonStimulus > 0 {
+	if h.nonStimulus.Load() > 0 {
 		return "", false
 	}
 	code, ok := h.faults[component+"."+op]

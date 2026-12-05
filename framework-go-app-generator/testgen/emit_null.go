@@ -29,9 +29,9 @@ import (
 // operations are nulled, and only on the scenario's own subject, and only for its steps: setup runs on the
 // real constructor (real<Iface>, scenariocompose.NewReal<Iface>: no null, no fault seam), so a null
 // stimulus cannot also null the state a scenario sets up through real contract calls. A probe of
-// another component reads through that component's real constructor, outside the stimulus fault
-// scope (Host.BeginNonStimulus, as setup is), so a null stimulus leaves the world as it was and the
-// probe expectations must then fail.
+// another component reads through that component's constructor (the fault-seamed, un-nulled
+// scenariocompose.New<X>) inside the non-stimulus fault scope (Host.BeginNonStimulus, as setup is),
+// so a null stimulus leaves the world as it was and the probe expectations must then fail.
 
 // nullFileName is the generated file holding a Go scenario package's TestMain and null switch; the
 // arch gate's closed file set admits exactly it and <stereotype>_scenarios.gen_test.go.
