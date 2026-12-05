@@ -333,6 +333,11 @@ func (h *Host) finishScenario(t *testing.T, component, id string, start time.Tim
 		select {}
 	}
 	r := ScenarioResult{Scenario: id, DurationMs: int(time.Since(start) / time.Millisecond)}
+	// The host is shared per process: a scope this scenario leaked would suppress every
+	// later scenario's faults, so it is reported here and reset.
+	if n := h.resetNonStimulus(); n != 0 {
+		t.Errorf("scenariohost: %s/%s left %d non-stimulus scope(s) open (BeginNonStimulus without its end)", component, id, n)
+	}
 	// Nothing the scenario started outlives it (temporal.go); ending it
 	// before the verdict lets a failure to end it fail the scenario.
 	if err := h.endScenarioWorkflows(start); err != nil {

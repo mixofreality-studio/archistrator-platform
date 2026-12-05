@@ -83,18 +83,10 @@ func TestArrangeServer_RoundTrip(t *testing.T) {
 			{"failNext", `{"component":"","operation":"o","errorCode":"x"}`},
 			{"advanceClock", `{"duration":"soon"}`},
 			{"advanceClock", `{"duration":"-1h"}`},
-			{"seedResource", `{"resource":`},
 		} {
 			if code, text := post(c.kind, c.body); code != http.StatusBadRequest {
 				t.Errorf("POST /%s %s: %d %s, want 400", c.kind, c.body, code, text)
 			}
-		}
-	})
-
-	t.Run("a failing arrange is a 500 carrying its text", func(t *testing.T) {
-		code, text := post("seedResource", `{"resource":"nonesuch","fixture":{"kind":"redis","model":{}}}`)
-		if code != http.StatusInternalServerError || !strings.Contains(text, "unknown kind") {
-			t.Errorf("seedResource of an unknown kind: %d %q, want 500 naming the kind", code, text)
 		}
 	})
 
@@ -118,12 +110,9 @@ func TestArrangeServer_RoundTrip(t *testing.T) {
 	})
 }
 
-// seedResource over the wire reaches the host's database.
-func TestArrangeServer_SeedsPostgres(t *testing.T) {
-	h := Start(t)
-	if h.PostgresURL == "" {
-		t.Skip("postgres is not booted under -short")
-	}
+// There is no seeding route: setup reaches state only through real contract calls.
+func TestArrangeServer_NoSeedRoute(t *testing.T) {
+	h := &Host{}
 	srv, err := h.ServeArrange(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -133,9 +122,39 @@ func TestArrangeServer_SeedsPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = res.Body.Close() }()
-	if raw, _ := io.ReadAll(res.Body); res.StatusCode != http.StatusOK {
-		t.Errorf("seedResource postgres: %d %s, want 200", res.StatusCode, raw)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Errorf("POST /seedResource: %d, want 404", res.StatusCode)
+	}
+}
+
+// /faults/take goes through TakeFault, so the browser path obeys a non-stimulus scope.
+func TestArrangeServer_FaultTakeHonorsScope(t *testing.T) {
+	h := &Host{}
+	srv, err := h.ServeArrange(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Close)
+	if _, err := h.failNext("c", "o", "Boom"); err != nil {
+		t.Fatal(err)
+	}
+	take := func() int {
+		t.Helper()
+		res, err := http.Get(srv.URL + "/faults/take?component=c&op=o")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	end := h.BeginNonStimulus()
+	if code := take(); code != http.StatusNoContent {
+		t.Errorf("take inside a scope: %d, want 204", code)
+	}
+	end()
+	if code := take(); code != http.StatusOK {
+		t.Errorf("take after the scope: %d, want 200 (the fault stayed pending)", code)
 	}
 }
 

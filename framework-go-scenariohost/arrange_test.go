@@ -1,16 +1,11 @@
 package scenariohost
 
 import (
-	"context"
-	"encoding/json"
-	"net/http"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // The clock is the host's, not the process's: a scenario that advances it
@@ -130,103 +125,6 @@ func TestFailNext_ConsumedPasses(t *testing.T) {
 	// t.Run reports a failed subtest to its parent, so reaching here with t unfailed is the proof.
 	if t.Failed() {
 		t.Fatal("a consumed failNext failed the test")
-	}
-}
-
-func TestSeedResource_UnknownKindFatal(t *testing.T) {
-	if os.Getenv("AIARCH_SUBPROCESS") == "seed-unknown" {
-		(&Host{}).SeedResource(t, "ListStore", json.RawMessage(`{"kind":"redis","model":{}}`))
-		return
-	}
-	out := runSubprocess(t, "TestSeedResource_UnknownKindFatal", "seed-unknown")
-	if !strings.Contains(out, `unknown kind "redis"`) || !strings.Contains(out, `SeedResource "ListStore"`) {
-		t.Errorf("an unknown kind must fail the test naming the resource and the kind, got:\n%s", out)
-	}
-}
-
-func TestSeedResource_KindsAndFixtureErrors(t *testing.T) {
-	h := &Host{}
-	cases := []struct {
-		name, resource, fixture, want string
-	}{
-		{"unknown kind", "ListStore", `{"kind":"redis","model":{}}`, `unknown kind "redis"`},
-		{"domain json", "ListStore", `{"owner":"o","todos":[]}`, "resource seed"},
-		{"bare model", "postgres", `{"sql":"select 1"}`, "resource seed"},
-		{"postgres without a database", "OrderDB", `{"kind":"postgres","model":{"sql":"select 1"}}`, "no Postgres"},
-		{"postgres without sql", "OrderDB", `{"kind":"postgres","model":{}}`, "sql"},
-		{"postgres unknown field", "OrderDB", `{"kind":"postgres","model":{"sql":"select 1","extra":1}}`, "extra"},
-		{"github without the double", "Repos", `{"kind":"github","model":{"owner":"acme","name":"widget"}}`, "no GitHub"},
-		{"github without a name", "Repos", `{"kind":"github","model":{"owner":"acme"}}`, "owner and name"},
-		{"gitRepo without the repo", "Repo", `{"kind":"gitRepo","model":{"files":{"a.txt":"x"}}}`, "no local repo"},
-		{"gitRepo without files", "Repo", `{"kind":"gitRepo","model":{}}`, "files"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := h.seedResource(context.Background(), json.RawMessage(tc.fixture))
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("seedResource(%q, %s) = %v, want an error containing %q", tc.resource, tc.fixture, err, tc.want)
-			}
-		})
-	}
-}
-
-func TestSeedResource_PostgresExecsFixtureSQL(t *testing.T) {
-	if testing.Short() {
-		t.Skip("needs the Postgres container")
-	}
-	h := Start(t)
-	h.SeedResource(t, "OrderDB", json.RawMessage(`{"kind":"postgres","model":{"sql":"create table if not exists arrange_seed (id int primary key, v text); insert into arrange_seed values (1, 'one') on conflict do nothing"}}`))
-
-	conn, err := pgx.Connect(t.Context(), h.PostgresURL)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	defer func() { _ = conn.Close(context.Background()) }()
-	var v string
-	if err := conn.QueryRow(t.Context(), "select v from arrange_seed where id = 1").Scan(&v); err != nil || v != "one" {
-		t.Fatalf("seeded row = %q, %v; want one", v, err)
-	}
-}
-
-func TestSeedResource_GitHubSeedsTheFake(t *testing.T) {
-	h := Start(t)
-	h.SeedResource(t, "Repos", json.RawMessage(`{"kind":"github","model":{"owner":"acme","name":"widget","description":"d","topics":["t"],"private":true,"files":{"README.md":"# hi"}}}`))
-
-	b, ok := h.GitHub.RepoFile("acme", "widget", "README.md")
-	if !ok || string(b) != "# hi" {
-		t.Fatalf("RepoFile = %q, %v; want \"# hi\", true", b, ok)
-	}
-	resp, err := http.Get(h.GitHub.BaseURL() + "/repos/acme/widget")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /repos/acme/widget = %d, want 200", resp.StatusCode)
-	}
-	var repo struct {
-		Description string   `json:"description"`
-		Topics      []string `json:"topics"`
-		Private     bool     `json:"private"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&repo); err != nil {
-		t.Fatal(err)
-	}
-	if repo.Description != "d" || len(repo.Topics) != 1 || repo.Topics[0] != "t" || !repo.Private {
-		t.Fatalf("repo = %+v; want description d, topics [t], private true", repo)
-	}
-}
-
-func TestSeedResource_GitRepoCommitsFiles(t *testing.T) {
-	h := Start(t)
-	// The host (and its repository) is shared by every run of the test in this process, so the
-	// content is unique to the run: a second -count run seeding identical bytes has nothing to commit.
-	want := uniqueID("hello")
-	h.SeedResource(t, "Repo", json.RawMessage(`{"kind":"gitRepo","model":{"branch":"main","message":"arrange","files":{"docs/a.txt":"`+want+`"}}}`))
-
-	out, err := exec.Command("git", "-C", h.Repo.Dir, "show", "main:docs/a.txt").CombinedOutput()
-	if err != nil || string(out) != want {
-		t.Fatalf("show main:docs/a.txt = %q, %v; want %q", out, err, want)
 	}
 }
 

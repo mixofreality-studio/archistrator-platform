@@ -1,30 +1,20 @@
 package scenariohost
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
-	"sort"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/object"
-
-	fwpg "github.com/mixofreality-studio/archistrator-platform/framework-go-infrastructure-postgres"
-	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
 // The arrange primitives (first-pass-correctness design W2, ruling 10): the
-// three typed setup actions a declarative test binding may use besides a
-// contract call - move the clock, make the next call of an operation fail,
-// load a fixture into a resource. An agent never writes this code; a generated
-// test calls these with the values of a schema-complete ArrangeCall record.
+// two typed setup actions a declarative test binding may use besides a
+// contract call - move the clock, make the next call of an operation fail.
+// State is never loaded into a resource directly: setup reaches it only through
+// real contract calls. An agent never writes this code; a generated test calls
+// these with the values of a schema-complete ArrangeCall record.
 
 // arrangeState is the mutable part of the host the primitives share: the test
 // clock's offset and the registered one-shot faults.
@@ -33,6 +23,9 @@ type arrangeState struct {
 	clockOffset time.Duration
 	faults      []fault
 	nextFaultID int
+	// nonStimulus counts the open non-stimulus scopes (BeginNonStimulus); a fault is
+	// taken only while it is 0.
+	nonStimulus atomic.Int64
 }
 
 // fault is one registered one-shot failure, owned by the test that registered it.
@@ -100,7 +93,9 @@ func (h *Host) advanceClock(d time.Duration) (undo func(), err error) {
 // activity worker), and, over HTTP, the web Managers of faults.gen.go. An Engine
 // has no seam (TP-ARRANGE refuses it), and neither does Workflows().
 //
-// A fault nothing took by the time t ends FAILS t, naming the component, the
+// A failNext is consumed only by the stimulus: setup calls and probes run in the
+// non-stimulus scope (BeginNonStimulus), where TakeFault leaves it pending. A fault
+// nothing took by the time t ends FAILS t, naming the component, the
 // operation and the error code: either the harness has no seam there or the
 // path the scenario drove never reached it. It is still dropped, so it cannot
 // leak into the next scenario.
@@ -112,7 +107,7 @@ func (h *Host) FailNext(t *testing.T, component, op, errorCode string) {
 	}
 	t.Cleanup(func() {
 		if undo() {
-			t.Errorf("scenariohost: failNext %s.%s (%s) was arranged but no call took it: the harness has no fault seam there or the path never reached it", component, op, errorCode)
+			t.Errorf("scenariohost: failNext %s.%s (%s) was arranged but no call took it: the harness has no fault seam there, the path never reached it, or a setup/probe scope was open and suppressed the take", component, op, errorCode)
 		}
 	})
 }
@@ -144,7 +139,21 @@ func (h *Host) failNext(component, op, errorCode string) (drop func() (pending b
 // ResourceAccess and Utility wrappers, and over HTTP the faults.gen.go of the web
 // Managers (GET /faults/take). An Engine has no seam. A fault no seam takes
 // fails the test that arranged it.
+//
+// A failNext is consumed only by the stimulus. While a non-stimulus scope is open
+// (BeginNonStimulus: every generated setup contractCall and every probe closure
+// opens one) TakeFault returns ("", false) and leaves the fault pending.
+//
+// Async caveat, both directions: async work a setup call started that runs after its
+// scope closed still sees faults; and a probe or setup scope that is open while the
+// stimulus's own async work asks TakeFault suppresses that take.
+//
+// Known exception: browser MCP-tool and page-navigation probes are not scoped, so
+// they can consume a fault on the exact top-level operation they read.
 func (h *Host) TakeFault(component, op string) (errorCode string, ok bool) {
+	if h.arrange.nonStimulus.Load() > 0 {
+		return "", false
+	}
 	h.arrange.mu.Lock()
 	defer h.arrange.mu.Unlock()
 	i := slices.IndexFunc(h.arrange.faults, func(f fault) bool { return f.component == component && f.op == op })
@@ -156,127 +165,18 @@ func (h *Host) TakeFault(component, op string) (errorCode string, ok bool) {
 	return errorCode, true
 }
 
-// SeedResource loads fixture into the host's world. The fixture is one methodcheck.ResourceSeed,
-// the {"kind","model"} envelope the test plan's seedResource carries and TP-ARRANGE admits:
-//
-//	postgres  {"sql": "<statements>"}  executed on the host's database
-//	github    {"owner","name","description","topics","private","files":{path:content}}
-//	          a repo (and its files) in the GitHub double's catalog
-//	gitRepo   {"branch","message","files":{path:content}}
-//	          one commit adding the files on top of the local repo's branch
-//
-// resource only names the seed in errors; the fixture's kind picks the substrate. A fixture
-// that does not decode strictly, or a substrate the host did not boot, fails t: a fixture
-// that silently seeded nothing would let a scenario assert against an empty world.
-func (h *Host) SeedResource(t *testing.T, resource string, fixture json.RawMessage) {
-	t.Helper()
-	if err := h.seedResource(t.Context(), fixture); err != nil {
-		t.Fatalf("scenariohost: SeedResource %q: %v", resource, err)
-	}
+// BeginNonStimulus opens a non-stimulus scope and returns the func that closes it.
+// While any scope is open TakeFault consumes nothing, so a setup call or a probe can
+// never swallow the fault armed for the stimulus. Scopes nest (an atomic counter, safe
+// for concurrent use); end is idempotent, so calling it twice closes the scope once.
+// A scenario that leaves a scope open is reported against itself and the counter is
+// reset when it finishes (finishScenario), because the host is shared by every
+// scenario of the process.
+func (h *Host) BeginNonStimulus() (end func()) {
+	h.arrange.nonStimulus.Add(1)
+	var once sync.Once
+	return func() { once.Do(func() { h.arrange.nonStimulus.Add(-1) }) }
 }
 
-func (h *Host) seedResource(ctx context.Context, fixture json.RawMessage) error {
-	seed, err := methodcheck.DecodeResourceSeed(fixture)
-	if err != nil {
-		return err
-	}
-	switch s := seed.(type) {
-	case methodcheck.PostgresSeed:
-		return h.seedPostgres(ctx, s)
-	case methodcheck.GitHubSeed:
-		return h.seedGitHub(s)
-	case methodcheck.GitRepoSeed:
-		return h.seedGitRepo(s)
-	}
-	return fmt.Errorf("unhandled resource seed %T", seed)
-}
-
-func (h *Host) seedPostgres(ctx context.Context, s methodcheck.PostgresSeed) error {
-	if h.PostgresURL == "" {
-		return fmt.Errorf("the host has no Postgres (booted with -short)")
-	}
-	pool, err := fwpg.NewPool(ctx, h.PostgresDSN())
-	if err != nil {
-		return fmt.Errorf("open pool: %w", err)
-	}
-	defer pool.Close()
-	if _, err := pool.Exec(ctx, s.SQL); err != nil {
-		return fmt.Errorf("exec fixture sql: %w", err)
-	}
-	return nil
-}
-
-func (h *Host) seedGitHub(s methodcheck.GitHubSeed) error {
-	if h.GitHub == nil {
-		return fmt.Errorf("the host has no GitHub double")
-	}
-	h.GitHub.SeedRepo(s.Owner, s.Name, s.Description, s.Topics, s.Private)
-	for _, p := range sortedKeys(s.Files) {
-		h.GitHub.SeedRepoFile(s.Owner, s.Name, p, []byte(s.Files[p]))
-	}
-	return nil
-}
-
-func (h *Host) seedGitRepo(f methodcheck.GitRepoSeed) error {
-	if h.Repo.URL == "" {
-		return fmt.Errorf("the host has no local repo")
-	}
-	work, err := os.MkdirTemp("", "scenariohost-seed-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(work) }()
-
-	branch := plumbing.NewBranchReferenceName(f.Branch)
-	repo, err := git.PlainClone(work, false, &git.CloneOptions{URL: h.Repo.URL, ReferenceName: branch, SingleBranch: true})
-	if err != nil {
-		return fmt.Errorf("clone %s: %w", h.Repo.URL, err)
-	}
-	wt, err := repo.Worktree()
-	if err != nil {
-		return err
-	}
-	if err := writeAndStageFiles(work, wt, f.Files); err != nil {
-		return err
-	}
-	return commitAndPush(repo, wt, f.Message, f.Branch)
-}
-
-func writeAndStageFiles(work string, wt *git.Worktree, files map[string]string) error {
-	for _, p := range sortedKeys(files) {
-		if !filepath.IsLocal(filepath.FromSlash(p)) {
-			return fmt.Errorf("fixture: file path %q escapes the repo", p)
-		}
-		abs := filepath.Join(work, filepath.FromSlash(p))
-		if err := os.MkdirAll(filepath.Dir(abs), 0o750); err != nil {
-			return err
-		}
-		if err := os.WriteFile(abs, []byte(files[p]), 0o600); err != nil {
-			return err
-		}
-		if _, err := wt.Add(filepath.ToSlash(p)); err != nil {
-			return fmt.Errorf("stage %s: %w", p, err)
-		}
-	}
-	return nil
-}
-
-func commitAndPush(repo *git.Repository, wt *git.Worktree, message, branch string) error {
-	sig := &object.Signature{Name: "arrange", Email: "arrange@aiarch.local", When: time.Now()}
-	if _, err := wt.Commit(message, &git.CommitOptions{Author: sig, Committer: sig}); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	if err := repo.Push(&git.PushOptions{RemoteName: "origin"}); err != nil {
-		return fmt.Errorf("push %s: %w", branch, err)
-	}
-	return nil
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
+// resetNonStimulus zeroes the scope counter, returning how many scopes were still open.
+func (h *Host) resetNonStimulus() int64 { return h.arrange.nonStimulus.Swap(0) }

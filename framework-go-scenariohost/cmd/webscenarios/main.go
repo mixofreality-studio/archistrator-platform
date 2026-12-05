@@ -1,7 +1,7 @@
 // Command webscenarios runs an app's generated Playwright scenarios under the scenario host (Plan 3
 // Task 3.5, design decision D6). It boots the host's substrates (the Temporal dev server, Postgres,
 // the git and GitHub doubles), launches the composed app into them through its generated run
-// contract, serves the arrange endpoint a browser scenario's advanceClock, failNext and seedResource
+// contract, serves the arrange endpoint a browser scenario's advanceClock and failNext
 // reach (the app forwards /__scenariohost to it), and runs `npx playwright test` against the launched
 // app. Playwright's own webServer would kill the app with SIGKILL and leak its Postgres container;
 // here the app and the host are stopped by their owner, and the run fails (exit 3) naming any

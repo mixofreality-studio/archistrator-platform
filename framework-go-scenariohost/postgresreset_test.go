@@ -2,7 +2,6 @@ package scenariohost
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -16,7 +15,7 @@ func TestRunScenario_GivesEveryScenarioItsOwnDatabase(t *testing.T) {
 	if h.PostgresURL == "" {
 		t.Skip("postgres is not booted under -short")
 	}
-	seed := json.RawMessage(`{"kind":"postgres","model":{"sql":"create table if not exists scenario_rows (id text primary key); insert into scenario_rows values ('seeded')"}}`)
+	const dirtySQL = "create table if not exists scenario_rows (id text primary key); insert into scenario_rows values ('dirtied')"
 	before := h.PostgresDSN()
 	var dsns []string
 	scenario := func(t *testing.T) {
@@ -25,7 +24,6 @@ func TestRunScenario_GivesEveryScenarioItsOwnDatabase(t *testing.T) {
 		if dsn == h.PostgresURL {
 			t.Errorf("PostgresDSN = the host's own database, want one of the scenario's own")
 		}
-		h.SeedResource(t, "Rows", seed)
 
 		ctx := t.Context()
 		conn, err := pgx.Connect(ctx, dsn)
@@ -33,9 +31,12 @@ func TestRunScenario_GivesEveryScenarioItsOwnDatabase(t *testing.T) {
 			t.Fatalf("connect: %v", err)
 		}
 		defer func() { _ = conn.Close(context.Background()) }()
+		if _, err := conn.Exec(ctx, dirtySQL); err != nil {
+			t.Fatalf("dirty the database: %v", err)
+		}
 		var n int
 		if err := conn.QueryRow(ctx, "select count(*) from scenario_rows").Scan(&n); err != nil || n != 1 {
-			t.Fatalf("rows after the seed = %d, %v; want only the seeded one", n, err)
+			t.Fatalf("rows after the seed = %d, %v; want only the one this scenario wrote", n, err)
 		}
 		if _, err := conn.Exec(ctx, "insert into scenario_rows values ('written')"); err != nil {
 			t.Fatalf("write a row: %v", err)

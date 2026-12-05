@@ -2,6 +2,7 @@ package scenariohost
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,5 +129,63 @@ func TestStartFlushesResultsOnCleanup(t *testing.T) {
 		if !strings.Contains(string(raw), `"scenario": "probe-P1"`) || !strings.Contains(string(raw), `"status": "pass"`) {
 			t.Fatalf("%s: %s", component, raw)
 		}
+	}
+}
+
+// A fault armed for the stimulus stays pending while a non-stimulus scope is open.
+func TestHost_NonStimulusScopeLeavesFaultPending(t *testing.T) {
+	h := &Host{}
+	if _, err := h.failNext("c", "o", "Boom"); err != nil {
+		t.Fatal(err)
+	}
+	end := h.BeginNonStimulus()
+	if code, ok := h.TakeFault("c", "o"); ok {
+		t.Fatalf("TakeFault inside a scope = %q, true; want none", code)
+	}
+	end()
+	if code, ok := h.TakeFault("c", "o"); !ok || code != "Boom" {
+		t.Fatalf("TakeFault after the scope = %q, %v; want Boom, true", code, ok)
+	}
+}
+
+func TestHost_NonStimulusEndIsIdempotentAndNests(t *testing.T) {
+	h := &Host{}
+	if _, err := h.failNext("c", "o", "Boom"); err != nil {
+		t.Fatal(err)
+	}
+	outer := h.BeginNonStimulus()
+	inner := h.BeginNonStimulus()
+	inner()
+	inner() // a second end must not close the outer scope
+	if _, ok := h.TakeFault("c", "o"); ok {
+		t.Fatal("the outer scope was closed by the inner end's second call")
+	}
+	outer()
+	if _, ok := h.TakeFault("c", "o"); !ok {
+		t.Fatal("no fault once every scope ended")
+	}
+}
+
+// A scenario that opens a scope and never ends it is reported against itself, and the next
+// scenario's faults still work (observed in a subprocess: the leaking scenario fails its test).
+func TestHost_LeakedScopeIsResetAtScenarioEnd(t *testing.T) {
+	if os.Getenv("AIARCH_SUBPROCESS") == "leaked-scope" {
+		h := newHost()
+		h.ResultsRoot = t.TempDir()
+		h.RunScenario(t, probeComponent, "leaks-P1", func(t *testing.T) { h.BeginNonStimulus() })
+		if _, err := h.failNext("c", "o", "Boom"); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := h.TakeFault("c", "o"); ok {
+			fmt.Println("NEXT-SCENARIO-FAULT-TAKEN")
+		}
+		return
+	}
+	out := runSubprocess(t, "TestHost_LeakedScopeIsResetAtScenarioEnd", "leaked-scope")
+	if !strings.Contains(out, "leaks-P1") || !strings.Contains(out, "left 1 non-stimulus scope") {
+		t.Errorf("the leaked scope was not reported against its scenario:\n%s", out)
+	}
+	if !strings.Contains(out, "NEXT-SCENARIO-FAULT-TAKEN") {
+		t.Errorf("the next scenario's fault was suppressed after a leak:\n%s", out)
 	}
 }

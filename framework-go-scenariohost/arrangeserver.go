@@ -14,8 +14,8 @@ import (
 )
 
 // The arrange server (Plan 3 Task 3.5): the host's half of the arrange endpoint of a web scenario
-// run. A browser scenario cannot call h.FailNext or h.SeedResource - it is a Playwright test in
-// another process - so the run serves the three typed setup actions over HTTP, the composed server
+// run. A browser scenario cannot call h.FailNext - it is a Playwright test in
+// another process - so the run serves the two typed setup actions over HTTP, the composed server
 // forwards the browser test's POST /__scenariohost/<kind> here (composegen's arrangeForwarder), and
 // the server's generated fault wrapper asks GET /faults/take before each Manager operation.
 
@@ -39,7 +39,6 @@ const arrangeShutdown = 5 * time.Second
 //
 //	POST /advanceClock {"duration"}                          -> h.advanceClock
 //	POST /failNext {"component","operation","errorCode"}     -> h.failNext
-//	POST /seedResource {"resource","fixture"}                -> h.seedResource
 //	GET  /faults/take?component=&op=                         -> 200 {"errorCode"} | 204 (h.TakeFault)
 //
 // A body that does not decode strictly, or names nothing to arrange, is a 400; an arrange that fails
@@ -53,7 +52,6 @@ func (h *Host) ServeArrange(ctx context.Context) (*ArrangeServer, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /advanceClock", a.advanceClock)
 	mux.HandleFunc("POST /failNext", a.failNext)
-	mux.HandleFunc("POST /seedResource", a.seedResource)
 	mux.HandleFunc("GET /faults/take", a.takeFault)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(l) }()
@@ -155,22 +153,6 @@ func (a *arrangeHandler) failNext(w http.ResponseWriter, r *http.Request) {
 	// one is only dropped when the server closes: unlike Host.FailNext it does not fail anything,
 	// because the server has no testing.T to fail.
 	a.keep(func() { undo() })
-	w.WriteHeader(http.StatusOK)
-}
-
-func (a *arrangeHandler) seedResource(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Resource string          `json:"resource"`
-		Fixture  json.RawMessage `json:"fixture"`
-	}
-	if err := decodeBody(r, &body); err != nil {
-		http.Error(w, "bad body: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := a.h.seedResource(r.Context(), body.Fixture); err != nil {
-		http.Error(w, fmt.Sprintf("seedResource %q: %v", body.Resource, err), http.StatusInternalServerError)
-		return
-	}
 	w.WriteHeader(http.StatusOK)
 }
 
