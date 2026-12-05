@@ -55,17 +55,6 @@ func TestUCActorUnserved_PassesWhenEveryActorHasDoorAndOutcome(t *testing.T) {
 	}
 }
 
-func TestUCActorUnserved_ObjectNodeInTheActorsLaneIsAnOutcome(t *testing.T) {
-	uc, c := servedByTeamMember(t)
-	linkActorNodes(uc, "team-agent", "Team agent", "a2")
-	uc.Activity.Nodes = append(uc.Activity.Nodes,
-		ActivityNode{ID: "sigm", Kind: kindSendSignal, LinkedActorID: "team-member"},
-		ActivityNode{ID: "obja", Kind: kindObjectNode, RoleName: "Team agent", InState: "[removed]"})
-	if m := messagesFor(ucSlotPathFindings(c), ruleUCActorUnserved); len(m) != 0 {
-		t.Fatalf("an objectNode in the actor's lane is its outcome: %v", m)
-	}
-}
-
 func TestUCActorUnserved_SkipsUseCasesNobodyInitiates(t *testing.T) {
 	uc, c := servedByTeamMember(t)
 	uc.Trigger = triggerTimer

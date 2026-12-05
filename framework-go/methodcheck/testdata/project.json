@@ -94,32 +94,28 @@
           "kind": "decision",
           "label": "ok?",
           "roleName": "",
-          "linkedActorId": null,
-          "linkedCompId": null
+          "linkedActorId": null
          },
          {
           "id": "a1",
           "kind": "action",
           "label": "yes",
           "roleName": "",
-          "linkedActorId": null,
-          "linkedCompId": null
+          "linkedActorId": null
          },
          {
           "id": "a2",
           "kind": "action",
           "label": "no",
           "roleName": "",
-          "linkedActorId": null,
-          "linkedCompId": null
+          "linkedActorId": null
          },
          {
           "id": "m",
           "kind": "merge",
           "label": "",
           "roleName": "",
-          "linkedActorId": null,
-          "linkedCompId": null
+          "linkedActorId": null
          }
         ],
         "edges": [

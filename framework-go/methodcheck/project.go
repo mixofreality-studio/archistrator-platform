@@ -1,6 +1,7 @@
 package methodcheck
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -92,18 +93,25 @@ const (
 	kindAcceptEvent = "acceptEvent"
 )
 
-// IOAD node kinds the scenario derivation (framework-go/scenario, §2.2 of the
-// deterministic-component-testing design) classifies beyond the control-flow set
-// above: a sendSignal is an expected OUTPUT, an objectNode (with InState) an expected
-// STATE, an anchored note a HINT, and a swimLane the structural carrier of a node's
-// RoleName/LinkedActorID. methodcheck only mirrors them; scenario_adapter.go hands
-// the wire kinds through verbatim.
+// Further node kinds beyond the control-flow set above: a sendSignal is a REPLY to the
+// linked actor (no payload), a note a human comment, and a swimLane the structural
+// carrier of a node's RoleName/LinkedActorID. Activity diagrams carry sequencing only
+// (test-plan redesign §4): there is no objectNode, inState or anchor. methodcheck only
+// mirrors the kinds; scenario_adapter.go hands the wire kinds through verbatim.
 const (
 	kindSendSignal = "sendSignal"
-	kindObjectNode = "objectNode"
 	kindNote       = "note"
 	kindSwimLane   = "swimLane"
 )
+
+// activityNodeKinds is the closed enum of node kinds an activity diagram may carry.
+// A kind outside it (objectNode among them) is refused at decode.
+var activityNodeKinds = map[string]bool{
+	nodeStart: true, nodeAction: true, nodeDecision: true, nodeMerge: true, nodeFork: true,
+	nodeJoin: true, nodeEnd: true, nodeSwitch: true, kindSwimLane: true, kindNote: true,
+	"loop": true, "goto": true, "interruptEdge": true,
+	kindTimeEvent: true, kindAcceptEvent: true, kindSendSignal: true,
+}
 
 // Classification wire names.
 const classCore = "core"
@@ -275,13 +283,23 @@ type ActivityNode struct {
 	// zero-value mirroring as LinkedActorID above. CC-DECIDED-BY (rules_callchain.go)
 	// checks both halves; nothing here enforces them.
 	DecidedBy string `json:"decidedBy"`
+}
 
-	// InState is the object state an objectNode carries ("[requested]"); the scenario
-	// derivation turns it into an expected state. Anchor is the node id an anchored
-	// note points at; the derivation turns the note's label into a hint on that node's
-	// stimulus. Both are "" on every other kind (same zero-value mirroring as above).
-	InState string `json:"inState"`
-	Anchor  string `json:"anchor"`
+// UnmarshalJSON decodes a node strictly: an unknown field (inState, anchor, ...) or a
+// kind outside the closed enum (objectNode) is refused. There is no tolerant decode.
+func (n *ActivityNode) UnmarshalJSON(raw []byte) error {
+	type plain ActivityNode
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	var v plain
+	if err := dec.Decode(&v); err != nil {
+		return err
+	}
+	if !activityNodeKinds[v.Kind] {
+		return fmt.Errorf("unknown node kind %q on node %q", v.Kind, v.ID)
+	}
+	*n = ActivityNode(v)
+	return nil
 }
 
 // ActivityEdge is a directed edge in an activity diagram.

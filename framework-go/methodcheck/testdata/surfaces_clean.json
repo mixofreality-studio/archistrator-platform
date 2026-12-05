@@ -71,8 +71,7 @@
           "id": "s1",
           "kind": "action",
           "label": "Add a todo",
-          "linkedActorId": "team-member",
-          "linkedCompId": null
+          "linkedActorId": "team-member"
          }
         ],
         "edges": []
@@ -104,8 +103,7 @@
           "id": "s1",
           "kind": "action",
           "label": "Review todos",
-          "linkedActorId": "team-member",
-          "linkedCompId": null
+          "linkedActorId": "team-member"
          }
         ],
         "edges": []

@@ -38,14 +38,10 @@ func useCaseIORules(c CoreUseCases, actors map[string]bool) []Finding {
 
 // useCaseIOFindings runs both rules over one diagram.
 func useCaseIOFindings(uc UseCase, actors map[string]bool, l *Location) []Finding {
-	ids := make(map[string]bool, len(uc.Activity.Nodes))
-	for _, n := range uc.Activity.Nodes {
-		ids[n.ID] = true
-	}
 	var out []Finding
 	inputs := 0
 	for _, n := range uc.Activity.Nodes {
-		out = append(out, ioKindFindings(n, ids, actors, l)...)
+		out = append(out, ioKindFindings(n, actors, l)...)
 		if yieldsInput(n, actors) {
 			inputs++
 		}
@@ -56,32 +52,15 @@ func useCaseIOFindings(uc UseCase, actors map[string]bool, l *Location) []Findin
 	return out
 }
 
-// ioKindFindings is UC-IO-KINDS for one node: a sendSignal names a receiving actor,
-// an objectNode carries inState, an anchored note anchors a node of its own diagram.
-//
-// EARMARK (spec §2.2 drift): the spec also forbids an objectNode or note carrying a
-// control-flow out-edge other than to the next node. That constraint is not checked
-// here; it belongs to a follow-up over the diagram's edge list.
-func ioKindFindings(n ActivityNode, ids, actors map[string]bool, l *Location) []Finding {
-	var msg string
-	switch n.Kind {
-	case kindSendSignal:
-		if n.LinkedActorID == "" || !actors[n.LinkedActorID] {
-			msg = fmt.Sprintf("sendSignal %q must name a receiving actor", n.ID)
-		}
-	case kindObjectNode:
-		if n.InState == "" {
-			msg = fmt.Sprintf("objectNode %q must carry inState", n.ID)
-		}
-	case kindNote:
-		if n.Anchor != "" && !ids[n.Anchor] {
-			msg = fmt.Sprintf("note %q anchors unknown node %q", n.ID, n.Anchor)
-		}
-	}
-	if msg == "" {
+// ioKindFindings is UC-IO-KINDS for one node: a sendSignal names a receiving actor.
+func ioKindFindings(n ActivityNode, actors map[string]bool, l *Location) []Finding {
+	if n.Kind != kindSendSignal || (n.LinkedActorID != "" && actors[n.LinkedActorID]) {
 		return nil
 	}
-	return []Finding{{RuleID: ruleUCIOKinds, Severity: SeverityError, Message: msg, Location: l}}
+	return []Finding{{
+		RuleID: ruleUCIOKinds, Severity: SeverityError, Location: l,
+		Message: fmt.Sprintf("sendSignal %q must name a receiving actor", n.ID),
+	}}
 }
 
 // yieldsInput mirrors §2.2 rule 1: acceptEvent and timeEvent always; an action in an

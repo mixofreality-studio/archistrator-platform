@@ -178,8 +178,7 @@ func (noDoorActor) isActorServing()    {}
 func (noOutcomeActor) isActorServing() {}
 
 // servingOf judges one declared actor of uc: a door is a non-outcome node the actor
-// performs or decides; an outcome is a sendSignal linked to the actor, or an
-// objectNode drawn in the actor's own lane.
+// performs or decides; an outcome is a sendSignal linked to the actor.
 func servingOf(uc UseCase, a Actor) actorServing {
 	one := map[string]bool{a.ID: true}
 	actsThroughPrincipal := isAgentActor(a)
@@ -198,16 +197,9 @@ func servingOf(uc UseCase, a Actor) actorServing {
 }
 
 // outcomeShownTo reports whether n is an outcome shown to actor a: a sendSignal linked
-// to it, or an objectNode drawn in its own lane.
+// to it.
 func outcomeShownTo(n ActivityNode, a Actor) bool {
-	switch n.Kind {
-	case kindSendSignal:
-		return n.LinkedActorID == a.ID
-	case kindObjectNode:
-		lane := scenario.Normalize(n.RoleName)
-		return n.RoleName != "" && (lane == scenario.Normalize(a.Role) || lane == scenario.Normalize(a.ID))
-	}
-	return false
+	return n.Kind == kindSendSignal && n.LinkedActorID == a.ID
 }
 
 // actorServedFindings is UC-ACTOR-UNSERVED: UC-ACTOR-DOOR asks only that SOME declared
@@ -243,7 +235,7 @@ func actorServedFindings(ordinal int, uc UseCase) []Finding {
 				"link its own entry act (linkedActorId %s, in its lane) or drop the declaration", uc.ID, a.ID, a.ID)
 		case noOutcomeActor:
 			msg = fmt.Sprintf("use case %s: actor %s is shown no outcome; "+
-				"add a sendSignal with linkedActorId %s (or an objectNode in its lane) stating what it is told when its request ends", uc.ID, a.ID, a.ID)
+				"add a sendSignal with linkedActorId %s stating what it is told when its request ends", uc.ID, a.ID, a.ID)
 		}
 		out = append(out, Finding{
 			RuleID: ruleUCActorUnserved, Severity: SeverityError,

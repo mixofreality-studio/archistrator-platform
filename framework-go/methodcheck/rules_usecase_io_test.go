@@ -32,11 +32,10 @@ func TestUCIO_CleanDiagramIsSilent(t *testing.T) {
 		{ID: "s", Kind: nodeStart},
 		{ID: "in", Kind: kindAcceptEvent, Label: "Order received", LinkedActorID: "customer"},
 		{ID: "out", Kind: kindSendSignal, Label: "Send invoice", LinkedActorID: "customer"},
-		{ID: "obj", Kind: kindObjectNode, Label: "Invoice", InState: "[requested]"},
-		{ID: "n", Kind: kindNote, Label: "minor units", Anchor: "in"},
+		{ID: "n", Kind: kindNote, Label: "minor units"},
 		{ID: "free", Kind: kindNote, Label: "unanchored note is fine"},
 		{ID: "e", Kind: nodeEnd},
-	}, ioLinear("s", "in", "out", "obj", "e"))
+	}, ioLinear("s", "in", "out", "e"))
 	if fs := useCaseIORules(c, allActorIDs(c)); len(fs) != 0 {
 		t.Fatalf("clean diagram produced findings:\n%s", dumpFindings(fs))
 	}
@@ -58,34 +57,6 @@ func TestUCIO_SendSignalMustNameActor(t *testing.T) {
 		if fs[0].Location == nil || fs[0].Location.Section != "useCases[uc-io].activity" {
 			t.Fatalf("location: %+v", fs[0].Location)
 		}
-	}
-}
-
-func TestUCIO_ObjectNodeMustCarryInState(t *testing.T) {
-	c := ioUseCase([]ActivityNode{
-		{ID: "s", Kind: nodeStart},
-		{ID: "in", Kind: kindAcceptEvent, LinkedActorID: "customer"},
-		{ID: "obj", Kind: kindObjectNode, Label: "Invoice"},
-		{ID: "e", Kind: nodeEnd},
-	}, ioLinear("s", "in", "obj", "e"))
-	fs := useCaseIORules(c, allActorIDs(c))
-	wantRules(t, fs, ruleUCIOKinds, 1)
-	if !strings.Contains(fs[0].Message, `objectNode "obj"`) {
-		t.Fatalf("%+v", fs[0])
-	}
-}
-
-func TestUCIO_NoteAnchorMustResolve(t *testing.T) {
-	c := ioUseCase([]ActivityNode{
-		{ID: "s", Kind: nodeStart},
-		{ID: "in", Kind: kindAcceptEvent, LinkedActorID: "customer"},
-		{ID: "n", Kind: kindNote, Label: "hint", Anchor: "ghost"},
-		{ID: "e", Kind: nodeEnd},
-	}, ioLinear("s", "in", "e"))
-	fs := useCaseIORules(c, allActorIDs(c))
-	wantRules(t, fs, ruleUCIOKinds, 1)
-	if !strings.Contains(fs[0].Message, `note "n"`) || !strings.Contains(fs[0].Message, `"ghost"`) {
-		t.Fatalf("%+v", fs[0])
 	}
 }
 
@@ -140,9 +111,9 @@ func TestUCIO_WiredIntoValidateArchitecture(t *testing.T) {
 	c := ioUseCase([]ActivityNode{
 		{ID: "s", Kind: nodeStart},
 		{ID: "in", Kind: kindAcceptEvent, LinkedActorID: "customer"},
-		{ID: "obj", Kind: kindObjectNode, Label: "Invoice"},
+		{ID: "out", Kind: kindSendSignal, Label: "Send invoice"},
 		{ID: "e", Kind: nodeEnd},
-	}, ioLinear("s", "in", "obj", "e"))
+	}, ioLinear("s", "in", "out", "e"))
 	res, err := validateArchitecture(sysWith(), c)
 	if err != nil {
 		t.Fatal(err)

@@ -15,7 +15,7 @@ import (
 // actor can check (RUN-021: a reword whose abandon path was a note).
 //
 //	UC-PATH-OUTCOME             every path with an actor-classified node carries a
-//	                            sendSignal or objectNode after the first of them
+//	                            sendSignal after the first of them
 //	UC-PATH-OUTCOME-DISTINCT    two paths a decision separates do not end on the same
 //	                            outcome nodes: each guarded branch states its own
 //	UC-OUTCOME-TO-ASKER         the outcome is not told only to another actor than the one
@@ -23,10 +23,7 @@ import (
 //	                            asker or to nobody (the actor half of the asking-surface
 //	                            check; needs no System, so it runs at the slot)
 //	UC-OUTCOME-AT-ASKING-SURFACE the Client the asking actor used shows the outcome:
-//	                            a sendSignal to that actor drawn on that surface, or an
-//	                            objectNode the system returned to that Client (a call
-//	                            INTO it on the path after the asking call) or drew in
-//	                            that Client's or the actor's lane
+//	                            a sendSignal to that actor drawn on that surface
 //	UC-START-NOT-ACTION         an actor's act is an action node, not a labelled start
 //	UC-ACTOR-DOOR /
 //	UC-LANE-RESOLVES            the actor-classified rules above judge only nodes linked
@@ -35,14 +32,6 @@ import (
 //	                            (rules_uc_door.go; RUN-024)
 //	SCN-UNADDRESSED /
 //	SCN-ACTOR-PATH-CLIENT       the scenario derivation's own Problems, as findings
-//
-// The plan states the objectNode clause as "an objectNode whose step has a call
-// To = that Client". CC-COVERAGE forbids steps on objectNodes, so it is read as a call
-// INTO that Client on the path between the asking call and the objectNode: the system
-// returns the state to the surface that asked. The asking call itself (the stimulus
-// node's own actor->Client step) is excluded, otherwise every objectNode after the
-// first actor input would satisfy the rule and the RUN-021 defect (change sent to
-// other surfaces, never back to the asker) could not fire.
 //
 // The path rules read scenario.DeriveReport so the ids they name (UseCase-P<n>) are
 // the ids a test plan binds. validateArchitecture has no serviceContracts, so the
@@ -139,32 +128,20 @@ type pathWalk struct {
 	clients map[string]bool
 	comps   map[string]bool // normalized ids of every component
 	nodes   map[string]ActivityNode
-	steps   map[string]CallStep
 	at      *Location
 }
 
 func newPathWalk(uc UseCase, s System, sc scenario.Scenario, clients map[string]bool) pathWalk {
 	p := pathWalk{
 		uc: uc, sc: sc, actors: actorIDs(uc), clients: clients, comps: map[string]bool{},
-		nodes: map[string]ActivityNode{}, steps: map[string]CallStep{},
-		at: ucLoc(0, "useCase "+uc.ID+" scenario "+sc.ID, uc.ID, sc.ID),
+		nodes: map[string]ActivityNode{},
+		at:    ucLoc(0, "useCase "+uc.ID+" scenario "+sc.ID, uc.ID, sc.ID),
 	}
 	for _, comp := range s.Components {
 		p.comps[scenario.Normalize(comp.ID)] = true
 	}
 	for _, n := range uc.Activity.Nodes {
 		p.nodes[n.ID] = n
-	}
-	// The derivation reads the FIRST dynamic view of a use case (scenario.viewFor);
-	// the outcome is judged against that same view's steps, never another view's.
-	for _, dv := range s.DynamicViews {
-		if dv.UseCaseID != uc.ID {
-			continue
-		}
-		for _, st := range dv.Steps {
-			p.steps[st.ActivityNodeID] = st
-		}
-		break
 	}
 	return p
 }
@@ -177,7 +154,7 @@ func (p pathWalk) isActorNode(n ActivityNode) bool { return isActorNodeOf(p.acto
 // isActorNodeOf is isActorNode against an explicit actor-id set.
 func isActorNodeOf(actors map[string]bool, n ActivityNode) bool {
 	switch n.Kind {
-	case kindSendSignal, kindObjectNode, kindNote, nodeStart, nodeEnd, nodeMerge, nodeFork, nodeJoin:
+	case kindSendSignal, kindNote, nodeStart, nodeEnd, nodeMerge, nodeFork, nodeJoin:
 		return false
 	}
 	return (n.LinkedActorID != "" && actors[n.LinkedActorID]) || (n.DecidedBy != "" && actors[n.DecidedBy])
@@ -200,21 +177,21 @@ func (p pathWalk) pathOutcome() []Finding {
 		return nil
 	}
 	for _, id := range p.sc.Path[first+1:] {
-		if k := p.nodes[id].Kind; k == kindSendSignal || k == kindObjectNode {
+		if p.nodes[id].Kind == kindSendSignal {
 			return nil
 		}
 	}
 	return []Finding{{
 		RuleID: ruleUCPathOutcome, Severity: SeverityError, Location: p.at,
-		Message: fmt.Sprintf("scenario %s of use case %s has an actor's input at node %q but no sendSignal or objectNode after it; "+
-			"state what the actor sees when this path ends (a sendSignal to the actor, or an objectNode in its state), not only a note",
+		Message: fmt.Sprintf("scenario %s of use case %s has an actor's input at node %q but no sendSignal after it; "+
+			"state what the actor sees when this path ends (a sendSignal to the actor), not only a note",
 			p.sc.ID, p.uc.ID, p.sc.Path[first]),
 	}}
 }
 
 // distinctOutcomeFindings is UC-PATH-OUTCOME-DISTINCT over the derived scenarios of one
 // use case (in derivation order): for each pair whose paths are equal up to a decision
-// (or switch) node and then take different next nodes, each side's sendSignal and objectNode
+// (or switch) node and then take different next nodes, each side's sendSignal
 // ids after that decision must include at least one the other side lacks (equal sets and
 // strict subsets both fire). A fork is not a
 // guard, so only a decision or switch can separate the pair; an empty set is
@@ -317,11 +294,11 @@ func hasOwnOutcome(mine, other []string) bool {
 	return false
 }
 
-// outcomeIDs is the sorted, de-duplicated ids of the sendSignal and objectNode nodes of path.
+// outcomeIDs is the sorted, de-duplicated ids of the sendSignal nodes of path.
 func outcomeIDs(kinds map[string]string, path []string) []string {
 	var ids []string
 	for _, id := range path {
-		if k := kinds[id]; k == kindSendSignal || k == kindObjectNode {
+		if kinds[id] == kindSendSignal {
 			ids = append(ids, id)
 		}
 	}
@@ -331,7 +308,7 @@ func outcomeIDs(kinds map[string]string, path []string) []string {
 
 // outcomeToAsker is UC-OUTCOME-TO-ASKER, the actor half of the asking-surface check.
 // The asker A is the first actor-classified node's linked actor when that is a declared
-// actor, else its decidedBy. The outcomes are the sendSignal / objectNode nodes after it
+// actor, else its decidedBy. The outcomes are the sendSignal nodes after it
 // (none is UC-PATH-OUTCOME's finding). An outcome's addressee is its linked actor when
 // declared, else the declared actor whose role or id its lane names, else nobody. The
 // path passes when some outcome is addressed to A or to nobody, and fails when every
@@ -370,7 +347,7 @@ func (p pathWalk) askerOf(n ActivityNode) string {
 func (p pathWalk) receiversAfter(first int, asker string) (receivers []string, toAsker bool) {
 	for _, id := range p.sc.Path[first+1:] {
 		o := p.nodes[id]
-		if o.Kind != kindSendSignal && o.Kind != kindObjectNode {
+		if o.Kind != kindSendSignal {
 			continue
 		}
 		to := p.addressee(o)
@@ -422,8 +399,8 @@ func (p pathWalk) outcomeAtAskingSurface() []Finding {
 		}
 		out = append(out, Finding{
 			RuleID: ruleUCOutcomeAtAskingSurface, Severity: SeverityError, Location: p.at,
-			Message: fmt.Sprintf("scenario %s of use case %s: actor %s acts on client %s at node %q but no sendSignal to that actor, "+
-				"and no objectNode after the call into that client, shows the outcome there; the surface the actor used must show what happened",
+			Message: fmt.Sprintf("scenario %s of use case %s: actor %s acts on client %s at node %q but no sendSignal to that actor "+
+				"shows the outcome there; the surface the actor used must show what happened",
 				p.sc.ID, p.uc.ID, st.Input.From, st.Input.To, st.Node),
 		})
 	}
@@ -431,20 +408,15 @@ func (p pathWalk) outcomeAtAskingSurface() []Finding {
 }
 
 // outcomeShownTo reports whether the path, after the asking node, carries a sendSignal
-// to the actor on the asking surface, or an objectNode the system returned to the
-// asking client (see outcomeAt). The asking node's own step is the actor->client call
-// and never counts as the system returning anything to the client.
+// to the actor on the asking surface (see outcomeAt).
 func (p pathWalk) outcomeShownTo(actor, client, node string) bool {
-	started, engaged := false, false
+	started := false
 	for _, id := range p.sc.Path {
 		if !started {
 			started = id == node
 			continue
 		}
-		if st, ok := p.steps[id]; ok && stepCallsInto(st, client) {
-			engaged = true
-		}
-		if p.outcomeAt(p.nodes[id], engaged, actor, client) {
+		if p.outcomeAt(p.nodes[id], actor, client) {
 			return true
 		}
 	}
@@ -453,28 +425,9 @@ func (p pathWalk) outcomeShownTo(actor, client, node string) bool {
 
 // outcomeAt reports whether n shows the outcome to the asking actor on the asking
 // Client: a sendSignal to the actor that is not drawn in another component's lane
-// (cross-surface propagation is additional, never a substitute), or an objectNode
-// that is either reached once a call into the Client followed the asking call
-// (engaged: the state was returned to that surface) or drawn in the Client's or the
-// actor's own lane (the state is drawn on that surface).
-func (p pathWalk) outcomeAt(n ActivityNode, engaged bool, actor, client string) bool {
-	switch n.Kind {
-	case kindSendSignal:
-		return n.LinkedActorID == actor && p.laneIsAskingSurface(n.RoleName, actor, client)
-	case kindObjectNode:
-		return engaged || p.laneIsSurface(n.RoleName, actor, client)
-	}
-	return false
-}
-
-// laneIsSurface reports whether the lane roleName is the asking Client's or the
-// actor's own; an empty lane is neither.
-func (p pathWalk) laneIsSurface(roleName, actor, client string) bool {
-	if roleName == "" {
-		return false
-	}
-	lane := scenario.Normalize(roleName)
-	return lane == scenario.Normalize(client) || lane == scenario.Normalize(p.actorRole(actor))
+// (cross-surface propagation is additional, never a substitute).
+func (p pathWalk) outcomeAt(n ActivityNode, actor, client string) bool {
+	return n.Kind == kindSendSignal && n.LinkedActorID == actor && p.laneIsAskingSurface(n.RoleName, actor, client)
 }
 
 // laneIsAskingSurface reports whether a signal drawn in the lane roleName reaches the
@@ -500,17 +453,6 @@ func (p pathWalk) actorRole(actor string) string {
 		}
 	}
 	return ""
-}
-
-// stepCallsInto reports whether any call of st targets id under scenario.Normalize.
-func stepCallsInto(st CallStep, id string) bool {
-	want := scenario.Normalize(id)
-	for _, call := range st.Calls {
-		if scenario.Normalize(call.To) == want {
-			return true
-		}
-	}
-	return false
 }
 
 // startNotActionFindings is UC-START-NOT-ACTION: a start node is a control-flow

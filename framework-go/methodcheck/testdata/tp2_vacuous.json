@@ -33,40 +33,35 @@
                     "kind": "swimLane",
                     "label": "Customer",
                     "roleName": "Customer",
-                    "linkedActorId": "customer",
-                    "linkedCompId": null
+                    "linkedActorId": "customer"
                   },
                   {
                     "id": "lane-order",
                     "kind": "swimLane",
                     "label": "OrderManager",
                     "roleName": "order-manager",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   },
                   {
                     "id": "lane-billing",
                     "kind": "swimLane",
                     "label": "BillingManager",
                     "roleName": "billing-manager",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   },
                   {
                     "id": "start",
                     "kind": "start",
                     "label": "",
                     "roleName": "",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   },
                   {
                     "id": "receive",
                     "kind": "acceptEvent",
                     "label": "Order received",
                     "roleName": "Customer",
-                    "linkedActorId": "customer",
-                    "linkedCompId": null
+                    "linkedActorId": "customer"
                   },
                   {
                     "id": "accepted",
@@ -74,7 +69,6 @@
                     "label": "Order accepted?",
                     "roleName": "order-manager",
                     "linkedActorId": null,
-                    "linkedCompId": null,
                     "decidedBy": "order-manager"
                   },
                   {
@@ -82,67 +76,42 @@
                     "kind": "sendSignal",
                     "label": "Send invoice",
                     "roleName": "order-manager",
-                    "linkedActorId": "customer",
-                    "linkedCompId": null
-                  },
-                  {
-                    "id": "inv-req",
-                    "kind": "objectNode",
-                    "label": "Invoice",
-                    "roleName": "order-manager",
-                    "linkedActorId": null,
-                    "linkedCompId": null,
-                    "inState": "[requested]"
+                    "linkedActorId": "customer"
                   },
                   {
                     "id": "pay",
                     "kind": "acceptEvent",
                     "label": "Payment received",
                     "roleName": "Customer",
-                    "linkedActorId": "customer",
-                    "linkedCompId": null
-                  },
-                  {
-                    "id": "pay-paid",
-                    "kind": "objectNode",
-                    "label": "Payment",
-                    "roleName": "billing-manager",
-                    "linkedActorId": null,
-                    "linkedCompId": null,
-                    "inState": "[paid]"
+                    "linkedActorId": "customer"
                   },
                   {
                     "id": "hint",
                     "kind": "note",
                     "label": "Amounts in minor units",
                     "roleName": "",
-                    "linkedActorId": null,
-                    "linkedCompId": null,
-                    "anchor": "receive"
+                    "linkedActorId": null
                   },
                   {
                     "id": "reject",
                     "kind": "action",
                     "label": "Reject order",
                     "roleName": "order-manager",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   },
                   {
                     "id": "merge",
                     "kind": "merge",
                     "label": "",
                     "roleName": "",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   },
                   {
                     "id": "end",
                     "kind": "end",
                     "label": "",
                     "roleName": "",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   }
                 ],
                 "edges": [
@@ -172,24 +141,12 @@
                   },
                   {
                     "from": "send-invoice",
-                    "to": "inv-req",
-                    "kind": "controlFlow",
-                    "guard": ""
-                  },
-                  {
-                    "from": "inv-req",
                     "to": "pay",
                     "kind": "controlFlow",
                     "guard": ""
                   },
                   {
                     "from": "pay",
-                    "to": "pay-paid",
-                    "kind": "controlFlow",
-                    "guard": ""
-                  },
-                  {
-                    "from": "pay-paid",
                     "to": "merge",
                     "kind": "controlFlow",
                     "guard": ""
@@ -231,56 +188,49 @@
                     "kind": "swimLane",
                     "label": "Customer",
                     "roleName": "Customer",
-                    "linkedActorId": "customer",
-                    "linkedCompId": null
+                    "linkedActorId": "customer"
                   },
                   {
                     "id": "lane-order",
                     "kind": "swimLane",
                     "label": "OrderManager",
                     "roleName": "order-manager",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   },
                   {
                     "id": "start",
                     "kind": "start",
                     "label": "",
                     "roleName": "",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   },
                   {
                     "id": "ask-order",
                     "kind": "acceptEvent",
                     "label": "Order status asked",
                     "roleName": "Customer",
-                    "linkedActorId": "customer",
-                    "linkedCompId": null
+                    "linkedActorId": "customer"
                   },
                   {
                     "id": "lookup",
                     "kind": "action",
                     "label": "Look the order up",
                     "roleName": "order-manager",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   },
                   {
                     "id": "ask-invoice",
                     "kind": "acceptEvent",
                     "label": "Invoice asked",
                     "roleName": "Customer",
-                    "linkedActorId": "customer",
-                    "linkedCompId": null
+                    "linkedActorId": "customer"
                   },
                   {
                     "id": "end",
                     "kind": "end",
                     "label": "",
                     "roleName": "",
-                    "linkedActorId": null,
-                    "linkedCompId": null
+                    "linkedActorId": null
                   }
                 ],
                 "edges": [

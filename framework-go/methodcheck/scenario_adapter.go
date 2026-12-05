@@ -86,7 +86,6 @@ func diagramOf(uc UseCase) scenario.Diagram {
 		d.Nodes = append(d.Nodes, scenario.Node{
 			ID: n.ID, Kind: n.Kind, Label: n.Label, RoleName: n.RoleName,
 			LinkedActorID: n.LinkedActorID, DecidedBy: n.DecidedBy,
-			InState: n.InState, Anchor: n.Anchor,
 		})
 	}
 	for _, e := range uc.Activity.Edges {

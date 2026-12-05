@@ -66,8 +66,7 @@ func TestScenarioInputFromProject(t *testing.T) {
 		for i, n := range uc.Activity.Nodes {
 			got := dg.Nodes[i]
 			if got.ID != n.ID || got.Kind != n.Kind || got.Label != n.Label || got.RoleName != n.RoleName ||
-				got.LinkedActorID != n.LinkedActorID || got.DecidedBy != n.DecidedBy ||
-				got.InState != n.InState || got.Anchor != n.Anchor {
+				got.LinkedActorID != n.LinkedActorID || got.DecidedBy != n.DecidedBy {
 				t.Errorf("node %q projected wrong: got %+v want %+v", n.ID, got, n)
 			}
 		}
@@ -88,7 +87,7 @@ func TestScenarioInputFromProject(t *testing.T) {
 			kinds[n.Kind] = true
 		}
 	}
-	for _, k := range []string{nodeStart, kindAcceptEvent, kindSendSignal, kindObjectNode, kindNote, kindSwimLane, nodeEnd} {
+	for _, k := range []string{nodeStart, kindAcceptEvent, kindSendSignal, kindNote, kindSwimLane, nodeEnd} {
 		if !kinds[k] {
 			t.Errorf("fixture/adapter lost wire kind %q", k)
 		}

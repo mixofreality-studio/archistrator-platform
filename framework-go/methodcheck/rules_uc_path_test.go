@@ -34,7 +34,7 @@ func ucPathFixture(t *testing.T) (System, CoreUseCases) {
 		uc := UseCase{ID: d.UseCaseID, Name: d.Title, Classification: classCore, Trigger: triggerClientAction, Activity: &ActivityDiagram{}}
 		uc.Actors = append(uc.Actors, Actor{ID: "team-member", Role: "Team Member"})
 		for _, n := range d.Nodes {
-			uc.Activity.Nodes = append(uc.Activity.Nodes, ActivityNode{ID: n.ID, Kind: n.Kind, Label: n.Label, RoleName: n.RoleName, LinkedActorID: n.LinkedActorID, DecidedBy: n.DecidedBy, InState: n.InState, Anchor: n.Anchor})
+			uc.Activity.Nodes = append(uc.Activity.Nodes, ActivityNode{ID: n.ID, Kind: n.Kind, Label: n.Label, RoleName: n.RoleName, LinkedActorID: n.LinkedActorID, DecidedBy: n.DecidedBy})
 		}
 		for _, e := range d.Edges {
 			uc.Activity.Edges = append(uc.Activity.Edges, ActivityEdge{From: e.From, To: e.To, Guard: e.Guard})
@@ -161,58 +161,6 @@ func TestUC_OutcomeAtAskingSurface_FiresWhenOnlyOtherSurfaces(t *testing.T) {
 	msgs := messagesFor(fs, ruleUCOutcomeAtAskingSurface)
 	if !anyContains(msgs, "reword-a-todo-P2") || !anyContains(msgs, "todowebapp") {
 		t.Fatalf("P2 must be reported against the asking Client todowebapp (normalized id); got %v", msgs)
-	}
-}
-
-// returnToClient adds, to the step of each named node, a call from the list manager
-// back into the todo web app: the system returning state to the asking surface.
-func returnToClient(s *System, nodes ...string) {
-	for i := range s.DynamicViews {
-		for j := range s.DynamicViews[i].Steps {
-			st := &s.DynamicViews[i].Steps[j]
-			for _, n := range nodes {
-				if st.ActivityNodeID == n {
-					st.Calls = append(st.Calls, TraceCall{From: "list-manager", To: "todo-web-app", Mode: "sync", Label: "state returned to the asking surface"})
-				}
-			}
-		}
-	}
-}
-
-func TestUC_OutcomeAtAskingSurface_ObjectNodeAfterClientCall(t *testing.T) {
-	s, c := ucPathFixture(t)
-	onlyWebApp(&s)
-	// the system calls back into the asking Client on both branches before the state.
-	returnToClient(&s, "n6", "n7")
-	endWith(&c, ActivityNode{ID: "obj", Kind: kindObjectNode, Label: "Todo", InState: "[reworded]"})
-	fs := ucPathFindings(c, s)
-	if m := messagesFor(fs, ruleUCOutcomeAtAskingSurface); len(m) != 0 {
-		t.Fatalf("the state is returned to the asking Client by a call into it: %v", m)
-	}
-}
-
-func TestUC_OutcomeAtAskingSurface_FiresWhenObjectNodeIsOnlyInResourceLane(t *testing.T) {
-	s, c := ucPathFixture(t)
-	onlyWebApp(&s)
-	// RUN-021: the state exists, but only in a resource lane; nothing returns to the
-	// asking surface, and the signal goes to the actor from ANOTHER surface.
-	endWith(&c,
-		ActivityNode{ID: "obj", Kind: kindObjectNode, Label: "Todo", InState: "[reworded]", RoleName: "List Keeping"},
-		ActivityNode{ID: "sig", Kind: kindSendSignal, Label: "shown elsewhere", LinkedActorID: "team-member", RoleName: "todo-mcp-server"})
-	msgs := messagesFor(ucPathFindings(c, s), ruleUCOutcomeAtAskingSurface)
-	if !anyContains(msgs, "reword-a-todo-P2") || !anyContains(msgs, "todowebapp") {
-		t.Fatalf("an objectNode no call returned to the asking Client must not satisfy it; got %v", msgs)
-	}
-}
-
-func TestUC_OutcomeAtAskingSurface_ObjectNodeInAskingLane(t *testing.T) {
-	for _, lane := range []string{"todo-web-app", "Team Member"} {
-		s, c := ucPathFixture(t)
-		onlyWebApp(&s)
-		endWith(&c, ActivityNode{ID: "obj", Kind: kindObjectNode, Label: "Todo", InState: "[reworded]", RoleName: lane})
-		if m := messagesFor(ucPathFindings(c, s), ruleUCOutcomeAtAskingSurface); len(m) != 0 {
-			t.Fatalf("an objectNode drawn in lane %q is shown on the asking surface: %v", lane, m)
-		}
 	}
 }
 
@@ -551,45 +499,16 @@ func TestUC_OutcomeToAsker_PassesPerActorPaths(t *testing.T) {
 	}
 }
 
-func TestUC_OutcomeToAsker_ObjectNodeInAnotherActorsLaneFails(t *testing.T) {
-	m := messagesFor(ucSlotPathFindings(askerUC(true, kindObjectNode)), ruleUCOutcomeToAsker)
-	if len(m) != 2 {
-		t.Fatalf("an objectNode drawn in another actor's lane is addressed to that actor: %v", m)
-	}
-	c := askerUC(false, kindObjectNode)
+func TestUC_OutcomeToAsker_UnlinkedOutcomeInComponentLanePasses(t *testing.T) {
+	c := askerUC(true, kindSendSignal)
 	for i := range c.Decisions[0].UseCase.Activity.Nodes {
 		nd := &c.Decisions[0].UseCase.Activity.Nodes[i]
-		if nd.Kind == kindObjectNode {
-			nd.LinkedActorID = "" // by role alone
+		if nd.Kind == kindSendSignal {
+			nd.LinkedActorID, nd.RoleName = "", "Todo list"
 		}
 	}
 	if m := messagesFor(ucSlotPathFindings(c), ruleUCOutcomeToAsker); len(m) != 0 {
-		t.Fatalf("an objectNode in the asker's own lane passes: %v", m)
-	}
-	c = askerUC(true, kindObjectNode)
-	for i := range c.Decisions[0].UseCase.Activity.Nodes {
-		nd := &c.Decisions[0].UseCase.Activity.Nodes[i]
-		if nd.Kind == kindObjectNode {
-			nd.LinkedActorID = ""
-		}
-	}
-	if m := messagesFor(ucSlotPathFindings(c), ruleUCOutcomeToAsker); len(m) != 2 {
-		t.Fatalf("lane named by role resolves to the other declared actor: %v", m)
-	}
-}
-
-func TestUC_OutcomeToAsker_UnlinkedOutcomeInComponentLanePasses(t *testing.T) {
-	for _, kind := range []string{kindSendSignal, kindObjectNode} {
-		c := askerUC(true, kind)
-		for i := range c.Decisions[0].UseCase.Activity.Nodes {
-			nd := &c.Decisions[0].UseCase.Activity.Nodes[i]
-			if nd.Kind == kind {
-				nd.LinkedActorID, nd.RoleName = "", "Todo list"
-			}
-		}
-		if m := messagesFor(ucSlotPathFindings(c), ruleUCOutcomeToAsker); len(m) != 0 {
-			t.Fatalf("%s addressed to no declared actor passes: %v", kind, m)
-		}
+		t.Fatalf("a sendSignal addressed to no declared actor passes: %v", m)
 	}
 }
 

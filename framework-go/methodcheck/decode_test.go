@@ -3,6 +3,7 @@ package methodcheck
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -178,5 +179,35 @@ func TestValidateProjectJSON_RealFixtureFlagsDeploymentGaps(t *testing.T) {
 	}
 	if !hasRuleFindings(findings, ruleDepProfileSet) {
 		t.Fatalf("expected DEP-PROFILE-SET over the real fixture's single-env deployment, got %+v", findings)
+	}
+}
+
+// decodeNode decodes one activity node through the CoreUseCases model path.
+func decodeNode(t *testing.T, node string) error {
+	t.Helper()
+	doc := `{"decisions":[{"useCase":{"id":"UC-1","name":"n","actors":[],"trigger":"clientAction","classification":"core","variationOf":null,` +
+		`"activity":{"nodes":[` + node + `],"edges":[]}},"rejectionReason":""}]}`
+	var cu CoreUseCases
+	return decodeModel([]byte(doc), &cu, "coreUseCases")
+}
+
+func TestDecode_ObjectNodeKindRefused(t *testing.T) {
+	err := decodeNode(t, `{"id":"n1","kind":"objectNode","label":"x","roleName":"","linkedActorId":"","decidedBy":""}`)
+	if err == nil || !strings.Contains(err.Error(), `unknown node kind "objectNode"`) {
+		t.Fatalf("want unknown node kind objectNode, got %v", err)
+	}
+}
+
+func TestDecode_InStateFieldRefused(t *testing.T) {
+	err := decodeNode(t, `{"id":"n1","kind":"action","label":"x","inState":"[a]"}`)
+	if err == nil || !strings.Contains(err.Error(), `unknown field "inState"`) {
+		t.Fatalf("want unknown field inState, got %v", err)
+	}
+}
+
+func TestDecode_AnchorFieldRefused(t *testing.T) {
+	err := decodeNode(t, `{"id":"n1","kind":"note","label":"x","anchor":"n0"}`)
+	if err == nil || !strings.Contains(err.Error(), `unknown field "anchor"`) {
+		t.Fatalf("want unknown field anchor, got %v", err)
 	}
 }
