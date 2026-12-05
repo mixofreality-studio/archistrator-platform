@@ -23,7 +23,12 @@ import (
 // An option's own holes extend the hole that offers it: /in/<param>, /expect and /as for the call the
 // option makes, and /pre/<param> for a nested mint. They are scoped to their option: two options of one
 // hole may carry the same child id, and only the chosen option's holes are filled (Choose.Holes).
+// A form-level catalog option (PlanForm.Catalog) extends the scenario-free parent "setup": its holes are
+// setup/in/<param>, setup/expect and setup/as.
 type HoleID string
+
+// catalogSetupParent is the parent of the setup catalog options' holes.
+const catalogSetupParent HoleID = "setup"
 
 // HoleKind is what a hole asks for. It is a closed enum and mirrors the Fill variants the hole accepts.
 type HoleKind string
@@ -87,8 +92,13 @@ type Hole struct {
 	// Schema is, for a value hole, the parameter or result schema with its $defs inlined; for a
 	// principal hole, the principal record's schema.
 	Schema json.RawMessage `json:"schema,omitempty"`
-	// Options is, for a choice or list hole, its closed and ordered options.
+	// Options is, for a choice hole whose options belong to it alone (an effect's probes, a
+	// Precondition's mints), its closed and ordered options.
 	Options []Option `json:"options,omitempty"`
+	// Catalog is, for a hole whose options are the same wherever it appears (the setup list, the
+	// environment list, the principal a call runs as), its closed and ordered options by id; each is
+	// defined once in PlanForm.Catalog.
+	Catalog []OptionID `json:"catalog,omitempty"`
 	// RefTargets is, for an input hole, the closed catalog of earlier results whose schema fits.
 	RefTargets []RefTarget `json:"refTargets,omitempty"`
 	// Teach is one line of teaching for the accepted fills.

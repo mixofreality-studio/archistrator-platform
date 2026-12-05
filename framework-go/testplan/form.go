@@ -16,6 +16,11 @@ import (
 // PlanForm is a contract's plan form (SPEC §5.8): the generated, typed document the test engineer fills.
 // It lays out one hole per required value or choice against the generated scenarios; the engineer never
 // writes structure. It is a pure function of committed state and is never stored.
+//
+// Catalog is a recorded erratum to the SPEC §5.8 shape (controller ruling, Task 4.5 fix round 1): the
+// options that are the same in every scenario (the setup op catalog, the environment steps, the
+// principals a call runs as) are defined once here, and the holes that offer them reference them by id
+// (Hole.Catalog) instead of embedding a copy per scenario, so the form an agent reads stays small.
 type PlanForm struct {
 	Contract string `json:"contract"`
 	// Digest is the hex sha256 of the form's structure (formStructure), which the fill stores.
@@ -25,6 +30,9 @@ type PlanForm struct {
 	Principals []Hole         `json:"principals"` // one RunAs hole per originating actor
 	Subjects   Hole           `json:"subjects"`   // the extra-subjects map
 	Scenarios  []ScenarioForm `json:"scenarios"`  // one per projected scenario, in id order
+	// Catalog is every option a hole references by id: the principals a call runs as, then the setup
+	// calls, then the environment steps, each in its own order. It is structure.
+	Catalog []Option `json:"catalog"`
 }
 
 // FormContext is what the engineer reads values from: the contract ($defs, op descriptions), the
@@ -100,7 +108,13 @@ func formWith(p methodcheck.Project, contractKey string, h HarnessCapabilities) 
 		return PlanForm{}, err
 	}
 	b := newFormBuilder(s, contractKey, h, obs)
-	f := PlanForm{Contract: contractKey, Context: b.context(), Subjects: newHole(SubjectsHole, HoleKindSubjects, []FillKind{FillSubjects})}
+	if err := b.buildCatalog(); err != nil {
+		return PlanForm{}, err
+	}
+	f := PlanForm{
+		Contract: contractKey, Context: b.context(), Catalog: b.catalog,
+		Subjects: newHole(SubjectsHole, HoleKindSubjects, []FillKind{FillSubjects}),
+	}
 	for _, r := range b.runAs {
 		hole := newHole(PrincipalHole(r.Actor), HoleKindPrincipal, []FillKind{FillPrincipal})
 		hole.Schema = principalSchema(r.Agent)
@@ -128,6 +142,31 @@ type formBuilder struct {
 	replies map[StepRef][]ObserveReply
 	pre     map[string][]Precondition // by the locus that owes them (locusKey)
 	runAs   []RunAs
+	// catalog is the form-level options; principals, setups and envs are their ids by role.
+	catalog                  []Option
+	principals, setups, envs []OptionID
+}
+
+// buildCatalog defines, once per form, the options that are the same in every scenario: a principal
+// option per RunAs actor, the setup op catalog, and the environment steps.
+func (b *formBuilder) buildCatalog() error {
+	for _, r := range b.runAs {
+		b.catalog = append(b.catalog, Option{ID: principalOption(r.Actor), Discharge: PrincipalFor{}})
+		b.principals = append(b.principals, principalOption(r.Actor))
+	}
+	setups, err := b.setupOptions()
+	if err != nil {
+		return err
+	}
+	for _, o := range setups {
+		b.catalog = append(b.catalog, o)
+		b.setups = append(b.setups, o.ID)
+	}
+	for _, o := range b.envOptions() {
+		b.catalog = append(b.catalog, o)
+		b.envs = append(b.envs, o.ID)
+	}
+	return nil
 }
 
 func newFormBuilder(s subject, key string, h HarnessCapabilities, obs []Obligation) formBuilder {
@@ -208,11 +247,7 @@ type resultSource struct {
 
 func (b formBuilder) scenarioForm(sn scenario.Scenario) (ScenarioForm, error) {
 	sf := ScenarioForm{ID: sn.ID, Title: sn.Title, Guards: sn.Guards, Path: b.pathView(sn), Pre: []Hole{}}
-	setup, err := b.setupHole(sn.ID)
-	if err != nil {
-		return ScenarioForm{}, err
-	}
-	sf.Setup, sf.Env = setup, b.envHole(sn.ID)
+	sf.Setup, sf.Env = b.setupHole(sn.ID), b.envHole(sn.ID)
 	var earlier []resultSource
 	for _, st := range sn.Stimuli {
 		step, pre, results, err := b.stepForm(sn.ID, st, earlier)
@@ -404,22 +439,29 @@ func (b formBuilder) mintHoles(id HoleID, pr Precondition, mb MintBySetup, paren
 	return holes, nil
 }
 
-// setupHole is the free setup list. Its options are the closed op catalog of Surface(c) (setupCallable).
-func (b formBuilder) setupHole(scn string) (Hole, error) {
-	id := SetupHole(scn)
-	h := newHole(id, HoleKindSetup, []FillKind{FillSetup})
+// setupHole is a scenario's free setup list: it references the catalog's setup options.
+func (b formBuilder) setupHole(scn string) Hole {
+	h := newHole(SetupHole(scn), HoleKindSetup, []FillKind{FillSetup})
+	h.Catalog = slices.Clone(b.setups)
+	return h
+}
+
+// setupOptions is the closed op catalog of Surface(c) (setupCallable), each option with the call's
+// holes under the scenario-free parent "setup".
+func (b formBuilder) setupOptions() ([]Option, error) {
+	var out []Option
 	for _, so := range b.s.surface {
 		sc, op, ok := declaredContractOp(b.s.p, so.Component, so.Op)
 		if !ok || !setupCallable(so) {
 			continue
 		}
-		holes, err := b.callHoles(id, so.Component, sc, op, nil, nil, setupExpect)
+		holes, err := b.callHoles(catalogSetupParent, so.Component, sc, op, nil, nil, setupExpect)
 		if err != nil {
-			return Hole{}, err
+			return nil, err
 		}
-		h.Options = append(h.Options, Option{ID: setupOption(so.Component, so.Op), Holes: holes})
+		out = append(out, Option{ID: setupOption(so.Component, so.Op), Holes: holes})
 	}
-	return h, nil
+	return out, nil
 }
 
 // setupCallable: a declared Writes operation, or a declared non-blocking Reads operation (to fetch an
@@ -438,17 +480,24 @@ func setupCallable(so SurfaceOp) bool {
 	return false
 }
 
-// envHole is the environment list: a FailNext per failNextTargets entry, then AdvanceClock when the
-// harness controls the clock.
+// envHole is a scenario's environment list: it references the catalog's environment options.
 func (b formBuilder) envHole(scn string) Hole {
 	h := newHole(EnvHole(scn), HoleKindEnv, []FillKind{FillEnv})
+	h.Catalog = slices.Clone(b.envs)
+	return h
+}
+
+// envOptions is a FailNext per failNextTargets entry, then AdvanceClock when the harness controls the
+// clock.
+func (b formBuilder) envOptions() []Option {
+	var out []Option
 	for _, c := range b.failNextTargets() {
-		h.Options = append(h.Options, Option{ID: failNextOption(c.Component, c.Op)})
+		out = append(out, Option{ID: failNextOption(c.Component, c.Op)})
 	}
 	if b.h.Clock {
-		h.Options = append(h.Options, Option{ID: advanceClockOption})
+		out = append(out, Option{ID: advanceClockOption})
 	}
-	return h
+	return out
 }
 
 // failNextTargets is every declared op with Error that the subject is drawn calling on another,
@@ -591,12 +640,10 @@ func (b formBuilder) calleeAuthorizes(component, op string) bool {
 	})
 }
 
-// asHole is the principal a call runs as: one option per RunAs actor of the form.
+// asHole is the principal a call runs as: the catalog's principal option per RunAs actor of the form.
 func (b formBuilder) asHole(id HoleID) Hole {
 	h := newHole(id, HoleKindPrincipal, []FillKind{FillChoose})
-	for _, r := range b.runAs {
-		h.Options = append(h.Options, Option{ID: principalOption(r.Actor), Discharge: PrincipalFor{}})
-	}
+	h.Catalog = slices.Clone(b.principals)
 	return h
 }
 
@@ -730,15 +777,17 @@ func principalSchema(agent bool) json.RawMessage {
 // ---- the digest ----
 
 // formStructure is the structure of a form, the one input of its Digest [preflight F-09]: the contract;
-// each scenario's id; each step's seq and op; and every hole's id, kind, accepts, schema, options and
-// ref targets, in form order. Teach, Context (contract prose, SRS, glossary, use-case names) and the
-// rendered Path are left out, so regenerated teaching or an SRS or glossary edit never changes the
-// digest. A digest mismatch alone is not a finding: SPEC §5.8 phase 2 re-derives and diffs hole ids.
+// each scenario's id; each step's seq and op; every hole's id, kind, accepts, schema, options, catalog
+// references and ref targets, in form order; and the form-level catalog. Teach, Context (contract prose,
+// SRS, glossary, use-case names) and the rendered Path are left out, so regenerated teaching or an SRS or
+// glossary edit never changes the digest. A digest mismatch alone is not a finding: SPEC §5.8 phase 2
+// re-derives and diffs hole ids.
 type formStructure struct {
 	Contract   string              `json:"contract"`
 	Principals []holeStructure     `json:"principals"`
 	Subjects   holeStructure       `json:"subjects"`
 	Scenarios  []scenarioStructure `json:"scenarios"`
+	Catalog    []optionStructure   `json:"catalog"`
 }
 
 type scenarioStructure struct {
@@ -764,6 +813,7 @@ type holeStructure struct {
 	Accepts    []FillKind        `json:"accepts"`
 	Schema     json.RawMessage   `json:"schema"`
 	Options    []optionStructure `json:"options"`
+	Catalog    []OptionID        `json:"catalog"`
 	RefTargets []RefTarget       `json:"refTargets"`
 }
 
@@ -774,9 +824,16 @@ type optionStructure struct {
 }
 
 func structureOf(h Hole) holeStructure {
-	out := holeStructure{ID: h.ID, Kind: h.Kind, Accepts: h.Accepts, Schema: h.Schema, RefTargets: h.RefTargets}
-	for _, o := range h.Options {
-		out.Options = append(out.Options, optionStructure{ID: o.ID, Discharge: o.Discharge, Holes: structuresOf(o.Holes)})
+	return holeStructure{
+		ID: h.ID, Kind: h.Kind, Accepts: h.Accepts, Schema: h.Schema,
+		Options: optionStructures(h.Options), Catalog: h.Catalog, RefTargets: h.RefTargets,
+	}
+}
+
+func optionStructures(os []Option) []optionStructure {
+	out := make([]optionStructure, 0, len(os))
+	for _, o := range os {
+		out = append(out, optionStructure{ID: o.ID, Discharge: o.Discharge, Holes: structuresOf(o.Holes)})
 	}
 	return out
 }
@@ -790,7 +847,10 @@ func structuresOf(hs []Hole) []holeStructure {
 }
 
 func formStructureOf(f PlanForm) formStructure {
-	out := formStructure{Contract: f.Contract, Principals: structuresOf(f.Principals), Subjects: structureOf(f.Subjects)}
+	out := formStructure{
+		Contract: f.Contract, Principals: structuresOf(f.Principals), Subjects: structureOf(f.Subjects),
+		Catalog: optionStructures(f.Catalog),
+	}
 	for _, sf := range f.Scenarios {
 		ss := scenarioStructure{ID: sf.ID, Setup: structureOf(sf.Setup), Env: structureOf(sf.Env), Pre: structuresOf(sf.Pre)}
 		for _, st := range sf.Steps {

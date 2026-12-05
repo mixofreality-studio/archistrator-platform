@@ -22,7 +22,15 @@ const setupRefPattern = `^setup[1-9][0-9]*\.result(\.[^.\[\]]+|\[[0-9]+\])*$`
 // object node has additionalProperties false (a map, such as the extra subjects or a contract's map
 // type, keeps its open keys through patternProperties), so a fill can be checked structurally by any
 // validator before it is written.
+//
+// The form's catalog options are defined once, under $defs keyed by OptionID, and every hole that offers
+// them references them: a Choose over catalog options names its option from an enum generated from the
+// hole's catalog ids; a setup call or an environment step is one of the hole's catalog $defs.
 func FormSchema(f PlanForm) json.RawMessage {
+	g := schemaGen{catalog: map[OptionID]Option{}}
+	for _, o := range f.Catalog {
+		g.catalog[o.ID] = o
+	}
 	principals := map[string]any{}
 	var actors []string
 	for _, h := range f.Principals {
@@ -34,7 +42,7 @@ func FormSchema(f PlanForm) json.RawMessage {
 	var ids []string
 	for _, sf := range f.Scenarios {
 		for _, h := range scenarioHoles(sf) {
-			holes[string(h.ID)] = fillSchema(h)
+			holes[string(h.ID)] = g.fillSchema(h)
 			ids = append(ids, string(h.ID))
 		}
 	}
@@ -48,6 +56,9 @@ func FormSchema(f PlanForm) json.RawMessage {
 	}, []string{"contract", "formDigest", "principals", "subjects", "holes"})
 	root["$schema"] = "https://json-schema.org/draft/2020-12/schema"
 	root["title"] = "testPlan[" + f.Contract + "]"
+	if defs := g.catalogDefs(f.Catalog); len(defs) > 0 {
+		root["$defs"] = defs
+	}
 	raw, err := json.Marshal(root)
 	if err != nil {
 		// Every node is a map, slice, string, number or bool decoded from JSON; it always marshals.
@@ -101,22 +112,54 @@ func oneOf(vs []any) any {
 	return map[string]any{"oneOf": vs}
 }
 
+// schemaGen renders fill schemas against one form's catalog.
+type schemaGen struct{ catalog map[OptionID]Option }
+
+// catalogDefs is the $defs of the form's catalog: a SetupCall per setup option and an EnvStep per
+// environment option, keyed by OptionID. A principal option has no holes; a Choose names it by enum.
+func (g schemaGen) catalogDefs(catalog []Option) map[string]any {
+	defs := map[string]any{}
+	for _, o := range catalog {
+		switch {
+		case strings.HasPrefix(string(o.ID), "setup:"):
+			defs[string(o.ID)] = g.setupCallSchema(o)
+		case o.ID == advanceClockOption || strings.HasPrefix(string(o.ID), "failNext:"):
+			defs[string(o.ID)] = envStepSchema(o.ID)
+		}
+	}
+	return defs
+}
+
+// catalogRef is a reference to catalog option id's $def.
+func catalogRef(id OptionID) map[string]any {
+	return map[string]any{"$ref": "#/$defs/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(string(id))}
+}
+
+// catalogRefs is one of the hole's catalog options' $defs.
+func catalogRefs(ids []OptionID) any {
+	vs := make([]any, 0, len(ids))
+	for _, id := range ids {
+		vs = append(vs, catalogRef(id))
+	}
+	return oneOf(vs)
+}
+
 // fillSchema is the schema of a fill of hole h: one envelope per accepted kind.
-func fillSchema(h Hole) any {
+func (g schemaGen) fillSchema(h Hole) any {
 	vs := make([]any, 0, len(h.Accepts))
 	for _, k := range h.Accepts {
-		vs = append(vs, envelope(string(k), modelSchema(k, h)))
+		vs = append(vs, envelope(string(k), g.modelSchema(k, h)))
 	}
 	return oneOf(vs)
 }
 
 // modelSchema is the model of a fill of kind k answering hole h. One exhaustive switch over FillKind.
-func modelSchema(k FillKind, h Hole) any {
+func (g schemaGen) modelSchema(k FillKind, h Hole) any {
 	switch k {
 	case FillLiteral, FillRef, FillOmit, FillReturns, FillFails, FillSucceeds:
 		return valueModelSchema(k, h)
 	case FillChoose, FillPrincipal, FillSubjects:
-		return choiceModelSchema(k, h)
+		return g.choiceModelSchema(k, h)
 	case FillUIActions, FillUIObservations, FillSetup, FillEnv:
 		return listModelSchema(k, h)
 	}
@@ -139,21 +182,41 @@ func valueModelSchema(k FillKind, h Hole) any {
 }
 
 // choiceModelSchema is the model of an option choice, a principal or the extra subjects.
-func choiceModelSchema(k FillKind, h Hole) any {
+func (g schemaGen) choiceModelSchema(k FillKind, h Hole) any {
 	switch k {
 	case FillChoose:
-		vs := make([]any, 0, len(h.Options))
+		vs := make([]any, 0, len(h.Options)+1)
 		for _, o := range h.Options {
-			vs = append(vs, object(map[string]any{
-				"option": map[string]any{"const": string(o.ID)},
-				"holes":  holesObject(o.Holes),
-			}, []string{"option", "holes"}))
+			vs = append(vs, g.chosen(map[string]any{"const": string(o.ID)}, o.Holes))
 		}
-		return oneOf(vs)
+		return oneOf(append(vs, g.catalogChoices(h.Catalog)...))
 	case FillPrincipal:
 		return closeSchema(decodeOrEmpty(h.Schema))
 	}
 	return object(map[string]any{"extra": mapOf(extraSubjectSchema())}, []string{"extra"}) // Subjects
+}
+
+// catalogChoices is the Choose branches over catalog options ids: the options with no holes of their
+// own (a principal) are named from one enum generated from the ids; an option with holes is its own
+// branch.
+func (g schemaGen) catalogChoices(ids []OptionID) []any {
+	var vs, plain []any
+	for _, id := range ids {
+		if o := g.catalog[id]; len(o.Holes) > 0 {
+			vs = append(vs, g.chosen(map[string]any{"const": string(id)}, o.Holes))
+		} else {
+			plain = append(plain, string(id))
+		}
+	}
+	if len(plain) > 0 {
+		vs = append(vs, g.chosen(map[string]any{"enum": plain}, nil))
+	}
+	return vs
+}
+
+// chosen is a Choose model naming an option by the option schema, with the option's holes all filled.
+func (g schemaGen) chosen(option map[string]any, holes []Hole) map[string]any {
+	return object(map[string]any{"option": option, "holes": g.holesObject(holes)}, []string{"option", "holes"})
 }
 
 // listModelSchema is the model of a list: UI actions or observations, setup calls or environment steps.
@@ -164,25 +227,17 @@ func listModelSchema(k FillKind, h Hole) any {
 	case FillUIObservations:
 		return itemsObject(uiObservableSchema())
 	case FillSetup:
-		vs := make([]any, 0, len(h.Options))
-		for _, o := range h.Options {
-			vs = append(vs, setupCallSchema(o))
-		}
-		return object(map[string]any{"calls": map[string]any{"type": "array", "items": oneOf(vs)}}, []string{"calls"})
+		return object(map[string]any{"calls": map[string]any{"type": "array", "items": catalogRefs(h.Catalog)}}, []string{"calls"})
 	}
-	vs := make([]any, 0, len(h.Options)) // Env
-	for _, o := range h.Options {
-		vs = append(vs, envStepSchema(o.ID))
-	}
-	return object(map[string]any{"steps": map[string]any{"type": "array", "items": oneOf(vs)}}, []string{"steps"})
+	return object(map[string]any{"steps": map[string]any{"type": "array", "items": catalogRefs(h.Catalog)}}, []string{"steps"}) // Env
 }
 
 // holesObject is an option's own holes, every one required.
-func holesObject(hs []Hole) map[string]any {
+func (g schemaGen) holesObject(hs []Hole) map[string]any {
 	props := map[string]any{}
 	ids := make([]string, 0, len(hs))
 	for _, h := range hs {
-		props[string(h.ID)] = fillSchema(h)
+		props[string(h.ID)] = g.fillSchema(h)
 		ids = append(ids, string(h.ID))
 	}
 	return object(props, ids)
@@ -206,9 +261,9 @@ func refTargetSchema(targets []RefTarget) any {
 	return map[string]any{"anyOf": []any{map[string]any{"enum": ids}, setup}}
 }
 
-// setupCallSchema is one SetupCall through option o: its op, an input per parameter hole, its expect,
-// and the principal key it runs as when the callee authorizes.
-func setupCallSchema(o Option) map[string]any {
+// setupCallSchema is one SetupCall through catalog option o: its op, an input per parameter hole, its
+// expect, and the principal key it runs as when the callee authorizes.
+func (g schemaGen) setupCallSchema(o Option) map[string]any {
 	inputs := map[string]any{}
 	var params []string
 	props := map[string]any{"op": map[string]any{"const": string(o.ID)}}
@@ -218,14 +273,14 @@ func setupCallSchema(o Option) map[string]any {
 		switch {
 		case strings.Contains(id, "/in/"):
 			param := id[strings.LastIndex(id, "/in/")+len("/in/"):]
-			inputs[param] = fillSchema(h)
+			inputs[param] = g.fillSchema(h)
 			params = append(params, param)
 		case strings.HasSuffix(id, "/expect"):
-			props["expect"] = fillSchema(h)
+			props["expect"] = g.fillSchema(h)
 		case strings.HasSuffix(id, "/as"):
-			keys := make([]any, 0, len(h.Options))
-			for _, po := range h.Options {
-				keys = append(keys, principalKey(po.ID))
+			keys := make([]any, 0, len(h.Catalog))
+			for _, id := range h.Catalog {
+				keys = append(keys, principalKey(id))
 			}
 			// A principal key of the form, or an extra subject's key (known once the fill names it).
 			props["as"] = map[string]any{"type": "string", "minLength": 1}

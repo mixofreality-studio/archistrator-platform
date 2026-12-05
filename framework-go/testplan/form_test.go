@@ -90,6 +90,9 @@ func allHoles(f PlanForm) []Hole {
 	}
 	walk(f.Principals...)
 	walk(f.Subjects)
+	for _, o := range f.Catalog {
+		walk(o.Holes...)
+	}
 	for _, sf := range f.Scenarios {
 		walk(sf.Setup, sf.Env)
 		walk(sf.Pre...)
@@ -375,8 +378,9 @@ func TestForm_EffectHoleIffObserveEffect(t *testing.T) {
 }
 
 // holeGrammar is SPEC §5.6's HoleID grammar. An option's own holes extend the hole that offers it:
-// /in/<param>, /expect and /as for the call the option makes, /pre/<param> for a nested mint.
-var holeGrammar = regexp.MustCompile(`^(?:principal/[^/]+|subjects|[^/]+/(?:` +
+// /in/<param>, /expect and /as for the call the option makes, /pre/<param> for a nested mint. A setup
+// catalog option's holes extend the scenario-free parent "setup".
+var holeGrammar = regexp.MustCompile(`^(?:principal/[^/]+|subjects|setup/(?:in/[^/]+|expect|as)|[^/]+/(?:` +
 	`s[1-9][0-9]*/(?:in/[^/]+|expect|act|reply/[^/]+|effect(?:/in/[^/]+|/expect|/as)?)` +
 	`|pre/s[1-9][0-9]*/[^/]+(?:/pre/[^/]+)*(?:/in/[^/]+|/as)?` +
 	`|setup(?:/in/[^/]+|/expect|/as)?` +
@@ -637,16 +641,22 @@ func TestForm_Golden(t *testing.T) {
 	}
 }
 
-// envOptions is the env hole's option ids of every scenario of the form (each scenario offers the same).
+// envOptions is the env hole's option ids of every scenario of the form (each scenario references the
+// same), each defined in the form's catalog.
 func envOptions(t *testing.T, f PlanForm) []OptionID {
 	t.Helper()
 	if len(f.Scenarios) == 0 {
 		t.Fatalf("form %s has no scenario", f.Contract)
 	}
-	got := optionIDs(f.Scenarios[0].Env.Options)
+	got := f.Scenarios[0].Env.Catalog
 	for _, sf := range f.Scenarios[1:] {
-		if !slices.Equal(optionIDs(sf.Env.Options), got) {
+		if !slices.Equal(sf.Env.Catalog, got) {
 			t.Fatalf("scenario %s env options differ", sf.ID)
+		}
+	}
+	for _, id := range got {
+		if !slices.Contains(optionIDs(f.Catalog), id) {
+			t.Fatalf("env option %s is not in the form's catalog", id)
 		}
 	}
 	return got
@@ -703,9 +713,9 @@ func TestForm_FailNextOnlyWithFaultSeam(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, sf := range f.Scenarios {
-				for _, o := range sf.Env.Options {
-					if strings.HasPrefix(string(o.ID), "failNext:"+self+".") {
-						t.Fatalf("%s/%s offers FailNext on the subject: %s", name, key, o.ID)
+				for _, id := range sf.Env.Catalog {
+					if strings.HasPrefix(string(id), "failNext:"+self+".") {
+						t.Fatalf("%s/%s offers FailNext on the subject: %s", name, key, id)
 					}
 				}
 			}
@@ -747,6 +757,78 @@ func withDrawnCall(t *testing.T, name string, call map[string]any) methodcheck.P
 		t.Fatalf("decode edited %s: ok=%v err=%v", name, ok, err)
 	}
 	return p
+}
+
+// scenarioOptionLists is every non-empty option list a scenario's holes embed (recursively), as JSON.
+func scenarioOptionLists(t *testing.T, sf ScenarioForm) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	var walk func(hs ...Hole)
+	walk = func(hs ...Hole) {
+		for _, h := range hs {
+			if len(h.Options) == 0 {
+				continue
+			}
+			raw, err := json.Marshal(h.Options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[string(raw)] = true
+			for _, o := range h.Options {
+				walk(o.Holes...)
+			}
+		}
+	}
+	walk(scenarioHoles(sf)...)
+	return out
+}
+
+// No option list is repeated verbatim across scenarios: a list two scenarios embed byte for byte (the
+// principals a call runs as, the environment steps) is scenario-independent and belongs in the form's
+// catalog, defined once. The setup and env holes reference the catalog and embed nothing. Every catalog
+// reference resolves. (A step's probe or mint options carry hole ids and ref targets of their own
+// scenario, so they are that scenario's alone.)
+func TestForm_NoOptionListRepeatedAcrossScenarios(t *testing.T) {
+	keys, forms := everyForm(t)
+	catalogRefs := 0
+	for _, k := range keys {
+		f := forms[k]
+		defined := map[OptionID]bool{}
+		for _, o := range f.Catalog {
+			if defined[o.ID] {
+				t.Fatalf("%s: catalog defines %s twice", k, o.ID)
+			}
+			defined[o.ID] = true
+		}
+		for _, h := range allHoles(f) {
+			for _, id := range h.Catalog {
+				catalogRefs++
+				if !defined[id] {
+					t.Fatalf("%s: hole %s references %s, which the catalog does not define", k, h.ID, id)
+				}
+			}
+		}
+		if len(f.Scenarios) < 2 {
+			continue
+		}
+		counts := map[string]int{}
+		for _, sf := range f.Scenarios {
+			if len(sf.Setup.Options) > 0 || len(sf.Env.Options) > 0 {
+				t.Fatalf("%s %s: the setup and env holes embed options; they reference the catalog", k, sf.ID)
+			}
+			for l := range scenarioOptionLists(t, sf) {
+				counts[l]++
+			}
+		}
+		for l, n := range counts {
+			if n > 1 {
+				t.Fatalf("%s: an option list is repeated verbatim in %d scenarios: %.300s", k, n, l)
+			}
+		}
+	}
+	if catalogRefs == 0 {
+		t.Fatal("no hole references the catalog: vacuous")
+	}
 }
 
 func TestForm_AdvanceClockOnlyWithClock(t *testing.T) {
