@@ -51,6 +51,13 @@ func TestTestPlanAndContractPromptsCarryTheirRules(t *testing.T) {
 		{serviceTestPlan, "into an Engine or a ResourceAccess it carries none"},
 		{frontendTestPlan, "into an Engine or a ResourceAccess it carries none"},
 		{testEngineer, "carries none `[TP-ARRANGE]`"},
+		// Setup reaches state only through designed operations; a gap goes back to the contract's owner.
+		{serviceTestPlan, "never by writing to a store"},
+		{frontendTestPlan, "never by writing to a store"},
+		{testEngineer, "never by writing to a store"},
+		{serviceTestPlan, "flag the gap back to the contract's owner"},
+		{frontendTestPlan, "flag the gap back to the contract's owner"},
+		{testEngineer, "report the gap to the contract's owner"},
 		// failNext never targets an Engine: it runs inline in workflow code, so the fault cannot replay (ISS-038-1).
 		{serviceTestPlan, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},
 		{frontendTestPlan, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},

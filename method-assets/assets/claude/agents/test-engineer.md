@@ -68,7 +68,7 @@ or a Phase-1/2 slot. A perf *rig* still goes through `recordTestingState`
    Manager or a Client it carries `as`, one of the plan's principals, since those
    layers authorize their caller, and into an Engine or a ResourceAccess it
    carries none `[TP-ARRANGE]`; where no principal may do it, report the gap to the contract's owner;
-   when a stimulus acts on a minted id and no earlier step mints it (the scenario's first stimulus removes or edits an existing entity, say), arrange a `contractCall` to the designed operation that creates it and pass the id with `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}``[TP-ARG-REF]`), and a
+   when a stimulus acts on a minted id and no earlier step mints it (the scenario's first stimulus removes or edits an existing entity, say), arrange a `contractCall` to the designed operation that creates it and pass the id with `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}` `[TP-ARG-REF]`), and a
    `principal` per actor that originates a stimulus. Every
    projected scenario is bound; the TP-* rules decide completeness, not you. The
    rules do not decide correctness, so hold yourself to these: a value the
