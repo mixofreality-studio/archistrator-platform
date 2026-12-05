@@ -1,0 +1,3966 @@
+{
+  "id": "todomvc-run-20261202T074641Z-65af9d45",
+  "phaseArtifacts": {
+    "srs": {
+      "message-bus": {
+        "component": "message-bus",
+        "content": "# MessageBus — Requirements scope note (activity C-message-bus)\n\n## Placement\n- **Layer:** Utility (`message-bus`, contract key `messageBus`). It holds no business volatility of its own (`encapsulates` is empty in the committed System). It is the cross-cutting carrier that the **Change-propagation volatility** relies on. That volatility belongs to TodoListManager, which \"decides when and what change notice to announce\". The System places \"the per-surface delivery mechanism ... at each Client's subscribe(ListChanged) and the MessageBus\".\n- **Activity:** C-message-bus, 10 effort-days, junior-developer, risk bucket 2. It depends only on M0. **C-todo-list-manager depends on it**, so its readiness gates the Manager.\n\n## Responsibilities (each traced to a committed edge)\n1. **Accept a ListChanged notice for one owner's list from the Manager.** Relationship `todo-list-manager → message-bus` \"publish(ListChanged)\". Dynamic-view steps: propagate-change (Change the List; Agent Changes a Member's List), propagate-add, propagate-retitle, propagate-remove, propagate-toggle, propagate-toggle-all, propagate-clear. Every one is labelled `publish(ListChanged(owner))`. The notice is keyed by the list owner.\n2. **Let a human-facing Client register interest in one owner's list and receive its change notices.** Relationships `web-app → message-bus` and `hosted-tool-app → message-bus` \"subscribe(ListChanged)\". Dynamic-view steps: recall-view (Review the List), recall-list (Return to the List; Review the List in a Hosted Tool). The label is `subscribe(ListChanged(owner)) → change notices for this list`.\n3. **Deliver every notice published for an owner to every current subscriber for that owner.** This follows from the use-case node labels \"Propagate the change to every other surface open on this list\" (Core Use Cases) and from the volatility's goal that Items Left and the current View stay true across surfaces.\n4. **Stay unaware of what changed.** The bus carries the fact that a list changed. Deciding when to announce and what the notice means is the Manager's job. Recalling the list afresh is the Client's job, via ListTodos. The bus must not interpret, filter, reconcile or store todo content.\n\n## Callers / consumers\n| Caller | Edge | Purpose |\n|---|---|---|\n| TodoListManager | publish(ListChanged) | Announce a stored change, after the atomic write, in every list-changing use case (member or agent initiated) |\n| TodoWebApp | subscribe(ListChanged) | Keep an open browser view and its Items Left current |\n| TodoHostedToolApp | subscribe(ListChanged) | Keep an embedded MCP App view current |\n\n**Not callers:** TodoApi and TodoMcpTools have no edge to the bus. In the committed design, agents re-read through ListTodos instead of subscribing, which matches the volatility note that \"an agent may subscribe or simply re-read\". Engines and ResourceAccess have no bus edges either. No scope should be added for them.\n\n## Non-functional constraints\n- **Maintainability:** Keep it a thin, domain-neutral Utility. It must be usable as a Utility under the Method's layer rules and carry no todo-domain logic, so that the propagation volatility stays in the Manager and the Clients.\n- **Extensibility:** New surfaces or hosts (the volatility expects host notification capabilities to change once or twice a year) should become new subscribers. They should not require changes to the bus or to the Manager's publish path. Per-surface delivery mechanics (push, poll, host notification) belong at the Client side of subscribe.\n- **Reliability / correctness:** A notice that is missed means a member sees a stale count or view, which is the stated risk of the volatility. Publishing must not fail or roll back the Manager's already-committed change. Propagation comes after the atomic store, and the stored list stays the source of truth (objective 2).\n- **Responsiveness:** Reference behaviour requires Items Left to update immediately (reference contract item 8, mission objective 3). Fan-out latency must be low enough that other open surfaces look live.\n- **Security / isolation:** Notices are scoped per owner. A subscriber must receive only notices for the owner it subscribed to. Notices should carry no todo content, so a stray notice leaks as little as possible.\n- **Testability:** The publish/subscribe path must be drivable in isolation. Tests need to show that a publish reaches all subscribers for that owner and only those, and that delivery survives subscribers joining and leaving.\n\n## Open questions for Detailed Design\n1. **Subscribe authorization.** Clients call the bus directly, so subscribe does not pass through PermittingEngine. Should the subscribing Client be responsible for having passed EvaluateAccess (review) first? The committed flow subscribes right after a permitted ListTodos. Or does the bus need some guard? This must be settled without adding a bus → engine edge, which the System does not have.\n2. **Delivery guarantees.** Choose between at-most-once, best-effort, and at-least-once delivery. Decide whether ordering per owner matters, given that subscribers re-read the list on notice. Decide whether duplicate or coalesced notices are acceptable.\n3. **Subscription lifetime.** Decide how a subscription ends: explicit end, Client disconnect or host teardown, or expiry. Decide how abandoned subscriptions are cleaned up.\n4. **Notice payload.** The labels show only `ListChanged(owner)`. Confirm the notice is a signal only (owner plus, at most, an ordering marker) and not a list snapshot.\n5. **Deployment reach.** Operational Concepts is not committed yet. Fan-out may be in-process or span instances, and the platform's durable primitives may apply. Detailed Design should check the platform runtime doctrine before fixing semantics.\n6. **Behaviour with no subscribers.** Publishing for an owner with no subscribers is expected to be a silent no-op. Confirm this.\n\n*Scope capture only. No operations or contract shape are proposed here; that is Detailed Design's job.*"
+      },
+      "permitting-engine": {
+        "component": "permitting-engine",
+        "content": "# PermittingEngine — Requirements (scope note)\n\nLayer: Engine. Encapsulates **List-access volatility**: the business policy that decides whether a principal (a team member, or an agent acting on a member's behalf) may see or change a given member's Todo List.\n\nThis note captures scope only. It does not propose operations, parameters or a contract shape; that is Detailed Design's job.\n\n## 1. Responsibilities (traced to the committed System)\n\n| # | Responsibility | Trace |\n|---|---|---|\n| R1 | Decide, for one principal, one list owner and one intent, whether the access is **allowed** or **refused**. This is the single access decision every list workflow makes before it touches the list. | Relationship `todo-list-manager → permitting-engine` (sync), labelled \"EvaluateAccess(principal, owner, intent) → allowed \\| refused\" |\n| R2 | Distinguish **review** intent (seeing a list) from **change** intent (altering a list). Both are decided by this engine. | Dynamic views: *Review the List*, *Switch the View*, *Return to the List*, *Review the List in a Hosted Tool* (`review`); *Change the List*, *Add/Retitle/Remove/Toggle a Todo*, *Toggle All*, *Clear Completed* (`change`) |\n| R3 | Decide **delegated** access: an agent acting on a member's behalf gets the same reach a person has today, decided by the same engine and not by a separate path. | Dynamic views *Agent Changes a Member's List* and *Agent Reviews a Member's List*, step `check-delegation` (\"… on behalf of the member\"); glossary *Agent* |\n| R4 | Apply today's policy: a team member may review and change **their own** list. An agent may review and change the list of the member it acts for. Anything else is refused. | Volatility rationale (\"each team member owns one list, and agents act on a member's behalf with the same reach\"); glossary *Todo List* (belongs to one member) |\n| R5 | Be the **one place** this policy lives, so a future tightening or reshaping (which agents may act for whom, narrowed agent reach, per-intent restrictions) changes only this component and no Manager workflow or Client surface. | Volatility *List-access volatility* (risk: an inline owner check scattered over four surfaces leaks another member's list); folded volatility *Agent capability-parity* |\n\nThe decision is surface-independent. The same call serves the web app, the hosted-tool app, the web API and the MCP tools, because all of them reach this engine only through TodoListManager.\n\n## 2. Callers and consumers\n\n- **Sole caller: TodoListManager** (sync, in-process). It calls this engine once per list operation, as the first business step after a request arrives (`check-access` / `check-delegation` / the first call in `record-todo`, `mark-one`, `discard-todo`, `all-completed`, `any-completed`, `wording-blank`, `recall-view`, `recall-list`). It covers all seven Manager operations: AddTodo, RetitleTodo, RemoveTodo, ToggleTodo, ToggleAll, ClearCompleted and ListTodos.\n- **Not called by** Clients, other Engines, ResourceAccess or Utilities. The engine makes **no outbound calls**: the System has no edge from `permitting-engine`. That is consistent with the closed layering (an Engine may call ResourceAccess, but this design does not need it).\n- **No pub/sub role.** The engine neither publishes nor subscribes to `ListChanged`. Its only interaction is the synchronous request/response from the Manager. Operational concepts are not committed yet, so no queued or async treatment applies. The engine is treated as a synchronous, in-process call.\n\n## 3. Inputs it reasons over (scope, not shape)\n\n- **Principal**: who is acting. The platform supplies identity (Security utility / front door). The engine **does not authenticate**. It trusts the principal it is given and only applies the business mapping from principal to lists (rejected volatility *Member/agent authentication*).\n- **Owner**: whose list is the target.\n- **Intent**: review vs change (see R2), possibly qualified as acting on a member's behalf.\n\nThe engine needs no knowledge of todos, list contents, Views, the Title Rule, reconciliation or storage.\n\n## 4. Non-functional constraints\n\n**Security (primary concern)**\n- **Fail closed.** When the engine cannot reach a positive decision (an unknown principal kind, a missing owner, an unrecognised intent, an absent delegation), the answer is refused, never allowed.\n- A refusal is a normal business outcome, not a fault. The Manager has to be able to tell \"refused\" apart from \"the engine failed\".\n- The engine must not leak whether another member's list exists or what it holds. It returns a decision only.\n- No member's list is reachable by another member: multi-user sharing is out of scope (rejected *List-sharing* volatility).\n\n**Maintainability**\n- Stateless and pure with respect to its inputs. It does no I/O, so it is unit-testable in full without stores or the bus.\n- The policy is expressed in one place inside the engine (R5), and is readable as policy rather than spread over conditionals.\n\n**Extensibility**\n- The expected change is the **policy**, not the call. Examples: which agents may act for which members, narrowing agent reach per intent (for example review-only agents), or revoking a delegation. Such changes should need no change from the Manager or any Client.\n- Adding a new surface or protocol (a new Client) must need no change here.\n\n**Performance / operability**\n- The engine is on the hot path of every operation, so a decision must be cheap (in-memory) and must not add perceptible latency to Items Left updating immediately.\n- Deterministic: the same inputs always give the same decision.\n\n## 5. Out of scope\n\n- Authentication, tokens and identity providers (platform).\n- Shared or collaborative lists, and multi-team tenancy (rejected volatilities).\n- Reconciling concurrent changes (ReconcilingEngine), storage (TodoListAccess) and change notices (MessageBus).\n- Auditing or logging access decisions (rejected *Logging block*).\n\n## 6. Open questions for Detailed Design\n\n1. **Where delegation facts come from.** Today's policy lets an agent act for \"the member it acts for\". Is that relationship carried *in* the platform-supplied principal (for example the principal names the member it represents), or does the engine need a source of delegation grants? The System gives the engine no outbound edge, so the working assumption is the former. If a grant store is needed, that is a System change, not a contract decision.\n2. **Intent vocabulary.** Is review/change enough, or should change be qualified per Manager operation (for example so a future policy can let an agent toggle but not clear)? Keep it coarse unless the extensibility in §4 needs finer intent.\n3. **Refusal detail.** Should a refusal carry a reason category, for the Manager or Clients to show (not-owner, no delegation, unknown principal)? This must be weighed against the no-leak constraint.\n4. **Principal model.** Settle the shape distinguishing member from agent principals, consistent with the platform's identity representation. It must be defined in the contract's own `$defs`, not borrowed from a Client.\n5. **Error vs decision.** Settle the contract error for malformed input, which must be distinct from a business refusal (see §4 Security).\n\n## 7. Test-planning notes (for later phases)\n\n- Decision table: {member, agent-for-owner, agent-for-other, unknown} × {own list, other's list} × {review, change}, with the allowed cases being exactly those in R4.\n- Fail-closed cases for every missing or unknown input.\n- Determinism and no-I/O, verified by running with no infrastructure."
+      },
+      "reconciling-engine": {
+        "component": "reconciling-engine",
+        "content": "# ReconcilingEngine — Requirements (scope note)\n\nActivity: C-reconciling-engine · Layer: Engine · Contract key: `reconcilingEngine`\n\n## Encapsulated volatility\n\n**Concurrent-change reconciliation volatility.** This covers how the system settles a requested list change against the list's current stored state and against overlapping changes to the same list. A typical case is a member retitling a todo in the browser while their agent runs Clear Completed or Toggle All through MCP. The policy is expected to change, for example among last-write-wins, rejecting stale changes and per-todo merge, as agent write volume grows. The policy must live here and nowhere else. No Manager, Client or ResourceAccess may hard-code it.\n\n## Responsibilities (each traced to the committed System)\n\n1. **Judge one requested change against the list's current state.** It returns one of two outcomes: the change is still *consistent* with the list, or the list has moved underneath the caller and the change is *stale*.\n   Trace: relationship `todo-list-manager → reconciling-engine` (sync), \"ReconcileChange(change, currentList) → consistent | stale\". The same edge appears in the dynamic views change-the-list, add-a-todo, retitle-a-todo, remove-a-todo, toggle-a-todo, toggle-all, clear-completed and agent-changes-a-member-s-list (`reconcile-change` and equivalent steps).\n2. **Cover every mutating operation kind the Manager reconciles.** These are add, retitle (including the blank-wording path that ends in a discard), remove, toggle one, toggle all and clear completed. Trace: the operations listed in the dynamic views above, each of which calls ReconcileChange before the TodoListAccess write.\n3. **Treat members and delegated agents the same way.** Reconciliation does not depend on which surface or principal made the change. Trace: agent-changes-a-member-s-list uses the same `ReconcileChange` edge as the member flows. This is the case the volatility rationale names, where member and agent edit at the same time.\n4. **Hold the reconciliation policy as the single place it changes.** When the policy changes, this component changes, and the Manager's workflow does not. Trace: component `encapsulatesVolatilities` and the volatility's Effect clause.\n\n## Explicitly out of scope (owned elsewhere)\n\n- **Access decisions** (may this principal touch this list?). These belong to PermittingEngine and run before reconciliation.\n- **Reading or writing the store.** The Manager recalls the current list through TodoListAccess.RecallList and passes it in. This Engine has no relationship to TodoListAccess or TodoStore and must not call them. Engines do not call ResourceAccess in this design, and no such edge exists.\n- **Applying list rules and persisting.** The Title Rule, Aggregate Toggling and the atomic write happen in the Manager's apply step through TodoListAccess verbs.\n- **Announcing changes.** Publishing ListChanged belongs to the Manager through MessageBus.\n- **Telling the caller about a stale outcome.** Clients surface the \"list changed underneath you, here is its current state, your change was not applied\" signal (activity nodes tell-stale and tell-agent-stale). This Engine only supplies the verdict.\n\n## Callers / consumers\n\n- **TodoListManager** is the only caller. It calls synchronously once per mutating operation, after the access check and the RecallList read, and before the atomic write. No Client, ResourceAccess or Utility calls this Engine, and the Engine calls nothing downstream (no outbound relationships). It publishes and subscribes to no events.\n\n## Non-functional constraints\n\n- **Correctness / data safety (mission objective 2).** A wrong \"consistent\" verdict silently loses a member's work. The Engine must lean toward reporting *stale* whenever it cannot be sure. Verdicts must be deterministic for the same inputs.\n- **Statelessness and purity.** The Engine works only on its inputs (the change and the current list), keeps no state between calls, does no I/O and has no side effects. This makes it trivially concurrency-safe under parallel Manager calls and cheap to unit-test exhaustively.\n- **Maintainability / extensibility.** A policy change (for example, moving from reject-stale to per-todo merge) should be contained inside the Engine. The verdict vocabulary the Manager branches on (consistent | stale) is fixed by the committed system design. Any widening of it, such as a \"merged\" outcome, is a cross-component change to raise with the architect, not to absorb silently.\n- **Security.** The Engine receives already-authorised inputs and makes no access decision. It must not log or leak todo wording beyond what the platform's diagnostics policy allows.\n- **Performance.** Lists are small and bounded (load/scale volatility was rejected as speculative). An in-memory evaluation per call is enough, and no performance structure is warranted.\n- **Testing.** Unit tests per operation kind, both for consistent outcomes and for stale outcomes (target removed, wording or completion already changed, list contents shifted by toggle-all or clear-completed). Also an integration test from the Manager's reconcile step.\n\n## Operational treatment\n\nThe only edge is sync request/response from the Manager, with no queued or pub/sub involvement. The operationalConcepts slot is not committed yet, so no per-project deployment refinement applies at this point.\n\n## Open questions for Detailed Design\n\n1. **How staleness is detected.** The committed edge passes `(change, currentList)`. Can staleness be judged from those alone (for example, the change carries the state the caller last saw, such as a list or todo version or the expected prior values), or does the change need a basis marker? This must be settled with the TodoListManager and TodoListAccess contracts, which own the list shape.\n2. **Initial policy.** The activity diagrams' tell-stale branch implies a reject-stale policy as the first one. Confirm that, and confirm whether non-conflicting overlaps (for example, toggling todo A while todo B was retitled) count as consistent.\n3. **Aggregate operations.** Toggle All and Clear Completed are judged against the whole list. Decide what counts as stale for them, given that their outcome depends on every todo's state.\n4. **Blank-wording retitle.** A retitle that becomes a discard is reconciled as a retitle before the Manager branches. Confirm the verdict applies to the requested change, not to the derived discard.\n5. **Reason detail.** Decide whether a stale verdict needs to carry a machine-readable reason for the agent surfaces, or whether a bare verdict is enough given that callers are re-shown the current list.\n"
+      },
+      "todo-list-access": {
+        "component": "todo-list-access",
+        "content": "# TodoListAccess — Requirements (scope note)\n\nActivity: `C-todo-list-access` (Build TodoListAccess, 10 days, junior-developer, depends on M0 only). Layer: **ResourceAccess**. Contract key: `todoListAccess`.\n\n## 1. What this component encapsulates\n\n**Todo-storage volatility** (committed volatilities, axis: same customer over time). This means the technology and placement of the Team-Held Todo Store, which is expected to move from a simple durable store to a managed or shared database roughly once every 1–3 years. TodoListAccess is the only component that knows how and where lists are kept. A store migration must change this component and the TodoStore resource, and nothing else.\n\nThe volatility also takes in the rejected *Durability-guarantee volatility* (folded into it): surviving a closed tab or a restarted machine is delivered entirely by this component and the store behind it.\n\n## 2. Responsibilities (each traced to the committed System)\n\nTodoListAccess exposes the atomic business verbs the System assigns to it. They are listed here only as the scope obligations that the dynamic views place on it. Detailed Design decides the contract.\n\n| # | Obligation | Traces to |\n|---|---|---|\n| R1 | **Recall a member's list**, with todos in order of addition and each one's completed state. | `RecallList(owner)` in every dynamic view (change-the-list/reconcile-change, review-the-list/recall-view, add-a-todo, retitle-a-todo, remove-a-todo, toggle-a-todo, toggle-all, clear-completed, agent-changes-a-member-s-list, switch-the-view, return-to-the-list, review-the-list-in-a-hosted-tool, agent-reviews-a-member-s-list), plus the edge todo-list-access → todo-store \"reads the member's stored list\". |\n| R2 | **Record a new todo** at the end of the member's list as active, and return the updated list. | add-a-todo/record-todo: `RecordTodo(owner, wording)`. |\n| R3 | **Reword an existing todo**, and return the updated list. | retitle-a-todo/reword-todo: `RewordTodo(owner, todoId, wording)`. |\n| R4 | **Set one todo's completed state**, and return the updated list. | toggle-a-todo/mark-one: `MarkTodoCompletion(owner, todoId, completed)`. |\n| R5 | **Set every todo's completed state at once** (all completed, or all active), and return the updated list. | toggle-all/complete-all and reopen-all: `MarkAllCompletion(owner, completed)`. |\n| R6 | **Discard one todo**, and return the list without it. Also used when a retitle leaves blank wording. | remove-a-todo/discard-todo and retitle-a-todo/discard-blank: `DiscardTodo(owner, todoId)`. |\n| R7 | **Discard every completed todo**, and return the list with only active todos. | clear-completed/discard-completed: `DiscardCompleted(owner)`. |\n| R8 | **Make each change atomically and durably** against the member's stored list. A change is either fully kept or not kept at all, and it survives reloads and restarts. | Edge todo-list-access → todo-store \"keeps and recalls each member's list atomically\", and every write step \"writes the change to the member's stored list atomically\". Todo-storage volatility rationale: \"no todos are ever lost depends on Record, Reword, Mark Completion, Discard and Recall all being atomic\". |\n| R9 | **Keep lists separate per owner.** Every verb is scoped to one member's list, named by the owner. | Every dynamic-view label is parameterised by `owner`, and the relationship label says \"each member's list\". |\n\n## 3. Callers and consumers\n\n- **Only caller: TodoListManager** (sync, relationship todo-list-manager → todo-list-access). It calls R1 in every use case (in change use cases, before reconciliation), then calls exactly one write verb (R2–R7) after PermittingEngine has allowed the change and ReconcilingEngine has returned `consistent`.\n- No Client, Engine or Utility calls TodoListAccess. Engines receive the list from the Manager (`ReconcileChange(change, currentList)`), not from this component. That is a closed-architecture rule this component must not undermine, for example by publishing events itself.\n- **Downstream:** TodoStore (Resource, sync). It is the only thing TodoListAccess calls.\n- Agents and members reach this component the same way, through the Manager. TodoListAccess has no notion of principal, surface or delegation.\n\n## 4. Out of scope (owned elsewhere)\n\n- **Access decisions** (whose list a principal may touch) belong to PermittingEngine. TodoListAccess trusts the `owner` it is given.\n- **Concurrent-change policy** (stale vs consistent, last-write-wins, merge) belongs to ReconcilingEngine. TodoListAccess applies the reconciled change it is handed and decides nothing about overlap.\n- **Business rules**: the Title Rule (blank wording means no add, or a discard on retitle), the choice between Toggle All completing or reopening, View filtering and the Items Left count all belong to TodoListManager. In the dynamic views the Manager decides `discard-blank` vs `reword-todo` and `complete-all` vs `reopen-all` before calling.\n- **Change propagation** (`publish(ListChanged)`) belongs to TodoListManager and MessageBus.\n- **Identity/authentication** belongs to the platform.\n- Due dates, priorities, tags, reordering, undo, sharing and multi-tenancy are explicitly rejected volatilities and must not appear.\n\n## 5. Non-functional constraints\n\n**Maintainability**\n- Verbs speak the business language (todo, list, completion, discard), never storage language (row, document, key, transaction). No store type, query, connection or error type may leak through to the Manager.\n- Stay small: 10-day activity with risk bucket 2. Expect a thin, reusable access layer, not a repository framework.\n\n**Extensibility (the volatility it exists for)**\n- Replacing the store technology or placement (for example a simple durable store → managed DB) must not change any caller. Detailed Design should keep the store behind a seam that a second implementation can satisfy and be tested against.\n- The verbs are business atomic verbs, so they stay stable across store changes. Adding a verb would be a System change, not a storage change.\n\n**Reliability and durability (mission objective 2: never lose a todo)**\n- Each write verb is all-or-nothing at the store, including the aggregate verbs MarkAllCompletion and DiscardCompleted over the whole list.\n- Order of addition must be kept across recall, writes and restarts.\n- Todo identity (`todoId`) must be stable for the life of the todo, so that a reword, mark or discard reaches the intended todo.\n- A write that references a todo that no longer exists, or a store failure, must be reported to the Manager as a distinguishable failure, never as silent success.\n\n**Security**\n- Lists are strictly owner-scoped. One member's list must never be recalled or written through a call naming another owner, so cross-list leakage through storage keys is a defect.\n- Wording is stored and returned as data and must not be interpreted, for example against injection into the store's query language.\n- There is no authorization logic here (that would duplicate PermittingEngine), but nothing may bypass it either: the Manager is the only entry point.\n\n**Testability**\n- Detailed Design should plan for a test client that exercises every verb against a real store and against store failure. That includes atomicity under a failure part-way through an aggregate verb, and durability across a restart.\n\n## 6. Open questions for Detailed Design\n\n1. **Operational concepts are not committed yet.** The concrete store technology, its provisioning, and whether the platform's durable primitives impose a transaction or consistency model are unknown. Detailed Design should confirm these against platform-runtime-doctrine or the operational concepts once committed.\n2. **Concurrency support for reconciliation.** The Manager recalls the list, has it reconciled, then writes. If ReconcilingEngine's policy is \"reject stale changes\", the write may need to be conditional on the list being unchanged since the recall (a version or precondition). Is that the storage layer's job here, and how is it expressed without leaking store concepts? Coordinate with C-reconciling-engine.\n3. **Who mints `todoId`** (this component on RecordTodo, or the Manager)? And what is its shape, given it must survive a store migration?\n4. **Return payloads.** Every write verb returns \"the updated list\" in the dynamic views. Confirm that a full-list return is intended (the lists are small: load/scale was rejected as speculative) rather than a delta.\n5. **Empty and missing lists.** Recalling an owner who has never recorded a todo should give an empty list, not an error. Confirm this, and when a member's list comes into existence.\n6. **Failure vocabulary** to the Manager: not-found todo, conflict/stale (if Q2 says yes), and store-unavailable. Detailed Design should name them in business terms.\n7. **Idempotency/retries** of write verbs if the Manager retries after a transient store failure. In particular, RecordTodo must not double-add.\n"
+      }
+    }
+  },
+  "serviceContracts": {
+    "messageBus": {
+      "$defs": {
+        "ChangeNotices": {
+          "description": "Notices for one owner published after the caller's cursor, in sequence order.",
+          "properties": {
+            "latestSequence": {
+              "description": "Cursor to pass on the next Subscribe; equals since when nothing new.",
+              "type": "integer"
+            },
+            "notices": {
+              "items": {
+                "$ref": "#/$defs/ListChanged"
+              },
+              "type": "array"
+            },
+            "owner": {
+              "type": "string"
+            },
+            "truncated": {
+              "description": "True when notices older than the retention window were skipped; the Client should re-read the list in full.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "owner",
+            "notices",
+            "latestSequence",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "ListChanged": {
+          "description": "A signal that one owner's stored list changed. Carries no todo content.",
+          "properties": {
+            "owner": {
+              "description": "The member whose list changed.",
+              "type": "string"
+            },
+            "sequence": {
+              "description": "Per-owner monotonically increasing position of this notice, assigned by the bus on Publish (ignored on input).",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "owner"
+          ],
+          "type": "object"
+        },
+        "PublishReceipt": {
+          "properties": {
+            "owner": {
+              "type": "string"
+            },
+            "sequence": {
+              "description": "The sequence assigned to the published notice.",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "owner",
+            "sequence"
+          ],
+          "type": "object"
+        }
+      },
+      "component": "",
+      "goPackage": "internal/utility/messagebus",
+      "interface": {
+        "layer": "utility",
+        "name": "MessageBus",
+        "operations": [
+          {
+            "error": true,
+            "name": "Publish",
+            "params": [
+              {
+                "name": "notice",
+                "schema": {
+                  "$ref": "#/$defs/ListChanged"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/PublishReceipt"
+            }
+          },
+          {
+            "error": true,
+            "name": "Subscribe",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "since",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            ],
+            "readOnly": true,
+            "result": {
+              "$ref": "#/$defs/ChangeNotices"
+            }
+          }
+        ]
+      },
+      "layer": "Utility",
+      "title": "MessageBus — owner-scoped list-change notice bus (Utility). Carries the fact that one owner's list changed from the TodoListManager to every human-facing Client watching that owner's list. Signal only: no todo content, no interpretation. Publish(notice): after the Manager's atomic store, appends a ListChanged with the next per-owner sequence, visible to every Subscribe for that owner; never rolls back the caller's change; errors invalid_owner (empty owner) and bus_unavailable (transient, retry is safe since a duplicate notice is harmless); publishing for an owner nobody watches is a silent success. Subscribe(owner, since): readOnly, idempotent cursor read returning every notice for that owner only with sequence \u003e since, in order, plus latestSequence to resume from (since=0 reads from the start of the retained window); errors invalid_owner, bus_unavailable. Delivery is at-least-once, ordered per owner; subscribers re-read via ListTodos on notice, so duplicates and coalescing are harmless. The per-surface delivery mechanism (push, poll, host notification) sits at the Client, which owns subscription lifetime by simply ceasing to ask; the bus keeps no per-subscriber state and retains a bounded recent window per owner, reporting truncated=true when a cursor fell behind it. Authorization: Clients subscribe only after a permitted ListTodos for that owner (the Manager's EvaluateAccess gate); notices carry no content, so the bus needs no engine edge."
+    },
+    "permittingEngine": {
+      "$defs": {
+        "AccessDecision": {
+          "description": "Result of EvaluateAccess.",
+          "properties": {
+            "outcome": {
+              "$ref": "#/$defs/AccessDecisionKind"
+            },
+            "reason": {
+              "$ref": "#/$defs/RefusalReason"
+            }
+          },
+          "required": [
+            "outcome",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "AccessDecisionKind": {
+          "description": "The decision. Both values are non-zero so a decision is never confused with an empty answer.",
+          "enum": [
+            "allowed",
+            "refused"
+          ],
+          "type": "string"
+        },
+        "AccessIntent": {
+          "description": "review = see the list (ListTodos); change = alter the list (AddTodo, RetitleTodo, RemoveTodo, ToggleTodo, ToggleAll, ClearCompleted).",
+          "enum": [
+            "review",
+            "change"
+          ],
+          "type": "string"
+        },
+        "Actor": {
+          "description": "The platform-supplied acting principal, mapped by TodoListManager from rc.Principal. The engine never authenticates it; it only maps it to the lists it may reach.",
+          "properties": {
+            "actsFor": {
+              "description": "For an agent: the id of the member it acts on behalf of, as carried by the platform principal. For a member: empty.",
+              "type": "string"
+            },
+            "agentId": {
+              "description": "For an agent: the agent's id. For a member: empty.",
+              "type": "string"
+            },
+            "kind": {
+              "$ref": "#/$defs/ActorKind"
+            },
+            "memberId": {
+              "description": "For a member: the member's own id. For an agent: empty.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        "ActorKind": {
+          "description": "Whether the acting principal is a team member acting for themself, or an agent acting on a member's behalf.",
+          "enum": [
+            "member",
+            "agent"
+          ],
+          "type": "string"
+        },
+        "RefusalReason": {
+          "description": "Coarse category of a refusal, about the actor's own standing only; never reveals whether another member's list exists or what it holds. 'none' when allowed.",
+          "enum": [
+            "none",
+            "notOwner",
+            "notDelegated",
+            "unknownActor",
+            "incompleteRequest"
+          ],
+          "type": "string"
+        }
+      },
+      "component": "",
+      "goPackage": "internal/engine/permitting",
+      "interface": {
+        "layer": "engine",
+        "name": "PermittingEngine",
+        "operations": [
+          {
+            "error": true,
+            "name": "EvaluateAccess",
+            "params": [
+              {
+                "name": "actor",
+                "schema": {
+                  "$ref": "#/$defs/Actor"
+                }
+              },
+              {
+                "name": "owner",
+                "schema": {
+                  "description": "Member id of the list owner (the target list).",
+                  "type": "string"
+                }
+              },
+              {
+                "name": "intent",
+                "schema": {
+                  "$ref": "#/$defs/AccessIntent"
+                }
+              }
+            ],
+            "readOnly": true,
+            "result": {
+              "$ref": "#/$defs/AccessDecision"
+            }
+          }
+        ]
+      },
+      "layer": "Engine",
+      "title": "PermittingEngine — list-access decision. EvaluateAccess decides whether an actor (the platform principal, passed through by the Manager) may act with an intent on the Todo List of an owner. Policy today: a member may review and change their own list; an agent may review and change the list of the member it acts for; everything else is refused. Fails closed (unknown actor kind, empty owner, unrecognised intent, absent delegation → refused with a reason, never allowed, never an error). Pure and deterministic: no I/O, clock, RNG or global mutable state; callable directly from Manager workflow code. The error return is reserved for an internal engine fault, never a refusal."
+    },
+    "reconcilingEngine": {
+      "$defs": {
+        "Change": {
+          "description": "One requested list change as the caller intends it, before list rules apply. A retitle with blank wording is still reconciled as a retitle.",
+          "properties": {
+            "basisRevision": {
+              "description": "List revision the caller last saw; 0 means unknown and the basis check is skipped.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "completed": {
+              "description": "Requested resulting completed state for toggle and toggleAll.",
+              "type": "boolean"
+            },
+            "kind": {
+              "$ref": "#/$defs/ChangeKind"
+            },
+            "todoId": {
+              "description": "Target todo; required for retitle, remove and toggle.",
+              "type": "string"
+            },
+            "wording": {
+              "description": "New wording for add and retitle.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        "ChangeKind": {
+          "enum": [
+            "add",
+            "retitle",
+            "remove",
+            "toggle",
+            "toggleAll",
+            "clearCompleted"
+          ],
+          "type": "string"
+        },
+        "Reconciliation": {
+          "description": "ReconcileChange is pure and deterministic (no I/O, clock, RNG or global state). Reject-stale policy: basisRevision\u003e0 and revision\u003e0 and differ -\u003e stale/listMoved; retitle|remove|toggle with todoId absent -\u003e stale/targetMissing; toggle whose target already has the requested completed -\u003e stale/targetAlreadyChanged; else consistent/none. When unsure, stale. Error INVALID_CHANGE (terminal) for an unknown kind or a targeted kind without todoId.",
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/StaleReason"
+            },
+            "verdict": {
+              "$ref": "#/$defs/Verdict"
+            }
+          },
+          "required": [
+            "verdict",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "StaleReason": {
+          "enum": [
+            "none",
+            "targetMissing",
+            "targetAlreadyChanged",
+            "listMoved"
+          ],
+          "type": "string"
+        },
+        "Todo": {
+          "description": "One todo as the caller recalled it from the member's list.",
+          "properties": {
+            "completed": {
+              "type": "boolean"
+            },
+            "id": {
+              "description": "Stable todo identity within the owner's list.",
+              "type": "string"
+            },
+            "wording": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "wording",
+            "completed"
+          ],
+          "type": "object"
+        },
+        "TodoList": {
+          "description": "The owner's list as currently stored, todos in order of addition.",
+          "properties": {
+            "owner": {
+              "type": "string"
+            },
+            "revision": {
+              "description": "Store revision of the list; 0 means the store does not expose one and the revision basis check is skipped.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "todos": {
+              "items": {
+                "$ref": "#/$defs/Todo"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "owner",
+            "todos"
+          ],
+          "type": "object"
+        },
+        "Verdict": {
+          "enum": [
+            "consistent",
+            "stale"
+          ],
+          "type": "string"
+        }
+      },
+      "component": "",
+      "goPackage": "internal/engine/reconciling",
+      "interface": {
+        "layer": "engine",
+        "name": "ReconcilingEngine",
+        "operations": [
+          {
+            "error": true,
+            "name": "ReconcileChange",
+            "params": [
+              {
+                "name": "change",
+                "schema": {
+                  "$ref": "#/$defs/Change"
+                }
+              },
+              {
+                "name": "currentList",
+                "schema": {
+                  "$ref": "#/$defs/TodoList"
+                }
+              }
+            ],
+            "readOnly": true,
+            "result": {
+              "$ref": "#/$defs/Reconciliation"
+            }
+          }
+        ]
+      },
+      "layer": "Engine",
+      "title": "ReconcilingEngine"
+    },
+    "todoListAccess": {
+      "$defs": {
+        "Todo": {
+          "description": "One todo on a member's list.",
+          "properties": {
+            "completed": {
+              "description": "true when the todo is completed, false when active.",
+              "type": "boolean"
+            },
+            "todoId": {
+              "description": "Opaque, store-minted identity, stable for the life of the todo.",
+              "type": "string"
+            },
+            "wording": {
+              "description": "The todo's wording, stored and returned verbatim as data.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "todoId",
+            "wording",
+            "completed"
+          ],
+          "type": "object"
+        },
+        "TodoList": {
+          "description": "A member's whole list, todos in order of addition.",
+          "properties": {
+            "owner": {
+              "description": "The member whose list this is.",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Count of changes kept on this list; increases by one on every kept write, 0 for a never-written list. Lets reconciliation tell whether the list moved.",
+              "type": "integer"
+            },
+            "todos": {
+              "items": {
+                "$ref": "#/$defs/Todo"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "owner",
+            "todos",
+            "revision"
+          ],
+          "type": "object"
+        }
+      },
+      "component": "",
+      "goPackage": "internal/resourceaccess/todolist",
+      "infra": [
+        "Postgres"
+      ],
+      "interface": {
+        "layer": "resourceaccess",
+        "name": "TodoListAccess",
+        "operations": [
+          {
+            "error": true,
+            "name": "RecallList",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "readOnly": true,
+            "result": {
+              "$ref": "#/$defs/TodoList"
+            }
+          },
+          {
+            "error": true,
+            "name": "RecordTodo",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "wording",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoList"
+            }
+          },
+          {
+            "error": true,
+            "name": "RewordTodo",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "todoId",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "wording",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoList"
+            }
+          },
+          {
+            "error": true,
+            "name": "MarkTodoCompletion",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "todoId",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "completed",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoList"
+            }
+          },
+          {
+            "error": true,
+            "name": "MarkAllCompletion",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "completed",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoList"
+            }
+          },
+          {
+            "error": true,
+            "name": "DiscardTodo",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "todoId",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoList"
+            }
+          },
+          {
+            "error": true,
+            "name": "DiscardCompleted",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoList"
+            }
+          }
+        ]
+      },
+      "layer": "ResourceAccess",
+      "title": "TodoListAccess — atomic, owner-scoped verbs over the team-held todo store. Every write is all-or-nothing and durable, and returns the member's whole list (lists are small). Recalling a member who has never recorded a todo yields an empty list, not an error. The store mints todoId on RecordTodo: an opaque string, stable for the life of the todo and preserved across a store migration. Order of addition is kept. Errors are business terms: TodoNotFound (terminal; the named todo is not on the owner's list) and StoreUnavailable (transient; safe to retry). Idempotency: RewordTodo, MarkTodoCompletion, MarkAllCompletion, DiscardCompleted are idempotent; DiscardTodo is idempotent in effect (a retry after success returns TodoNotFound, which the caller treats as already discarded); RecordTodo is not idempotent, so a caller retries only after StoreUnavailable that occurred before the write was kept. No storage concepts leak: no rows, keys, transactions or store errors cross this contract. No Temporal; recommended timeout 5s per call."
+    }
+  },
+  "slots": {
+    "0": {
+      "kind": 0,
+      "model": {
+        "deliverySurfaces": [
+          {
+            "audience": "human",
+            "kind": "web",
+            "objective": 1,
+            "source": "a real frontend on top (an ordinary web app"
+          },
+          {
+            "audience": "human",
+            "kind": "mcpApp",
+            "objective": 5,
+            "source": "plus an MCP Apps surface so it can be embedded the same way our other MCP-hosted UIs are"
+          },
+          {
+            "audience": "machine",
+            "kind": "rest",
+            "objective": 4,
+            "source": "reachable both as an ordinary web API"
+          },
+          {
+            "audience": "machine",
+            "kind": "mcpTools",
+            "objective": 4,
+            "source": "and as an MCP surface, so our other agent tooling can drive it too"
+          }
+        ],
+        "mission": "Deliver the one familiar, reference-standard todo experience identically wherever the team works — in a browser, inside their hosted tools, or through their agents — with every list held safely on the team's side rather than on the user's device. Scope is held deliberately to the established reference behaviour so the team can adopt it at once.",
+        "objectives": [
+          {
+            "number": 1,
+            "statement": "Let team members capture, reword, complete, and discard their tasks with no friction, so the list always reflects their real intentions."
+          },
+          {
+            "number": 2,
+            "statement": "Guarantee that no user ever loses their todos between visits, including after closing the app or restarting their machine."
+          },
+          {
+            "number": 3,
+            "statement": "Give users at-a-glance visibility of how much work remains and let them review their list the way they prefer."
+          },
+          {
+            "number": 4,
+            "statement": "Let the team's automated agents manage todos as completely as a person can, so todo work fits into existing agent-driven workflows."
+          },
+          {
+            "number": 5,
+            "statement": "Let the todo experience appear inside the team's existing hosted tools the same way their other embedded experiences do."
+          },
+          {
+            "number": 6,
+            "statement": "Reach a state a small team can start using immediately, by delivering the well-known reference todo behaviour exactly and nothing beyond it."
+          }
+        ],
+        "vision": "A dependable todo list a small team can adopt tomorrow, usable by people and their agents alike."
+      },
+      "status": 2
+    },
+    "1": {
+      "kind": 1,
+      "model": {
+        "items": [
+          {
+            "category": "Who",
+            "definition": "A person on the team who keeps their own todo list and works it by hand.",
+            "term": "Team Member"
+          },
+          {
+            "category": "Who",
+            "definition": "A piece of the team's automated tooling that manages a todo list on a team member's behalf, with the same reach a person has.",
+            "term": "Agent"
+          },
+          {
+            "category": "Who",
+            "definition": "One of the team's existing tools that hosts embedded experiences, inside which a team member can work their todo list.",
+            "term": "Hosted Tool"
+          },
+          {
+            "category": "What",
+            "definition": "A single task on a list, made of its title and whether it is completed.",
+            "term": "Todo"
+          },
+          {
+            "category": "What",
+            "definition": "The free-text wording of a todo that says what the task is.",
+            "term": "Title"
+          },
+          {
+            "category": "What",
+            "definition": "A todo that is not yet completed — work still left to do.",
+            "term": "Active Todo"
+          },
+          {
+            "category": "What",
+            "definition": "A todo the owner has marked as done.",
+            "term": "Completed Todo"
+          },
+          {
+            "category": "What",
+            "definition": "Put a new, not-yet-completed todo at the end of the list with the wording the owner gave.",
+            "term": "Add Todo"
+          },
+          {
+            "category": "What",
+            "definition": "Change the wording of an existing todo in place; wording that ends up blank removes the todo instead.",
+            "term": "Retitle Todo"
+          },
+          {
+            "category": "What",
+            "definition": "Take one todo off the list, whatever its state, leaving every other todo untouched.",
+            "term": "Remove Todo"
+          },
+          {
+            "category": "What",
+            "definition": "Mark one todo completed, or mark a completed todo active again, without affecting any other todo.",
+            "term": "Toggle Todo"
+          },
+          {
+            "category": "What",
+            "definition": "In one action, mark every todo completed — or, when every todo already is, mark every todo active again.",
+            "term": "Toggle All"
+          },
+          {
+            "category": "What",
+            "definition": "In one action, take every completed todo off the list, leaving active todos untouched.",
+            "term": "Clear Completed"
+          },
+          {
+            "category": "What",
+            "definition": "Look at the list under a chosen view — all todos, only active ones, or only completed ones — without changing any todo.",
+            "term": "Review List"
+          },
+          {
+            "category": "What",
+            "definition": "One of the three ways to look at a list — All, Active, or Completed — which decides only which todos are shown.",
+            "term": "View"
+          },
+          {
+            "category": "What",
+            "definition": "The number of active todos on the list, always the true total regardless of the view being shown.",
+            "term": "Items Left"
+          },
+          {
+            "category": "How",
+            "definition": "The business rule that a todo's wording must not be blank: blank new wording adds nothing, blank changed wording removes the todo.",
+            "term": "Title Rule"
+          },
+          {
+            "category": "How",
+            "definition": "Deciding what Toggle All does from the list's overall state: complete everything unless everything is already completed, in which case reopen everything.",
+            "term": "Aggregate Toggling"
+          },
+          {
+            "category": "How",
+            "definition": "Choosing which todos belong in the chosen view by their completed state.",
+            "term": "View Selection"
+          },
+          {
+            "category": "How",
+            "definition": "Working out Items Left from the whole list, independent of the view being shown.",
+            "term": "Remaining-Work Counting"
+          },
+          {
+            "category": "How",
+            "definition": "Atomically place a new todo on its owner's list so it is there on every later visit.",
+            "term": "Record Todo"
+          },
+          {
+            "category": "How",
+            "definition": "Atomically replace a stored todo's wording.",
+            "term": "Reword Todo"
+          },
+          {
+            "category": "How",
+            "definition": "Atomically set one stored todo, or every stored todo on a list, to completed or active.",
+            "term": "Mark Completion"
+          },
+          {
+            "category": "How",
+            "definition": "Atomically take one stored todo, or every completed stored todo, off its owner's list.",
+            "term": "Discard Todos"
+          },
+          {
+            "category": "How",
+            "definition": "Retrieve an owner's list exactly as last left — same todos, same wording, same completed states.",
+            "term": "Recall List"
+          },
+          {
+            "category": "Where",
+            "definition": "The set of todos belonging to one team member, kept in order of addition.",
+            "term": "Todo List"
+          },
+          {
+            "category": "Where",
+            "definition": "The place, held on the team's side rather than on any user's device, where every todo list lives so it survives closing the app or restarting a machine.",
+            "term": "Team-Held Todo Store"
+          }
+        ]
+      },
+      "status": 2
+    },
+    "4": {
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {
+            "essenceRationale": "Keeping a list true to its owner's intentions is what every user of every surface buys, and it is the whole of the reference todo behaviour on its write side: add, retitle, remove, toggle, toggle all and clear completed are permutations of one abstraction, a change to a member's list that must be allowed, reconciled, kept durably and seen everywhere. It survives any change of host, agent protocol, store or access policy (those are the seams it crosses), and doing it identically and losslessly across browser, hosted tool and agents is what distinguishes this from a browser-only toy.",
+            "rejectionReason": "",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "request-change"
+                  },
+                  {
+                    "from": "request-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "check-access"
+                  },
+                  {
+                    "from": "check-access",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "access-allowed"
+                  },
+                  {
+                    "from": "access-allowed",
+                    "guard": "[allowed]",
+                    "kind": "guardedFlow",
+                    "to": "reconcile-change"
+                  },
+                  {
+                    "from": "access-allowed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "tell-refused"
+                  },
+                  {
+                    "from": "reconcile-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "change-current"
+                  },
+                  {
+                    "from": "change-current",
+                    "guard": "[consistent]",
+                    "kind": "guardedFlow",
+                    "to": "apply-change"
+                  },
+                  {
+                    "from": "change-current",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "tell-stale"
+                  },
+                  {
+                    "from": "apply-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "propagate-change"
+                  },
+                  {
+                    "from": "propagate-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-changed"
+                  },
+                  {
+                    "from": "tell-changed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "reconcile-merge"
+                  },
+                  {
+                    "from": "tell-stale",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "reconcile-merge"
+                  },
+                  {
+                    "from": "reconcile-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "access-merge"
+                  },
+                  {
+                    "from": "tell-refused",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "access-merge"
+                  },
+                  {
+                    "from": "access-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "request-change",
+                    "kind": "action",
+                    "label": "Team Member asks, from the browser or a hosted tool, to change their list (add, retitle, remove, toggle, toggle all, or clear completed)",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "check-access",
+                    "kind": "action",
+                    "label": "Check that the caller may change this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "access-allowed",
+                    "kind": "decision",
+                    "label": "Allowed to change this list?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-refused",
+                    "kind": "sendSignal",
+                    "label": "Team Member is told the change was refused because the list is not theirs to change",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "reconcile-change",
+                    "kind": "action",
+                    "label": "Reconcile the change against the list's current stored state and any overlapping change",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "change-current",
+                    "kind": "decision",
+                    "label": "Is the change still consistent with the list?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-stale",
+                    "kind": "sendSignal",
+                    "label": "Team Member is told the list changed underneath them and is shown its current state, with their change not applied",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "apply-change",
+                    "kind": "action",
+                    "label": "Apply the change under the list rules (Title Rule, Aggregate Toggling) and store it atomically in the team-held store, recounting Items Left",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "propagate-change",
+                    "kind": "action",
+                    "label": "Propagate the change to every other surface open on this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-changed",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the changed list and the new Items Left",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "reconcile-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "access-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "core",
+              "id": "change-the-list",
+              "name": "Change the List",
+              "trigger": "clientAction",
+              "variationOf": null
+            }
+          },
+          {
+            "essenceRationale": "Seeing at a glance what is left, in the view one prefers, exactly as it was left on the last visit, is the read side every customer of the list shares: filtering, the Items Left counter, returning after a restart and opening the list in a hosted tool or through an agent are all permutations of recalling a member's list under a View. It is nearly immutable (the reference fixes three Views and a true count), and the guarantee that the list is the same list on every visit and every surface is what the team-held store, rather than the device, makes differentiating.",
+            "rejectionReason": "",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "open-list"
+                  },
+                  {
+                    "from": "open-list",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "check-access"
+                  },
+                  {
+                    "from": "check-access",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "access-allowed"
+                  },
+                  {
+                    "from": "access-allowed",
+                    "guard": "[allowed]",
+                    "kind": "guardedFlow",
+                    "to": "recall-view"
+                  },
+                  {
+                    "from": "access-allowed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "tell-refused"
+                  },
+                  {
+                    "from": "recall-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "show-list"
+                  },
+                  {
+                    "from": "show-list",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "access-merge"
+                  },
+                  {
+                    "from": "tell-refused",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "access-merge"
+                  },
+                  {
+                    "from": "access-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "open-list",
+                    "kind": "action",
+                    "label": "Team Member opens their list, from the browser or a hosted tool, under a chosen View",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "check-access",
+                    "kind": "action",
+                    "label": "Check that the caller may see this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "access-allowed",
+                    "kind": "decision",
+                    "label": "Allowed to see this list?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-refused",
+                    "kind": "sendSignal",
+                    "label": "Team Member is told the list is not theirs to see",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "recall-view",
+                    "kind": "action",
+                    "label": "Recall the list exactly as last left from the team-held store, selecting the chosen View's todos and counting Items Left over the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "show-list",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the chosen View, marked as current, with the true Items Left",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "access-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "core",
+              "id": "review-the-list",
+              "name": "Review the List",
+              "trigger": "clientAction",
+              "variationOf": null
+            }
+          },
+          {
+            "rejectionReason": "A permutation of changing the list: the change is a new todo, with the Title Rule's blank-wording branch.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "submit-wording"
+                  },
+                  {
+                    "from": "submit-wording",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "wording-blank"
+                  },
+                  {
+                    "from": "wording-blank",
+                    "guard": "[blank]",
+                    "kind": "guardedFlow",
+                    "to": "tell-nothing-added"
+                  },
+                  {
+                    "from": "wording-blank",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "record-todo"
+                  },
+                  {
+                    "from": "record-todo",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "propagate-add"
+                  },
+                  {
+                    "from": "propagate-add",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-added"
+                  },
+                  {
+                    "from": "tell-added",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "outcome-merge"
+                  },
+                  {
+                    "from": "tell-nothing-added",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "outcome-merge"
+                  },
+                  {
+                    "from": "outcome-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "submit-wording",
+                    "kind": "action",
+                    "label": "Team Member submits the wording of a new todo",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "wording-blank",
+                    "kind": "decision",
+                    "label": "Is the wording blank?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-nothing-added",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees that nothing was added to the list",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "record-todo",
+                    "kind": "action",
+                    "label": "Record the new todo, active, at the end of the member's stored list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "propagate-add",
+                    "kind": "action",
+                    "label": "Propagate the new todo to every other surface open on this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-added",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the new todo at the end of the list, the entry cleared, and Items Left one higher",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "outcome-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "add-a-todo",
+              "name": "Add a Todo",
+              "trigger": "clientAction",
+              "variationOf": "change-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of changing the list: the change is new wording, with a cancel branch and the Title Rule's blank-means-remove branch.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "edit-wording"
+                  },
+                  {
+                    "from": "edit-wording",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "edit-committed"
+                  },
+                  {
+                    "from": "edit-committed",
+                    "guard": "[committed]",
+                    "kind": "guardedFlow",
+                    "to": "wording-blank"
+                  },
+                  {
+                    "from": "edit-committed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "tell-restored"
+                  },
+                  {
+                    "from": "wording-blank",
+                    "guard": "[blank]",
+                    "kind": "guardedFlow",
+                    "to": "discard-blank"
+                  },
+                  {
+                    "from": "wording-blank",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "reword-todo"
+                  },
+                  {
+                    "from": "discard-blank",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-removed"
+                  },
+                  {
+                    "from": "tell-removed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "wording-merge"
+                  },
+                  {
+                    "from": "reword-todo",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-reworded"
+                  },
+                  {
+                    "from": "tell-reworded",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "wording-merge"
+                  },
+                  {
+                    "from": "wording-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "propagate-retitle"
+                  },
+                  {
+                    "from": "propagate-retitle",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "edit-merge"
+                  },
+                  {
+                    "from": "tell-restored",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "edit-merge"
+                  },
+                  {
+                    "from": "edit-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "edit-wording",
+                    "kind": "action",
+                    "label": "Team Member opens a todo's wording for editing and changes it",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "decidedBy": "team-member",
+                    "id": "edit-committed",
+                    "kind": "decision",
+                    "label": "Edit committed or cancelled?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-restored",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the original wording restored and nothing changed",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "wording-blank",
+                    "kind": "decision",
+                    "label": "Is the new wording blank?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "discard-blank",
+                    "kind": "action",
+                    "label": "Discard the todo from the stored list, per the Title Rule",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-removed",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the todo gone from the list",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "reword-todo",
+                    "kind": "action",
+                    "label": "Reword the stored todo in place",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-reworded",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the todo with its new wording",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "wording-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "propagate-retitle",
+                    "kind": "action",
+                    "label": "Propagate the retitle or removal to every other surface open on this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "edit-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "retitle-a-todo",
+              "name": "Retitle a Todo",
+              "trigger": "clientAction",
+              "variationOf": "change-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of changing the list: the change discards one todo.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "choose-remove"
+                  },
+                  {
+                    "from": "choose-remove",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "discard-todo"
+                  },
+                  {
+                    "from": "discard-todo",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "propagate-remove"
+                  },
+                  {
+                    "from": "propagate-remove",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-removed"
+                  },
+                  {
+                    "from": "tell-removed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "choose-remove",
+                    "kind": "action",
+                    "label": "Team Member removes one todo, whatever its state",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "discard-todo",
+                    "kind": "action",
+                    "label": "Discard that one todo from the stored list, leaving every other todo untouched",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "propagate-remove",
+                    "kind": "action",
+                    "label": "Propagate the removal to every other surface open on this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-removed",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the todo gone and Items Left updated",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "remove-a-todo",
+              "name": "Remove a Todo",
+              "trigger": "clientAction",
+              "variationOf": "change-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of changing the list: the change flips one todo's completed state.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "choose-toggle"
+                  },
+                  {
+                    "from": "choose-toggle",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "mark-one"
+                  },
+                  {
+                    "from": "mark-one",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "propagate-toggle"
+                  },
+                  {
+                    "from": "propagate-toggle",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-toggled"
+                  },
+                  {
+                    "from": "tell-toggled",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "choose-toggle",
+                    "kind": "action",
+                    "label": "Team Member marks one todo completed, or marks a completed todo active again",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "mark-one",
+                    "kind": "action",
+                    "label": "Mark that one stored todo completed or active, leaving every other todo untouched",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "propagate-toggle",
+                    "kind": "action",
+                    "label": "Propagate the toggle to every other surface open on this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-toggled",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the todo's new completed state and Items Left updated",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "toggle-a-todo",
+              "name": "Toggle a Todo",
+              "trigger": "clientAction",
+              "variationOf": "change-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of changing the list: the change marks every todo at once, its direction decided by Aggregate Toggling.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "choose-toggle-all"
+                  },
+                  {
+                    "from": "choose-toggle-all",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "all-completed"
+                  },
+                  {
+                    "from": "all-completed",
+                    "guard": "[every todo completed]",
+                    "kind": "guardedFlow",
+                    "to": "reopen-all"
+                  },
+                  {
+                    "from": "all-completed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "complete-all"
+                  },
+                  {
+                    "from": "reopen-all",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-reopened"
+                  },
+                  {
+                    "from": "tell-reopened",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "toggle-merge"
+                  },
+                  {
+                    "from": "complete-all",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-completed"
+                  },
+                  {
+                    "from": "tell-completed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "toggle-merge"
+                  },
+                  {
+                    "from": "toggle-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "propagate-toggle-all"
+                  },
+                  {
+                    "from": "propagate-toggle-all",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "choose-toggle-all",
+                    "kind": "action",
+                    "label": "Team Member toggles every todo at once",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "all-completed",
+                    "kind": "decision",
+                    "label": "Is every todo already completed?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "reopen-all",
+                    "kind": "action",
+                    "label": "Mark every stored todo on the list active",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-reopened",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees every todo active and Items Left equal to the list's size",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "complete-all",
+                    "kind": "action",
+                    "label": "Mark every stored todo on the list completed",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-completed",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees every todo completed and Items Left at zero",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "toggle-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "propagate-toggle-all",
+                    "kind": "action",
+                    "label": "Propagate the aggregate toggle to every other surface open on this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "toggle-all",
+              "name": "Toggle All",
+              "trigger": "clientAction",
+              "variationOf": "change-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of changing the list: the change discards every completed todo at once.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "choose-clear"
+                  },
+                  {
+                    "from": "choose-clear",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "any-completed"
+                  },
+                  {
+                    "from": "any-completed",
+                    "guard": "[some completed]",
+                    "kind": "guardedFlow",
+                    "to": "discard-completed"
+                  },
+                  {
+                    "from": "any-completed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "tell-nothing-cleared"
+                  },
+                  {
+                    "from": "discard-completed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "propagate-clear"
+                  },
+                  {
+                    "from": "propagate-clear",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-cleared"
+                  },
+                  {
+                    "from": "tell-cleared",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "clear-merge"
+                  },
+                  {
+                    "from": "tell-nothing-cleared",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "clear-merge"
+                  },
+                  {
+                    "from": "clear-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "choose-clear",
+                    "kind": "action",
+                    "label": "Team Member clears away every completed todo",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "any-completed",
+                    "kind": "decision",
+                    "label": "Is any todo completed?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-nothing-cleared",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the list unchanged, with nothing to clear",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "discard-completed",
+                    "kind": "action",
+                    "label": "Discard every completed todo from the stored list, leaving active todos untouched",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "propagate-clear",
+                    "kind": "action",
+                    "label": "Propagate the clearing to every other surface open on this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-cleared",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees only active todos left and Items Left unchanged",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "clear-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "clear-completed",
+              "name": "Clear Completed",
+              "trigger": "clientAction",
+              "variationOf": "change-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of changing the list: the same change requested by a member's agent through a machine protocol under delegated access.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "agent-requests-change"
+                  },
+                  {
+                    "from": "agent-requests-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "check-delegation"
+                  },
+                  {
+                    "from": "check-delegation",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "delegation-allowed"
+                  },
+                  {
+                    "from": "delegation-allowed",
+                    "guard": "[allowed]",
+                    "kind": "guardedFlow",
+                    "to": "reconcile-change"
+                  },
+                  {
+                    "from": "delegation-allowed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "tell-agent-refused"
+                  },
+                  {
+                    "from": "reconcile-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "change-current"
+                  },
+                  {
+                    "from": "change-current",
+                    "guard": "[consistent]",
+                    "kind": "guardedFlow",
+                    "to": "apply-change"
+                  },
+                  {
+                    "from": "change-current",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "tell-agent-stale"
+                  },
+                  {
+                    "from": "apply-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "propagate-change"
+                  },
+                  {
+                    "from": "propagate-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "tell-agent-applied"
+                  },
+                  {
+                    "from": "tell-agent-applied",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "reconcile-merge"
+                  },
+                  {
+                    "from": "tell-agent-stale",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "reconcile-merge"
+                  },
+                  {
+                    "from": "reconcile-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "delegation-merge"
+                  },
+                  {
+                    "from": "tell-agent-refused",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "delegation-merge"
+                  },
+                  {
+                    "from": "delegation-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "agent-requests-change",
+                    "kind": "action",
+                    "label": "Team Agent asks, through the web API or MCP tools, to change a member's list on that member's behalf",
+                    "linkedActorId": "team-agent",
+                    "roleName": "Team Agent"
+                  },
+                  {
+                    "id": "check-delegation",
+                    "kind": "action",
+                    "label": "Check that the agent may change this member's list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "delegation-allowed",
+                    "kind": "decision",
+                    "label": "Agent allowed to change this list?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-agent-refused",
+                    "kind": "sendSignal",
+                    "label": "Team Agent is told the change was refused as outside its delegation",
+                    "linkedActorId": "team-agent",
+                    "roleName": "Team Agent"
+                  },
+                  {
+                    "id": "reconcile-change",
+                    "kind": "action",
+                    "label": "Reconcile the change against the list's current stored state and any overlapping change by the member",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "change-current",
+                    "kind": "decision",
+                    "label": "Is the change still consistent with the list?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-agent-stale",
+                    "kind": "sendSignal",
+                    "label": "Team Agent is told the list changed underneath it and is given its current state, with its change not applied",
+                    "linkedActorId": "team-agent",
+                    "roleName": "Team Agent"
+                  },
+                  {
+                    "id": "apply-change",
+                    "kind": "action",
+                    "label": "Apply the change under the list rules and store it atomically in the team-held store",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "propagate-change",
+                    "kind": "action",
+                    "label": "Propagate the change to every surface the member has open on this list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-agent-applied",
+                    "kind": "sendSignal",
+                    "label": "Team Agent is told the change was applied and given the new Items Left",
+                    "linkedActorId": "team-agent",
+                    "roleName": "Team Agent"
+                  },
+                  {
+                    "id": "reconcile-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "delegation-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-agent",
+                  "role": "Team Agent"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "agent-changes-a-member-s-list",
+              "name": "Agent Changes a Member's List",
+              "trigger": "clientAction",
+              "variationOf": "change-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of reviewing the list: the same recall under a different View, changing no todo.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "choose-view"
+                  },
+                  {
+                    "from": "choose-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "recall-view"
+                  },
+                  {
+                    "from": "recall-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "show-view"
+                  },
+                  {
+                    "from": "show-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "choose-view",
+                    "kind": "action",
+                    "label": "Team Member switches to All, Active or Completed",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "recall-view",
+                    "kind": "action",
+                    "label": "Recall the stored todos that belong in the chosen View, with Items Left over the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "show-view",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees only that View's todos, the View marked as current, and the unchanged Items Left",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "switch-the-view",
+              "name": "Switch the View",
+              "trigger": "clientAction",
+              "variationOf": "review-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of reviewing the list: the first review after a closed tab or restarted machine, served from the team-held store.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "come-back"
+                  },
+                  {
+                    "from": "come-back",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "recall-list"
+                  },
+                  {
+                    "from": "recall-list",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "show-recalled"
+                  },
+                  {
+                    "from": "show-recalled",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "come-back",
+                    "kind": "action",
+                    "label": "Team Member comes back after closing the app or restarting their machine",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "recall-list",
+                    "kind": "action",
+                    "label": "Recall the member's list exactly as last left from the team-held store",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "show-recalled",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the same todos, wording and completed states as before, with Items Left",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "return-to-the-list",
+              "name": "Return to the List",
+              "trigger": "clientAction",
+              "variationOf": "review-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of reviewing the list: the same review delivered through a different human host.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "open-in-host"
+                  },
+                  {
+                    "from": "open-in-host",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "recall-list"
+                  },
+                  {
+                    "from": "recall-list",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "show-embedded"
+                  },
+                  {
+                    "from": "show-embedded",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "open-in-host",
+                    "kind": "action",
+                    "label": "Team Member opens their list embedded inside one of the team's hosted tools",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "recall-list",
+                    "kind": "action",
+                    "label": "Recall the member's list from the team-held store under the chosen View",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "show-embedded",
+                    "kind": "sendSignal",
+                    "label": "Team Member sees the same list, View and Items Left inside the hosted tool as in the browser",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "review-the-list-in-a-hosted-tool",
+              "name": "Review the List in a Hosted Tool",
+              "trigger": "clientAction",
+              "variationOf": "review-the-list"
+            }
+          },
+          {
+            "rejectionReason": "A permutation of reviewing the list: the same recall requested by a member's agent through a machine protocol under delegated access.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "agent-asks-list"
+                  },
+                  {
+                    "from": "agent-asks-list",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "check-delegation"
+                  },
+                  {
+                    "from": "check-delegation",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "delegation-allowed"
+                  },
+                  {
+                    "from": "delegation-allowed",
+                    "guard": "[allowed]",
+                    "kind": "guardedFlow",
+                    "to": "recall-view"
+                  },
+                  {
+                    "from": "delegation-allowed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "tell-agent-refused"
+                  },
+                  {
+                    "from": "recall-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "give-agent-list"
+                  },
+                  {
+                    "from": "give-agent-list",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "access-merge"
+                  },
+                  {
+                    "from": "tell-agent-refused",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "access-merge"
+                  },
+                  {
+                    "from": "access-merge",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "agent-asks-list",
+                    "kind": "action",
+                    "label": "Team Agent asks, through the web API or MCP tools, for a member's list under a View",
+                    "linkedActorId": "team-agent",
+                    "roleName": "Team Agent"
+                  },
+                  {
+                    "id": "check-delegation",
+                    "kind": "action",
+                    "label": "Check that the agent may see this member's list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "delegation-allowed",
+                    "kind": "decision",
+                    "label": "Agent allowed to see this list?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "tell-agent-refused",
+                    "kind": "sendSignal",
+                    "label": "Team Agent is told the list is outside its delegation",
+                    "linkedActorId": "team-agent",
+                    "roleName": "Team Agent"
+                  },
+                  {
+                    "id": "recall-view",
+                    "kind": "action",
+                    "label": "Recall the list from the team-held store, selecting the View's todos and counting Items Left over the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "give-agent-list",
+                    "kind": "sendSignal",
+                    "label": "Team Agent receives the View's todos and the true Items Left",
+                    "linkedActorId": "team-agent",
+                    "roleName": "Team Agent"
+                  },
+                  {
+                    "id": "access-merge",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-agent",
+                  "role": "Team Agent"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "agent-reviews-a-member-s-list",
+              "name": "Agent Reviews a Member's List",
+              "trigger": "clientAction",
+              "variationOf": "review-the-list"
+            }
+          }
+        ]
+      },
+      "status": 2
+    },
+    "5": {
+      "kind": 5,
+      "model": {
+        "components": [
+          {
+            "atomicBusinessVerbs": [],
+            "contractKey": "webApp",
+            "encapsulates": "Human-host volatility: the browser host a team member works their list in.",
+            "encapsulatesVolatilities": [
+              "Human-host volatility"
+            ],
+            "id": "web-app",
+            "kind": "client",
+            "layer": "client",
+            "name": "TodoWebApp",
+            "surface": "web"
+          },
+          {
+            "atomicBusinessVerbs": [],
+            "contractKey": "hostedToolApp",
+            "encapsulates": "Human-host volatility: the team's hosted tools that embed the list through the MCP Apps contract.",
+            "encapsulatesVolatilities": [
+              "Human-host volatility"
+            ],
+            "id": "hosted-tool-app",
+            "kind": "client",
+            "layer": "client",
+            "name": "TodoHostedToolApp",
+            "surface": "mcpApp"
+          },
+          {
+            "atomicBusinessVerbs": [],
+            "contractKey": "todoApi",
+            "encapsulates": "Agent-access-protocol volatility: the ordinary web API agents call.",
+            "encapsulatesVolatilities": [
+              "Agent-access-protocol volatility"
+            ],
+            "id": "todo-api",
+            "kind": "client",
+            "layer": "client",
+            "name": "TodoApi",
+            "surface": "rest"
+          },
+          {
+            "atomicBusinessVerbs": [],
+            "contractKey": "todoMcpTools",
+            "encapsulates": "Agent-access-protocol volatility: the MCP tools agents call.",
+            "encapsulatesVolatilities": [
+              "Agent-access-protocol volatility"
+            ],
+            "id": "todo-mcp-tools",
+            "kind": "client",
+            "layer": "client",
+            "name": "TodoMcpTools",
+            "surface": "mcpTools"
+          },
+          {
+            "atomicBusinessVerbs": [],
+            "contractKey": "todoListManager",
+            "encapsulates": "Change-propagation volatility and the list-change workflow: one realization per operation for every surface and caller (member or agent) — check access, recall and reconcile, store atomically, then decide when and what change notice to announce. The per-surface delivery mechanism sits at each Client's subscribe(ListChanged) and the MessageBus, refined in operational concepts.",
+            "encapsulatesVolatilities": [
+              "Change-propagation volatility"
+            ],
+            "id": "todo-list-manager",
+            "kind": "manager",
+            "layer": "manager",
+            "name": "TodoListManager"
+          },
+          {
+            "atomicBusinessVerbs": [],
+            "contractKey": "permittingEngine",
+            "encapsulates": "List-access volatility: decides whether a principal (member or delegated agent) may see or change a list.",
+            "encapsulatesVolatilities": [
+              "List-access volatility"
+            ],
+            "id": "permitting-engine",
+            "kind": "engine",
+            "layer": "engine",
+            "name": "PermittingEngine"
+          },
+          {
+            "atomicBusinessVerbs": [],
+            "contractKey": "reconcilingEngine",
+            "encapsulates": "Concurrent-change reconciliation volatility: settles a change against the list's current state and overlapping changes.",
+            "encapsulatesVolatilities": [
+              "Concurrent-change reconciliation volatility"
+            ],
+            "id": "reconciling-engine",
+            "kind": "engine",
+            "layer": "engine",
+            "name": "ReconcilingEngine"
+          },
+          {
+            "atomicBusinessVerbs": [
+              "RecordTodo",
+              "RewordTodo",
+              "MarkTodoCompletion",
+              "MarkAllCompletion",
+              "DiscardTodo",
+              "DiscardCompleted",
+              "RecallList"
+            ],
+            "contractKey": "todoListAccess",
+            "encapsulates": "Todo-storage volatility: atomic list verbs over the team-held store.",
+            "encapsulatesVolatilities": [
+              "Todo-storage volatility"
+            ],
+            "id": "todo-list-access",
+            "kind": "resourceAccess",
+            "layer": "resourceAccess",
+            "name": "TodoListAccess"
+          },
+          {
+            "atomicBusinessVerbs": [],
+            "encapsulates": "",
+            "id": "todo-store",
+            "kind": "resource",
+            "layer": "resource",
+            "name": "TodoStore"
+          },
+          {
+            "atomicBusinessVerbs": [],
+            "contractKey": "messageBus",
+            "encapsulates": "",
+            "id": "message-bus",
+            "kind": "utility",
+            "layer": "utility",
+            "name": "MessageBus"
+          }
+        ],
+        "dynamicViews": [
+          {
+            "key": "change-the-list",
+            "steps": [
+              {
+                "activityNodeId": "request-change",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted — performs one list change",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted — performs one list change",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted — one change to the caller's list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted — one change to the caller's list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "check-access",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, change) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "reconcile-change",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "ReconcileChange(change, currentList) → consistent | stale",
+                    "mode": "sync",
+                    "to": "reconciling-engine"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "apply-change",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecordTodo | RewordTodo | MarkTodoCompletion | MarkAllCompletion | DiscardTodo | DiscardCompleted — stores the reconciled change atomically and returns the updated list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "propagate-change",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "publish(ListChanged(owner)) — announces the change",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Change the List",
+            "useCaseId": "change-the-list"
+          },
+          {
+            "key": "review-the-list",
+            "steps": [
+              {
+                "activityNodeId": "open-list",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ListTodos — opens the list under a chosen View",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ListTodos — opens the list under a chosen View",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "ListTodos(view) → the View's todos and Items Left",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "ListTodos(view) → the View's todos and Items Left",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "check-access",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, review) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "recall-view",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "alt": "s3",
+                    "from": "web-app",
+                    "label": "subscribe(ListChanged(owner)) → change notices for this list",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  },
+                  {
+                    "alt": "s3",
+                    "from": "hosted-tool-app",
+                    "label": "subscribe(ListChanged(owner)) → change notices for this list",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Review the List",
+            "useCaseId": "review-the-list"
+          },
+          {
+            "key": "add-a-todo",
+            "steps": [
+              {
+                "activityNodeId": "submit-wording",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "AddTodo — submits a new todo's wording",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "AddTodo — submits a new todo's wording",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "AddTodo(wording) → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "AddTodo(wording) → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "record-todo",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, change) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "ReconcileChange(change, currentList) → consistent | stale",
+                    "mode": "sync",
+                    "to": "reconciling-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecordTodo(owner, wording) → the list with the new active todo at its end",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "propagate-add",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "publish(ListChanged(owner)) — announces the added todo",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Add a Todo",
+            "useCaseId": "add-a-todo"
+          },
+          {
+            "key": "retitle-a-todo",
+            "steps": [
+              {
+                "activityNodeId": "edit-wording",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "RetitleTodo — opens one todo's wording for editing and changes it",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "RetitleTodo — opens one todo's wording for editing and changes it",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "edit-committed",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "RetitleTodo — commits the edit, or cancels it and keeps the original wording",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "RetitleTodo — commits the edit, or cancels it and keeps the original wording",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "wording-blank",
+                "calls": [
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "RetitleTodo(todoId, wording) → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "RetitleTodo(todoId, wording) → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, change) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "ReconcileChange(change, currentList) → consistent | stale",
+                    "mode": "sync",
+                    "to": "reconciling-engine"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "discard-blank",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "DiscardTodo(owner, todoId) → the list without that todo",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "reword-todo",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RewordTodo(owner, todoId, wording) → the list with the new wording",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "propagate-retitle",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "publish(ListChanged(owner)) — announces the retitle or removal",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Retitle a Todo",
+            "useCaseId": "retitle-a-todo"
+          },
+          {
+            "key": "remove-a-todo",
+            "steps": [
+              {
+                "activityNodeId": "choose-remove",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "RemoveTodo — removes one todo",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "RemoveTodo — removes one todo",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "RemoveTodo(todoId) → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "RemoveTodo(todoId) → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "discard-todo",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, change) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "ReconcileChange(change, currentList) → consistent | stale",
+                    "mode": "sync",
+                    "to": "reconciling-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "DiscardTodo(owner, todoId) → the list without that todo",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "propagate-remove",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "publish(ListChanged(owner)) — announces the removal",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Remove a Todo",
+            "useCaseId": "remove-a-todo"
+          },
+          {
+            "key": "toggle-a-todo",
+            "steps": [
+              {
+                "activityNodeId": "choose-toggle",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ToggleTodo — flips one todo's completed state",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ToggleTodo — flips one todo's completed state",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "ToggleTodo(todoId) → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "ToggleTodo(todoId) → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "mark-one",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, change) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "ReconcileChange(change, currentList) → consistent | stale",
+                    "mode": "sync",
+                    "to": "reconciling-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "MarkTodoCompletion(owner, todoId, completed) → the list with that todo's new state",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "propagate-toggle",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "publish(ListChanged(owner)) — announces the toggle",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Toggle a Todo",
+            "useCaseId": "toggle-a-todo"
+          },
+          {
+            "key": "toggle-all",
+            "steps": [
+              {
+                "activityNodeId": "choose-toggle-all",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ToggleAll — toggles every todo at once",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ToggleAll — toggles every todo at once",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "ToggleAll() → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "ToggleAll() → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "all-completed",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, change) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "ReconcileChange(change, currentList) → consistent | stale",
+                    "mode": "sync",
+                    "to": "reconciling-engine"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "reopen-all",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "MarkAllCompletion(owner, completed=false) → the list with every todo active",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "complete-all",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "MarkAllCompletion(owner, completed=true) → the list with every todo completed",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "propagate-toggle-all",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "publish(ListChanged(owner)) — announces the aggregate toggle",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Toggle All",
+            "useCaseId": "toggle-all"
+          },
+          {
+            "key": "clear-completed",
+            "steps": [
+              {
+                "activityNodeId": "choose-clear",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ClearCompleted — clears every completed todo",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ClearCompleted — clears every completed todo",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "ClearCompleted() → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "ClearCompleted() → updated list",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "any-completed",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, change) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "ReconcileChange(change, currentList) → consistent | stale",
+                    "mode": "sync",
+                    "to": "reconciling-engine"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "discard-completed",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "DiscardCompleted(owner) → the list with only active todos",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "propagate-clear",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "publish(ListChanged(owner)) — announces the clearing",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Clear Completed",
+            "useCaseId": "clear-completed"
+          },
+          {
+            "key": "agent-changes-a-member-s-list",
+            "steps": [
+              {
+                "activityNodeId": "agent-requests-change",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-agent",
+                    "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted — asks for one change to a member's list",
+                    "mode": "sync",
+                    "to": "todo-api"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-agent",
+                    "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted — asks for one change to a member's list",
+                    "mode": "sync",
+                    "to": "todo-mcp-tools"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "todo-api",
+                    "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted — one change to a member's list on their behalf",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "todo-mcp-tools",
+                    "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted — one change to a member's list on their behalf",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "check-delegation",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, change on behalf of the member) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "reconcile-change",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "ReconcileChange(change, currentList) → consistent | stale",
+                    "mode": "sync",
+                    "to": "reconciling-engine"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "apply-change",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecordTodo | RewordTodo | MarkTodoCompletion | MarkAllCompletion | DiscardTodo | DiscardCompleted — stores the reconciled change atomically and returns the updated list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "writes the change to the member's stored list atomically",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "propagate-change",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "publish(ListChanged(owner)) — announces the agent's change",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Agent Changes a Member's List",
+            "useCaseId": "agent-changes-a-member-s-list"
+          },
+          {
+            "key": "switch-the-view",
+            "steps": [
+              {
+                "activityNodeId": "choose-view",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ListTodos — switches to All, Active or Completed",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ListTodos — switches to All, Active or Completed",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "ListTodos(view) → the View's todos and Items Left",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "ListTodos(view) → the View's todos and Items Left",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "recall-view",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, review) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Switch the View",
+            "useCaseId": "switch-the-view"
+          },
+          {
+            "key": "return-to-the-list",
+            "steps": [
+              {
+                "activityNodeId": "come-back",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ListTodos — reopens the list after closing the app or restarting",
+                    "mode": "sync",
+                    "to": "web-app"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ListTodos — reopens the list after closing the app or restarting",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-app",
+                    "label": "ListTodos(view) → the View's todos and Items Left",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "ListTodos(view) → the View's todos and Items Left",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "recall-list",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, review) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "alt": "s3",
+                    "from": "web-app",
+                    "label": "subscribe(ListChanged(owner)) → change notices for this list",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  },
+                  {
+                    "alt": "s3",
+                    "from": "hosted-tool-app",
+                    "label": "subscribe(ListChanged(owner)) → change notices for this list",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Return to the List",
+            "useCaseId": "return-to-the-list"
+          },
+          {
+            "key": "review-the-list-in-a-hosted-tool",
+            "steps": [
+              {
+                "activityNodeId": "open-in-host",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ListTodos — opens the list embedded in a hosted tool",
+                    "mode": "sync",
+                    "to": "hosted-tool-app"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "hosted-tool-app",
+                    "label": "ListTodos(view) → the View's todos and Items Left",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "recall-list",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, review) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  },
+                  {
+                    "from": "hosted-tool-app",
+                    "label": "subscribe(ListChanged(owner)) → change notices for this list",
+                    "mode": "sync",
+                    "to": "message-bus"
+                  }
+                ]
+              }
+            ],
+            "title": "Review the List in a Hosted Tool",
+            "useCaseId": "review-the-list-in-a-hosted-tool"
+          },
+          {
+            "key": "agent-reviews-a-member-s-list",
+            "steps": [
+              {
+                "activityNodeId": "agent-asks-list",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-agent",
+                    "label": "ListTodos — asks for a member's list under a View",
+                    "mode": "sync",
+                    "to": "todo-api"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-agent",
+                    "label": "ListTodos — asks for a member's list under a View",
+                    "mode": "sync",
+                    "to": "todo-mcp-tools"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "todo-api",
+                    "label": "ListTodos(view) → the View's todos and Items Left",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "todo-mcp-tools",
+                    "label": "ListTodos(view) → the View's todos and Items Left",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "check-delegation",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "EvaluateAccess(principal, owner, review on behalf of the member) → allowed | refused",
+                    "mode": "sync",
+                    "to": "permitting-engine"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "recall-view",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "RecallList(owner) → todos in order of addition, with completed states",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "reads the member's stored list",
+                    "mode": "sync",
+                    "to": "todo-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Agent Reviews a Member's List",
+            "useCaseId": "agent-reviews-a-member-s-list"
+          }
+        ],
+        "relationships": [
+          {
+            "from": "web-app",
+            "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted | ListTodos",
+            "mode": "sync",
+            "to": "todo-list-manager"
+          },
+          {
+            "from": "hosted-tool-app",
+            "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted | ListTodos",
+            "mode": "sync",
+            "to": "todo-list-manager"
+          },
+          {
+            "from": "todo-api",
+            "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted | ListTodos",
+            "mode": "sync",
+            "to": "todo-list-manager"
+          },
+          {
+            "from": "todo-mcp-tools",
+            "label": "AddTodo | RetitleTodo | RemoveTodo | ToggleTodo | ToggleAll | ClearCompleted | ListTodos",
+            "mode": "sync",
+            "to": "todo-list-manager"
+          },
+          {
+            "from": "web-app",
+            "label": "subscribe(ListChanged)",
+            "mode": "sync",
+            "to": "message-bus"
+          },
+          {
+            "from": "hosted-tool-app",
+            "label": "subscribe(ListChanged)",
+            "mode": "sync",
+            "to": "message-bus"
+          },
+          {
+            "from": "todo-list-manager",
+            "label": "EvaluateAccess(principal, owner, intent) → allowed | refused",
+            "mode": "sync",
+            "to": "permitting-engine"
+          },
+          {
+            "from": "todo-list-manager",
+            "label": "ReconcileChange(change, currentList) → consistent | stale",
+            "mode": "sync",
+            "to": "reconciling-engine"
+          },
+          {
+            "from": "todo-list-manager",
+            "label": "RecordTodo | RewordTodo | MarkTodoCompletion | MarkAllCompletion | DiscardTodo | DiscardCompleted | RecallList",
+            "mode": "sync",
+            "to": "todo-list-access"
+          },
+          {
+            "from": "todo-list-manager",
+            "label": "publish(ListChanged)",
+            "mode": "sync",
+            "to": "message-bus"
+          },
+          {
+            "from": "todo-list-access",
+            "label": "keeps and recalls each member's list atomically",
+            "mode": "sync",
+            "to": "todo-store"
+          }
+        ]
+      },
+      "status": 2
+    }
+  }
+}

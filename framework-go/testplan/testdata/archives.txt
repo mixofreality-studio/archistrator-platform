@@ -1,0 +1,15 @@
+# test-plan baseline archives: <ledger id> <runId> [halt]
+# RunIds resolved from archistrator-bench analysis/todomvc/ledger.jsonl by id. "halt" marks the six runs
+# whose trimmed, stripped project is committed as testdata/halts/run0NN.json (-trim).
+RUN-033 run-20261127T070402Z-30c6f435
+RUN-034 run-20261128T032323Z-918e2755
+RUN-035 run-20261128T223006Z-b5ba1b6f
+RUN-036 run-20261129T065041Z-b66dd87f
+RUN-037 run-20261129T131109Z-e93e8786
+RUN-038 run-20261129T191346Z-1067e64d
+RUN-039 run-20261201T052941Z-43538470 halt
+RUN-040 run-20261201T112122Z-2760ce3b halt
+RUN-041 run-20261202T074641Z-65af9d45 halt
+RUN-042 run-20261202T204454Z-54b780f8 halt
+RUN-043 run-20261203T000445Z-a84b4b30 halt
+RUN-044 run-20261203T014028Z-aae8dfc6 halt

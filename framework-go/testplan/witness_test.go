@@ -949,3 +949,23 @@ func TestValidateSchema_Rejects(t *testing.T) {
 		}
 	}
 }
+
+// TestBaseline_HaltFixturesLoad: the six committed halt fixtures (RUN-039..044, trimmed and stripped by
+// cmd/testplan-baseline) decode under the strict codec and every contract's obligations derive.
+func TestBaseline_HaltFixturesLoad(t *testing.T) {
+	contracts := 0
+	for _, n := range []string{"039", "040", "041", "042", "043", "044"} {
+		path := "testdata/halts/run" + n + ".json"
+		p := loadProjectFile(t, path)
+		// RUN-042 and RUN-043 halted before any service contract was committed: they must still decode.
+		contracts += len(p.ServiceContracts)
+		for _, key := range sortedKeys(p.ServiceContracts) {
+			if _, err := Obligations(p, key); err != nil {
+				t.Errorf("%s: Obligations(%s): %v", path, key, err)
+			}
+		}
+	}
+	if contracts == 0 {
+		t.Error("no halt fixture carries a service contract")
+	}
+}

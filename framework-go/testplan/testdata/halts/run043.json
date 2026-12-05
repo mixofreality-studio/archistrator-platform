@@ -1,0 +1,3193 @@
+{
+  "id": "todomvc-run-20261203T000445Z-a84b4b30",
+  "slots": {
+    "0": {
+      "kind": 0,
+      "model": {
+        "deliverySurfaces": [
+          {
+            "audience": "human",
+            "kind": "web",
+            "objective": 2,
+            "source": "a real frontend on top (an ordinary web app"
+          },
+          {
+            "audience": "human",
+            "kind": "mcpApp",
+            "objective": 5,
+            "source": "plus an MCP Apps surface so it can be embedded the same way our other MCP-hosted UIs are"
+          },
+          {
+            "audience": "machine",
+            "kind": "rest",
+            "objective": 5,
+            "source": "reachable both as an ordinary web API"
+          },
+          {
+            "audience": "machine",
+            "kind": "mcpTools",
+            "objective": 5,
+            "source": "and as an MCP surface, so our other agent tooling can drive it too"
+          }
+        ],
+        "mission": "Deliver the well-known todo experience exactly as people already expect it to behave, with every list kept durably on the team's own side rather than in the browser. Offer that one experience, with identical rules, wherever the team already works: in an everyday browser, inside the team's embedded-app hosts, and to its agents.",
+        "objectives": [
+          {
+            "number": 1,
+            "statement": "Let a team member capture a task, correct its wording, or drop it with as little effort as possible, so the list always reflects what they actually intend to do."
+          },
+          {
+            "number": 2,
+            "statement": "Let a team member see at a glance how much work remains and review their list as everything, only what is left, or only what is done."
+          },
+          {
+            "number": 3,
+            "statement": "Keep the list uncluttered by letting finished work be marked done, reversed when mistaken, and swept away in bulk once it no longer matters."
+          },
+          {
+            "number": 4,
+            "statement": "Ensure no one ever loses their tasks between visits, regardless of closing the app, restarting their machine, or restarts on the team's side."
+          },
+          {
+            "number": 5,
+            "statement": "Let the team's existing agent tooling and embedded-app hosts drive and present the same todo list people use, with no separate workflow to learn."
+          },
+          {
+            "number": 6,
+            "statement": "Be usable by a small team immediately, delivering the familiar todo experience people already know without training or onboarding."
+          }
+        ],
+        "vision": "A dependable todo list that lets a small team capture, track, and clear its everyday tasks."
+      },
+      "status": 2
+    },
+    "1": {
+      "kind": 1,
+      "model": {
+        "items": [
+          {
+            "category": "Who",
+            "definition": "A person on the small team who keeps a personal todo list and works through it day to day.",
+            "term": "Team Member"
+          },
+          {
+            "category": "Who",
+            "definition": "A piece of the team's existing automated tooling that reads and works a todo list on a team member's behalf, under the same rules a person follows.",
+            "term": "Agent"
+          },
+          {
+            "category": "Who",
+            "definition": "One of the team's existing host applications that presents the todo list to a team member inside its own workspace.",
+            "term": "Embedded-App Host"
+          },
+          {
+            "category": "Where",
+            "definition": "A single task on a todo list, consisting of its title and whether it is completed.",
+            "term": "Todo"
+          },
+          {
+            "category": "Where",
+            "definition": "The free-text wording of a todo that says what the task is; it is never blank.",
+            "term": "Title"
+          },
+          {
+            "category": "Where",
+            "definition": "A todo that has not yet been completed.",
+            "term": "Active Todo"
+          },
+          {
+            "category": "Where",
+            "definition": "A todo that has been marked done.",
+            "term": "Completed Todo"
+          },
+          {
+            "category": "Where",
+            "definition": "The ordered collection of todos belonging to one team member, kept durably on the team's side so it is the same on every visit.",
+            "term": "Todo List"
+          },
+          {
+            "category": "Where",
+            "definition": "One of three ways to look at a todo list: All (every todo), Active (only active todos), or Completed (only completed todos).",
+            "term": "View"
+          },
+          {
+            "category": "What",
+            "definition": "Add a new active todo with the given title to the end of a team member's todo list.",
+            "term": "Capture Todo"
+          },
+          {
+            "category": "What",
+            "definition": "Change the title of an existing todo in place, keeping its position and completed state.",
+            "term": "Reword Todo"
+          },
+          {
+            "category": "What",
+            "definition": "Take a single todo off the list without affecting any other todo, whatever its completed state.",
+            "term": "Drop Todo"
+          },
+          {
+            "category": "What",
+            "definition": "Mark a single active todo as done, leaving every other todo unchanged.",
+            "term": "Complete Todo"
+          },
+          {
+            "category": "What",
+            "definition": "Return a single completed todo to active, leaving every other todo unchanged.",
+            "term": "Reopen Todo"
+          },
+          {
+            "category": "What",
+            "definition": "In one action, mark every todo completed — or, when every todo is already completed, return every todo to active.",
+            "term": "Complete All / Reopen All"
+          },
+          {
+            "category": "What",
+            "definition": "In one action, take every completed todo off the list, leaving active todos untouched.",
+            "term": "Clear Completed"
+          },
+          {
+            "category": "What",
+            "definition": "Look at a todo list under a chosen view, with the current view clearly indicated, without changing any todo.",
+            "term": "Review List"
+          },
+          {
+            "category": "What",
+            "definition": "The live count of active todos on the whole list, regardless of the view being looked at.",
+            "term": "Items Left"
+          },
+          {
+            "category": "What",
+            "definition": "Find the same todos, with the same titles and completed states, on returning after closing the app, restarting a machine, or a restart on the team's side.",
+            "term": "Resume List"
+          },
+          {
+            "category": "How",
+            "definition": "The business activity of deciding whether a title is acceptable: one consisting of nothing but blank space is not a todo, so capturing it adds nothing and rewording a todo to it drops that todo instead.",
+            "term": "Title Acceptance"
+          },
+          {
+            "category": "How",
+            "definition": "The business activity that decides what Complete All / Reopen All does: reopen everything only when every todo is already completed, otherwise complete everything.",
+            "term": "Bulk Completion Decision"
+          },
+          {
+            "category": "How",
+            "definition": "The business activity of choosing which todos a view shows according to their completed state, never altering the todos themselves.",
+            "term": "View Selection"
+          },
+          {
+            "category": "How",
+            "definition": "The business activity of working out how many todos on the whole list are still active, independently of the current view.",
+            "term": "Active Counting"
+          },
+          {
+            "category": "How",
+            "definition": "Resource access: durably append a new todo to a team member's todo list.",
+            "term": "Record Todo"
+          },
+          {
+            "category": "How",
+            "definition": "Resource access: durably replace the title of one todo on the list.",
+            "term": "Retitle Todo"
+          },
+          {
+            "category": "How",
+            "definition": "Resource access: durably mark one or more todos as completed or as active.",
+            "term": "Set Completion"
+          },
+          {
+            "category": "How",
+            "definition": "Resource access: durably take one or more todos off the list.",
+            "term": "Discard Todos"
+          },
+          {
+            "category": "How",
+            "definition": "Resource access: retrieve a team member's todo list exactly as it was last kept.",
+            "term": "Recall Todo List"
+          }
+        ]
+      },
+      "status": 2
+    },
+    "4": {
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {
+            "essenceRationale": "Keeping a list that always says what its owner actually intends to do is what every caller of this system buys, whether they are a person in a browser, in an embedded host, or an agent. All of capture, reword, drop, complete/reopen, bulk completion and clear completed are the same act: a change applied to the kept list under the same title-acceptance and bulk-completion rules, then made durable on the team's side. That act does not change as surfaces, protocols or stores change, and it crosses the Storage volatility on every path. It is an abstraction that needs a new name ('tend'), not a feature.",
+            "rejectionReason": "",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "ask-change"
+                  },
+                  {
+                    "from": "ask-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "title-verdict"
+                  },
+                  {
+                    "from": "title-verdict",
+                    "guard": "[blank title on capture]",
+                    "kind": "guardedFlow",
+                    "to": "told-nothing-added"
+                  },
+                  {
+                    "from": "title-verdict",
+                    "guard": "[blank title on reword]",
+                    "kind": "guardedFlow",
+                    "to": "drop-blank-reword"
+                  },
+                  {
+                    "from": "title-verdict",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "apply-change"
+                  },
+                  {
+                    "from": "drop-blank-reword",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-todo-dropped"
+                  },
+                  {
+                    "from": "told-todo-dropped",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "list-changed"
+                  },
+                  {
+                    "from": "apply-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-change-applied"
+                  },
+                  {
+                    "from": "told-change-applied",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "list-changed"
+                  },
+                  {
+                    "from": "list-changed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-items-left"
+                  },
+                  {
+                    "from": "told-items-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "done"
+                  },
+                  {
+                    "from": "told-nothing-added",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "done"
+                  },
+                  {
+                    "from": "done",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "ask-change",
+                    "kind": "action",
+                    "label": "Team member asks for one change to their list: capture, reword, drop, complete or reopen a todo, complete all / reopen all, or clear completed",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "title-verdict",
+                    "kind": "decision",
+                    "label": "Is the title the change carries acceptable?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-nothing-added",
+                    "kind": "sendSignal",
+                    "label": "Team member is told nothing was added, because a blank title is not a todo",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "drop-blank-reword",
+                    "kind": "action",
+                    "label": "Durably drop the todo whose title was reworded to blank, instead of saving a blank title",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-todo-dropped",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the todo reworded to blank gone from their list",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "apply-change",
+                    "kind": "action",
+                    "label": "Durably apply the change to the kept list, deciding complete all versus reopen all from whether every todo is already completed",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-change-applied",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the change on their list",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "list-changed",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list (items left)",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-items-left",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the updated items-left count",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "done",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "core",
+              "id": "tend-the-todo-list",
+              "name": "Tend the Todo List",
+              "trigger": "clientAction",
+              "variationOf": null
+            }
+          },
+          {
+            "essenceRationale": "Knowing at a glance how much work is left, and finding the same list on every return, is the other half of what every customer buys. Filtering, the items-left count, resuming after a restart, and seeing the list inside an embedded host are all one act: recall the durably kept list and present a view of it under rules that are the same everywhere. That act stays stable while views, surfaces and stores vary. It crosses the Storage volatility (recall) and the Delivery-surface volatility (the same review wherever the team works). It is an abstraction over several customer-stated features, not one of them.",
+            "rejectionReason": "",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "open-view"
+                  },
+                  {
+                    "from": "open-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "select-view"
+                  },
+                  {
+                    "from": "select-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "view-has-todos"
+                  },
+                  {
+                    "from": "view-has-todos",
+                    "guard": "[view shows todos]",
+                    "kind": "guardedFlow",
+                    "to": "told-view-todos"
+                  },
+                  {
+                    "from": "view-has-todos",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "told-view-empty"
+                  },
+                  {
+                    "from": "told-view-todos",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "shown"
+                  },
+                  {
+                    "from": "told-view-empty",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "shown"
+                  },
+                  {
+                    "from": "shown",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "open-view",
+                    "kind": "action",
+                    "label": "Team member opens their list under a chosen view: All, Active, or Completed",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "select-view",
+                    "kind": "action",
+                    "label": "Recall the list as last kept and select the todos the chosen view shows, changing none of them",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list, regardless of the chosen view",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "view-has-todos",
+                    "kind": "decision",
+                    "label": "Does the chosen view show any todos?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-view-todos",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the view's todos, with the current view indicated and the items-left count",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "told-view-empty",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the chosen view is empty, with the current view indicated and the items-left count",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "shown",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "core",
+              "id": "review-the-todo-list",
+              "name": "Review the Todo List",
+              "trigger": "clientAction",
+              "variationOf": null
+            }
+          },
+          {
+            "rejectionReason": "Capture is one change Tend the Todo List applies, under its title-acceptance rule.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "enter-title"
+                  },
+                  {
+                    "from": "enter-title",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "title-blank"
+                  },
+                  {
+                    "from": "title-blank",
+                    "guard": "[blank]",
+                    "kind": "guardedFlow",
+                    "to": "told-nothing-added"
+                  },
+                  {
+                    "from": "title-blank",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "record-todo"
+                  },
+                  {
+                    "from": "record-todo",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-added"
+                  },
+                  {
+                    "from": "told-nothing-added",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "done"
+                  },
+                  {
+                    "from": "told-added",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "done"
+                  },
+                  {
+                    "from": "done",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "enter-title",
+                    "kind": "action",
+                    "label": "Team member types a new todo's title and submits it",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "title-blank",
+                    "kind": "decision",
+                    "label": "Is the title blank or whitespace only?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-nothing-added",
+                    "kind": "sendSignal",
+                    "label": "Team member is told nothing was added",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "record-todo",
+                    "kind": "action",
+                    "label": "Durably append a new active todo with that title to the end of the list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-added",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the new todo at the end of the list, the entry cleared, and the updated items-left count",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "done",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "add-a-todo",
+              "name": "Add a todo",
+              "trigger": "clientAction",
+              "variationOf": "tend-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "Rewording is one change Tend the Todo List applies. Cancelling an edit is presentation only: the surface restores the original text and the system makes no call.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "commit-wording"
+                  },
+                  {
+                    "from": "commit-wording",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "title-blank"
+                  },
+                  {
+                    "from": "title-blank",
+                    "guard": "[blank]",
+                    "kind": "guardedFlow",
+                    "to": "drop-todo"
+                  },
+                  {
+                    "from": "title-blank",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "retitle-todo"
+                  },
+                  {
+                    "from": "drop-todo",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-dropped"
+                  },
+                  {
+                    "from": "retitle-todo",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-reworded"
+                  },
+                  {
+                    "from": "told-dropped",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "changed"
+                  },
+                  {
+                    "from": "told-reworded",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "changed"
+                  },
+                  {
+                    "from": "changed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-items-left"
+                  },
+                  {
+                    "from": "told-items-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "commit-wording",
+                    "kind": "action",
+                    "label": "Team member commits new wording for one todo",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "title-blank",
+                    "kind": "decision",
+                    "label": "Is the new wording blank or whitespace only?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "drop-todo",
+                    "kind": "action",
+                    "label": "Durably drop that todo instead of saving a blank title",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-dropped",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the todo gone from the list",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "retitle-todo",
+                    "kind": "action",
+                    "label": "Durably replace the todo's title, keeping its position and completed state",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-reworded",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the todo with its new wording",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "changed",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-items-left",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the items-left count",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "edit-a-todo-s-wording",
+              "name": "Edit a todo's wording",
+              "trigger": "clientAction",
+              "variationOf": "tend-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "Deleting one todo is one change Tend the Todo List applies; it is list mechanics, not what sets the product apart.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "ask-drop"
+                  },
+                  {
+                    "from": "ask-drop",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "discard-todo"
+                  },
+                  {
+                    "from": "discard-todo",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-dropped"
+                  },
+                  {
+                    "from": "told-dropped",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "ask-drop",
+                    "kind": "action",
+                    "label": "Team member removes one todo, whatever its completed state",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "discard-todo",
+                    "kind": "action",
+                    "label": "Durably take that todo off the list, leaving every other todo untouched",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-dropped",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the todo gone and the updated items-left count",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "delete-a-todo",
+              "name": "Delete a todo",
+              "trigger": "clientAction",
+              "variationOf": "tend-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "Complete and reopen are changes Tend the Todo List applies to a single todo.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "toggle"
+                  },
+                  {
+                    "from": "toggle",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "is-completed"
+                  },
+                  {
+                    "from": "is-completed",
+                    "guard": "[completed]",
+                    "kind": "guardedFlow",
+                    "to": "reopen-todo"
+                  },
+                  {
+                    "from": "is-completed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "complete-todo"
+                  },
+                  {
+                    "from": "reopen-todo",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-reopened"
+                  },
+                  {
+                    "from": "complete-todo",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-completed"
+                  },
+                  {
+                    "from": "told-reopened",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "toggled"
+                  },
+                  {
+                    "from": "told-completed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "toggled"
+                  },
+                  {
+                    "from": "toggled",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-items-left"
+                  },
+                  {
+                    "from": "told-items-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "toggle",
+                    "kind": "action",
+                    "label": "Team member toggles one todo's completed control",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "is-completed",
+                    "kind": "decision",
+                    "label": "Is the todo currently completed?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "reopen-todo",
+                    "kind": "action",
+                    "label": "Durably return that todo to active, leaving every other todo unchanged",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-reopened",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the todo active again",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "complete-todo",
+                    "kind": "action",
+                    "label": "Durably mark that todo completed, leaving every other todo unchanged",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-completed",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the todo marked done",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "toggled",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-items-left",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the updated items-left count",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "mark-a-todo-done-or-not-done",
+              "name": "Mark a todo done or not done",
+              "trigger": "clientAction",
+              "variationOf": "tend-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "Bulk completion is one change Tend the Todo List applies under its bulk-completion rule.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "ask-toggle-all"
+                  },
+                  {
+                    "from": "ask-toggle-all",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "all-completed"
+                  },
+                  {
+                    "from": "all-completed",
+                    "guard": "[every todo completed]",
+                    "kind": "guardedFlow",
+                    "to": "reopen-all"
+                  },
+                  {
+                    "from": "all-completed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "complete-all"
+                  },
+                  {
+                    "from": "reopen-all",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-all-reopened"
+                  },
+                  {
+                    "from": "complete-all",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-all-completed"
+                  },
+                  {
+                    "from": "told-all-reopened",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "bulk-done"
+                  },
+                  {
+                    "from": "told-all-completed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "bulk-done"
+                  },
+                  {
+                    "from": "bulk-done",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-items-left"
+                  },
+                  {
+                    "from": "told-items-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "ask-toggle-all",
+                    "kind": "action",
+                    "label": "Team member activates complete all / reopen all",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "all-completed",
+                    "kind": "decision",
+                    "label": "Is every todo already completed?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "reopen-all",
+                    "kind": "action",
+                    "label": "Durably return every todo to active",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-all-reopened",
+                    "kind": "sendSignal",
+                    "label": "Team member sees every todo active",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "complete-all",
+                    "kind": "action",
+                    "label": "Durably mark every todo completed",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-all-completed",
+                    "kind": "sendSignal",
+                    "label": "Team member sees every todo marked done",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "bulk-done",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-items-left",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the updated items-left count",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "mark-everything-done-or-undo-it",
+              "name": "Mark everything done (or undo it)",
+              "trigger": "clientAction",
+              "variationOf": "tend-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "Clearing completed todos is a bulk change Tend the Todo List applies. Items left does not change, because only completed todos are removed.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "ask-clear"
+                  },
+                  {
+                    "from": "ask-clear",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "any-completed"
+                  },
+                  {
+                    "from": "any-completed",
+                    "guard": "[some completed]",
+                    "kind": "guardedFlow",
+                    "to": "discard-completed"
+                  },
+                  {
+                    "from": "any-completed",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "told-nothing-to-clear"
+                  },
+                  {
+                    "from": "discard-completed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-cleared"
+                  },
+                  {
+                    "from": "told-cleared",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "done"
+                  },
+                  {
+                    "from": "told-nothing-to-clear",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "done"
+                  },
+                  {
+                    "from": "done",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "ask-clear",
+                    "kind": "action",
+                    "label": "Team member asks to clear completed todos",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "any-completed",
+                    "kind": "decision",
+                    "label": "Are any todos completed?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-nothing-to-clear",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the list unchanged, since nothing is completed",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "discard-completed",
+                    "kind": "action",
+                    "label": "Durably take every completed todo off the list, leaving active todos untouched",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-cleared",
+                    "kind": "sendSignal",
+                    "label": "Team member sees only active todos remaining",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "done",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "sweep-away-finished-todos",
+              "name": "Sweep away finished todos",
+              "trigger": "clientAction",
+              "variationOf": "tend-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "Filtering only changes which view Review the Todo List presents. It is a predicate on the completed flag, not a separate business act.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "pick-view"
+                  },
+                  {
+                    "from": "pick-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "select-view"
+                  },
+                  {
+                    "from": "select-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-view"
+                  },
+                  {
+                    "from": "told-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "pick-view",
+                    "kind": "action",
+                    "label": "Team member switches to another view",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "select-view",
+                    "kind": "action",
+                    "label": "Select the todos the newly chosen view shows from the kept list, changing none of them",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-view",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the chosen view's todos with that view indicated",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "filter-the-list-all-active-completed",
+              "name": "Filter the list (All / Active / Completed)",
+              "trigger": "clientAction",
+              "variationOf": "review-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "The items-left count is part of what every Review the Todo List shows; on its own it is a computed figure, not a use case.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "glance"
+                  },
+                  {
+                    "from": "glance",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-items-left"
+                  },
+                  {
+                    "from": "told-items-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "glance",
+                    "kind": "action",
+                    "label": "Team member looks at their list under any view",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list, regardless of the view",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-items-left",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the true items-left count for the whole list",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "see-how-many-todos-are-left",
+              "name": "See how many todos are left",
+              "trigger": "clientAction",
+              "variationOf": "review-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "Resuming is Review the Todo List with the All view after a gap. Durability is a guarantee of the kept list (Storage volatility), not a separate act.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "return"
+                  },
+                  {
+                    "from": "return",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "recall-list"
+                  },
+                  {
+                    "from": "recall-list",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "anything-kept"
+                  },
+                  {
+                    "from": "anything-kept",
+                    "guard": "[todos kept]",
+                    "kind": "guardedFlow",
+                    "to": "told-same-list"
+                  },
+                  {
+                    "from": "anything-kept",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "told-empty-list"
+                  },
+                  {
+                    "from": "told-same-list",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "resumed"
+                  },
+                  {
+                    "from": "told-empty-list",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "resumed"
+                  },
+                  {
+                    "from": "resumed",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "return",
+                    "kind": "action",
+                    "label": "Team member returns to the app after closing it, restarting their machine, or a restart on the team's side",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "recall-list",
+                    "kind": "action",
+                    "label": "Recall the team member's list exactly as it was last kept, and count its active todos",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "anything-kept",
+                    "kind": "decision",
+                    "label": "Has the team member kept any todos?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-same-list",
+                    "kind": "sendSignal",
+                    "label": "Team member finds the same todos with the same titles, completed states and items-left count",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "told-empty-list",
+                    "kind": "sendSignal",
+                    "label": "Team member finds an empty list, ready for a first todo",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "resumed",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "come-back-to-the-same-list",
+              "name": "Come back to the same list",
+              "trigger": "clientAction",
+              "variationOf": "review-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "The embedded host is another surface over the same review (Delivery-surface and Integration-protocol volatilities). The rules are identical; only the presentation differs.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "open-in-host"
+                  },
+                  {
+                    "from": "open-in-host",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "select-view"
+                  },
+                  {
+                    "from": "select-view",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-in-host"
+                  },
+                  {
+                    "from": "told-in-host",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "open-in-host",
+                    "kind": "action",
+                    "label": "Team member opens their todo list inside one of the team's embedded-app hosts",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "select-view",
+                    "kind": "action",
+                    "label": "Recall the kept list and select the todos the chosen view shows",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-in-host",
+                    "kind": "sendSignal",
+                    "label": "Team member sees the same list, view and items-left count inside the host as in the browser",
+                    "linkedActorId": "team-member",
+                    "roleName": "Team Member"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "use-the-list-inside-an-embedded-app-host",
+              "name": "Use the list inside an embedded-app host",
+              "trigger": "clientAction",
+              "variationOf": "review-the-todo-list"
+            }
+          },
+          {
+            "rejectionReason": "An agent tending a list through the web API or MCP tools is Tend the Todo List reached through a machine surface. It exercises the Delivery-surface and Integration-protocol volatilities, but the rules are identical.",
+            "useCase": {
+              "activity": {
+                "edges": [
+                  {
+                    "from": "start",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "agent-asks"
+                  },
+                  {
+                    "from": "agent-asks",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "title-blank"
+                  },
+                  {
+                    "from": "title-blank",
+                    "guard": "[blank title on capture]",
+                    "kind": "guardedFlow",
+                    "to": "told-agent-nothing-added"
+                  },
+                  {
+                    "from": "title-blank",
+                    "guard": "[else]",
+                    "kind": "guardedFlow",
+                    "to": "apply-change"
+                  },
+                  {
+                    "from": "apply-change",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "count-left"
+                  },
+                  {
+                    "from": "count-left",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "told-agent-result"
+                  },
+                  {
+                    "from": "told-agent-nothing-added",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "done"
+                  },
+                  {
+                    "from": "told-agent-result",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "done"
+                  },
+                  {
+                    "from": "done",
+                    "guard": "",
+                    "kind": "controlFlow",
+                    "to": "end"
+                  }
+                ],
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "agent-asks",
+                    "kind": "action",
+                    "label": "Agent calls for a change to a team member's list through the web API or MCP tools",
+                    "linkedActorId": "agent",
+                    "roleName": "Agent"
+                  },
+                  {
+                    "id": "title-blank",
+                    "kind": "decision",
+                    "label": "Does the change capture a todo with a blank title?",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-agent-nothing-added",
+                    "kind": "sendSignal",
+                    "label": "Agent is told nothing was added, because a blank title is not a todo",
+                    "linkedActorId": "agent",
+                    "roleName": "Agent"
+                  },
+                  {
+                    "id": "apply-change",
+                    "kind": "action",
+                    "label": "Durably apply the change under the same rules a person's change follows",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "count-left",
+                    "kind": "action",
+                    "label": "Count the active todos on the whole list",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "told-agent-result",
+                    "kind": "sendSignal",
+                    "label": "Agent receives the changed list and its items-left count",
+                    "linkedActorId": "agent",
+                    "roleName": "Agent"
+                  },
+                  {
+                    "id": "done",
+                    "kind": "merge",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "linkedActorId": null,
+                    "roleName": ""
+                  }
+                ]
+              },
+              "actors": [
+                {
+                  "id": "agent",
+                  "role": "Agent"
+                }
+              ],
+              "classification": "nonCore",
+              "id": "let-agent-tooling-drive-the-list",
+              "name": "Let agent tooling drive the list",
+              "trigger": "clientAction",
+              "variationOf": "tend-the-todo-list"
+            }
+          }
+        ]
+      },
+      "status": 2
+    },
+    "5": {
+      "kind": 5,
+      "model": {
+        "components": [
+          {
+            "atomicBusinessVerbs": null,
+            "contractKey": "webClient",
+            "encapsulates": "Delivery-surface volatility, surface facet: how a team member reaches and presents the list in an ordinary browser page (filter links, double-click editing). Owns no rules; routes every request to TodoListManager.",
+            "encapsulatesVolatilities": [
+              "Delivery-surface volatility"
+            ],
+            "id": "web-client",
+            "kind": "client",
+            "layer": "client",
+            "name": "WebClient",
+            "surface": "web"
+          },
+          {
+            "atomicBusinessVerbs": null,
+            "contractKey": "embeddedAppClient",
+            "encapsulates": "Delivery-surface volatility, surface facet: how a team member reaches and presents the list inside an embedded-app host; and Integration-protocol volatility: the MCP Apps embedding convention. Owns no rules; routes every request to TodoListManager.",
+            "encapsulatesVolatilities": [
+              "Delivery-surface volatility",
+              "Integration-protocol volatility"
+            ],
+            "id": "embedded-app-client",
+            "kind": "client",
+            "layer": "client",
+            "name": "EmbeddedAppClient",
+            "surface": "mcpApp"
+          },
+          {
+            "atomicBusinessVerbs": null,
+            "contractKey": "restApiClient",
+            "encapsulates": "Delivery-surface volatility, surface facet: how an agent reaches the list as a machine through the web API, with no presentation. Owns no rules; routes every request to TodoListManager.",
+            "encapsulatesVolatilities": [
+              "Delivery-surface volatility"
+            ],
+            "id": "rest-api-client",
+            "kind": "client",
+            "layer": "client",
+            "name": "RestApiClient",
+            "surface": "rest"
+          },
+          {
+            "atomicBusinessVerbs": null,
+            "contractKey": "mcpToolsClient",
+            "encapsulates": "Delivery-surface volatility, surface facet: how an agent reaches the list as MCP tools; and Integration-protocol volatility: the MCP tool protocol revisions. Owns no rules; routes every request to TodoListManager.",
+            "encapsulatesVolatilities": [
+              "Delivery-surface volatility",
+              "Integration-protocol volatility"
+            ],
+            "id": "mcp-tools-client",
+            "kind": "client",
+            "layer": "client",
+            "name": "McpToolsClient",
+            "surface": "mcpTools"
+          },
+          {
+            "atomicBusinessVerbs": null,
+            "contractKey": "todoListManager",
+            "encapsulates": "Declared facet of Delivery-surface volatility: the one shared rule set every surface calls (title acceptance, bulk completion, view selection, items left), so the four surface Clients cannot drift apart; the Clients own the other facet, how each caller reaches and presents the list. TodoListManager has no workflow volatility of its own: every candidate rule volatility (title acceptance, view / filter set, active-count calculation: variableNotVolatile; bulk completion: natureOfTheBusiness) was rejected, so this claim is the facet above, recorded for a conscious waiver of DH-COMP-NO-VOLATILITY at the standard check rather than a chosen workflow volatility.",
+            "encapsulatesVolatilities": [
+              "Delivery-surface volatility"
+            ],
+            "id": "todo-list-manager",
+            "kind": "manager",
+            "layer": "manager",
+            "name": "TodoListManager"
+          },
+          {
+            "atomicBusinessVerbs": [
+              "Record",
+              "Retitle",
+              "SetCompletion",
+              "Discard",
+              "Recall"
+            ],
+            "contractKey": "todoListAccess",
+            "encapsulates": "Storage volatility. Atomic verbs over the kept todo lists: record, retitle, set completion, discard, recall.",
+            "encapsulatesVolatilities": [
+              "Storage volatility"
+            ],
+            "id": "todo-list-access",
+            "kind": "resourceAccess",
+            "layer": "resourceAccess",
+            "name": "TodoListAccess"
+          },
+          {
+            "atomicBusinessVerbs": null,
+            "encapsulates": "",
+            "id": "todo-list-store",
+            "kind": "resource",
+            "layer": "resource",
+            "name": "TodoListStore"
+          }
+        ],
+        "dynamicViews": [
+          {
+            "key": "uc1-tend-the-todo-list",
+            "steps": [
+              {
+                "activityNodeId": "ask-change",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "AddTodo | RewordTodo | DropTodo | ToggleTodo | ToggleAll | ClearCompleted — asks for one change to the list",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "AddTodo | RewordTodo | DropTodo | ToggleTodo | ToggleAll | ClearCompleted — asks for one change to the list",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "addTodo(title) | rewordTodo(todoId, title) | dropTodo(todoId) | toggleTodo(todoId) | toggleAll() | clearCompleted() → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "addTodo(title) | rewordTodo(todoId, title) | dropTodo(todoId) | toggleTodo(todoId) | toggleAll() | clearCompleted() → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "drop-blank-reword",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "discardTodo(owner, todoId)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "remove the todo entry",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "apply-change",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recordTodo(owner, title) | retitleTodo(owner, todoId, title) | discardTodo(owner, todoId) | setCompletion(owner, todoId, completed) | setCompletionAll(owner, completed) | discardCompleted(owner)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "write the change to the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → every kept todo after the change, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Tend the Todo List",
+            "useCaseId": "tend-the-todo-list"
+          },
+          {
+            "key": "uc2-review-the-todo-list",
+            "steps": [
+              {
+                "activityNodeId": "open-view",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ShowList — opens the list under a chosen view",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ShowList — opens the list under a chosen view",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "showList(view) → todos, view, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "showList(view) → todos, view, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "select-view",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, view) → todos the view shows, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries matching the view",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Review the Todo List",
+            "useCaseId": "review-the-todo-list"
+          },
+          {
+            "key": "uc3-add-a-todo",
+            "steps": [
+              {
+                "activityNodeId": "enter-title",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "AddTodo — submits a new todo title",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "AddTodo — submits a new todo title",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "addTodo(title) → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "addTodo(title) → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "record-todo",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recordTodo(owner, title)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "append an active todo entry at the end of the list",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → every kept todo after the change, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Add a todo",
+            "useCaseId": "add-a-todo"
+          },
+          {
+            "key": "uc4-edit-a-todo-s-wording",
+            "steps": [
+              {
+                "activityNodeId": "commit-wording",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "RewordTodo — commits new wording for one todo",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "RewordTodo — commits new wording for one todo",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "rewordTodo(todoId, title) → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "rewordTodo(todoId, title) → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "drop-todo",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "discardTodo(owner, todoId)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "remove the todo entry",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "retitle-todo",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "retitleTodo(owner, todoId, title)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "update the todo entry's title in place",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → every kept todo after the change, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Edit a todo's wording",
+            "useCaseId": "edit-a-todo-s-wording"
+          },
+          {
+            "key": "uc5-delete-a-todo",
+            "steps": [
+              {
+                "activityNodeId": "ask-drop",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "DropTodo — removes one todo",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "DropTodo — removes one todo",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "dropTodo(todoId) → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "dropTodo(todoId) → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "discard-todo",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "discardTodo(owner, todoId)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "remove the todo entry",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → every kept todo after the change, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Delete a todo",
+            "useCaseId": "delete-a-todo"
+          },
+          {
+            "key": "uc6-mark-a-todo-done-or-not-done",
+            "steps": [
+              {
+                "activityNodeId": "toggle",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ToggleTodo — toggles one todo's completed control",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ToggleTodo — toggles one todo's completed control",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "toggleTodo(todoId) → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "toggleTodo(todoId) → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "is-completed",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodo(owner, todoId) → todo with its completed state",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the todo entry",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "reopen-todo",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "setCompletion(owner, todoId, false)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "update the todo entry's completed state",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "complete-todo",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "setCompletion(owner, todoId, true)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "update the todo entry's completed state",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → every kept todo after the change, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Mark a todo done or not done",
+            "useCaseId": "mark-a-todo-done-or-not-done"
+          },
+          {
+            "key": "uc7-mark-everything-done-or-undo-it",
+            "steps": [
+              {
+                "activityNodeId": "ask-toggle-all",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ToggleAll — activates complete all / reopen all",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ToggleAll — activates complete all / reopen all",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "toggleAll() → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "toggleAll() → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "all-completed",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "reopen-all",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "setCompletionAll(owner, false)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "update every todo entry's completed state",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "complete-all",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "setCompletionAll(owner, true)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "update every todo entry's completed state",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → every kept todo after the change, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Mark everything done (or undo it)",
+            "useCaseId": "mark-everything-done-or-undo-it"
+          },
+          {
+            "key": "uc8-sweep-away-finished-todos",
+            "steps": [
+              {
+                "activityNodeId": "ask-clear",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ClearCompleted — asks to clear completed todos",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ClearCompleted — asks to clear completed todos",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "clearCompleted() → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "clearCompleted() → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "any-completed",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → every kept todo with its completed state, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list (unchanged by clearing)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "discard-completed",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "discardCompleted(owner)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "remove every completed todo entry",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → the active todos remaining, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Sweep away finished todos",
+            "useCaseId": "sweep-away-finished-todos"
+          },
+          {
+            "key": "uc9-filter-the-list",
+            "steps": [
+              {
+                "activityNodeId": "pick-view",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ShowList — switches to another view",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ShowList — switches to another view",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "showList(view) → todos, view, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "showList(view) → todos, view, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "select-view",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, view) → todos the view shows, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries matching the view",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Filter the list (All / Active / Completed)",
+            "useCaseId": "filter-the-list-all-active-completed"
+          },
+          {
+            "key": "uc10-see-how-many-todos-are-left",
+            "steps": [
+              {
+                "activityNodeId": "glance",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ShowList — looks at the list under any view",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ShowList — looks at the list under any view",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "showList(view) → todos, view, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "showList(view) → todos, view, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "See how many todos are left",
+            "useCaseId": "see-how-many-todos-are-left"
+          },
+          {
+            "key": "uc11-come-back-to-the-same-list",
+            "steps": [
+              {
+                "activityNodeId": "return",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ShowList — returns to the app",
+                    "mode": "sync",
+                    "to": "web-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ShowList — returns to the app",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "web-client",
+                    "label": "showList(all) → todos, view, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "showList(all) → todos, view, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "recall-list",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → every kept todo, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Come back to the same list",
+            "useCaseId": "come-back-to-the-same-list"
+          },
+          {
+            "key": "uc12-use-the-list-inside-an-embedded-app-host",
+            "steps": [
+              {
+                "activityNodeId": "open-in-host",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "team-member",
+                    "label": "ShowList — opens the list inside an embedded-app host",
+                    "mode": "sync",
+                    "to": "embedded-app-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "embedded-app-client",
+                    "label": "showList(view) → todos, view, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "select-view",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, view) → todos the view shows, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries matching the view",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Use the list inside an embedded-app host",
+            "useCaseId": "use-the-list-inside-an-embedded-app-host"
+          },
+          {
+            "key": "uc13-let-agent-tooling-drive-the-list",
+            "steps": [
+              {
+                "activityNodeId": "agent-asks",
+                "calls": [
+                  {
+                    "alt": "s1",
+                    "from": "agent",
+                    "label": "AddTodo | RewordTodo | DropTodo | ToggleTodo | ToggleAll | ClearCompleted — calls for one change to a list",
+                    "mode": "sync",
+                    "to": "rest-api-client"
+                  },
+                  {
+                    "alt": "s1",
+                    "from": "agent",
+                    "label": "AddTodo | RewordTodo | DropTodo | ToggleTodo | ToggleAll | ClearCompleted — calls for one change to a list",
+                    "mode": "sync",
+                    "to": "mcp-tools-client"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "rest-api-client",
+                    "label": "addTodo(title) | rewordTodo(todoId, title) | dropTodo(todoId) | toggleTodo(todoId) | toggleAll() | clearCompleted() → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  },
+                  {
+                    "alt": "s2",
+                    "from": "mcp-tools-client",
+                    "label": "addTodo(title) | rewordTodo(todoId, title) | dropTodo(todoId) | toggleTodo(todoId) | toggleAll() | clearCompleted() → list, itemsLeft",
+                    "mode": "sync",
+                    "to": "todo-list-manager"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "apply-change",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recordTodo(owner, title) | retitleTodo(owner, todoId, title) | discardTodo(owner, todoId) | setCompletion(owner, todoId, completed) | setCompletionAll(owner, completed) | discardCompleted(owner)",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "write the change to the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "count-left",
+                "calls": [
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallTodos(owner, all) → every kept todo after the change, in capture order",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  },
+                  {
+                    "from": "todo-list-manager",
+                    "label": "recallItemsLeft(owner) → count of active todos on the whole list",
+                    "mode": "sync",
+                    "to": "todo-list-access"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "label": "read the owner's active todo entries",
+                    "mode": "sync",
+                    "to": "todo-list-store"
+                  }
+                ]
+              }
+            ],
+            "title": "Let agent tooling drive the list",
+            "useCaseId": "let-agent-tooling-drive-the-list"
+          }
+        ],
+        "relationships": [
+          {
+            "from": "web-client",
+            "label": "addTodo | rewordTodo | dropTodo | toggleTodo | toggleAll | clearCompleted | showList",
+            "mode": "sync",
+            "to": "todo-list-manager"
+          },
+          {
+            "from": "embedded-app-client",
+            "label": "addTodo | rewordTodo | dropTodo | toggleTodo | toggleAll | clearCompleted | showList",
+            "mode": "sync",
+            "to": "todo-list-manager"
+          },
+          {
+            "from": "rest-api-client",
+            "label": "addTodo | rewordTodo | dropTodo | toggleTodo | toggleAll | clearCompleted",
+            "mode": "sync",
+            "to": "todo-list-manager"
+          },
+          {
+            "from": "mcp-tools-client",
+            "label": "addTodo | rewordTodo | dropTodo | toggleTodo | toggleAll | clearCompleted",
+            "mode": "sync",
+            "to": "todo-list-manager"
+          },
+          {
+            "from": "todo-list-manager",
+            "label": "recordTodo / retitleTodo / setCompletion / setCompletionAll / discardTodo / discardCompleted / recallTodos / recallTodo / recallItemsLeft",
+            "mode": "sync",
+            "to": "todo-list-access"
+          },
+          {
+            "from": "todo-list-access",
+            "label": "append, update, remove and read todo entries of one owner's list",
+            "mode": "sync",
+            "to": "todo-list-store"
+          }
+        ]
+      },
+      "status": 2
+    }
+  }
+}
