@@ -35,6 +35,11 @@ type SurfaceOp struct {
 // Never a component of another layer, never a Resource, never a substrate. A contract key the System
 // does not resolve yields the contract's own operations alone.
 func Surface(p methodcheck.Project, contractKey string) []SurfaceOp {
+	return surfaceOf(newDesign(p), contractKey)
+}
+
+// surfaceOf is Surface over a design.
+func surfaceOf(p design, contractKey string) []SurfaceOp {
 	sc, ok := p.ServiceContracts[contractKey]
 	if !ok {
 		return nil
@@ -53,8 +58,8 @@ func Surface(p methodcheck.Project, contractKey string) []SurfaceOp {
 	}
 	out := declaredSurfaceOps(sc, self.ID, self.Kind)
 
-	g := newChains(sys)
-	mc := newManagerChains(p)
+	g := p.chains()
+	mc := p.managerChains()
 	// The component's other facets and drawn uncontracted ops follow its own contract.
 	own := map[string]bool{}
 	for _, o := range out {
@@ -138,7 +143,7 @@ func declaredSurfaceOps(sc methodcheck.ServiceContract, component, kind string) 
 
 // peerSurfaceOps is a component's declared operations not already in have (every contract that answers for it, by key), then the
 // operations the views draw into it that no contract declares.
-func peerSurfaceOps(p methodcheck.Project, g chains, mc *managerChains, c methodcheck.Component, have map[string]bool) []SurfaceOp {
+func peerSurfaceOps(p design, g chains, mc *managerChains, c methodcheck.Component, have map[string]bool) []SurfaceOp {
 	var out []SurfaceOp
 	for _, sc := range contractsOf(p, c.ID) {
 		for _, op := range declaredSurfaceOps(sc, c.ID, c.Kind) {

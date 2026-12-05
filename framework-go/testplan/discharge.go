@@ -115,6 +115,11 @@ func (v Index) MarshalJSON() ([]byte, error) {
 // Separate have no discharge choice (the plan's own assertions are evaluated, SPEC §5.11), so their set
 // is empty; so is a Precondition's with no mint option (PRE-E reports it; no option is invented).
 func Discharges(p methodcheck.Project, contractKey string, o Obligation, h HarnessCapabilities) []Discharge {
+	return discharges(newDesign(p), contractKey, o, h)
+}
+
+// discharges is Discharges over a design.
+func discharges(p design, contractKey string, o Obligation, h HarnessCapabilities) []Discharge {
 	var candidates []Discharge
 	switch o := o.(type) {
 	case ObserveEffect:
@@ -136,9 +141,9 @@ func Discharges(p methodcheck.Project, contractKey string, o Obligation, h Harne
 // for something to happen, so it never observes an effect that already happened. A drawn, uncontracted
 // operation has no parameter or result schema for the probe's holes and the generator cannot call it, so
 // the harness cannot execute it and it is never offered.
-func observeEffectDischarges(p methodcheck.Project, contractKey string) []Discharge {
+func observeEffectDischarges(p design, contractKey string) []Discharge {
 	var out []Discharge
-	for _, so := range Surface(p, contractKey) {
+	for _, so := range p.surface(contractKey) {
 		if !so.Declared {
 			continue
 		}
@@ -168,9 +173,9 @@ func observeReplyDischarges(o ObserveReply) []Discharge {
 
 // preconditionDischarges is one MintBySetup per mint option of the Def (MintOptions, Surface order) and,
 // within an option, one per path at which its result carries the Def (mintPaths order).
-func preconditionDischarges(p methodcheck.Project, contractKey string, o Precondition) []Discharge {
+func preconditionDischarges(p design, contractKey string, o Precondition) []Discharge {
 	var out []Discharge
-	for _, via := range MintOptions(p, contractKey, Def(o.Def)) {
+	for _, via := range mintOptionsOf(p, contractKey, Def(o.Def)) {
 		sc, op, ok := declaredContractOp(p, via.Component, via.Op)
 		if !ok {
 			continue
@@ -247,7 +252,7 @@ func (w *pathWalk) defReaches(name string) bool {
 }
 
 // subjectComponentID is the System component id the contract answers for, else its `component` (or key).
-func subjectComponentID(p methodcheck.Project, contractKey string) string {
+func subjectComponentID(p design, contractKey string) string {
 	sc := p.ServiceContracts[contractKey]
 	target := sc.Component
 	if target == "" {

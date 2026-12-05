@@ -1,0 +1,3 @@
+# method
+APPC-SVC-SINGLE|1|component 1 (ListManager) has 1 op; App-C §6.2a advises avoiding contracts with a single operation|methodcheck.Location{Ordinal:1, Section:"component 1 (ListManager)", UseCase:"", Scenario:""}
+# plan

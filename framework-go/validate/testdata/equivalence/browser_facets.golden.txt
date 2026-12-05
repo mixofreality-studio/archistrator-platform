@@ -1,0 +1,6 @@
+# method
+APPC-SVC-SINGLE|1|component 4 (ShopManager) has 1 op; App-C §6.2a advises avoiding contracts with a single operation|methodcheck.Location{Ordinal:4, Section:"component 4 (ShopManager)", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "shop-web" states surface web, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:1, Section:"component shop-web", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "kiosk-web" states surface mcpApp, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:2, Section:"component kiosk-web", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "shop-api" states surface rest, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:3, Section:"component shop-api", UseCase:"", Scenario:""}
+# plan

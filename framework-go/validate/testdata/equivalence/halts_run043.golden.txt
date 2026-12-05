@@ -1,0 +1,9 @@
+# method
+SYS-ENCAPSULATES|1|component "TodoListStore" has an empty encapsulates; state the volatility (or, for a client/resource/utility, the responsibility) it owns|methodcheck.Location{Ordinal:7, Section:"component TodoListStore", UseCase:"", Scenario:""}
+APPC-SVC-STRIVE|0|component 5 (TodoListManager) has 0 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:5, Section:"component 5 (TodoListManager)", UseCase:"", Scenario:""}
+APPC-SVC-STRIVE|0|component 6 (TodoListAccess) has 5 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:6, Section:"component 6 (TodoListAccess)", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "web-client" states surface web, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:1, Section:"component web-client", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "embedded-app-client" states surface mcpApp, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:2, Section:"component embedded-app-client", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "rest-api-client" states surface rest, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:3, Section:"component rest-api-client", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "mcp-tools-client" states surface mcpTools, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:4, Section:"component mcp-tools-client", UseCase:"", Scenario:""}
+# plan

@@ -21,7 +21,7 @@ import (
 // stimulus). An op is classified by AccessOf: a declared op by its contract, a drawn Manager op by its
 // drawn call chain, any other drawn op by its name and layer. A declared op is judged at its contract
 // record, so here only drawn ops raise OBS-E, and only an uncontracted component raises PRE-E.
-func architectureFindings(p methodcheck.Project) []Finding {
+func architectureFindings(p design) []Finding {
 	sys, committed, err := p.System()
 	if err != nil {
 		return []Finding{underivable("the architecture", err)}
@@ -29,11 +29,11 @@ func architectureFindings(p methodcheck.Project) []Finding {
 	if !committed {
 		return nil
 	}
-	mc := newManagerChains(p)
+	mc := p.managerChains()
 	if !mc.derive() {
 		return []Finding{underivable("the architecture", mc.err)}
 	}
-	g := newChains(sys)
+	g := p.chains()
 	var fs []Finding
 	for _, c := range byID(slices.Clone(sys.Components)) {
 		if strings.EqualFold(c.Kind, "resource") {
@@ -80,7 +80,7 @@ func proseFindings(mc *managerChains, scns []scenario.Scenario) []Finding {
 // ops whose access matches the drawn classification of that name (accessOf: a Manager's by its drawn chain,
 // any other by its name and layer), then the rest, each tier in declaration order. A callee that declares
 // no op is offered the spelled name alone. mc may be nil.
-func relabelRemedies(p methodcheck.Project, mc *managerChains, at ViewLocus, provenance string, call methodcheck.TraceCall) (AmendView, []AmendView) {
+func relabelRemedies(p design, mc *managerChains, at ViewLocus, provenance string, call methodcheck.TraceCall) (AmendView, []AmendView) {
 	wants := labelNames(call.Label)
 	var ops []methodcheck.ContractOperation
 	for _, sc := range contractsOf(p, call.To) {
@@ -118,7 +118,7 @@ func labelNames(label string) []string {
 
 // drawnAccess is how the drawing classifies a call named name into component (accessOf of the undeclared
 // name), nil when it does not decide.
-func drawnAccess(p methodcheck.Project, mc *managerChains, component, name string) *Access {
+func drawnAccess(p design, mc *managerChains, component, name string) *Access {
 	a, src := accessOf(p, component, name, mc)
 	if src == SourceUndetermined {
 		return nil
@@ -167,7 +167,7 @@ func leadingWord(name string) string {
 // its state) with no determined non-blocking read and no undetermined op. PRE-E (an uncontracted
 // component whose chains reach a Resource): a stimulated determined read, on a surface with no write and
 // no undetermined op. One finding per op, at the first view node that draws it.
-func drawnFindings(p methodcheck.Project, mc *managerChains, sys methodcheck.System, g chains, c methodcheck.Component, scns []scenario.Scenario) []Finding {
+func drawnFindings(p design, mc *managerChains, sys methodcheck.System, g chains, c methodcheck.Component, scns []scenario.Scenario) []Finding {
 	surface := drawnSurface(p, g, mc, c)
 	if slices.ContainsFunc(surface, func(so SurfaceOp) bool { return so.Undetermined }) {
 		return nil // an ∃ gate never fires on what the drawing does not decide
@@ -192,7 +192,7 @@ func drawnFindings(p methodcheck.Project, mc *managerChains, sys methodcheck.Sys
 
 // drawnNoReader is OBS-E at architecture: each site that is a drawn op its chain or name determines a
 // write, on a surface with no non-blocking read. A declared op is its contract record's.
-func drawnNoReader(p methodcheck.Project, mc *managerChains, c methodcheck.Component, sites []drawnSite, over string) []Finding {
+func drawnNoReader(p design, mc *managerChains, c methodcheck.Component, sites []drawnSite, over string) []Finding {
 	var fs []Finding
 	for _, s := range sites {
 		if a, src := accessOf(p, c.ID, s.op, mc); src == SourceDrawn && isWrites(a) {
@@ -242,7 +242,7 @@ func stimulatedOps(mc *managerChains, scns []scenario.Scenario) []drawnSite {
 
 // drawnSurface is a component's surface at architecture: its ops (declared, then drawn), then those of
 // each same-layer peer that shares its state (by id).
-func drawnSurface(p methodcheck.Project, g chains, mc *managerChains, self methodcheck.Component) []SurfaceOp {
+func drawnSurface(p design, g chains, mc *managerChains, self methodcheck.Component) []SurfaceOp {
 	out := peerSurfaceOps(p, g, mc, self, map[string]bool{})
 	for _, c := range byID(g.sharingPeers(self)) {
 		out = append(out, peerSurfaceOps(p, g, mc, c, map[string]bool{})...)
@@ -287,7 +287,7 @@ func viewCallsAt(sys methodcheck.System, uc, node string) []methodcheck.TraceCal
 // runAsFindings is one RUNAS-E per use-case node whose actor-originated stimulus resolves no actor: its
 // test would run as nobody. Only a callee that authorizes its caller (a Manager or a Client: authorizing)
 // needs a principal. The use case owns it; the remedy links the actor of the node's lane.
-func runAsFindings(p methodcheck.Project, in scenario.Input, scns []scenario.Scenario, authorizing bool) []Finding {
+func runAsFindings(p design, in scenario.Input, scns []scenario.Scenario, authorizing bool) []Finding {
 	if !authorizing {
 		return nil
 	}
@@ -303,7 +303,7 @@ func runAsFindings(p methodcheck.Project, in scenario.Input, scns []scenario.Sce
 }
 
 // runAsFinding is the RUNAS-E of one actorless, actor-originated stimulus of use case uc.
-func runAsFinding(p methodcheck.Project, in scenario.Input, uc string, st scenario.Stimulus) Finding {
+func runAsFinding(p design, in scenario.Input, uc string, st scenario.Stimulus) Finding {
 	at := UseCaseLocus{UseCase: uc, Node: st.Node}
 	return useCaseFinding(RUNASE, CodeRunAsNoActor, at, fmt.Sprintf(
 		"node %s of %s opens a call into %s, but no actor is linked to it: its test would run as nobody", st.Node, uc, st.Input.To),
@@ -349,7 +349,7 @@ func laneOf(in scenario.Input, uc, node string) string {
 }
 
 // useCaseActors is every committed use case's actors, by use-case id.
-func useCaseActors(p methodcheck.Project) map[string][]methodcheck.Actor {
+func useCaseActors(p design) map[string][]methodcheck.Actor {
 	out := map[string][]methodcheck.Actor{}
 	for _, s := range p.Slots {
 		if s.Kind != 4 || s.Status != 2 || len(s.Model) == 0 {

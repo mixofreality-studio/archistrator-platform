@@ -49,7 +49,7 @@ func (v *chainVerdict) access() (Access, Source) {
 // managerChains classifies the drawn ops of Managers, deriving the scenarios once and each Manager's
 // verdicts once.
 type managerChains struct {
-	p        methodcheck.Project
+	p        design
 	sys      methodcheck.System
 	in       scenario.Input
 	scns     []scenario.Scenario
@@ -72,8 +72,8 @@ func (m *managerChains) resolvesDeclared(c, name string) bool {
 	}
 	if !m.inputDone {
 		m.inputDone = true
-		if sys, committed, err := m.p.System(); err == nil && committed {
-			if in, err := drawnInput(m.p, sys); err == nil {
+		if _, committed, err := m.p.System(); err == nil && committed {
+			if in, err := m.p.drawnInput(); err == nil {
 				m.input, m.inputOK = in, true
 			}
 		}
@@ -81,7 +81,7 @@ func (m *managerChains) resolvesDeclared(c, name string) bool {
 	return m.inputOK && len(scenario.UnresolvedOps(m.input, c, name)) == 0
 }
 
-func newManagerChains(p methodcheck.Project) *managerChains {
+func newManagerChains(p design) *managerChains {
 	return &managerChains{p: p, verdicts: map[string]map[string]*chainVerdict{}}
 }
 
@@ -106,7 +106,7 @@ func (m *managerChains) derive() bool {
 		m.err = err
 		return false
 	}
-	in, err := drawnInput(m.p, sys)
+	in, err := m.p.drawnInput()
 	if err != nil {
 		m.err = fmt.Errorf("testplan: scenario input: %w", err)
 		return false
@@ -211,7 +211,7 @@ func (w *chainWalk) leafCall(seg *chainSegment, callee methodcheck.Component, op
 		return
 	}
 	for _, op := range ops {
-		a, _ := AccessOf(w.m.p, callee.ID, op)
+		a, _ := accessOf(w.m.p, callee.ID, op, w.m)
 		switch a.(type) {
 		case Writes:
 			seg.write, seg.allRead = true, false
@@ -270,10 +270,10 @@ func drawnCall(sys methodcheck.System, call string) (methodcheck.TraceCall, bool
 	return calls[i], true
 }
 
-// drawnInput is the scenario input of p with every uncontracted System component but a Resource standing
+// drawnInputOf is the scenario input of p with every uncontracted System component but a Resource standing
 // as a component with no op, so a call into it is a stimulus whose op is drawn, not declared.
-func drawnInput(p methodcheck.Project, sys methodcheck.System) (scenario.Input, error) {
-	in, err := methodcheck.ScenarioInput(p)
+func drawnInputOf(p design, sys methodcheck.System) (scenario.Input, error) {
+	in, err := p.scenarioInput()
 	if err != nil {
 		return in, err
 	}

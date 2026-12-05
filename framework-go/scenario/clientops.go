@@ -179,7 +179,19 @@ type labelResolver struct {
 	fronted map[string][]string
 }
 
+// resolverFor is the label resolver of calls into component, built once per index.
 func resolverFor(in Input, component string) labelResolver {
+	ix, key := in.contracts(), Normalize(component)
+	if r, ok := ix.resolvers[key]; ok {
+		return r
+	}
+	r := buildResolver(in, component)
+	ix.resolvers[key] = r
+	return r
+}
+
+// buildResolver is resolverFor without the index's cache.
+func buildResolver(in Input, component string) labelResolver {
 	fam := family(in, component)
 	r := labelResolver{contracted: len(fam) > 0, own: opsByKey(fam)}
 	if len(fam) == 0 || !fam[0].contract.Client {
@@ -246,6 +258,7 @@ func allCalls(in Input) []Call {
 // FamilyOps is the sorted operation names of every contract a call into component resolves
 // against, and whether it has any such contract.
 func FamilyOps(in Input, component string) ([]string, bool) {
+	in = indexed(in)
 	fam := family(in, component)
 	if len(fam) == 0 {
 		return nil, false
@@ -305,6 +318,7 @@ func (m ManagerOp) Name() string { return ClientOpName(m.Interface, m.Op) }
 // ClientManagerOps is what a step's calls from client into a contracted component resolve, in call
 // order: the design's whole statement of what is reached through that client.
 func ClientManagerOps(in Input, client string, step []Call) []ManagerOp {
+	in = indexed(in)
 	want := Normalize(client)
 	var out []ManagerOp
 	for _, c := range step {
@@ -330,6 +344,7 @@ func ReachesClient(client string, step []Call) bool {
 // calls into a Manager in every view someone calls the client in (the whole view, because the
 // actor's request and the client's call into the Manager are drawn in one step as often as in two).
 func ManagerOpsThrough(in Input, client string) map[string][]ManagerOp {
+	in = indexed(in)
 	out := map[string][]ManagerOp{}
 	seen := map[ManagerOp]bool{}
 	for _, v := range in.Views {

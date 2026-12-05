@@ -1,7 +1,6 @@
 package scenario
 
 import (
-	"sort"
 	"strings"
 	"unicode"
 )
@@ -114,19 +113,12 @@ type keyedContract struct {
 // keyed by component (contractKey) first, then every other contract that is a
 // facet of it (FacetOf), in key order. Empty when component is not a component.
 func family(in Input, component string) []keyedContract {
-	want := Normalize(component)
+	ix, want := in.contracts(), Normalize(component)
 	var fam []keyedContract
-	if key, ok := contractKey(in, component); ok {
+	if key, ok := ix.key[want]; ok {
 		fam = append(fam, keyedContract{key: key, contract: in.Contracts[key]})
 	}
-	var facets []string
-	for k, c := range in.Contracts {
-		if c.FacetOf != "" && Normalize(c.FacetOf) == want && Normalize(k) != want {
-			facets = append(facets, k)
-		}
-	}
-	sort.Strings(facets)
-	for _, k := range facets {
+	for _, k := range ix.facets[want] {
 		fam = append(fam, keyedContract{key: k, contract: in.Contracts[k]})
 	}
 	return fam
@@ -211,12 +203,6 @@ func leadingIdent(piece string) string {
 // When several keys fold to the same component the lowest key wins, so the
 // result never depends on map iteration order.
 func contractKey(in Input, component string) (string, bool) {
-	want := Normalize(component)
-	best, found := "", false
-	for k := range in.Contracts {
-		if Normalize(k) == want && (!found || k < best) {
-			best, found = k, true
-		}
-	}
-	return best, found
+	key, ok := in.contracts().key[Normalize(component)]
+	return key, ok
 }

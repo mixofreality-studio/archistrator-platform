@@ -218,7 +218,7 @@ func TestObligations_CyclicMintTerminates(t *testing.T) {
 		}
 	}
 	// The internal helper names the cycle; Task 5.2 (PRE-E) surfaces it.
-	_, err := preconditions(p, "tagManager")
+	_, err := preconditions(newDesign(p), "tagManager")
 	var cyc ErrMintCycle
 	if !errors.As(err, &cyc) {
 		t.Fatalf("preconditions err = %v, want ErrMintCycle", err)
@@ -227,7 +227,7 @@ func TestObligations_CyclicMintTerminates(t *testing.T) {
 		t.Fatalf("cycle = %v, want %v", cyc.Defs, wantDefs)
 	}
 	// An acyclic chain has no error.
-	if _, err := preconditions(loadKit(t, "first_stimulus_minted.json"), "listManager"); err != nil {
+	if _, err := preconditions(newDesign(loadKit(t, "first_stimulus_minted.json")), "listManager"); err != nil {
 		t.Fatalf("acyclic chain err = %v", err)
 	}
 }

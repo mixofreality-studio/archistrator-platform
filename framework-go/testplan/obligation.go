@@ -137,6 +137,11 @@ func (e ErrMintCycle) Error() string {
 // actor; then Kill by op; then Separate by pair. A cyclic mint chain contributes its acyclic prefix and
 // no error (PRE-E reports the cycle). The error is an unknown contract or an underivable project.
 func Obligations(p methodcheck.Project, contractKey string) ([]Obligation, error) {
+	return obligations(newDesign(p), contractKey)
+}
+
+// obligations is Obligations over a design.
+func obligations(p design, contractKey string) ([]Obligation, error) {
 	s, err := newSubject(p, contractKey)
 	if err != nil {
 		return nil, err
@@ -161,7 +166,7 @@ func Obligations(p methodcheck.Project, contractKey string) ([]Obligation, error
 
 // preconditions is every Precondition of the plan, in Obligations order, and the first cyclic mint chain
 // met while deriving them (an ErrMintCycle), or nil.
-func preconditions(p methodcheck.Project, contractKey string) ([]Precondition, error) {
+func preconditions(p design, contractKey string) ([]Precondition, error) {
 	s, err := newSubject(p, contractKey)
 	if err != nil {
 		return nil, err
@@ -184,7 +189,7 @@ func preconditions(p methodcheck.Project, contractKey string) ([]Precondition, e
 // subject is a contract under derivation: its component, the component's layer and surface, what it
 // may call, the ids of the system, and its projected scenarios.
 type subject struct {
-	p         methodcheck.Project
+	p         design
 	contract  methodcheck.ServiceContract
 	component string // the component the contract answers for (its `component`, else its key)
 	kind      string // the System component's kind, else the contract's layer
@@ -196,7 +201,7 @@ type subject struct {
 	scenarios []scenario.Scenario
 }
 
-func newSubject(p methodcheck.Project, contractKey string) (subject, error) {
+func newSubject(p design, contractKey string) (subject, error) {
 	sc, ok := p.ServiceContracts[contractKey]
 	if !ok {
 		return subject{}, fmt.Errorf("testplan: no service contract %q", contractKey)
@@ -210,14 +215,10 @@ func newSubject(p methodcheck.Project, contractKey string) (subject, error) {
 			s.kind, s.browser = c.Kind, isBrowserSurface(c)
 		}
 	}
-	s.ids, s.surface, s.options = layerMinted(p, s.kind), Surface(p, contractKey), map[Def][]OpRef{}
-	in, err := methodcheck.ScenarioInput(p)
+	s.ids, s.surface, s.options = p.layerMinted(s.kind), p.surface(contractKey), map[Def][]OpRef{}
+	in, r, err := p.derived()
 	if err != nil {
-		return subject{}, fmt.Errorf("testplan: scenario input: %w", err)
-	}
-	r, err := scenario.DeriveReport(in)
-	if err != nil {
-		return subject{}, fmt.Errorf("testplan: derive scenarios: %w", err)
+		return subject{}, err
 	}
 	s.in = in
 	s.scenarios = scenario.ForComponentAs(r.Scenarios, contractKey, s.isKind("client"))
@@ -250,7 +251,7 @@ func (s subject) observesEffect(st scenario.Stimulus) bool {
 	if st.Input.Op == "" || s.isKind("engine") || s.isKind("client") {
 		return false
 	}
-	a, _ := AccessOf(s.p, s.component, st.Input.Op)
+	a, _ := accessOf(s.p, s.component, st.Input.Op, nil)
 	switch a.(type) {
 	case Writes:
 		return true
@@ -379,7 +380,12 @@ func (w *mintWalk) nested(param string, parent *SetupRef, stack []Def) {
 // Writes operations whose result carries d and that take no parameter of it. A Precondition on d is
 // discharged by one of them (SPEC §5.5 MintBySetup); none is a PRE-E finding.
 func MintOptions(p methodcheck.Project, contractKey string, d Def) []OpRef {
-	return mintOptionsIn(p, Surface(p, contractKey), d)
+	return mintOptionsOf(newDesign(p), contractKey, d)
+}
+
+// mintOptionsOf is MintOptions over a design.
+func mintOptionsOf(p design, contractKey string, d Def) []OpRef {
+	return mintOptionsIn(p, p.surface(contractKey), d)
 }
 
 // mintOptions is MintOptions over the subject's Surface, cached per Def.
@@ -394,7 +400,7 @@ func (s subject) mintOptions(d Def) []OpRef {
 
 // mintOptionsIn keeps the surface ops a contract declares and that mint d. A drawn, uncontracted op has
 // no declaring contract, so declaredContractOp already leaves it out.
-func mintOptionsIn(p methodcheck.Project, surface []SurfaceOp, d Def) []OpRef {
+func mintOptionsIn(p design, surface []SurfaceOp, d Def) []OpRef {
 	var out []OpRef
 	for _, so := range surface {
 		if sc, op, ok := declaredContractOp(p, so.Component, so.Op); ok && slices.Contains(mintedBy(sc, op), d) {
@@ -404,10 +410,10 @@ func mintOptionsIn(p methodcheck.Project, surface []SurfaceOp, d Def) []OpRef {
 	return out
 }
 
-// layerMinted is every Def that the contract of some component of layer kind mints and declares
+// layerMintedOf is every Def that the contract of some component of layer kind mints and declares
 // id-shaped (isIDSchema): an id of that layer. A contract's layer is its System component's kind, else its
 // own layer. Built as a set, so the map order of the contracts does not matter.
-func layerMinted(p methodcheck.Project, kind string) map[Def]bool {
+func layerMintedOf(p design, kind string) map[Def]bool {
 	out := map[Def]bool{}
 	sys, committed, err := p.System()
 	hasSystem := err == nil && committed
@@ -463,7 +469,7 @@ func (s subject) runAs() []RunAs {
 		return nil
 	}
 	actors := s.originatingActors()
-	agents := methodcheck.AgentActors(s.p)
+	agents := methodcheck.AgentActors(s.p.Project)
 	out := make([]RunAs, 0, len(actors))
 	for _, a := range actors {
 		out = append(out, RunAs{Actor: a, Agent: agents[a]})

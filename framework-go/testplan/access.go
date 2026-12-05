@@ -67,11 +67,11 @@ type OpRef struct{ Component, Op string }
 // calling it a read. A System that fails to decode degrades every drawn operation the same way, to
 // Writes/SourceDrawn.
 func AccessOf(p methodcheck.Project, component, op string) (Access, Source) {
-	return accessOf(p, component, op, nil)
+	return accessOf(newDesign(p), component, op, nil)
 }
 
-// accessOf is AccessOf with a shared Manager chain classifier (nil: a fresh one).
-func accessOf(p methodcheck.Project, component, op string, mc *managerChains) (Access, Source) {
+// accessOf is AccessOf with a Manager chain classifier (nil: the design's shared one).
+func accessOf(p design, component, op string, mc *managerChains) (Access, Source) {
 	if o, ok := declaredOp(p, component, op); ok {
 		if o.ReadOnly {
 			return Reads{Blocking: o.Blocking}, SourceContract
@@ -80,7 +80,7 @@ func accessOf(p methodcheck.Project, component, op string, mc *managerChains) (A
 	}
 	if c, ok := systemComponent(p, component); ok && strings.EqualFold(c.Kind, "manager") {
 		if mc == nil {
-			mc = newManagerChains(p)
+			mc = p.managerChains()
 		}
 		return mc.access(c, op)
 	}
@@ -92,13 +92,13 @@ func accessOf(p methodcheck.Project, component, op string, mc *managerChains) (A
 }
 
 // declaredOp finds the operation in the component's contracts.
-func declaredOp(p methodcheck.Project, component, op string) (methodcheck.ContractOperation, bool) {
+func declaredOp(p design, component, op string) (methodcheck.ContractOperation, bool) {
 	_, o, ok := declaredContractOp(p, component, op)
 	return o, ok
 }
 
 // declaredContractOp finds the operation and the contract (of the component's, by key) that declares it.
-func declaredContractOp(p methodcheck.Project, component, op string) (methodcheck.ServiceContract, methodcheck.ContractOperation, bool) {
+func declaredContractOp(p design, component, op string) (methodcheck.ServiceContract, methodcheck.ContractOperation, bool) {
 	for _, sc := range contractsOf(p, component) {
 		for _, o := range sc.Interface.Operations {
 			if o.Name == op {
@@ -114,7 +114,7 @@ func declaredContractOp(p methodcheck.Project, component, op string) (methodchec
 // stored, so it mints nothing.
 func Mints(p methodcheck.Project, component string) map[Def][]OpRef {
 	out := map[Def][]OpRef{}
-	for _, sc := range contractsOf(p, component) {
+	for _, sc := range contractsOf(newDesign(p), component) {
 		for _, op := range sc.Interface.Operations {
 			for _, d := range mintedBy(sc, op) {
 				out[d] = append(out[d], OpRef{Component: component, Op: op.Name})
@@ -146,7 +146,7 @@ func mintedBy(sc methodcheck.ServiceContract, op methodcheck.ContractOperation) 
 
 // contractsOf is every contract that answers for the component: the one stored under its key, and every
 // facet whose `component` names it. Keys, ids and names compare under scenario.Normalize.
-func contractsOf(p methodcheck.Project, component string) []methodcheck.ServiceContract {
+func contractsOf(p design, component string) []methodcheck.ServiceContract {
 	want := scenario.Normalize(component)
 	keys := make([]string, 0, len(p.ServiceContracts))
 	for k := range p.ServiceContracts {
@@ -168,7 +168,7 @@ func contractsOf(p methodcheck.Project, component string) []methodcheck.ServiceC
 }
 
 // systemComponent is the System component the name, id or contract key denotes.
-func systemComponent(p methodcheck.Project, component string) (methodcheck.Component, bool) {
+func systemComponent(p design, component string) (methodcheck.Component, bool) {
 	sys, ok, err := p.System()
 	if err != nil || !ok {
 		return methodcheck.Component{}, false
@@ -177,7 +177,7 @@ func systemComponent(p methodcheck.Project, component string) (methodcheck.Compo
 }
 
 // layerOf is the layer of the System component the name, id or contract key denotes.
-func layerOf(p methodcheck.Project, component string) (string, bool) {
+func layerOf(p design, component string) (string, bool) {
 	sys, ok, err := p.System()
 	if err != nil || !ok {
 		return "", false

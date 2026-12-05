@@ -12,6 +12,10 @@ type Input struct {
 	Views     []View              // dynamic views
 	Actors    map[string]bool     // actor ids (LinkedActorID / DecidedBy / TraceCall endpoints)
 	Contracts map[string]Contract // by component id (kebab or camel — see Normalize)
+
+	// index is Contracts under Normalize, built by an entry point (indexed) for the length of one call:
+	// an adapter never sets it, and nil is an index built on demand (contracts).
+	index *contractIndex
 }
 
 // Diagram is one use case's activity diagram.

@@ -54,12 +54,17 @@ func run(p methodcheck.Project, o Options) (Result, error) {
 	return Result{Method: method, Plan: designFindings(p)}, nil
 }
 
-// designFindings is testplan.Unsatisfiable over every scope of p, merged.
+// designFindings is testplan.Unsatisfiable over every scope of p, merged. One testplan.Analysis judges
+// every scope, so the project is derived once per run. A UI-design scope is judged only on a browser
+// surface: any other contract's replies are machine replies, so its UI-design scope has no findings.
 func designFindings(p methodcheck.Project) []testplan.Finding {
-	fs := testplan.Unsatisfiable(p, testplan.ArchitectureScope{})
+	a := testplan.NewAnalysis(p)
+	fs := a.Unsatisfiable(testplan.ArchitectureScope{})
 	for _, k := range slices.Sorted(maps.Keys(p.ServiceContracts)) {
-		fs = append(fs, testplan.Unsatisfiable(p, testplan.ContractScope{Contract: k})...)
-		fs = append(fs, testplan.Unsatisfiable(p, testplan.UIDesignScope{Surface: k})...)
+		fs = append(fs, a.Unsatisfiable(testplan.ContractScope{Contract: k})...)
+		if a.BrowserSurface(k) {
+			fs = append(fs, a.Unsatisfiable(testplan.UIDesignScope{Surface: k})...)
+		}
 	}
 	return testplan.Merge(fs)
 }

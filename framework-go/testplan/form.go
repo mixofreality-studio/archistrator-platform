@@ -110,17 +110,18 @@ type StepForm struct {
 // Form is the plan form of contract contractKey over the platform harness (DefaultCapabilities). The
 // error is an unknown contract, an underivable project or a recursive $def.
 func Form(p methodcheck.Project, contractKey string) (PlanForm, error) {
-	return formWith(p, contractKey, DefaultCapabilities(p))
+	d := newDesign(p)
+	return formWith(d, contractKey, d.capabilities())
 }
 
 // formWith builds the form over harness h: the discharge constructors (Discharges) and the
 // environment options consult it, so nothing the harness cannot execute is offered.
-func formWith(p methodcheck.Project, contractKey string, h HarnessCapabilities) (PlanForm, error) {
+func formWith(p design, contractKey string, h HarnessCapabilities) (PlanForm, error) {
 	s, err := newSubject(p, contractKey)
 	if err != nil {
 		return PlanForm{}, err
 	}
-	obs, err := Obligations(p, contractKey)
+	obs, err := obligations(p, contractKey)
 	if err != nil {
 		return PlanForm{}, err
 	}
@@ -392,7 +393,7 @@ func (b formBuilder) scenarioForm(sn scenario.Scenario) (ScenarioForm, error) {
 // available to later steps (its own, then its probe options', 1-based).
 func (b formBuilder) stepForm(scn string, st scenario.Stimulus, earlier []resultSource) (StepForm, []Hole, []resultSource, error) {
 	at := StepRef{Scenario: scn, Seq: st.Seq}
-	access, _ := AccessOf(b.s.p, b.s.component, st.Input.Op)
+	access, _ := accessOf(b.s.p, b.s.component, st.Input.Op, nil)
 	step := StepForm{Seq: st.Seq, Op: st.Input.Op, Access: access}
 	op, hasOp := contractOp(b.s.contract, st.Input.Op)
 
@@ -474,7 +475,7 @@ func (b formBuilder) stepReplies(at StepRef) ([]Hole, bool) {
 	holes := []Hole{}
 	responseIsReply := false
 	for _, r := range b.replies[at] {
-		ds := Discharges(b.s.p, b.key, r, b.h)
+		ds := discharges(b.s.p, b.key, r, b.h)
 		responseIsReply = responseIsReply || slices.ContainsFunc(ds, isResponseIsReply)
 		if r.Surface != Browser {
 			continue
@@ -502,7 +503,7 @@ func isResponseIsReply(d Discharge) bool {
 func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (Hole, []resultSource, error) {
 	h := newHole(id, HoleKindEffect, []FillKind{FillChoose})
 	var results []resultSource
-	for _, d := range Discharges(b.s.p, b.key, ObserveEffect{At: at}, b.h) {
+	for _, d := range discharges(b.s.p, b.key, ObserveEffect{At: at}, b.h) {
 		pv, ok := d.(ProbeVia)
 		if !ok {
 			continue
@@ -527,7 +528,7 @@ func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (
 // preHole is a Precondition choice: one option per MintBySetup.
 func (b formBuilder) preHole(id HoleID, pr Precondition, parent *SetupRef) (Hole, error) {
 	h := newHole(id, HoleKindPre, []FillKind{FillChoose})
-	for _, d := range Discharges(b.s.p, b.key, pr, b.h) {
+	for _, d := range discharges(b.s.p, b.key, pr, b.h) {
 		mb, ok := d.(MintBySetup)
 		if !ok {
 			continue

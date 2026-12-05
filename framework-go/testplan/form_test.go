@@ -148,7 +148,7 @@ func scenarioOf(t *testing.T, f PlanForm, scn string) ScenarioForm {
 func TestForm_OneScenarioFormPerProjectedScenario(t *testing.T) {
 	for name, p := range fixtures(t) {
 		for key := range p.ServiceContracts {
-			s, err := newSubject(p, key)
+			s, err := newSubject(newDesign(p), key)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -241,7 +241,7 @@ func TestForm_OneInputHolePerUnfixedParam(t *testing.T) {
 	// Preconditions fix, in parameter order; a browser step has one act hole instead.
 	for name, p := range fixtures(t) {
 		for key, sc := range p.ServiceContracts {
-			s, err := newSubject(p, key)
+			s, err := newSubject(newDesign(p), key)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -401,7 +401,7 @@ func resolveTarget(t *testing.T, p methodcheck.Project, key string, sf ScenarioF
 	case ProbeResult:
 		st := sf.Steps[slices.IndexFunc(sf.Steps, func(s StepForm) bool { return s.Seq == src.Seq })]
 		pv := st.Effect.Options[src.N-1].Discharge.(ProbeVia)
-		sc, op, _ = declaredContractOp(p, pv.Component, pv.Op)
+		sc, op, _ = declaredContractOp(newDesign(p), pv.Component, pv.Op)
 	case SetupResult, PlanLiteral:
 		t.Fatalf("unexpected source %T", src)
 	}
@@ -865,7 +865,7 @@ func TestForm_FailNextOnlyWithFaultSeam(t *testing.T) {
 	// UpdateList); every op of both declares Error.
 	p := loadKit(t, "failnext_branch.json")
 	all := HarnessCapabilities{FaultSeam: map[string]bool{"list-access": true, "title-engine": true, "list-manager": true, "list-api": true}}
-	f, err := formWith(p, "listManager", all)
+	f, err := formWith(newDesign(p), "listManager", all)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -877,7 +877,7 @@ func TestForm_FailNextOnlyWithFaultSeam(t *testing.T) {
 	}
 	// Only where the table has a fault seam.
 	none := HarnessCapabilities{FaultSeam: map[string]bool{"title-engine": true, "list-manager": true}}
-	f, err = formWith(p, "listManager", none)
+	f, err = formWith(newDesign(p), "listManager", none)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -891,7 +891,7 @@ func TestForm_FailNextOnlyWithFaultSeam(t *testing.T) {
 	// A drawn self-call (list-manager → list-manager CreateList, an op with Error) with a seam on the
 	// subject still offers no FailNext on the subject.
 	selfCall := withDrawnCall(t, "failnext_branch.json", map[string]any{"from": "list-manager", "to": "list-manager", "mode": "sync", "label": "CreateList(title)"})
-	f, err = formWith(selfCall, "listManager", all)
+	f, err = formWith(newDesign(selfCall), "listManager", all)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -901,12 +901,12 @@ func TestForm_FailNextOnlyWithFaultSeam(t *testing.T) {
 	// The subject is never a FailNext target, in any fixture, whatever the table says.
 	for name, p := range fixtures(t) {
 		for key := range p.ServiceContracts {
-			self := subjectComponentID(p, key)
+			self := subjectComponentID(newDesign(p), key)
 			seams := map[string]bool{self: true}
 			for k, v := range DefaultCapabilities(p).FaultSeam {
 				seams[k] = v
 			}
-			f, err := formWith(p, key, HarnessCapabilities{FaultSeam: seams})
+			f, err := formWith(newDesign(p), key, HarnessCapabilities{FaultSeam: seams})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1092,7 +1092,7 @@ func TestForm_SchemasInternedOnce(t *testing.T) {
 func TestForm_AdvanceClockOnlyWithClock(t *testing.T) {
 	p := loadKit(t, "failnext_branch.json")
 	for _, clock := range []bool{true, false} {
-		f, err := formWith(p, "listManager", HarnessCapabilities{Clock: clock})
+		f, err := formWith(newDesign(p), "listManager", HarnessCapabilities{Clock: clock})
 		if err != nil {
 			t.Fatal(err)
 		}

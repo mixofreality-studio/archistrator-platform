@@ -390,7 +390,7 @@ func browserContract(p methodcheck.Project, key string) bool {
 	if err != nil || !committed {
 		return false
 	}
-	c, found := findComponent(sys, subjectComponentID(p, key))
+	c, found := findComponent(sys, subjectComponentID(newDesign(p), key))
 	return found && isBrowserSurface(c)
 }
 

@@ -86,6 +86,11 @@ func (e ErrUnsatisfiable) Error() string {
 // A derivation error is one platform finding naming it (CodeUnderivable), never an empty result.
 // Findings that share family, code and locus are one finding, its remedies merged.
 func Unsatisfiable(p methodcheck.Project, scope Scope) []Finding {
+	return NewAnalysis(p).Unsatisfiable(scope)
+}
+
+// unsatisfiable is Unsatisfiable over a design.
+func unsatisfiable(p design, scope Scope) []Finding {
 	switch s := scope.(type) {
 	case ArchitectureScope:
 		return architectureFindings(p)
@@ -112,7 +117,7 @@ func underivable(contractKey string, err error) Finding {
 // now (Witness): only declared ops can be called and a browser reply needs its UI design; otherwise the
 // contract record's prediction (ContractScope). err is a witness failure that is no finding (an engine
 // defect); a derivation error is a finding.
-func analyze(p methodcheck.Project, contractKey string, strict bool) ([]Finding, TestPlanRecord, error) {
+func analyze(p design, contractKey string, strict bool) ([]Finding, TestPlanRecord, error) {
 	u, err := newUnsat(p, contractKey, strict)
 	if err != nil {
 		return []Finding{underivable(contractKey, err)}, TestPlanRecord{}, nil
@@ -171,16 +176,16 @@ type unsat struct {
 	strict bool
 }
 
-func newUnsat(p methodcheck.Project, contractKey string, strict bool) (unsat, error) {
+func newUnsat(p design, contractKey string, strict bool) (unsat, error) {
 	s, err := newSubject(p, contractKey)
 	if err != nil {
 		return unsat{}, err
 	}
-	obs, err := Obligations(p, contractKey)
+	obs, err := obligations(p, contractKey)
 	if err != nil {
 		return unsat{}, err
 	}
-	u := unsat{s: s, key: contractKey, h: DefaultCapabilities(p), obs: obs, steps: map[StepRef]string{}, strict: strict}
+	u := unsat{s: s, key: contractKey, h: p.capabilities(), obs: obs, steps: map[StepRef]string{}, strict: strict}
 	for _, sn := range s.scenarios {
 		for _, st := range sn.Stimuli {
 			u.steps[StepRef{Scenario: sn.ID, Seq: st.Seq}] = st.Input.Op
@@ -287,7 +292,7 @@ func (u unsat) readDeclaredAsWrite(op string) (read, certain bool) {
 		if !ok {
 			return false, false
 		}
-		a, src := newManagerChains(u.s.p).access(c, op)
+		a, src := u.s.p.managerChains().access(c, op)
 		return src == SourceDrawn && !isWrites(a), true
 	}
 	if !u.s.isKind("utility") && !u.s.isKind("resourceAccess") {
@@ -311,7 +316,7 @@ func (u unsat) markNonBlocking() []AmendContract {
 }
 
 // contractKeyDeclaring is the key of the contract (of the component's, in key order) that declares op.
-func contractKeyDeclaring(p methodcheck.Project, component, op string) (string, bool) {
+func contractKeyDeclaring(p design, component, op string) (string, bool) {
 	want := scenario.Normalize(component)
 	for _, k := range sortedContractKeys(p) {
 		sc := p.ServiceContracts[k]
@@ -329,7 +334,7 @@ func contractKeyDeclaring(p methodcheck.Project, component, op string) (string, 
 	return "", false
 }
 
-func sortedContractKeys(p methodcheck.Project) []string {
+func sortedContractKeys(p design) []string {
 	keys := make([]string, 0, len(p.ServiceContracts))
 	for k := range p.ServiceContracts {
 		keys = append(keys, k)
@@ -374,7 +379,7 @@ func stateDef(sc methodcheck.ServiceContract, op string) (string, bool) {
 	return "", false
 }
 
-func (u unsat) discharged(o Obligation) bool { return len(Discharges(u.s.p, u.key, o, u.h)) > 0 }
+func (u unsat) discharged(o Obligation) bool { return len(discharges(u.s.p, u.key, o, u.h)) > 0 }
 
 // usableProbes is the effect's declared probes (declaredProbes); at a contract record (not strict), then
 // every drawn, uncontracted non-blocking read of the surface (a read to come).
@@ -389,7 +394,7 @@ func (u unsat) usableProbes(o ObserveEffect) []ProbeVia {
 // declaredProbes is the effect's probes whose outcome can be stated, in Discharges order.
 func (u unsat) declaredProbes(o ObserveEffect) []ProbeVia {
 	var out []ProbeVia
-	for _, d := range Discharges(u.s.p, u.key, o, u.h) {
+	for _, d := range discharges(u.s.p, u.key, o, u.h) {
 		pv, ok := d.(ProbeVia)
 		if !ok {
 			continue
@@ -595,7 +600,7 @@ func (s subject) stateful() bool {
 		return false
 	}
 	c, found := findComponent(sys, s.component)
-	return found && len(newChains(sys).resourcesFrom(c.ID)) > 0
+	return found && len(s.p.chains().resourcesFrom(c.ID)) > 0
 }
 
 // killFindings: every step on the op can state its outcome, and some assertion kills it. An undeclared op

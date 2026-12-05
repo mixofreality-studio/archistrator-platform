@@ -1,0 +1,9 @@
+# method
+SYS-ENCAPSULATES|1|component "ListStore" has an empty encapsulates; state the volatility (or, for a client/resource/utility, the responsibility) it owns|methodcheck.Location{Ordinal:7, Section:"component ListStore", UseCase:"", Scenario:""}
+APPC-SVC-STRIVE|0|component 5 (ListManager) has 0 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:5, Section:"component 5 (ListManager)", UseCase:"", Scenario:""}
+APPC-SVC-STRIVE|0|component 6 (ListAccess) has 8 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:6, Section:"component 6 (ListAccess)", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "web-app" states surface web, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:1, Section:"component web-app", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "mcp-app" states surface mcpApp, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:2, Section:"component mcp-app", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "rest-api" states surface rest, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:3, Section:"component rest-api", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "mcp-tools" states surface mcpTools, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:4, Section:"component mcp-tools", UseCase:"", Scenario:""}
+# plan

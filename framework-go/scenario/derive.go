@@ -18,6 +18,7 @@ func Derive(in Input) ([]Scenario, error) {
 // use cases whose start family it dropped (Amendment A3). Ids number the KEPT
 // paths of a use case in canonical order, so a dropped path leaves no gap.
 func DeriveReport(in Input) (Report, error) {
+	in = indexed(in)
 	var r Report
 	diagrams := append([]Diagram{}, in.Diagrams...)
 	sort.SliceStable(diagrams, func(i, j int) bool { return diagrams[i].UseCaseID < diagrams[j].UseCaseID })

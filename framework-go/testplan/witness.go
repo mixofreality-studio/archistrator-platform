@@ -38,7 +38,7 @@ import (
 //
 // Any other error is Form's, or an engine defect (a hole Unsatisfiable said could be filled).
 func Witness(p methodcheck.Project, contractKey string) (TestPlanRecord, error) {
-	fs, r, err := analyze(p, contractKey, true)
+	fs, r, err := analyze(newDesign(p), contractKey, true)
 	if err != nil {
 		return TestPlanRecord{}, err
 	}
@@ -62,7 +62,7 @@ func (e ErrNoCanonicalValue) Error() string {
 
 // buildWitness fills the form of u's contract. u has no finding.
 func buildWitness(u unsat) (TestPlanRecord, error) {
-	f, err := Form(u.s.p, u.key)
+	f, err := formWith(u.s.p, u.key, u.s.p.capabilities())
 	if err != nil {
 		return TestPlanRecord{}, err
 	}

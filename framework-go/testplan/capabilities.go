@@ -28,12 +28,12 @@ type HarnessCapabilities struct {
 // and, per browser surface (a contract of a web or mcpApp component, by key), the first route of the UI
 // design it owns.
 func DefaultCapabilities(p methodcheck.Project) HarnessCapabilities {
-	return HarnessCapabilities{FaultSeam: faultSeams(p), Clock: true, BrowserEntry: browserEntries(p)}
+	return newDesign(p).capabilities()
 }
 
 // faultSeams is every non-Engine component (System id, else the contract's component) whose contract
 // declares an operation with Error.
-func faultSeams(p methodcheck.Project) map[string]bool {
+func faultSeams(p design) map[string]bool {
 	out := map[string]bool{}
 	sys, committed, err := p.System()
 	hasSystem := err == nil && committed
@@ -54,7 +54,7 @@ func faultSeams(p methodcheck.Project) map[string]bool {
 
 // browserEntries is, per contract of a browser component (web, mcpApp) of the System, by contract key,
 // the first route of the UI design that contract owns (surfaceDesigns, first one recording a route).
-func browserEntries(p methodcheck.Project) map[string]string {
+func browserEntries(p design) map[string]string {
 	out := map[string]string{}
 	for key := range p.ServiceContracts {
 		if route := firstRoute(surfaceDesigns(p, key)); route != "" {
@@ -81,7 +81,7 @@ func firstRoute(designs []methodcheck.UIDesignRecord) string {
 // found by the contract key; a component's own contract (not a facet) may also own it under the
 // component's id or name. A facet never borrows its component's design, so it never enters at another
 // surface's route.
-func surfaceDesigns(p methodcheck.Project, key string) []methodcheck.UIDesignRecord {
+func surfaceDesigns(p design, key string) []methodcheck.UIDesignRecord {
 	sys, committed, err := p.System()
 	if err != nil || !committed {
 		return nil
@@ -101,7 +101,7 @@ func surfaceDesigns(p methodcheck.Project, key string) []methodcheck.UIDesignRec
 	}
 	var out []methodcheck.UIDesignRecord
 	for _, name := range candidates {
-		if d, ok := methodcheck.FindUIDesign(p, name); ok {
+		if d, ok := methodcheck.FindUIDesign(p.Project, name); ok {
 			out = append(out, d)
 		}
 	}

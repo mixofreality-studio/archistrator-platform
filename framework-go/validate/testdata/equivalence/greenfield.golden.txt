@@ -1,0 +1,6 @@
+# method
+APPC-SVC-STRIVE|0|component 2 (OrderManager) has 0 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:2, Section:"component 2 (OrderManager)", UseCase:"", Scenario:""}
+APPC-SVC-STRIVE|0|component 3 (OrderStateAccess) has 4 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:3, Section:"component 3 (OrderStateAccess)", UseCase:"", Scenario:""}
+APPC-SVC-STRIVE|0|component 4 (PricingEngine) has 0 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:4, Section:"component 4 (PricingEngine)", UseCase:"", Scenario:""}
+APPC-SVC-STRIVE|0|component 5 (FulfillmentManager) has 0 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:5, Section:"component 5 (FulfillmentManager)", UseCase:"", Scenario:""}
+# plan
