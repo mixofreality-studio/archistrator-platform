@@ -8458,7 +8458,54 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t2",
+                              "title": "Pay rent",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": false
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 2,
@@ -8509,7 +8556,54 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t2",
+                              "title": "Pay rent",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": false
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 3,
@@ -8545,7 +8639,49 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": false
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 4,
@@ -8596,7 +8732,49 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": true
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 5,
@@ -8622,7 +8800,49 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": true
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": true
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": true
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 6,
@@ -9010,7 +9230,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n5",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 2,
@@ -9053,7 +9306,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n5",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 3,
@@ -9086,7 +9372,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n5",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 4,
@@ -9129,7 +9448,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n5",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 5,
@@ -9152,7 +9504,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n5",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 6,
@@ -12683,7 +13068,54 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t2",
+                              "title": "Pay rent",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": false
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 2,
@@ -12734,7 +13166,54 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t2",
+                              "title": "Pay rent",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": false
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 3,
@@ -12770,7 +13249,49 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": false
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 4,
@@ -12821,7 +13342,49 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": true
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 5,
@@ -12847,7 +13410,49 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": true
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": true
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": true
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 6,
@@ -13268,7 +13873,54 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t2",
+                              "title": "Pay rent",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": false
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 2,
@@ -13319,7 +13971,54 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t2",
+                              "title": "Pay rent",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": false
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 3,
@@ -13355,7 +14054,49 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": false
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 4,
@@ -13406,7 +14147,49 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": false
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": true
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 5,
@@ -13432,7 +14215,49 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "alice"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "alice",
+                          "todos": [
+                            {
+                              "id": "t1",
+                              "title": "Walk the dog",
+                              "completed": true
+                            },
+                            {
+                              "id": "t3",
+                              "title": "Call mum",
+                              "completed": true
+                            },
+                            {
+                              "title": "Buy milk",
+                              "completed": true
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 6,
@@ -13846,7 +14671,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n9",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 2,
@@ -13889,7 +14747,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n9",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 3,
@@ -13922,7 +14813,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n9",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 4,
@@ -13965,7 +14889,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n9",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 5,
@@ -13988,7 +14945,40 @@
                     "code": "Refused"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n9",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "bob"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "bob",
+                          "todos": [
+                            {
+                              "id": "t9",
+                              "title": "Secret",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 6,
@@ -21535,7 +22525,40 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "agent-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "agent-owner",
+                          "todos": [
+                            {
+                              "id": "agent-owner-t1",
+                              "title": "Alpha",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 3,
@@ -21582,7 +22605,40 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "agent-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "agent-owner",
+                          "todos": [
+                            {
+                              "id": "agent-owner-t1",
+                              "title": "Alpha v2",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 4,
@@ -21615,7 +22671,34 @@
                     "value": true
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "agent-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "agent-owner",
+                          "todos": []
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 5,
@@ -21658,7 +22741,34 @@
                     "code": "NotFound"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "agent-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "agent-owner",
+                          "todos": []
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 6,
@@ -21694,7 +22804,34 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "agent-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "agent-owner",
+                          "todos": []
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 7,
@@ -23492,7 +24629,40 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work1-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work1-owner",
+                          "todos": [
+                            {
+                              "id": "work1-owner-t1",
+                              "title": "Alpha",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 3,
@@ -23539,7 +24709,40 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work1-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work1-owner",
+                          "todos": [
+                            {
+                              "id": "work1-owner-t1",
+                              "title": "Alpha v2",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 4,
@@ -23572,7 +24775,34 @@
                     "value": true
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work1-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work1-owner",
+                          "todos": []
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 5,
@@ -23615,7 +24845,34 @@
                     "code": "NotFound"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work1-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work1-owner",
+                          "todos": []
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 6,
@@ -23651,7 +24908,34 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work1-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work1-owner",
+                          "todos": []
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 7,
@@ -23784,7 +25068,40 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work2-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work2-owner",
+                          "todos": [
+                            {
+                              "id": "work2-owner-t1",
+                              "title": "Alpha",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 3,
@@ -23831,7 +25148,40 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work2-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work2-owner",
+                          "todos": [
+                            {
+                              "id": "work2-owner-t1",
+                              "title": "Alpha v2",
+                              "completed": false
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 4,
@@ -23864,7 +25214,34 @@
                     "value": true
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work2-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work2-owner",
+                          "todos": []
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 5,
@@ -23907,7 +25284,34 @@
                     "code": "NotFound"
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work2-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work2-owner",
+                          "todos": []
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 6,
@@ -23943,7 +25347,34 @@
                     }
                   }
                 },
-                "probes": null
+                "probes": [
+                  {
+                    "for": "n4",
+                    "component": "todoListAccess",
+                    "operation": "RecallList",
+                    "inputs": [
+                      {
+                        "name": "owner",
+                        "value": {
+                          "kind": "literal",
+                          "model": {
+                            "json": "work2-owner"
+                          }
+                        },
+                        "schemaRef": ""
+                      }
+                    ],
+                    "expect": {
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "owner": "work2-owner",
+                          "todos": []
+                        }
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "seq": 7,
