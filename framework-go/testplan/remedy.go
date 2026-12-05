@@ -1,0 +1,109 @@
+package testplan
+
+// Remedy is one change that would clear a finding. Remedies are typed by the owner of the finding
+// (SPEC §5.10, A6): a plan finding offers only PlanRemedy variants, so a plan agent is never asked to
+// change a contract. Every switch over it is exhaustive (gochecksumtype).
+//
+//sumtype:decl
+type Remedy interface{ remedy() }
+
+// PlanRemedy is the sub-sum of Remedy a finding owned by the plan may offer: FillHole and PickOption.
+//
+//sumtype:decl
+type PlanRemedy interface {
+	Remedy
+	planRemedy()
+}
+
+// FillHole is the plan remedy "fill this hole (subject to Constraint)".
+type FillHole struct {
+	Hole       HoleID
+	Constraint string
+}
+
+// PickOption is the plan remedy "pick one of these options for this hole".
+type PickOption struct {
+	Hole    HoleID
+	Options []OptionID
+}
+
+// AmendContract is the detailed-design remedy "change this contract op".
+type AmendContract struct {
+	Contract, Op string
+	Change       ContractChange
+}
+
+// AmendView is the architecture remedy "change this node of the use case's dynamic view".
+type AmendView struct {
+	UseCase, Node string
+	Change        ViewChange
+}
+
+// AmendUseCase is the use-case remedy "change this node of the use case".
+type AmendUseCase struct {
+	UseCase, Node string
+	Change        UseCaseChange
+}
+
+// PlatformGap is the platform remedy: the harness lacks Capability.
+type PlatformGap struct{ Capability string }
+
+func (FillHole) remedy()      {}
+func (PickOption) remedy()    {}
+func (AmendContract) remedy() {}
+func (AmendView) remedy()     {}
+func (AmendUseCase) remedy()  {}
+func (PlatformGap) remedy()   {}
+
+func (FillHole) planRemedy()   {}
+func (PickOption) planRemedy() {}
+
+// ContractChange is a change to a contract that clears a design (∃) finding.
+//
+//sumtype:decl
+type ContractChange interface{ contractChange() }
+
+// AddReadOp adds a non-blocking read over this state.
+type AddReadOp struct{ Over string }
+
+// MarkNonBlocking marks the existing read non-blocking.
+type MarkNonBlocking struct{}
+
+// AddMintOp adds an op that creates this id definition.
+type AddMintOp struct{ Def string }
+
+// AddWriterOp adds an op that writes this state.
+type AddWriterOp struct{ Over string }
+
+// WidenResult widens the result: the answer must be able to differ between branches.
+type WidenResult struct{}
+
+func (AddReadOp) contractChange()       {}
+func (MarkNonBlocking) contractChange() {}
+func (AddMintOp) contractChange()       {}
+func (AddWriterOp) contractChange()     {}
+func (WidenResult) contractChange()     {}
+
+// ViewChange is a change to a use case's dynamic view.
+//
+//sumtype:decl
+type ViewChange interface{ viewChange() }
+
+// DrawRead draws a non-blocking read of this state in the same layer.
+type DrawRead struct{ Over string }
+
+// DrawMint draws a call that creates this id in the same layer.
+type DrawMint struct{ Def string }
+
+func (DrawRead) viewChange() {}
+func (DrawMint) viewChange() {}
+
+// UseCaseChange is a change to a use case.
+//
+//sumtype:decl
+type UseCaseChange interface{ useCaseChange() }
+
+// LinkActor links the actor to the node.
+type LinkActor struct{ Actor string }
+
+func (LinkActor) useCaseChange() {}
