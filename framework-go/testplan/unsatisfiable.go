@@ -216,13 +216,7 @@ func (u unsat) obligationFindings(o Obligation) []Finding {
 		if len(u.usableProbes(o)) > 0 {
 			return nil
 		}
-		op := u.steps[o.At]
-		const why = "no non-blocking read on the surface whose outcome can be stated observes the effect of "
-		if u.readDeclaredAsWrite(op) {
-			return []Finding{u.contractFinding(OBSE, CodeObsNoReader, op, why+op+", which reads: it is declared a write", MarkReadOnly{Op: op})}
-		}
-		rs := append(u.amend(op, AddReadOp{Over: u.stateOver(op)}), u.markNonBlocking()...)
-		return []Finding{u.finding(OBSE, CodeObsNoReader, op, why+op, rs)}
+		return []Finding{u.noReaderFinding(u.steps[o.At])}
 	case ObserveReply:
 		return u.replyFindings(o)
 	case Precondition:
@@ -239,6 +233,24 @@ func (u unsat) obligationFindings(o Obligation) []Finding {
 		return u.separateFindings(o)
 	}
 	return nil
+}
+
+// noReaderFinding is OBS-E no-reader on op. A Manager op its drawn chain determines a read is remedied by
+// MarkReadOnly alone; a leaf op that may be a read (a structural guess) offers MarkReadOnly first and keeps
+// the reader remedies (AddReadOp, then MarkNonBlocking per blocking read of the surface).
+func (u unsat) noReaderFinding(op string) Finding {
+	const why = "no non-blocking read on the surface whose outcome can be stated observes the effect of "
+	read, certain := u.readDeclaredAsWrite(op)
+	if read && certain {
+		return u.contractFinding(OBSE, CodeObsNoReader, op, why+op+", which reads by its drawn call chain: it is declared a write", MarkReadOnly{Op: op})
+	}
+	rs := append(u.amend(op, AddReadOp{Over: u.stateOver(op)}), u.markNonBlocking()...)
+	msg := why + op
+	if read {
+		rs = append(u.amend(op, MarkReadOnly{Op: op}), rs...)
+		msg += ", which may be a read declared as a write (its component holds no state)"
+	}
+	return u.finding(OBSE, CodeObsNoReader, op, msg, rs)
 }
 
 // contractFinding is a finding owned by this contract's detailed design, at op, with one AmendContract per
@@ -261,27 +273,28 @@ func (u unsat) amend(op string, changes ...ContractChange) []AmendContract {
 	return rs
 }
 
-// readDeclaredAsWrite: op is declared a write but is a read. A Manager's op whose drawn call chain
-// determines a read (managerChains); a leaf's (Utility, ResourceAccess) op on a component that holds no
-// state at all: its chains reach no Resource, its contract declares no read, and op touches no state Def.
-func (u unsat) readDeclaredAsWrite(op string) bool {
+// readDeclaredAsWrite: op is declared a write but is a read, and whether that is certain. Certain: a
+// Manager's op whose drawn call chain determines a read (managerChains). A structural guess: a leaf's
+// (Utility, ResourceAccess) op on a component that holds no state at all (its chains reach no Resource,
+// its contract declares no read, and op touches no state Def).
+func (u unsat) readDeclaredAsWrite(op string) (read, certain bool) {
 	o, ok := contractOp(u.s.contract, op)
 	if !ok || o.ReadOnly {
-		return false
+		return false, false
 	}
 	if u.s.isKind("manager") {
 		c, ok := systemComponent(u.s.p, u.s.component)
 		if !ok {
-			return false
+			return false, false
 		}
 		a, src := newManagerChains(u.s.p).access(c, op)
-		return src == SourceDrawn && !isWrites(a)
+		return src == SourceDrawn && !isWrites(a), true
 	}
 	if !u.s.isKind("utility") && !u.s.isKind("resourceAccess") {
-		return false
+		return false, false
 	}
 	_, touches := stateDef(u.s.contract, op)
-	return !touches && !u.s.stateful() && !slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool { return x.ReadOnly })
+	return !touches && !u.s.stateful() && !slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool { return x.ReadOnly }), false
 }
 
 // markNonBlocking is one MarkNonBlocking per declared blocking read of the surface.
@@ -388,11 +401,16 @@ func (u unsat) declaredProbes(o ObserveEffect) []ProbeVia {
 	return out
 }
 
-// drawnReads is every drawn, uncontracted non-blocking read of the surface, in Surface order.
+// drawnReads is every drawn, uncontracted non-blocking read of the surface, in Surface order. An
+// undetermined drawn op (a Manager op its drawn chain does not decide) counts too: it may be the read,
+// and an existential gate never fires on what the drawing does not decide.
 func (u unsat) drawnReads() []ProbeVia {
 	var out []ProbeVia
 	for _, so := range u.s.surface {
-		if r, ok := so.Access.(Reads); ok && !r.Blocking && !so.Declared {
+		if so.Declared {
+			continue
+		}
+		if r, ok := so.Access.(Reads); (ok && !r.Blocking) || so.Undetermined {
 			out = append(out, ProbeVia{Component: so.Component, Op: so.Op})
 		}
 	}
@@ -588,12 +606,14 @@ func (u unsat) killFindings(o Kill) []Finding {
 		return nil
 	}
 	changes := []ContractChange{WidenResult{}}
-	switch {
-	case op.ReadOnly || u.s.isKind("engine") || u.s.isKind("client"):
-	case u.readDeclaredAsWrite(o.Op):
-		changes = append(changes, MarkReadOnly{Op: op.Name})
-	default:
-		changes = append(changes, AddReadOp{Over: u.stateOver(o.Op)})
+	if !op.ReadOnly && !u.s.isKind("engine") && !u.s.isKind("client") {
+		read, certain := u.readDeclaredAsWrite(o.Op)
+		if read {
+			changes = append(changes, MarkReadOnly{Op: op.Name})
+		}
+		if !read || !certain { // a leaf's read is a structural guess: the reader remedy stays
+			changes = append(changes, AddReadOp{Over: u.stateOver(o.Op)})
+		}
 	}
 	if !outcomeStatable(u.s.contract, op, true) {
 		return []Finding{u.finding(DISCE, CodeDiscNoOutcome, o.Op, o.Op+" cannot state its outcome: no error, and its result admits no non-empty value", u.amend(o.Op, changes...))}

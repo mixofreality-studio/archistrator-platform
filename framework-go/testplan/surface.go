@@ -149,8 +149,8 @@ func peerSurfaceOps(p methodcheck.Project, g chains, mc *managerChains, c method
 		}
 	}
 	for _, name := range g.drawnOpsInto(c.ID) {
-		if have[scenario.Normalize(name)] {
-			continue
+		if have[scenario.Normalize(name)] || mc.resolvesDeclared(c.ID, name) {
+			continue // a name a declared op answers (under Normalize, or a fronted Manager's) is that op
 		}
 		have[scenario.Normalize(name)] = true
 		a, src := accessOf(p, c.ID, name, mc)

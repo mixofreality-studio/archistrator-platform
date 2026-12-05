@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 const showListThenRecall = `{"from": "owner", "to": "list-manager", "mode": "sync", "label": "ShowList()", "alt": ""},
@@ -204,12 +205,43 @@ func TestUnsatisfiable_ReadDeclaredAsWrite(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("stateless messageBus = %s, want OBS-E and DISC-E", renderFindings(got))
 	}
+	// The leaf case is a structural guess: MarkReadOnly leads, and the reader remedy stays.
 	at := ContractLocus{Contract: "messageBus", Op: "Publish"}
 	assertFinding(t, got[0], OBSE, CodeObsNoReader, at, DetailedDesign{Component: "messageBus"},
-		AmendContract{Contract: "messageBus", Op: "Publish", Change: MarkReadOnly{Op: "Publish"}})
+		AmendContract{Contract: "messageBus", Op: "Publish", Change: MarkReadOnly{Op: "Publish"}},
+		AmendContract{Contract: "messageBus", Op: "Publish", Change: AddReadOp{Over: "MessageBus"}})
 	assertFinding(t, got[1], DISCE, CodeDiscNoKill, at, DetailedDesign{Component: "messageBus"},
 		AmendContract{Contract: "messageBus", Op: "Publish", Change: WidenResult{}},
-		AmendContract{Contract: "messageBus", Op: "Publish", Change: MarkReadOnly{Op: "Publish"}})
+		AmendContract{Contract: "messageBus", Op: "Publish", Change: MarkReadOnly{Op: "Publish"}},
+		AmendContract{Contract: "messageBus", Op: "Publish", Change: AddReadOp{Over: "MessageBus"}})
+}
+
+// At a contract record an undetermined drawn peer op may be the read still to come: no OBS-E (and no
+// DISC-E through it) when it is the only possible reader (fix round 2, the reviewer's repro).
+func TestUnsatisfiable_UndeterminedPeerMayBeTheRead(t *testing.T) {
+	p := loadKitEdited(t, "drawn_peer_read.json",
+		`{"from": "audit-manager", "to": "order-access", "mode": "sync", "label": "RecallOrders(orderId)", "alt": ""}`,
+		`{"from": "audit-manager", "to": "order-manager", "mode": "sync", "label": "PlaceOrder(item)", "alt": ""}`)
+	editOps(p, "orderManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+		return slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.Name == "ListOrders" })
+	})
+	if a, src := AccessOf(p, "audit-manager", "GetOrderTrail"); a != (Writes{}) || src != SourceUndetermined {
+		t.Fatalf("precondition: AccessOf(GetOrderTrail) = %v, %v; want undetermined (its one call is into a Manager)", a, src)
+	}
+	if fs := Unsatisfiable(p, ContractScope{Contract: "orderManager"}); len(fs) != 0 {
+		t.Fatalf("orderManager = %s, want none (the undetermined GetOrderTrail may be the read)", renderFindings(fs))
+	}
+}
+
+// A name drawn into a contracted component that resolves to a declared op (a machine client's fronted
+// Manager op, or a case-folded spelling) is that op, not an undeclared phantom on the surface.
+func TestSurface_DrawnNameResolvingToADeclaredOpIsThatOp(t *testing.T) {
+	p := loadHalt(t, "run040.json")
+	for _, so := range Surface(p, "mcpTools") {
+		if !so.Declared && scenario.Normalize(so.Component) == scenario.Normalize("mcp-tools") {
+			t.Errorf("mcpTools surface carries the undeclared %s.%s, which a declared op answers", so.Component, so.Op)
+		}
+	}
 }
 
 // At architecture, a stateful, uncontracted component whose drawn reads have no drawn writer is remedied

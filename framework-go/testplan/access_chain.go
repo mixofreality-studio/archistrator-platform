@@ -57,6 +57,28 @@ type managerChains struct {
 	err      error // the derivation's error; nil with ok false when no System is committed
 	ok       bool
 	verdicts map[string]map[string]*chainVerdict // by Normalize of the Manager id, then op
+	// input is drawnInput alone (resolvesDeclared), built once without deriving.
+	input     scenario.Input
+	inputDone bool
+	inputOK   bool
+}
+
+// resolvesDeclared: a name drawn into component c resolves, as the derivation resolves a label
+// (scenario.UnresolvedOps: under Normalize, and into a machine client through the Managers it fronts), to
+// an op c's contract family declares. Such a name is that op, not a drawn op of its own.
+func (m *managerChains) resolvesDeclared(c, name string) bool {
+	if len(contractsOf(m.p, c)) == 0 {
+		return false
+	}
+	if !m.inputDone {
+		m.inputDone = true
+		if sys, committed, err := m.p.System(); err == nil && committed {
+			if in, err := drawnInput(m.p, sys); err == nil {
+				m.input, m.inputOK = in, true
+			}
+		}
+	}
+	return m.inputOK && len(scenario.UnresolvedOps(m.input, c, name)) == 0
 }
 
 func newManagerChains(p methodcheck.Project) *managerChains {
