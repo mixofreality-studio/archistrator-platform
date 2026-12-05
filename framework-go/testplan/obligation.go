@@ -50,10 +50,12 @@ type StepRef struct {
 	Seq      int
 }
 
-// SetupRef is a nested mint's locus: the setup call that mints Param (for the step a Precondition is At,
-// or for the setup Parent names), in scenario Scenario.
+// SetupRef is a nested mint's locus: the setup call Via (one mint option, MintOptions) that mints Param
+// for the step a Precondition is At, or for the setup Parent names, in scenario Scenario. Nested
+// Preconditions are derived per mint option: each option's own parameters raise their own.
 type SetupRef struct {
 	Scenario, Param string
+	Via             OpRef
 	Parent          *SetupRef
 }
 
@@ -70,10 +72,11 @@ type ObserveReply struct {
 	Surface SurfaceKind
 }
 
-// Precondition (PRE): a step's parameter is a Def that the component mints (Mints), and no earlier step of
-// the scenario mints it. The parameter's value is then the minted id; the engineer does not write it.
-// Recursive: the minting call's own parameters can raise further Preconditions, located by Nested (nil
-// for a step parameter).
+// Precondition (PRE): a step's parameter is a Def that some component of the system mints (so it is an
+// id), and no earlier step of the scenario mints it. The parameter's value is then the minted id; the
+// engineer does not write it. Its mint options are MintOptions (the Surface ops that mint it); a
+// Precondition with none still stands, and PRE-E reports it. Recursive: each mint option's own
+// parameters can raise further Preconditions, located by Nested (nil for a step parameter).
 type Precondition struct {
 	At     StepRef
 	Nested *SetupRef
@@ -176,14 +179,15 @@ func preconditions(p methodcheck.Project, contractKey string) ([]Precondition, e
 }
 
 // subject is a contract under derivation: its component, the component's layer and surface, what it
-// mints, and its projected scenarios.
+// may call, the ids of the system, and its projected scenarios.
 type subject struct {
 	p         methodcheck.Project
 	contract  methodcheck.ServiceContract
 	component string // the component the contract answers for (its `component`, else its key)
 	kind      string // the System component's kind, else the contract's layer
 	browser   bool
-	mints     map[Def][]OpRef
+	ids       map[Def]bool // every Def some component mints (systemMinted)
+	surface   []SurfaceOp
 	in        scenario.Input
 	scenarios []scenario.Scenario
 }
@@ -202,7 +206,7 @@ func newSubject(p methodcheck.Project, contractKey string) (subject, error) {
 			s.kind, s.browser = c.Kind, isBrowserSurface(c)
 		}
 	}
-	s.mints = Mints(p, s.component)
+	s.ids, s.surface = systemMinted(p), Surface(p, contractKey)
 	in, err := methodcheck.ScenarioInput(p)
 	if err != nil {
 		return subject{}, fmt.Errorf("testplan: scenario input: %w", err)
@@ -275,7 +279,7 @@ func (s subject) surfaceKind() SurfaceKind {
 }
 
 // stepPreconditions is the Preconditions step i of sn raises, each followed depth-first by those its
-// mint raises, and the cycles cut short on the way.
+// mint options raise, and the cycles cut short on the way.
 func (s subject) stepPreconditions(sn scenario.Scenario, i int) ([]Precondition, []ErrMintCycle) {
 	st := sn.Stimuli[i]
 	op, ok := contractOp(s.contract, st.Input.Op)
@@ -286,23 +290,23 @@ func (s subject) stepPreconditions(sn scenario.Scenario, i int) ([]Precondition,
 	var out []Precondition
 	var cycles []ErrMintCycle
 	for _, prm := range op.Params {
-		d, minted := s.mintedParam(prm)
-		if !minted || s.mintedEarlier(sn.Stimuli[:i], d) {
+		d, isID := s.idParam(prm)
+		if !isID || s.mintedEarlier(sn.Stimuli[:i], d) {
 			continue
 		}
 		out = append(out, Precondition{At: at, Param: prm.Name, Def: string(d)})
 		w := mintWalk{s: s, at: at}
-		w.nested(&SetupRef{Scenario: sn.ID, Param: prm.Name}, []Def{d})
+		w.nested(prm.Name, nil, []Def{d})
 		out = append(out, w.out...)
 		cycles = append(cycles, w.cycles...)
 	}
 	return out, cycles
 }
 
-// mintedParam is the Def a parameter is (its schema is a $ref to it) when the component mints it.
-func (s subject) mintedParam(prm methodcheck.ContractParam) (Def, bool) {
+// idParam is the Def a parameter is (its schema is a $ref to it) when some component mints it.
+func (s subject) idParam(prm methodcheck.ContractParam) (Def, bool) {
 	name, ok := methodcheck.SchemaRefTail(prm.Schema)
-	if !ok || len(s.mints[Def(name)]) == 0 {
+	if !ok || !s.ids[Def(name)] {
 		return "", false
 	}
 	return Def(name), true
@@ -311,7 +315,8 @@ func (s subject) mintedParam(prm methodcheck.ContractParam) (Def, bool) {
 // mintedEarlier: some earlier projected step mints d, so the step can take that step's result.
 func (s subject) mintedEarlier(earlier []scenario.Stimulus, d Def) bool {
 	return slices.ContainsFunc(earlier, func(st scenario.Stimulus) bool {
-		return slices.ContainsFunc(s.mints[d], func(o OpRef) bool { return o.Op == st.Input.Op })
+		op, ok := contractOp(s.contract, st.Input.Op)
+		return ok && slices.Contains(mintedBy(s.contract, op), d)
 	})
 }
 
@@ -323,35 +328,55 @@ type mintWalk struct {
 	cycles []ErrMintCycle
 }
 
-// nested raises a Precondition for each minted parameter of the calls that mint stack's last Def (every
-// minter's, without repeats, in minter then parameter order), located at locus, and recurses. A Def
-// already on the stack closes a cycle: it is recorded and not followed.
-func (w *mintWalk) nested(locus *SetupRef, stack []Def) {
-	for _, prm := range w.s.minterParams(stack[len(stack)-1]) {
-		d, minted := w.s.mintedParam(prm)
-		if !minted {
-			continue
+// nested raises, for each mint option of stack's last Def (the setup that mints param, under parent),
+// a Precondition per id parameter of that option, located at the option, and recurses. A Def already
+// on the stack closes a cycle: it is recorded and not followed.
+func (w *mintWalk) nested(param string, parent *SetupRef, stack []Def) {
+	for _, via := range mintOptionsIn(w.s.p, w.s.surface, stack[len(stack)-1]) {
+		locus := &SetupRef{Scenario: w.at.Scenario, Param: param, Via: via, Parent: parent}
+		_, op, _ := declaredContractOp(w.s.p, via.Component, via.Op)
+		for _, prm := range op.Params {
+			d, isID := w.s.idParam(prm)
+			if !isID {
+				continue
+			}
+			if i := slices.Index(stack, d); i >= 0 {
+				w.cycles = append(w.cycles, ErrMintCycle{Defs: append(slices.Clone(stack[i:]), d)})
+				continue
+			}
+			w.out = append(w.out, Precondition{At: w.at, Nested: locus, Param: prm.Name, Def: string(d)})
+			w.nested(prm.Name, locus, append(slices.Clone(stack), d))
 		}
-		if i := slices.Index(stack, d); i >= 0 {
-			w.cycles = append(w.cycles, ErrMintCycle{Defs: append(slices.Clone(stack[i:]), d)})
-			continue
-		}
-		w.out = append(w.out, Precondition{At: w.at, Nested: locus, Param: prm.Name, Def: string(d)})
-		w.nested(&SetupRef{Scenario: locus.Scenario, Param: prm.Name, Parent: locus}, append(slices.Clone(stack), d))
 	}
 }
 
-// minterParams is the parameters of every operation that mints d, without repeats by name.
-func (s subject) minterParams(d Def) []methodcheck.ContractParam {
-	var out []methodcheck.ContractParam
-	for _, m := range s.mints[d] {
-		op, ok := declaredOp(s.p, m.Component, m.Op)
-		if !ok {
+// MintOptions is the operations of Surface(p, contractKey) that mint d, in Surface order: the declared
+// Writes operations whose result carries d and that take no parameter of it. A Precondition on d is
+// discharged by one of them (SPEC §5.5 MintBySetup); none is a PRE-E finding.
+func MintOptions(p methodcheck.Project, contractKey string, d Def) []OpRef {
+	return mintOptionsIn(p, Surface(p, contractKey), d)
+}
+
+func mintOptionsIn(p methodcheck.Project, surface []SurfaceOp, d Def) []OpRef {
+	var out []OpRef
+	for _, so := range surface {
+		if !so.Declared {
 			continue
 		}
-		for _, prm := range op.Params {
-			if !slices.ContainsFunc(out, func(x methodcheck.ContractParam) bool { return x.Name == prm.Name }) {
-				out = append(out, prm)
+		if sc, op, ok := declaredContractOp(p, so.Component, so.Op); ok && slices.Contains(mintedBy(sc, op), d) {
+			out = append(out, OpRef{Component: so.Component, Op: so.Op})
+		}
+	}
+	return out
+}
+
+// systemMinted is every Def some component's contract mints (an id of the system).
+func systemMinted(p methodcheck.Project) map[Def]bool {
+	out := map[Def]bool{}
+	for _, sc := range p.ServiceContracts {
+		for _, op := range sc.Interface.Operations {
+			for _, d := range mintedBy(sc, op) {
+				out[d] = true
 			}
 		}
 	}

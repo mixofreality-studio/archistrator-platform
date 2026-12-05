@@ -5,6 +5,30 @@
   "owner": "owner@x",
   "name": "Cross Manager Precondition",
   "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {"useCase": {
+            "id": "approve", "name": "Approve a request",
+            "actors": [{"id": "approver", "role": "Approver"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Approve the request", "roleName": "Approver", "linkedActorId": "approver"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""}
+        ]
+      }
+    },
     "5": {
       "status": 2,
       "kind": 5,
@@ -35,6 +59,7 @@
         "dynamicViews": [
           {"useCaseId": "approve", "key": "approve", "title": "Approve", "steps": [
             {"activityNodeId": "a", "calls": [
+              {"from": "approver", "to": "approval-manager", "mode": "sync", "label": "ApproveRequest(requestId, reportId)", "alt": ""},
               {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner) | PurgeRequest(owner)", "alt": ""},
               {"from": "approval-manager", "to": "request-access", "mode": "sync", "label": "LoadRequest(id)", "alt": ""},
               {"from": "request-access", "to": "request-store", "mode": "sync", "label": "reads the row", "alt": ""}
@@ -96,25 +121,25 @@
     "requestManager": {
       "component": "requestManager",
       "layer": "Manager",
-      "$defs": {},
+      "$defs": {"RequestId": {"type": "string"}},
       "interface": {
         "name": "RequestManager",
         "layer": "Manager",
         "operations": [
           {"name": "ListRequests", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
-          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+          {"name": "CreateRequest", "params": [], "result": {"$ref": "#/$defs/RequestId"}, "error": true, "readOnly": false, "blocking": false}
         ]
       }
     },
     "approvalManager": {
       "component": "approvalManager",
       "layer": "Manager",
-      "$defs": {},
+      "$defs": {"RequestId": {"type": "string"}, "ReportId": {"type": "string"}},
       "interface": {
         "name": "ApprovalManager",
         "layer": "Manager",
         "operations": [
-          {"name": "ApproveRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ApproveRequest", "params": [{"name": "requestId", "schema": {"$ref": "#/$defs/RequestId"}}, {"name": "reportId", "schema": {"$ref": "#/$defs/ReportId"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "ListApprovals", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
@@ -122,12 +147,12 @@
     "reportManager": {
       "component": "reportManager",
       "layer": "Manager",
-      "$defs": {},
+      "$defs": {"ReportId": {"type": "string"}},
       "interface": {
         "name": "ReportManager",
         "layer": "Manager",
         "operations": [
-          {"name": "BuildReport", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+          {"name": "BuildReport", "params": [], "result": {"$ref": "#/$defs/ReportId"}, "error": true, "readOnly": false, "blocking": false}
         ]
       }
     },

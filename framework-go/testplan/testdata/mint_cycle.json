@@ -53,7 +53,8 @@
       "layer": "Manager",
       "$defs": {
         "TagId": {"type": "string"},
-        "GroupId": {"type": "string"}
+        "GroupId": {"type": "string"},
+        "LabelId": {"type": "string"}
       },
       "interface": {
         "name": "TagManager",
@@ -61,6 +62,8 @@
         "operations": [
           {"name": "CreateTag", "params": [{"name": "groupId", "schema": {"$ref": "#/$defs/GroupId"}}], "result": {"$ref": "#/$defs/TagId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "CreateGroup", "params": [{"name": "tagId", "schema": {"$ref": "#/$defs/TagId"}}], "result": {"$ref": "#/$defs/GroupId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "CopyTag", "params": [{"name": "labelId", "schema": {"$ref": "#/$defs/LabelId"}}], "result": {"$ref": "#/$defs/TagId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "CreateLabel", "params": [{"name": "name", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/LabelId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "ApplyTag", "params": [{"name": "tagId", "schema": {"$ref": "#/$defs/TagId"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
         ]
       }

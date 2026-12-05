@@ -3,6 +3,7 @@ package testplan
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -112,10 +113,64 @@ func TestObligations_PreconditionNested(t *testing.T) {
 	want := []Precondition{
 		{At: at, Param: "listId", Def: "ListId"},
 		// CreateList, the mint of ListId, takes an OwnerId that CreateOwner mints.
-		{At: at, Nested: &SetupRef{Scenario: "rename-list-P1", Param: "listId"}, Param: "ownerId", Def: "OwnerId"},
+		{At: at, Nested: &SetupRef{Scenario: "rename-list-P1", Param: "listId", Via: OpRef{Component: "list-manager", Op: "CreateList"}}, Param: "ownerId", Def: "OwnerId"},
 	}
 	if !reflect.DeepEqual(pre, want) {
 		t.Fatalf("Preconditions = %+v, want %+v", pre, want)
+	}
+}
+
+// Nested Preconditions are derived per mint option: TagId has two (CreateTag, CopyTag), and each
+// option's own id parameters are owed under that option alone.
+func TestObligations_PreconditionNestedPerOption(t *testing.T) {
+	p := loadKit(t, "mint_cycle.json")
+	if got, want := MintOptions(p, "tagManager", "TagId"), []OpRef{{"tag-manager", "CreateTag"}, {"tag-manager", "CopyTag"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("MintOptions(TagId) = %v, want %v", got, want)
+	}
+	for _, x := range only[Precondition](obligationsOf(t, p, "tagManager")) {
+		if x.Nested == nil {
+			continue
+		}
+		switch x.Param {
+		case "groupId":
+			if x.Nested.Via.Op != "CreateTag" {
+				t.Fatalf("groupId is CreateTag's parameter, got via %v", x.Nested.Via)
+			}
+		case "labelId":
+			if x.Nested.Via.Op != "CopyTag" {
+				t.Fatalf("labelId is CopyTag's parameter, got via %v", x.Nested.Via)
+			}
+		}
+	}
+}
+
+// A Def a same-layer peer mints is still an id: the Precondition stands and the peer's create op is its
+// mint option (SPEC §5.5 MintBySetup over Surface).
+func TestObligations_PreconditionPeerMinted(t *testing.T) {
+	p := loadKit(t, "cross_manager_precondition.json")
+	pre := only[Precondition](obligationsOf(t, p, "approvalManager"))
+	at := StepRef{Scenario: "approve-P1", Seq: 1}
+	want := []Precondition{
+		{At: at, Param: "requestId", Def: "RequestId"},
+		{At: at, Param: "reportId", Def: "ReportId"},
+	}
+	if !reflect.DeepEqual(pre, want) {
+		t.Fatalf("Preconditions = %+v, want %+v", pre, want)
+	}
+	if got, want := MintOptions(p, "approvalManager", "RequestId"), []OpRef{{"request-manager", "CreateRequest"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("MintOptions(RequestId) = %v, want %v", got, want)
+	}
+}
+
+// A Def only an unrelated component mints (reportManager shares no Resource with approvalManager) is an
+// id all the same: the Precondition stands with no mint option, which PRE-E reports.
+func TestObligations_PreconditionWithoutOption(t *testing.T) {
+	p := loadKit(t, "cross_manager_precondition.json")
+	if !slices.Contains(only[Precondition](obligationsOf(t, p, "approvalManager")), Precondition{At: StepRef{Scenario: "approve-P1", Seq: 1}, Param: "reportId", Def: "ReportId"}) {
+		t.Fatal("reportId must raise a Precondition")
+	}
+	if got := MintOptions(p, "approvalManager", "ReportId"); len(got) != 0 {
+		t.Fatalf("MintOptions(ReportId) = %v, want none", got)
 	}
 }
 
@@ -125,7 +180,8 @@ func TestObligations_CyclicMintTerminates(t *testing.T) {
 	at := StepRef{Scenario: "apply-tag-P1", Seq: 1}
 	want := []Precondition{
 		{At: at, Param: "tagId", Def: "TagId"},
-		{At: at, Nested: &SetupRef{Scenario: "apply-tag-P1", Param: "tagId"}, Param: "groupId", Def: "GroupId"},
+		{At: at, Nested: &SetupRef{Scenario: "apply-tag-P1", Param: "tagId", Via: OpRef{Component: "tag-manager", Op: "CreateTag"}}, Param: "groupId", Def: "GroupId"},
+		{At: at, Nested: &SetupRef{Scenario: "apply-tag-P1", Param: "tagId", Via: OpRef{Component: "tag-manager", Op: "CopyTag"}}, Param: "labelId", Def: "LabelId"},
 	}
 	if !reflect.DeepEqual(pre, want) {
 		t.Fatalf("acyclic prefix = %+v, want %+v", pre, want)

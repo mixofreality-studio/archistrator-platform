@@ -61,14 +61,20 @@ func AccessOf(p methodcheck.Project, component, op string) (Access, Source) {
 
 // declaredOp finds the operation in the component's contracts.
 func declaredOp(p methodcheck.Project, component, op string) (methodcheck.ContractOperation, bool) {
+	_, o, ok := declaredContractOp(p, component, op)
+	return o, ok
+}
+
+// declaredContractOp finds the operation and the contract (of the component's, by key) that declares it.
+func declaredContractOp(p methodcheck.Project, component, op string) (methodcheck.ServiceContract, methodcheck.ContractOperation, bool) {
 	for _, sc := range contractsOf(p, component) {
 		for _, o := range sc.Interface.Operations {
 			if o.Name == op {
-				return o, true
+				return sc, o, true
 			}
 		}
 	}
-	return methodcheck.ContractOperation{}, false
+	return methodcheck.ServiceContract{}, methodcheck.ContractOperation{}, false
 }
 
 // Mints answers, for each $def of the component's contract, which operations hand it out: a Writes
