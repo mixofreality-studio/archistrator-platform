@@ -89,9 +89,9 @@ type Hole struct {
 	Kind HoleKind `json:"kind"`
 	// Accepts is the closed set of Fill variants that may answer the hole, in a fixed order.
 	Accepts []FillKind `json:"accepts"`
-	// Schema is, for a value hole, the parameter or result schema with its $defs inlined; for a
-	// principal hole, the principal record's schema.
-	Schema json.RawMessage `json:"schema,omitempty"`
+	// Schema is, for a value hole, the key in PlanForm.Schemas of the parameter or result schema with its
+	// $defs inlined; for a principal hole, of the principal record's schema.
+	Schema SchemaKey `json:"schema,omitempty"`
 	// Options is, for a choice hole whose options belong to it alone (an effect's probes, a
 	// Precondition's mints), its closed and ordered options.
 	Options []Option `json:"options,omitempty"`
@@ -118,11 +118,17 @@ type Option struct {
 
 // RefTarget is one earlier result, or a part of it, an input may reference.
 type RefTarget struct {
-	ID     RefTargetID     `json:"id"`
-	From   RefSource       `json:"from"`
-	Path   []PathSeg       `json:"path"`
-	Schema json.RawMessage `json:"schema"`
+	ID   RefTargetID `json:"id"`
+	From RefSource   `json:"from"`
+	Path []PathSeg   `json:"path"`
+	// Schema is the key in PlanForm.Schemas of the target's schema.
+	Schema SchemaKey `json:"schema"`
 }
+
+// SchemaKey names one schema of PlanForm.Schemas. It is derived from the schema's content: the $def name
+// when the schema is exactly a contract $def, else "sha256:" and the first 12 hex digits of the sha256 of
+// its canonical bytes.
+type SchemaKey string
 
 // RefSource is the call whose result a RefTarget names. Every switch over it is exhaustive
 // (gochecksumtype).

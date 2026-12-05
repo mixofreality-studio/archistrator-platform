@@ -2,8 +2,12 @@ package testplan
 
 import (
 	"bytes"
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,7 +31,7 @@ const setupRefPattern = `^setup[1-9][0-9]*\.result(\.[^.\[\]]+|\[[0-9]+\])*$`
 // them references them: a Choose over catalog options names its option from an enum generated from the
 // hole's catalog ids; a setup call or an environment step is one of the hole's catalog $defs.
 func FormSchema(f PlanForm) json.RawMessage {
-	g := schemaGen{catalog: map[OptionID]Option{}}
+	g := schemaGen{catalog: map[OptionID]Option{}, schemas: f.Schemas, defs: map[string]any{}}
 	for _, o := range f.Catalog {
 		g.catalog[o.ID] = o
 	}
@@ -35,7 +39,7 @@ func FormSchema(f PlanForm) json.RawMessage {
 	var actors []string
 	for _, h := range f.Principals {
 		actor := strings.TrimPrefix(string(h.ID), "principal/")
-		principals[actor] = closeSchema(decodeOrEmpty(h.Schema))
+		principals[actor] = g.valueRef(h.Schema, false)
 		actors = append(actors, actor)
 	}
 	holes := map[string]any{}
@@ -56,8 +60,9 @@ func FormSchema(f PlanForm) json.RawMessage {
 	}, []string{"contract", "formDigest", "principals", "subjects", "holes"})
 	root["$schema"] = "https://json-schema.org/draft/2020-12/schema"
 	root["title"] = "testPlan[" + f.Contract + "]"
-	if defs := g.catalogDefs(f.Catalog); len(defs) > 0 {
-		root["$defs"] = defs
+	maps.Copy(g.defs, g.catalogDefs(f.Catalog))
+	if len(g.defs) > 0 {
+		root["$defs"] = g.defs
 	}
 	raw, err := json.Marshal(root)
 	if err != nil {
@@ -113,7 +118,35 @@ func oneOf(vs []any) any {
 }
 
 // schemaGen renders fill schemas against one form's catalog.
-type schemaGen struct{ catalog map[OptionID]Option }
+type schemaGen struct {
+	catalog map[OptionID]Option
+	schemas map[SchemaKey]json.RawMessage // the form's schema table
+	defs    map[string]any                // the $defs rendered so far
+}
+
+// valueRef is a reference to the closed $def of form schema key, its required keywords dropped when
+// subset (a Returns asserts a subset of the result). Each table schema is rendered once per form schema.
+// No key is the empty schema.
+func (g schemaGen) valueRef(key SchemaKey, subset bool) any {
+	if key == "" {
+		return map[string]any{}
+	}
+	name := "schema:" + string(key)
+	if subset {
+		name = "subset:" + string(key)
+	}
+	if _, done := g.defs[name]; !done {
+		v := decodeOrEmpty(g.schemas[key])
+		if subset {
+			v = stripRequired(v)
+		}
+		g.defs[name] = closeSchema(v)
+	}
+	return map[string]any{"$ref": "#/$defs/" + pointerToken(name)}
+}
+
+// pointerToken escapes a JSON-pointer reference token.
+func pointerToken(s string) string { return strings.NewReplacer("~", "~0", "/", "~1").Replace(s) }
 
 // catalogDefs is the $defs of the form's catalog: a SetupCall per setup option and an EnvStep per
 // environment option, keyed by OptionID. A principal option has no holes; a Choose names it by enum.
@@ -132,7 +165,7 @@ func (g schemaGen) catalogDefs(catalog []Option) map[string]any {
 
 // catalogRef is a reference to catalog option id's $def.
 func catalogRef(id OptionID) map[string]any {
-	return map[string]any{"$ref": "#/$defs/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(string(id))}
+	return map[string]any{"$ref": "#/$defs/" + pointerToken(string(id))}
 }
 
 // catalogRefs is one of the hole's catalog options' $defs.
@@ -157,7 +190,7 @@ func (g schemaGen) fillSchema(h Hole) any {
 func (g schemaGen) modelSchema(k FillKind, h Hole) any {
 	switch k {
 	case FillLiteral, FillRef, FillOmit, FillReturns, FillFails, FillSucceeds:
-		return valueModelSchema(k, h)
+		return g.valueModelSchema(k, h)
 	case FillChoose, FillPrincipal, FillSubjects:
 		return g.choiceModelSchema(k, h)
 	case FillUIActions, FillUIObservations, FillSetup, FillEnv:
@@ -167,14 +200,14 @@ func (g schemaGen) modelSchema(k FillKind, h Hole) any {
 }
 
 // valueModelSchema is the model of a value or an outcome.
-func valueModelSchema(k FillKind, h Hole) any {
+func (g schemaGen) valueModelSchema(k FillKind, h Hole) any {
 	switch k {
 	case FillLiteral:
-		return object(map[string]any{"json": closeSchema(decodeOrEmpty(h.Schema))}, []string{"json"})
+		return object(map[string]any{"json": g.valueRef(h.Schema, false)}, []string{"json"})
 	case FillRef:
 		return object(map[string]any{"target": refTargetSchema(h.RefTargets)}, []string{"target"})
 	case FillReturns:
-		return object(map[string]any{"value": closeSchema(stripRequired(decodeOrEmpty(h.Schema)))}, []string{"value"})
+		return object(map[string]any{"value": g.valueRef(h.Schema, true)}, []string{"value"})
 	case FillFails:
 		return object(map[string]any{"code": map[string]any{"type": "string"}}, []string{"code"})
 	}
@@ -191,7 +224,7 @@ func (g schemaGen) choiceModelSchema(k FillKind, h Hole) any {
 		}
 		return oneOf(append(vs, g.catalogChoices(h.Catalog)...))
 	case FillPrincipal:
-		return closeSchema(decodeOrEmpty(h.Schema))
+		return g.valueRef(h.Schema, false)
 	}
 	return object(map[string]any{"extra": mapOf(extraSubjectSchema())}, []string{"extra"}) // Subjects
 }
@@ -450,6 +483,100 @@ func stripRequired(v any) any {
 	return out
 }
 
+// ---- the schema table ----
+
+// schemaTable interns every schema of a form once. While the form is built, a schema is keyed by the
+// full sha256 of its canonical bytes; finalKeys then names each body by content: the smallest $def name
+// some pure "$ref" to it carried, unless another body already holds that name, else "sha256:" and its
+// first 12 hex digits. The result depends only on the set of bodies and the names they carried, never
+// on the order they were met.
+type schemaTable struct {
+	bodies map[string]json.RawMessage // full hash → canonical body
+	names  map[string]map[string]bool // full hash → the $def names pure references to it carried
+}
+
+func newSchemaTable() *schemaTable {
+	return &schemaTable{bodies: map[string]json.RawMessage{}, names: map[string]map[string]bool{}}
+}
+
+// intern records body (canonical bytes) and, when source is a pure reference to a $def, its name. It
+// returns the body's provisional key. An empty body has no key.
+func (t *schemaTable) intern(source, body json.RawMessage) SchemaKey {
+	if len(body) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(body)
+	h := hex.EncodeToString(sum[:])
+	t.bodies[h] = body
+	if name, ok := pureDefRef(source); ok {
+		if t.names[h] == nil {
+			t.names[h] = map[string]bool{}
+		}
+		t.names[h][name] = true
+	}
+	return SchemaKey(h)
+}
+
+// pureDefRef: source, without its annotations, is exactly {"$ref": "#/$defs/<name>"}.
+func pureDefRef(source json.RawMessage) (string, bool) {
+	if len(source) == 0 {
+		return "", false
+	}
+	v, err := decodeJSON(source)
+	if err != nil {
+		return "", false
+	}
+	m, ok := stripAnnotations(v).(map[string]any)
+	if !ok || len(m) != 1 {
+		return "", false
+	}
+	ref, _ := m["$ref"].(string)
+	return strings.CutPrefix(ref, "#/$defs/")
+}
+
+// finalKeys is the content-derived key of every provisional key, and the final table.
+func (t *schemaTable) finalKeys() (map[SchemaKey]SchemaKey, map[SchemaKey]json.RawMessage) {
+	hashes := slices.Sorted(maps.Keys(t.bodies))
+	rename := t.nameKeys(hashes)
+	table := map[SchemaKey]json.RawMessage{}
+	for _, h := range hashes {
+		if rename[SchemaKey(h)] == "" {
+			key := SchemaKey("sha256:" + h[:12])
+			if _, clash := table[key]; clash { // a 48-bit prefix collision: the full hash names it
+				key = SchemaKey("sha256:" + h)
+			}
+			rename[SchemaKey(h)] = key
+		}
+		table[rename[SchemaKey(h)]] = t.bodies[h]
+	}
+	return rename, table
+}
+
+// nameKeys gives each body a $def name a pure reference to it carried. Names go in name order (then
+// hash order), so a name two bodies carry goes to one body whatever the build order, and a body takes its
+// smallest free name.
+func (t *schemaTable) nameKeys(hashes []string) map[SchemaKey]SchemaKey {
+	type claim struct{ name, hash string }
+	var claims []claim
+	for _, h := range hashes {
+		for name := range t.names[h] {
+			claims = append(claims, claim{name, h})
+		}
+	}
+	slices.SortFunc(claims, func(a, b claim) int {
+		return cmp.Or(strings.Compare(a.name, b.name), strings.Compare(a.hash, b.hash))
+	})
+	rename := map[SchemaKey]SchemaKey{}
+	taken := map[string]bool{}
+	for _, c := range claims {
+		if !taken[c.name] && rename[SchemaKey(c.hash)] == "" {
+			taken[c.name] = true
+			rename[SchemaKey(c.hash)] = SchemaKey(c.name)
+		}
+	}
+	return rename
+}
+
 // ---- hole schemas: inlining, sub-schemas and fit ----
 
 // ErrRecursiveSchema is a $def that reaches itself: its schema cannot be inlined into a hole.
@@ -463,7 +590,7 @@ func (e ErrRecursiveSchema) Error() string {
 // (inlined) schema, a reference's sibling keywords overriding the def's, and its annotations removed
 // (inlineDecoded). nil stays nil.
 func inlineSchema(defs map[string]json.RawMessage, raw json.RawMessage) (json.RawMessage, error) {
-	if len(raw) == 0 {
+	if isAbsent(raw) {
 		return nil, nil
 	}
 	v, err := inlineDecoded(defs, raw)
@@ -472,6 +599,14 @@ func inlineSchema(defs map[string]json.RawMessage, raw json.RawMessage) (json.Ra
 	}
 	return json.Marshal(v)
 }
+
+// isAbsent: no schema, written either as nothing or as JSON null.
+func isAbsent(raw json.RawMessage) bool {
+	return len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null"
+}
+
+// hasResult: the operation answers with a result (a result schema that is neither absent nor null).
+func hasResult(op methodcheck.ContractOperation) bool { return !isAbsent(op.Result) }
 
 // inlineDecoded is the decoded schema with its $defs inlined and its annotations removed: a hole's schema
 // constrains values and nothing else. The prose stays in the form's Context (the contract), so a

@@ -21,6 +21,10 @@ import (
 // options that are the same in every scenario (the setup op catalog, the environment steps, the
 // principals a call runs as) are defined once here, and the holes that offer them reference them by id
 // (Hole.Catalog) instead of embedding a copy per scenario, so the form an agent reads stays small.
+//
+// Schemas is a second recorded erratum to the SPEC §5.6/§5.8 shape (controller ruling, Task 4.5 fix
+// round 2): every JSON Schema of the form is interned once in Schemas, and a Hole's Schema and a
+// RefTarget's Schema are its key there (SchemaKey), not the schema inline.
 type PlanForm struct {
 	Contract string `json:"contract"`
 	// Digest is the hex sha256 of the form's structure (formStructure), which the fill stores.
@@ -33,6 +37,8 @@ type PlanForm struct {
 	// Catalog is every option a hole references by id: the principals a call runs as, then the setup
 	// calls, then the environment steps, each in its own order. It is structure.
 	Catalog []Option `json:"catalog"`
+	// Schemas is every schema of the form, once, by its content-derived key. It is structure.
+	Schemas map[SchemaKey]json.RawMessage `json:"schemas"`
 }
 
 // FormContext is what the engineer reads values from: the contract ($defs, op descriptions), the
@@ -117,7 +123,7 @@ func formWith(p methodcheck.Project, contractKey string, h HarnessCapabilities) 
 	}
 	for _, r := range b.runAs {
 		hole := newHole(PrincipalHole(r.Actor), HoleKindPrincipal, []FillKind{FillPrincipal})
-		hole.Schema = principalSchema(r.Agent)
+		hole.Schema = b.schemas.intern(nil, principalSchema(r.Agent))
 		f.Principals = append(f.Principals, hole)
 	}
 	scenarios := slices.Clone(s.scenarios)
@@ -129,8 +135,49 @@ func formWith(p methodcheck.Project, contractKey string, h HarnessCapabilities) 
 		}
 		f.Scenarios = append(f.Scenarios, sf)
 	}
+	rename, table := b.schemas.finalKeys()
+	f.Schemas = table
+	f.rekeySchemas(rename)
 	f.Digest = digestOf(f)
 	return f, nil
+}
+
+// rekeySchemas replaces every provisional schema key of the form by its final key.
+func (f *PlanForm) rekeySchemas(rename map[SchemaKey]SchemaKey) {
+	rekeyHoles(f.Principals, rename)
+	for i := range f.Catalog {
+		rekeyHoles(f.Catalog[i].Holes, rename)
+	}
+	for i := range f.Scenarios {
+		sf := &f.Scenarios[i] // its setup and env holes carry no schema
+		rekeyHoles(sf.Pre, rename)
+		for j := range sf.Steps {
+			st := &sf.Steps[j]
+			rekeyHoles(st.Inputs, rename)
+			rekeyHoles(st.Replies, rename)
+			rekeyHole(&st.Expect, rename)
+			if st.Effect != nil {
+				rekeyHole(st.Effect, rename)
+			}
+		}
+	}
+}
+
+func rekeyHoles(hs []Hole, rename map[SchemaKey]SchemaKey) {
+	for i := range hs {
+		rekeyHole(&hs[i], rename)
+	}
+}
+
+// rekeyHole rekeys the hole's schema, its ref targets' and its options' holes'.
+func rekeyHole(h *Hole, rename map[SchemaKey]SchemaKey) {
+	h.Schema = rename[h.Schema]
+	for j := range h.RefTargets {
+		h.RefTargets[j].Schema = rename[h.RefTargets[j].Schema]
+	}
+	for j := range h.Options {
+		rekeyHoles(h.Options[j].Holes, rename)
+	}
 }
 
 // formBuilder lays out one contract's form.
@@ -145,6 +192,7 @@ type formBuilder struct {
 	// catalog is the form-level options; principals, setups and envs are their ids by role.
 	catalog                  []Option
 	principals, setups, envs []OptionID
+	schemas                  *schemaTable
 }
 
 // buildCatalog defines, once per form, the options that are the same in every scenario: a principal
@@ -171,7 +219,7 @@ func (b *formBuilder) buildCatalog() error {
 
 func newFormBuilder(s subject, key string, h HarnessCapabilities, obs []Obligation) formBuilder {
 	b := formBuilder{
-		s: s, key: key, h: h,
+		s: s, key: key, h: h, schemas: newSchemaTable(),
 		effect: map[StepRef]bool{}, replies: map[StepRef][]ObserveReply{}, pre: map[string][]Precondition{},
 	}
 	for _, o := range obs {
@@ -278,12 +326,12 @@ func (b formBuilder) stepForm(scn string, st scenario.Stimulus, earlier []result
 	}
 	var responseIsReply bool
 	step.Replies, responseIsReply = b.stepReplies(at)
-	if step.Expect, err = expectHole(ExpectHole(scn, st.Seq), b.s.contract, op, hasOp, !responseIsReply); err != nil {
+	if step.Expect, err = b.expectHole(ExpectHole(scn, st.Seq), b.s.contract, op, hasOp, !responseIsReply); err != nil {
 		return StepForm{}, nil, nil, err
 	}
 
 	var results []resultSource
-	if hasOp && len(op.Result) > 0 {
+	if hasOp && hasResult(op) {
 		schema, err := inlineDecoded(b.s.contract.Defs, op.Result)
 		if err != nil {
 			return StepForm{}, nil, nil, err
@@ -331,7 +379,7 @@ func (b formBuilder) stepInputs(at StepRef, op methodcheck.ContractOperation, ha
 		if fixed[prm.Name] {
 			continue
 		}
-		h, err := inputHole(InputHole(at.Scenario, at.Seq, prm.Name), b.s.contract, prm, earlier)
+		h, err := b.inputHole(InputHole(at.Scenario, at.Seq, prm.Name), b.s.contract, prm, earlier)
 		if err != nil {
 			return nil, err
 		}
@@ -386,7 +434,7 @@ func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (
 			return Hole{}, nil, err
 		}
 		h.Options = append(h.Options, Option{ID: probeOption(pv.Component, pv.Op), Discharge: pv, Holes: holes})
-		if len(op.Result) > 0 {
+		if hasResult(op) {
 			schema, err := inlineDecoded(sc.Defs, op.Result)
 			if err != nil {
 				return Hole{}, nil, err
@@ -598,13 +646,13 @@ func (b formBuilder) callHoles(parent HoleID, component string, sc methodcheck.S
 		if fixed[prm.Name] {
 			continue
 		}
-		h, err := inputHole(parent.in(prm.Name), sc, prm, targets)
+		h, err := b.inputHole(parent.in(prm.Name), sc, prm, targets)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, h)
 	}
-	expect, err := callExpect(parent.expect(), sc, op, rule)
+	expect, err := b.callExpect(parent.expect(), sc, op, rule)
 	if err != nil {
 		return nil, err
 	}
@@ -616,16 +664,16 @@ func (b formBuilder) callHoles(parent HoleID, component string, sc methodcheck.S
 }
 
 // callExpect is the expect hole a call has under rule, if any.
-func callExpect(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, rule expectRule) ([]Hole, error) {
+func (b formBuilder) callExpect(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, rule expectRule) ([]Hole, error) {
 	var h Hole
 	var err error
 	switch rule {
 	case noExpect:
 		return nil, nil
 	case probeExpect:
-		h, err = expectHole(id, sc, op, true, true)
+		h, err = b.expectHole(id, sc, op, true, true)
 	case setupExpect:
-		h, err = setupExpectHole(id, sc, op)
+		h, err = b.setupExpectHole(id, sc, op)
 	}
 	if err != nil {
 		return nil, err
@@ -649,7 +697,7 @@ func (b formBuilder) asHole(id HoleID) Hole {
 
 // inputHole is one parameter's value: a Literal or a Ref (Omit too when the parameter is a pointer),
 // with the parameter's schema inlined and the closed catalog of earlier results that fit it.
-func inputHole(id HoleID, sc methodcheck.ServiceContract, prm methodcheck.ContractParam, earlier []resultSource) (Hole, error) {
+func (b formBuilder) inputHole(id HoleID, sc methodcheck.ServiceContract, prm methodcheck.ContractParam, earlier []resultSource) (Hole, error) {
 	accepts := []FillKind{FillLiteral, FillRef}
 	if prm.Pointer {
 		accepts = append(accepts, FillOmit)
@@ -659,49 +707,58 @@ func inputHole(id HoleID, sc methodcheck.ServiceContract, prm methodcheck.Contra
 	if err != nil {
 		return Hole{}, err
 	}
-	h.Schema = schema
-	h.RefTargets, err = refTargets(schema, earlier)
+	h.Schema = b.schemas.intern(prm.Schema, schema)
+	h.RefTargets, err = b.refTargets(schema, earlier)
 	return h, err
+}
+
+// valueSchema interns a call's inlined result (or parameter) schema.
+func (b formBuilder) valueSchema(sc methodcheck.ServiceContract, raw json.RawMessage) (SchemaKey, error) {
+	schema, err := inlineSchema(sc.Defs, raw)
+	if err != nil {
+		return "", err
+	}
+	return b.schemas.intern(raw, schema), nil
 }
 
 // expectHole is a call's own outcome: Returns on an op with a result, Fails on an op with Error, and
 // Succeeds on an op with no result when allowSucceeds (a machine reply IS the response, so it is never a
 // bare Succeeds). An unresolved op accepts nothing.
-func expectHole(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, hasOp, allowSucceeds bool) (Hole, error) {
+func (b formBuilder) expectHole(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, hasOp, allowSucceeds bool) (Hole, error) {
 	if !hasOp {
 		return newHole(id, HoleKindExpect, nil), nil
 	}
 	var accepts []FillKind
-	if len(op.Result) > 0 {
+	if hasResult(op) {
 		accepts = append(accepts, FillReturns)
 	}
 	if op.Error {
 		accepts = append(accepts, FillFails)
 	}
-	if len(op.Result) == 0 && allowSucceeds {
+	if !hasResult(op) && allowSucceeds {
 		accepts = append(accepts, FillSucceeds)
 	}
 	h := newHole(id, HoleKindExpect, accepts)
-	schema, err := inlineSchema(sc.Defs, op.Result)
-	h.Schema = schema
+	var err error
+	h.Schema, err = b.valueSchema(sc, op.Result)
 	return h, err
 }
 
 // setupExpectHole is a setup call's outcome: Returns on an op with a result, and Succeeds; never Fails.
-func setupExpectHole(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) (Hole, error) {
+func (b formBuilder) setupExpectHole(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) (Hole, error) {
 	accepts := []FillKind{FillSucceeds}
-	if len(op.Result) > 0 {
+	if hasResult(op) {
 		accepts = []FillKind{FillReturns, FillSucceeds}
 	}
 	h := newHole(id, HoleKindExpect, accepts)
-	schema, err := inlineSchema(sc.Defs, op.Result)
-	h.Schema = schema
+	var err error
+	h.Schema, err = b.valueSchema(sc, op.Result)
 	return h, err
 }
 
 // refTargets is every part of an earlier result whose schema fits param, in source order and, within a
 // source, depth first (members by name, items at Index 0).
-func refTargets(param json.RawMessage, earlier []resultSource) ([]RefTarget, error) {
+func (b formBuilder) refTargets(param json.RawMessage, earlier []resultSource) ([]RefTarget, error) {
 	var out []RefTarget
 	for _, src := range earlier {
 		for _, sub := range subSchemas(src.schema) {
@@ -710,7 +767,7 @@ func refTargets(param json.RawMessage, earlier []resultSource) ([]RefTarget, err
 				return nil, err
 			}
 			if schemaFits(param, raw) {
-				out = append(out, RefTarget{ID: refTargetID(src.from, sub.path), From: src.from, Path: sub.path, Schema: raw})
+				out = append(out, RefTarget{ID: refTargetID(src.from, sub.path), From: src.from, Path: sub.path, Schema: b.schemas.intern(nil, raw)})
 			}
 		}
 	}
@@ -788,6 +845,8 @@ type formStructure struct {
 	Subjects   holeStructure       `json:"subjects"`
 	Scenarios  []scenarioStructure `json:"scenarios"`
 	Catalog    []optionStructure   `json:"catalog"`
+	// Schemas marshals with its keys sorted, so the table hashes deterministically.
+	Schemas map[SchemaKey]json.RawMessage `json:"schemas"`
 }
 
 type scenarioStructure struct {
@@ -811,7 +870,7 @@ type holeStructure struct {
 	ID         HoleID            `json:"id"`
 	Kind       HoleKind          `json:"kind"`
 	Accepts    []FillKind        `json:"accepts"`
-	Schema     json.RawMessage   `json:"schema"`
+	Schema     SchemaKey         `json:"schema"`
 	Options    []optionStructure `json:"options"`
 	Catalog    []OptionID        `json:"catalog"`
 	RefTargets []RefTarget       `json:"refTargets"`
@@ -849,7 +908,7 @@ func structuresOf(hs []Hole) []holeStructure {
 func formStructureOf(f PlanForm) formStructure {
 	out := formStructure{
 		Contract: f.Contract, Principals: structuresOf(f.Principals), Subjects: structureOf(f.Subjects),
-		Catalog: optionStructures(f.Catalog),
+		Catalog: optionStructures(f.Catalog), Schemas: f.Schemas,
 	}
 	for _, sf := range f.Scenarios {
 		ss := scenarioStructure{ID: sf.ID, Setup: structureOf(sf.Setup), Env: structureOf(sf.Env), Pre: structuresOf(sf.Pre)}

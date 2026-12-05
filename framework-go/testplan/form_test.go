@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -322,8 +323,12 @@ func TestForm_RefTargetsOnlyEarlier(t *testing.T) {
 						if seq >= st.Seq {
 							t.Fatalf("%s %s: target %s is from s%d, not earlier than s%d", k, h.ID, rt.ID, seq, st.Seq)
 						}
-						if !schemaFits(h.Schema, rt.Schema) {
-							t.Fatalf("%s %s: target %s schema %s does not fit %s", k, h.ID, rt.ID, rt.Schema, h.Schema)
+						param, target := forms[k].Schemas[h.Schema], forms[k].Schemas[rt.Schema]
+						if len(param) == 0 || len(target) == 0 {
+							t.Fatalf("%s %s: schema keys %q / %q are not in the form's table", k, h.ID, h.Schema, rt.Schema)
+						}
+						if !schemaFits(param, target) {
+							t.Fatalf("%s %s: target %s schema %s does not fit %s", k, h.ID, rt.ID, target, param)
 						}
 					}
 				}
@@ -828,6 +833,64 @@ func TestForm_NoOptionListRepeatedAcrossScenarios(t *testing.T) {
 	}
 	if catalogRefs == 0 {
 		t.Fatal("no hole references the catalog: vacuous")
+	}
+}
+
+// Every schema of the form is in its table once: no two keys share a body, every key a hole or ref
+// target names resolves, every table entry is used, and no schema body appears inline anywhere else in
+// the form. (Context is excluded: it is the contract's prose as written, not the form's schemas.)
+func TestForm_SchemasInternedOnce(t *testing.T) {
+	keys, forms := everyForm(t)
+	for _, k := range keys {
+		f := forms[k]
+		bodies := map[string]SchemaKey{}
+		for key, body := range f.Schemas {
+			if other, dup := bodies[string(body)]; dup {
+				t.Fatalf("%s: keys %s and %s share one body", k, key, other)
+			}
+			bodies[string(body)] = key
+		}
+		used := map[SchemaKey]bool{}
+		note := func(at string, key SchemaKey) {
+			if key == "" {
+				return
+			}
+			if _, ok := f.Schemas[key]; !ok {
+				t.Fatalf("%s %s: schema key %q is not in the table", k, at, key)
+			}
+			used[key] = true
+		}
+		for _, h := range allHoles(f) {
+			note(string(h.ID), h.Schema)
+			for _, rt := range h.RefTargets {
+				note(string(h.ID)+" "+string(rt.ID), rt.Schema)
+			}
+		}
+		if len(used) != len(f.Schemas) {
+			t.Fatalf("%s: %d table schemas, %d used", k, len(f.Schemas), len(used))
+		}
+		withoutContext := f
+		withoutContext.Context = FormContext{}
+		withoutContext.Schemas = nil
+		raw, err := json.Marshal(withoutContext)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for key, body := range f.Schemas {
+			if bytes.Contains(raw, body) {
+				t.Fatalf("%s: schema %s appears inline outside the table: %s", k, key, body)
+			}
+		}
+	}
+	// A pure $ref is keyed by its $def name; anything else by a sha256 prefix.
+	f := forms["todomvc/listManager"]
+	if _, ok := f.Schemas["ChangeOutcome"]; !ok {
+		t.Fatalf("todomvc listManager table has no ChangeOutcome key: %v", slices.Sorted(maps.Keys(f.Schemas)))
+	}
+	for key := range f.Schemas {
+		if strings.HasPrefix(string(key), "sha256:") && len(key) != len("sha256:")+12 {
+			t.Fatalf("hash key %s is not a 12-digit prefix", key)
+		}
 	}
 }
 
