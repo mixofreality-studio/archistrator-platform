@@ -74,7 +74,9 @@ type ObserveReply struct {
 }
 
 // Precondition (PRE): a step's parameter is an id, an id-shaped Def (a string or integer, no enum:
-// isIDSchema) that some component of the system mints, and no earlier step of the scenario mints it. The parameter's value is then the minted id; the
+// isIDSchema) that some component of the subject's own layer mints (SPEC §10.2: an id is created by a
+// call drawn in the same layer; an id only another layer mints is the caller's key, not a
+// precondition), and no earlier step of the scenario mints it. The parameter's value is then the minted id; the
 // engineer does not write it. Its mint options are MintOptions (the Surface ops that mint it); a
 // Precondition with none still stands, and PRE-E reports it. Recursive: each mint option's own
 // parameters can raise further Preconditions, located by Nested (nil for a step parameter).
@@ -187,7 +189,7 @@ type subject struct {
 	component string // the component the contract answers for (its `component`, else its key)
 	kind      string // the System component's kind, else the contract's layer
 	browser   bool
-	ids       map[Def]bool // every Def some component mints (systemMinted)
+	ids       map[Def]bool // every Def some component of the subject's layer mints (layerMinted)
 	surface   []SurfaceOp
 	options   map[Def][]OpRef // mintOptions cache
 	in        scenario.Input
@@ -208,7 +210,7 @@ func newSubject(p methodcheck.Project, contractKey string) (subject, error) {
 			s.kind, s.browser = c.Kind, isBrowserSurface(c)
 		}
 	}
-	s.ids, s.surface, s.options = systemMinted(p), Surface(p, contractKey), map[Def][]OpRef{}
+	s.ids, s.surface, s.options = layerMinted(p, s.kind), Surface(p, contractKey), map[Def][]OpRef{}
 	in, err := methodcheck.ScenarioInput(p)
 	if err != nil {
 		return subject{}, fmt.Errorf("testplan: scenario input: %w", err)
@@ -306,7 +308,8 @@ func (s subject) stepPreconditions(sn scenario.Scenario, i int) ([]Precondition,
 }
 
 // idParam is the Def a parameter of contract sc is (its schema is a $ref to it) when that Def is an id:
-// some component mints it (systemMinted) and, in sc, it is an id-shaped scalar (isIDSchema).
+// some component of the subject's layer mints it (layerMinted) and, in sc, it is an id-shaped scalar
+// (isIDSchema).
 func (s subject) idParam(sc methodcheck.ServiceContract, prm methodcheck.ContractParam) (Def, bool) {
 	name, ok := methodcheck.SchemaRefTail(prm.Schema)
 	if !ok || !s.ids[Def(name)] || !isIDSchema(sc.Defs[name]) {
@@ -401,20 +404,46 @@ func mintOptionsIn(p methodcheck.Project, surface []SurfaceOp, d Def) []OpRef {
 	return out
 }
 
-// systemMinted is every Def some component's contract mints and declares id-shaped (isIDSchema): an id
-// of the system. Built as a set, so the map order of the contracts does not matter.
-func systemMinted(p methodcheck.Project) map[Def]bool {
+// layerMinted is every Def that the contract of some component of layer kind mints and declares
+// id-shaped (isIDSchema): an id of that layer. A contract's layer is its System component's kind, else its
+// own layer. Built as a set, so the map order of the contracts does not matter.
+func layerMinted(p methodcheck.Project, kind string) map[Def]bool {
 	out := map[Def]bool{}
-	for _, sc := range p.ServiceContracts {
-		for _, op := range sc.Interface.Operations {
-			for _, d := range mintedBy(sc, op) {
-				if isIDSchema(sc.Defs[string(d)]) {
-					out[d] = true
-				}
+	sys, committed, err := p.System()
+	hasSystem := err == nil && committed
+	for key, sc := range p.ServiceContracts {
+		layer := sc.Layer
+		if c, found := findComponent(sys, subjectTarget(key, sc)); hasSystem && found {
+			layer = c.Kind
+		}
+		if strings.EqualFold(layer, kind) {
+			for _, d := range mintedIDs(sc) {
+				out[d] = true
 			}
 		}
 	}
 	return out
+}
+
+// mintedIDs is every id-shaped (isIDSchema) Def an operation of contract sc mints.
+func mintedIDs(sc methodcheck.ServiceContract) []Def {
+	var out []Def
+	for _, op := range sc.Interface.Operations {
+		for _, d := range mintedBy(sc, op) {
+			if isIDSchema(sc.Defs[string(d)]) {
+				out = append(out, d)
+			}
+		}
+	}
+	return out
+}
+
+// subjectTarget is the component a contract answers for: its `component`, else its key.
+func subjectTarget(key string, sc methodcheck.ServiceContract) string {
+	if sc.Component != "" {
+		return sc.Component
+	}
+	return key
 }
 
 // contractOp is the operation named op in the contract.

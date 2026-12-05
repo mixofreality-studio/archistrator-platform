@@ -2,6 +2,7 @@ package testplan
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -13,9 +14,11 @@ import (
 
 // ---- ArchitectureScope: the drawn ops of the System ----
 
-// architectureFindings is Unsatisfiable at ArchitectureScope. Scenarios are derived with every System
-// component (but a Resource) standing as a component with no declared op, so every stimulus is a drawn
-// call and every op is classified by its name and layer, never by a contract.
+// architectureFindings is Unsatisfiable at ArchitectureScope, over the drawn scenarios (drawnInput:
+// every uncontracted component but a Resource stands as a component with no op, so every drawn call is a
+// stimulus). An op is classified by AccessOf: a declared op by its contract, a drawn Manager op by its
+// drawn call chain, any other drawn op by its name and layer. A declared op is judged at its contract
+// record, so here only drawn ops raise OBS-E, and only an uncontracted component raises PRE-E.
 func architectureFindings(p methodcheck.Project) []Finding {
 	sys, committed, err := p.System()
 	if err != nil {
@@ -24,80 +27,103 @@ func architectureFindings(p methodcheck.Project) []Finding {
 	if !committed {
 		return nil
 	}
-	in, err := methodcheck.ScenarioInput(p)
-	if err != nil {
-		return []Finding{underivable("the architecture", fmt.Errorf("testplan: scenario input: %w", err))}
+	mc := newManagerChains(p)
+	if !mc.derive() {
+		return []Finding{underivable("the architecture", mc.err)}
 	}
-	in.Contracts = drawnContracts(sys)
-	r, err := scenario.DeriveReport(in)
-	if err != nil {
-		return []Finding{underivable("the architecture", fmt.Errorf("testplan: derive scenarios: %w", err))}
-	}
-	drawn := p
-	drawn.ServiceContracts = nil
 	g := newChains(sys)
 	var fs []Finding
 	for _, c := range byID(slices.Clone(sys.Components)) {
 		if strings.EqualFold(c.Kind, "resource") {
 			continue
 		}
-		scns := scenario.ForComponentAs(r.Scenarios, c.ID, strings.EqualFold(c.Kind, "client"))
-		fs = append(fs, runAsFindings(p, in, scns)...)
-		if strings.EqualFold(c.Kind, "engine") || strings.EqualFold(c.Kind, "client") {
-			continue // an Engine holds no state; a Client's duty is its replies, which no drawing states
+		scns := scenario.ForComponentAs(mc.scns, c.ID, strings.EqualFold(c.Kind, "client"))
+		fs = append(fs, runAsFindings(p, mc.in, scns, authorizes(c.Kind))...)
+		if strings.EqualFold(c.Kind, "client") {
+			continue // a Client's duty is its replies, which no drawing states; its labels are SYS-CLIENT-OP-LABEL's
 		}
-		fs = append(fs, drawnFindings(drawn, sys, g, c, scns)...)
+		fs = append(fs, proseFindings(mc, scns)...)
+		if strings.EqualFold(c.Kind, "engine") {
+			continue // an Engine holds no state
+		}
+		fs = append(fs, drawnFindings(p, mc, sys, g, c, scns)...)
 	}
 	return mergeFindings(fs)
 }
 
-// drawnContracts is every System component but a Resource as a derivation contract with no op.
-func drawnContracts(sys methodcheck.System) map[string]scenario.Contract {
-	out := map[string]scenario.Contract{}
-	for _, c := range sys.Components {
-		if !strings.EqualFold(c.Kind, "resource") {
-			out[c.ID] = scenario.Contract{Component: c.ID, Client: strings.EqualFold(c.Kind, "client")}
+// proseFindings is one finding per projected stimulus that resolves no op and whose drawn call's label
+// leads with no operation name (prose): the stimulus carries no op, so nothing about it can be asserted.
+// The labels partition: a label leading with op names is TP-LABEL-OP's (a name no contract declares) and,
+// at a contract record, CodeUnresolvedOp's; a prose label, which TP-LABEL-OP leaves alone, is this gate's.
+func proseFindings(mc *managerChains, scns []scenario.Scenario) []Finding {
+	var fs []Finding
+	for _, sn := range scns {
+		for _, st := range sn.Stimuli {
+			if len(mc.callOps(st)) > 0 {
+				continue
+			}
+			call, _ := drawnCall(mc.sys, st.Input.Call)
+			at := ViewLocus{UseCase: sn.UseCase, Node: st.Node}
+			fs = append(fs, viewFinding(DISCE, CodeProseLabel, at, fmt.Sprintf(
+				"the call %s→%s is labelled %q, which names no operation: its stimulus carries no op, so nothing about it can be asserted", call.From, call.To, call.Label),
+				AmendView{UseCase: at.UseCase, Node: at.Node, Change: Relabel{Call: st.Input.Call}}))
 		}
 	}
-	return out
+	return fs
 }
 
-// drawnFindings is OBS-E and PRE-E for one stateful component at architecture (drawn is the project with
-// no contracts, so AccessOf classifies by name): a stimulated drawn write with no drawn non-blocking read
-// on its surface (its own drawn ops and those of its same-layer peers sharing its state), and a
-// component whose chains reach a Resource, whose stimulated drawn ops include a read and whose surface
-// draws no write. One finding per op, at the first view node that draws it.
-func drawnFindings(drawn methodcheck.Project, sys methodcheck.System, g chains, c methodcheck.Component, scns []scenario.Scenario) []Finding {
-	surface := drawnSurface(drawn, g, c)
+// drawnFindings is OBS-E and PRE-E for one stateful component at architecture. OBS-E: a stimulated drawn
+// op that AccessOf determines a write, on a surface (its own ops and those of its same-layer peers sharing
+// its state) with no determined non-blocking read and no undetermined op. PRE-E (an uncontracted
+// component whose chains reach a Resource): a stimulated determined read, on a surface with no write and
+// no undetermined op. One finding per op, at the first view node that draws it.
+func drawnFindings(p methodcheck.Project, mc *managerChains, sys methodcheck.System, g chains, c methodcheck.Component, scns []scenario.Scenario) []Finding {
+	surface := drawnSurface(p, g, mc, c)
+	if slices.ContainsFunc(surface, func(so SurfaceOp) bool { return so.Undetermined }) {
+		return nil // an ∃ gate never fires on what the drawing does not decide
+	}
 	hasRead := slices.ContainsFunc(surface, func(so SurfaceOp) bool { r, ok := so.Access.(Reads); return ok && !r.Blocking })
 	hasWrite := slices.ContainsFunc(surface, func(so SurfaceOp) bool { _, ok := so.Access.(Writes); return ok })
 	over := drawnState(sys, g, c)
-	sites := stimulatedDrawnOps(sys, c, scns)
-	writes := func(s drawnSite) bool {
-		a, _ := AccessOf(drawn, c.ID, s.op)
-		_, w := a.(Writes)
-		return w
+	sites := stimulatedOps(mc, scns)
+	var fs []Finding
+	if !hasRead {
+		fs = drawnNoReader(p, mc, c, sites, over)
 	}
+	read := slices.IndexFunc(sites, func(s drawnSite) bool {
+		a, src := accessOf(p, c.ID, s.op, mc)
+		return src != SourceUndetermined && !isWrites(a)
+	})
+	if read >= 0 && !hasWrite && len(contractsOf(p, c.ID)) == 0 && len(g.resourcesFrom(c.ID)) > 0 {
+		fs = append(fs, drawnNoWriter(sites[read], over, c))
+	}
+	return fs
+}
+
+// drawnNoReader is OBS-E at architecture: each site that is a drawn op its chain or name determines a
+// write, on a surface with no non-blocking read. A declared op is its contract record's.
+func drawnNoReader(p methodcheck.Project, mc *managerChains, c methodcheck.Component, sites []drawnSite, over string) []Finding {
 	var fs []Finding
 	for _, s := range sites {
-		if !hasRead && writes(s) {
+		if a, src := accessOf(p, c.ID, s.op, mc); src == SourceDrawn && isWrites(a) {
 			fs = append(fs, viewFinding(OBSE, CodeObsNoReader, s.at, fmt.Sprintf(
 				"the drawn %s into %s writes, and no non-blocking read is drawn into %s or a same-layer peer sharing its state", s.op, c.ID, c.ID),
 				AmendView{UseCase: s.at.UseCase, Node: s.at.Node, Change: DrawRead{Over: over}}))
 		}
 	}
-	read := slices.IndexFunc(sites, func(s drawnSite) bool { return !writes(s) })
-	if read >= 0 && !hasWrite && len(g.resourcesFrom(c.ID)) > 0 {
-		fs = append(fs, drawnNoWriter(sites[read], over, c))
-	}
 	return fs
+}
+
+func isWrites(a Access) bool {
+	_, w := a.(Writes)
+	return w
 }
 
 // drawnNoWriter is PRE-E at architecture: the stateful component's stimulated read s has no drawn writer.
 func drawnNoWriter(s drawnSite, over string, c methodcheck.Component) Finding {
 	return viewFinding(PREE, CodePreNoWriter, s.at, fmt.Sprintf(
 		"the drawn %s reads %s, and no write is drawn into %s or a same-layer peer sharing its state", s.op, over, c.ID),
-		AmendView{UseCase: s.at.UseCase, Node: s.at.Node, Change: DrawMint{Def: over}})
+		AmendView{UseCase: s.at.UseCase, Node: s.at.Node, Change: DrawWriter{Over: over}})
 }
 
 // drawnSite is a drawn op and the first view node that draws it.
@@ -106,14 +132,14 @@ type drawnSite struct {
 	at ViewLocus
 }
 
-// stimulatedDrawnOps is each op drawn into c at a node its projected scenarios stimulate, once, at the
-// first such node, in scenario then step order.
-func stimulatedDrawnOps(sys methodcheck.System, c methodcheck.Component, scns []scenario.Scenario) []drawnSite {
+// stimulatedOps is each op the projected stimuli call (callOps: the resolved op, else the ops the drawn
+// call's label leads with), once, at the first node that calls it, in scenario then step order.
+func stimulatedOps(mc *managerChains, scns []scenario.Scenario) []drawnSite {
 	var out []drawnSite
 	seen := map[string]bool{}
 	for _, sn := range scns {
 		for _, st := range sn.Stimuli {
-			for _, op := range drawnOpsAt(sys, sn.UseCase, st.Node, c) {
+			for _, op := range mc.callOps(st) {
 				if !seen[op] {
 					seen[op] = true
 					out = append(out, drawnSite{op: op, at: ViewLocus{UseCase: sn.UseCase, Node: st.Node}})
@@ -124,12 +150,12 @@ func stimulatedDrawnOps(sys methodcheck.System, c methodcheck.Component, scns []
 	return out
 }
 
-// drawnSurface is a component's surface at architecture: the ops drawn into it, then those drawn into
-// each same-layer peer that shares its state (by id), classified by name.
-func drawnSurface(drawn methodcheck.Project, g chains, self methodcheck.Component) []SurfaceOp {
-	out := peerSurfaceOps(drawn, g, self, map[string]bool{})
+// drawnSurface is a component's surface at architecture: its ops (declared, then drawn), then those of
+// each same-layer peer that shares its state (by id).
+func drawnSurface(p methodcheck.Project, g chains, mc *managerChains, self methodcheck.Component) []SurfaceOp {
+	out := peerSurfaceOps(p, g, mc, self, map[string]bool{})
 	for _, c := range byID(g.sharingPeers(self)) {
-		out = append(out, peerSurfaceOps(drawn, g, c, map[string]bool{})...)
+		out = append(out, peerSurfaceOps(p, g, mc, c, map[string]bool{})...)
 	}
 	return out
 }
@@ -148,17 +174,6 @@ func drawnState(sys methodcheck.System, g chains, c methodcheck.Component) strin
 	}
 	slices.Sort(ids)
 	return ids[0]
-}
-
-// drawnOpsAt is the ops the labels of use case uc's calls into c at node lead with.
-func drawnOpsAt(sys methodcheck.System, uc, node string, c methodcheck.Component) []string {
-	var out []string
-	for _, call := range viewCallsAt(sys, uc, node) {
-		if to, ok := findComponent(sys, call.To); ok && sameComponent(to, c) {
-			out = append(out, scenario.LabelOpNames(call.Label)...)
-		}
-	}
-	return out
 }
 
 // viewCallsAt is the calls use case uc's dynamic view draws at node, in view order.
@@ -180,26 +195,29 @@ func viewCallsAt(sys methodcheck.System, uc, node string) []methodcheck.TraceCal
 // ---- RUNAS-E: an actor's act with no actor ----
 
 // runAsFindings is one RUNAS-E per use-case node whose actor-originated stimulus resolves no actor: its
-// test would run as nobody. The use case owns it; the remedy links the actor of the node's lane.
-func runAsFindings(p methodcheck.Project, in scenario.Input, scns []scenario.Scenario) []Finding {
-	var actors map[string][]methodcheck.Actor
+// test would run as nobody. Only a callee that authorizes its caller (a Manager or a Client: authorizing)
+// needs a principal. The use case owns it; the remedy links the actor of the node's lane.
+func runAsFindings(p methodcheck.Project, in scenario.Input, scns []scenario.Scenario, authorizing bool) []Finding {
+	if !authorizing {
+		return nil
+	}
 	var out []Finding
 	for _, sn := range scns {
 		for _, st := range sn.Stimuli {
-			ev := st.Input
-			if !actorOriginated(ev) || ev.Actor != "" || len(ev.ViaActors) > 0 {
-				continue
+			if ev := st.Input; actorOriginated(ev) && ev.Actor == "" && len(ev.ViaActors) == 0 {
+				out = append(out, runAsFinding(p, in, sn.UseCase, st))
 			}
-			if actors == nil {
-				actors = useCaseActors(p)
-			}
-			at := UseCaseLocus{UseCase: sn.UseCase, Node: st.Node}
-			out = append(out, useCaseFinding(RUNASE, CodeRunAsNoActor, at, fmt.Sprintf(
-				"node %s of %s opens a call into %s, but no actor is linked to it: its test would run as nobody", st.Node, sn.UseCase, ev.To),
-				AmendUseCase{UseCase: at.UseCase, Node: at.Node, Change: LinkActor{Actor: laneActor(in, actors[sn.UseCase], sn.UseCase, st.Node)}}))
 		}
 	}
 	return out
+}
+
+// runAsFinding is the RUNAS-E of one actorless, actor-originated stimulus of use case uc.
+func runAsFinding(p methodcheck.Project, in scenario.Input, uc string, st scenario.Stimulus) Finding {
+	at := UseCaseLocus{UseCase: uc, Node: st.Node}
+	return useCaseFinding(RUNASE, CodeRunAsNoActor, at, fmt.Sprintf(
+		"node %s of %s opens a call into %s, but no actor is linked to it: its test would run as nobody", st.Node, uc, st.Input.To),
+		AmendUseCase{UseCase: uc, Node: st.Node, Change: LinkActor{Actor: laneActor(in, useCaseActors(p)[uc], uc, st.Node)}})
 }
 
 // actorOriginated: an actor's act opens the stimulus. A component's call, a timer, and a decision (or
@@ -260,50 +278,77 @@ func useCaseActors(p methodcheck.Project) map[string][]methodcheck.Actor {
 
 // ---- VALUE: a schema of the contract that admits no value ----
 
-// valueFindings is one finding per op of the contract with a parameter or result schema that admits no
-// value anywhere in it (a dead part, optional members included): the contract's defect, not the
-// generator's. A value the generator merely cannot spell is reported by the witness (CodeValuePlatform).
+// valueFindings is, per op of the contract, one finding when a parameter or result schema admits no
+// value anywhere in it (a dead part, optional members included: CodeValueAdmitsNone), and one when a
+// schema cannot be read at all (an unknown $def, malformed JSON: CodeValueSchemaInvalid). Both are the
+// contract's defects, not the generator's; a value the generator merely cannot spell is reported by the
+// witness (CodeValuePlatform).
 func valueFindings(key string, sc methodcheck.ServiceContract) []Finding {
 	var fs []Finding
 	for _, op := range sc.Interface.Operations {
-		rs, where := deadSchemaRemedies(key, sc, op)
-		if len(rs) == 0 {
-			continue
+		dead, invalid, recursive := judgeSchemas(key, sc, op)
+		at := ContractLocus{Contract: key, Op: op.Name}
+		if len(recursive) > 0 {
+			fs = append(fs, platformFinding(VALUE, CodeValuePlatform, at,
+				op.Name+": a hole schema cannot inline a recursive $def: "+strings.Join(recursive, "; "), PlatformGap{Capability: "recursive-schema"}))
 		}
-		fs = append(fs, contractFinding(VALUE, CodeValueAdmitsNone, ContractLocus{Contract: key, Op: op.Name}, DetailedDesign{Component: key},
-			op.Name+": no value satisfies "+strings.Join(where, ", "), rs[0], rs[1:]...))
+		if len(invalid.rs) > 0 {
+			fs = append(fs, contractFinding(VALUE, CodeValueSchemaInvalid, at, DetailedDesign{Component: key},
+				op.Name+": the schema cannot be read: "+strings.Join(invalid.where, "; "), invalid.rs[0], invalid.rs[1:]...))
+		}
+		if len(dead.rs) > 0 {
+			fs = append(fs, contractFinding(VALUE, CodeValueAdmitsNone, at, DetailedDesign{Component: key},
+				op.Name+": no value satisfies "+strings.Join(dead.where, ", "), dead.rs[0], dead.rs[1:]...))
+		}
 	}
 	return fs
 }
 
-// deadSchemaRemedies is, for one op, a WidenParam per parameter and a WidenResult for a result that has a
-// dead part, and the dead parts' paths.
-func deadSchemaRemedies(key string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) ([]AmendContract, []string) {
-	var rs []AmendContract
-	var where []string
-	for _, prm := range op.Params {
-		if dead := deadPartsOf(sc, prm.Schema, prm.Name); len(dead) > 0 {
-			rs = append(rs, AmendContract{Contract: key, Op: op.Name, Change: WidenParam{Param: prm.Name}})
-			where = append(where, dead...)
-		}
-	}
-	if !hasResult(op) {
-		return rs, where
-	}
-	if dead := deadPartsOf(sc, op.Result, "result"); len(dead) > 0 {
-		rs = append(rs, AmendContract{Contract: key, Op: op.Name, Change: WidenResult{}})
-		where = append(where, dead...)
-	}
-	return rs, where
+// schemaJudgement is the remedies for one op's schemas of one kind of defect, and where each sits.
+type schemaJudgement struct {
+	rs    []AmendContract
+	where []string
 }
 
-// deadPartsOf is the parts of a schema of contract sc (inlined) that admit no value, by path from at.
-func deadPartsOf(sc methodcheck.ServiceContract, raw json.RawMessage, at string) []string {
+func (j *schemaJudgement) add(r AmendContract, where ...string) {
+	j.rs = append(j.rs, r)
+	j.where = append(j.where, where...)
+}
+
+// judgeSchemas is, for one op, a WidenParam per parameter and a WidenResult for a result whose schema has
+// a dead part (dead) or cannot be read (invalid); and where a schema reaches a recursive $def, which the
+// platform's hole schemas cannot inline (recursive: the platform's gap, not the contract's).
+func judgeSchemas(key string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) (dead, invalid schemaJudgement, recursive []string) {
+	judge := func(raw json.RawMessage, at string, change ContractChange) {
+		r := AmendContract{Contract: key, Op: op.Name, Change: change}
+		parts, err := deadPartsOf(sc, raw, at)
+		var rec ErrRecursiveSchema
+		switch {
+		case errors.As(err, &rec):
+			recursive = append(recursive, at+": "+err.Error())
+		case err != nil:
+			invalid.add(r, at+": "+err.Error())
+		case len(parts) > 0:
+			dead.add(r, parts...)
+		}
+	}
+	for _, prm := range op.Params {
+		judge(prm.Schema, prm.Name, WidenParam{Param: prm.Name})
+	}
+	if hasResult(op) {
+		judge(op.Result, "result", WidenResult{})
+	}
+	return dead, invalid, recursive
+}
+
+// deadPartsOf is the parts of a schema of contract sc (inlined) that admit no value, by path from at; the
+// error is a schema that cannot be inlined.
+func deadPartsOf(sc methodcheck.ServiceContract, raw json.RawMessage, at string) ([]string, error) {
 	v, err := inlineDecoded(sc.Defs, raw)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return deadParts(v, at)
+	return deadParts(v, at), nil
 }
 
 // deadParts is the schema itself when it admits no value (admitsNoValue), else the dead parts of its

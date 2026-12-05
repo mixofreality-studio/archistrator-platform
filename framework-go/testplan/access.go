@@ -4,6 +4,7 @@ package testplan
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
@@ -44,8 +45,12 @@ type Source int
 const (
 	// SourceContract: the operation is declared in a service contract (ReadOnly, Blocking).
 	SourceContract Source = iota + 1
-	// SourceDrawn: the operation is drawn in a view but not contracted; classified by name and layer.
+	// SourceDrawn: the operation is drawn in a view but not contracted; classified by name and layer (a
+	// Manager's by its drawn call chain).
 	SourceDrawn
+	// SourceUndetermined: a drawn Manager operation its drawn call chain does not decide. The Access is
+	// Writes (fail closed); no existential gate fires on it.
+	SourceUndetermined
 )
 
 // Def is a $defs name of a service contract.
@@ -56,15 +61,28 @@ type OpRef struct{ Component, Op string }
 
 // AccessOf answers for a declared operation from its contract (ReadOnly plus Blocking, never its name)
 // and for a drawn, uncontracted operation from its name and the component's layer
-// (methodcheck.OperationReadOnly and methodcheck.PollingOperation). Source says which. A drawn
-// operation of a component the System does not carry is a Writes: nothing licenses calling it a read.
-// A System that fails to decode degrades every drawn operation the same way, to Writes/SourceDrawn.
+// (methodcheck.OperationReadOnly and methodcheck.PollingOperation), except a Manager's, which its drawn
+// call chain classifies (managerChains; SourceUndetermined when the chain does not decide). Source says
+// which. A drawn operation of a component the System does not carry is a Writes: nothing licenses
+// calling it a read. A System that fails to decode degrades every drawn operation the same way, to
+// Writes/SourceDrawn.
 func AccessOf(p methodcheck.Project, component, op string) (Access, Source) {
+	return accessOf(p, component, op, nil)
+}
+
+// accessOf is AccessOf with a shared Manager chain classifier (nil: a fresh one).
+func accessOf(p methodcheck.Project, component, op string, mc *managerChains) (Access, Source) {
 	if o, ok := declaredOp(p, component, op); ok {
 		if o.ReadOnly {
 			return Reads{Blocking: o.Blocking}, SourceContract
 		}
 		return Writes{}, SourceContract
+	}
+	if c, ok := systemComponent(p, component); ok && strings.EqualFold(c.Kind, "manager") {
+		if mc == nil {
+			mc = newManagerChains(p)
+		}
+		return mc.access(c, op)
 	}
 	layer, ok := layerOf(p, component)
 	if ok && methodcheck.OperationReadOnly(layer, op) {
@@ -147,6 +165,15 @@ func contractsOf(p methodcheck.Project, component string) []methodcheck.ServiceC
 		}
 	}
 	return out
+}
+
+// systemComponent is the System component the name, id or contract key denotes.
+func systemComponent(p methodcheck.Project, component string) (methodcheck.Component, bool) {
+	sys, ok, err := p.System()
+	if err != nil || !ok {
+		return methodcheck.Component{}, false
+	}
+	return findComponent(sys, component)
 }
 
 // layerOf is the layer of the System component the name, id or contract key denotes.

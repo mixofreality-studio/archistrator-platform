@@ -5,6 +5,46 @@
   "owner": "owner@x",
   "name": "Drawn Peer Read",
   "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {"useCase": {
+            "id": "place-order", "name": "Place an order",
+            "actors": [{"id": "member", "role": "Member"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Place an order", "roleName": "Member", "linkedActorId": "member"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "review-orders", "name": "Review orders",
+            "actors": [{"id": "auditor", "role": "Auditor"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Review the order trail", "roleName": "Auditor", "linkedActorId": "auditor"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""}
+        ]
+      }
+    },
     "5": {
       "status": 2,
       "kind": 5,
@@ -31,7 +71,8 @@
           {"useCaseId": "review-orders", "key": "review-orders", "title": "Review orders", "steps": [
             {"activityNodeId": "a", "calls": [
               {"from": "auditor", "to": "audit-api", "mode": "sync", "label": "GetOrderTrail(orderId)", "alt": ""},
-              {"from": "audit-api", "to": "audit-manager", "mode": "sync", "label": "GetOrderTrail(orderId)", "alt": ""}
+              {"from": "audit-api", "to": "audit-manager", "mode": "sync", "label": "GetOrderTrail(orderId)", "alt": ""},
+              {"from": "audit-manager", "to": "order-access", "mode": "sync", "label": "RecallOrders(orderId)", "alt": ""}
             ]}
           ]}
         ]

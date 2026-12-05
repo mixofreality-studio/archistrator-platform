@@ -35,21 +35,23 @@ func (UIDesignScope) scope()     {}
 
 // The codes of the existential findings (Finding.Code), one per fire condition of SPEC §6.
 const (
-	CodeObsNoReader      = "OBS-E/no-reader"      // a write no non-blocking read observes
-	CodeObsReplyUnstated = "OBS-E/reply-unstated" // a machine reply with neither a result nor an error
-	CodeObsNoUIEntry     = "OBS-E/no-ui-entry"    // a browser reply with no UI-design entry route
-	CodePreNoMint        = "PRE-E/no-mint"        // a Precondition with no mint option
-	CodePreCycle         = "PRE-E/cycle"          // every mint option of a Precondition is cyclic
-	CodePreNoWriter      = "PRE-E/no-writer"      // a stateful surface whose asserted reads have no writer
-	CodeRunAsNoActor     = "RUNAS-E/no-actor"     // an actor-originated stimulus with no actor
-	CodeRunAsPlatform    = "RUNAS-E/platform"     // the harness cannot give a principal
-	CodeDiscNoOutcome    = "DISC-E/no-outcome"    // an op whose outcome cannot be stated
-	CodeDiscNoKill       = "DISC-E/no-kill"       // an op no assertion can kill
-	CodeDiscSeparate     = "DISC-E/separate"      // a Separate pair that cannot assert differently
-	CodeUnresolvedOp     = "DISC-E/unresolved-op" // a drawn call naming no declared op
-	CodeUnderivable      = "DISC-E/underivable"   // the obligations cannot be derived at all
-	CodeValueAdmitsNone  = "VALUE/admits-none"    // a schema of the contract admits no value
-	CodeValuePlatform    = "VALUE/platform"       // a value the witness generator cannot spell
+	CodeObsNoReader        = "OBS-E/no-reader"      // a write no non-blocking read observes
+	CodeObsReplyUnstated   = "OBS-E/reply-unstated" // a machine reply with neither a result nor an error
+	CodeObsNoUIEntry       = "OBS-E/no-ui-entry"    // a browser reply with no UI-design entry route
+	CodePreNoMint          = "PRE-E/no-mint"        // a Precondition with no mint option
+	CodePreCycle           = "PRE-E/cycle"          // every mint option of a Precondition is cyclic
+	CodePreNoWriter        = "PRE-E/no-writer"      // a stateful surface whose asserted reads have no writer
+	CodeRunAsNoActor       = "RUNAS-E/no-actor"     // an actor-originated stimulus with no actor
+	CodeRunAsPlatform      = "RUNAS-E/platform"     // the harness cannot give a principal
+	CodeDiscNoOutcome      = "DISC-E/no-outcome"    // an op whose outcome cannot be stated
+	CodeDiscNoKill         = "DISC-E/no-kill"       // an op no assertion can kill
+	CodeDiscSeparate       = "DISC-E/separate"      // a Separate pair that cannot assert differently
+	CodeUnresolvedOp       = "DISC-E/unresolved-op" // a drawn call naming an op the contract does not declare
+	CodeProseLabel         = "DISC-E/prose-label"   // a drawn call whose label names no op at all
+	CodeUnderivable        = "DISC-E/underivable"   // the obligations cannot be derived at all
+	CodeValueAdmitsNone    = "VALUE/admits-none"    // a schema of the contract admits no value
+	CodeValuePlatform      = "VALUE/platform"       // a value the witness generator cannot spell
+	CodeValueSchemaInvalid = "VALUE/schema-invalid" // a schema of the contract that cannot be read
 )
 
 // ErrUnsatisfiable is Witness's error for a contract with findings: no legal plan exists.
@@ -122,6 +124,9 @@ func analyze(p methodcheck.Project, contractKey string, strict bool) ([]Finding,
 	if len(fs) > 0 {
 		return fs, TestPlanRecord{}, nil
 	}
+	if !strict && u.predicted() {
+		return nil, TestPlanRecord{}, nil // what the plan needs is still to come: the contract record admits it
+	}
 	u.strict = true
 	r, err := buildWitness(u)
 	var noValue ErrNoCanonicalValue
@@ -129,9 +134,31 @@ func analyze(p methodcheck.Project, contractKey string, strict bool) ([]Finding,
 		return []Finding{platformFinding(VALUE, CodeValuePlatform, HoleLocus{Hole: noValue.Hole}, noValue.Error(), PlatformGap{Capability: "witness-value"})}, TestPlanRecord{}, nil
 	}
 	if err != nil && !strict {
-		return nil, TestPlanRecord{}, nil // a predicted read is not yet callable: the contract record admits it
+		return []Finding{underivable(contractKey, err)}, TestPlanRecord{}, nil
 	}
 	return nil, r, err
+}
+
+// predicted: the contract record admits the plan only by prediction, so no witness can be built yet: an
+// effect whose only usable probes are drawn reads not yet declared, or a browser reply with no UI-design
+// entry route (UIDesignScope judges it), or a step whose prose label names no op (ArchitectureScope
+// judges it).
+func (u unsat) predicted() bool {
+	for _, op := range u.steps {
+		if _, ok := contractOp(u.s.contract, op); !ok {
+			return true
+		}
+	}
+	return slices.ContainsFunc(u.obs, func(o Obligation) bool {
+		switch o := o.(type) {
+		case ObserveEffect:
+			return len(u.declaredProbes(o)) == 0 && len(u.drawnReads()) > 0
+		case ObserveReply:
+			return o.Surface == Browser && !u.discharged(o)
+		case Precondition, RunAs, Kill, Separate:
+		}
+		return false
+	})
 }
 
 // unsat judges one contract's obligations.
@@ -169,19 +196,13 @@ func (u unsat) findings() []Finding {
 	preDefs := map[string]bool{}
 	for _, o := range u.obs {
 		if pre, ok := o.(Precondition); ok {
-			if preDefs[pre.Def] {
-				continue // one finding per (contract, Def): the first step that takes it locates it
-			}
-			if f, ok := u.preFinding(pre); ok {
-				preDefs[pre.Def] = true
-				fs = append(fs, f)
-			}
+			fs = append(fs, u.preOnce(pre, preDefs)...)
 			continue
 		}
 		fs = append(fs, u.obligationFindings(o)...)
 	}
 	fs = append(fs, u.unresolvedFindings()...)
-	fs = append(fs, runAsFindings(u.s.p, u.s.in, u.s.scenarios)...)
+	fs = append(fs, runAsFindings(u.s.p, u.s.in, u.s.scenarios, authorizes(u.s.kind))...)
 	fs = append(fs, u.noWriterFindings()...)
 	fs = append(fs, valueFindings(u.key, u.s.contract)...)
 	return mergeFindings(fs)
@@ -196,9 +217,12 @@ func (u unsat) obligationFindings(o Obligation) []Finding {
 			return nil
 		}
 		op := u.steps[o.At]
-		return []Finding{u.contractFinding(OBSE, CodeObsNoReader, op,
-			"no non-blocking read on the surface whose outcome can be stated observes the effect of "+op,
-			AddReadOp{Over: u.stateOver(op)})}
+		const why = "no non-blocking read on the surface whose outcome can be stated observes the effect of "
+		if u.readDeclaredAsWrite(op) {
+			return []Finding{u.contractFinding(OBSE, CodeObsNoReader, op, why+op+", which reads: it is declared a write", MarkReadOnly{Op: op})}
+		}
+		rs := append(u.amend(op, AddReadOp{Over: u.stateOver(op)}), u.markNonBlocking()...)
+		return []Finding{u.finding(OBSE, CodeObsNoReader, op, why+op, rs)}
 	case ObserveReply:
 		return u.replyFindings(o)
 	case Precondition:
@@ -218,17 +242,46 @@ func (u unsat) obligationFindings(o Obligation) []Finding {
 }
 
 // contractFinding is a finding owned by this contract's detailed design, at op, with one AmendContract per
-// change (in order). An OBS-E no-reader finding also offers to make each blocking read of the surface
-// non-blocking, in Surface order.
-func (u unsat) contractFinding(fam Family, code, op, message string, changes ...ContractChange) Finding {
+// change (in order).
+func (u unsat) contractFinding(fam Family, code, op, message string, change ContractChange, more ...ContractChange) Finding {
+	return u.finding(fam, code, op, message, u.amend(op, append([]ContractChange{change}, more...)...))
+}
+
+// finding is a finding owned by this contract's detailed design, at op, with remedies rs (at least one).
+func (u unsat) finding(fam Family, code, op, message string, rs []AmendContract) Finding {
+	return contractFinding(fam, code, ContractLocus{Contract: u.key, Op: op}, DetailedDesign{Component: u.key}, message, rs[0], rs[1:]...)
+}
+
+// amend is one AmendContract of op per change.
+func (u unsat) amend(op string, changes ...ContractChange) []AmendContract {
 	rs := make([]AmendContract, 0, len(changes))
 	for _, c := range changes {
 		rs = append(rs, AmendContract{Contract: u.key, Op: op, Change: c})
 	}
-	if code == CodeObsNoReader {
-		rs = append(rs, u.markNonBlocking()...)
+	return rs
+}
+
+// readDeclaredAsWrite: op is declared a write but is a read. A Manager's op whose drawn call chain
+// determines a read (managerChains); a leaf's (Utility, ResourceAccess) op on a component that holds no
+// state at all: its chains reach no Resource, its contract declares no read, and op touches no state Def.
+func (u unsat) readDeclaredAsWrite(op string) bool {
+	o, ok := contractOp(u.s.contract, op)
+	if !ok || o.ReadOnly {
+		return false
 	}
-	return contractFinding(fam, code, ContractLocus{Contract: u.key, Op: op}, DetailedDesign{Component: u.key}, message, rs[0], rs[1:]...)
+	if u.s.isKind("manager") {
+		c, ok := systemComponent(u.s.p, u.s.component)
+		if !ok {
+			return false
+		}
+		a, src := newManagerChains(u.s.p).access(c, op)
+		return src == SourceDrawn && !isWrites(a)
+	}
+	if !u.s.isKind("utility") && !u.s.isKind("resourceAccess") {
+		return false
+	}
+	_, touches := stateDef(u.s.contract, op)
+	return !touches && !u.s.stateful() && !slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool { return x.ReadOnly })
 }
 
 // markNonBlocking is one MarkNonBlocking per declared blocking read of the surface.
@@ -279,6 +332,17 @@ func (u unsat) stateOver(op string) string {
 }
 
 func stateOf(key string, sc methodcheck.ServiceContract, op string) string {
+	if d, ok := stateDef(sc, op); ok {
+		return d
+	}
+	if sc.Interface.Name != "" {
+		return sc.Interface.Name
+	}
+	return key
+}
+
+// stateDef is the first Def op's result reaches that is not an id, else the first its parameters reach.
+func stateDef(sc methodcheck.ServiceContract, op string) (string, bool) {
 	o, _ := contractOp(sc, op)
 	schemas := []json.RawMessage{o.Result}
 	for _, prm := range o.Params {
@@ -290,21 +354,27 @@ func stateOf(key string, sc methodcheck.ServiceContract, op string) string {
 		}
 		for _, d := range methodcheck.DefsReached(raw, sc.Defs) {
 			if !isIDSchema(sc.Defs[d]) {
-				return d
+				return d, true
 			}
 		}
 	}
-	if sc.Interface.Name != "" {
-		return sc.Interface.Name
-	}
-	return key
+	return "", false
 }
 
 func (u unsat) discharged(o Obligation) bool { return len(Discharges(u.s.p, u.key, o, u.h)) > 0 }
 
-// usableProbes is the effect's probes whose outcome can be stated, in Discharges order; at a contract
-// record (not strict), then every drawn, uncontracted non-blocking read of the surface (a read to come).
+// usableProbes is the effect's declared probes (declaredProbes); at a contract record (not strict), then
+// every drawn, uncontracted non-blocking read of the surface (a read to come).
 func (u unsat) usableProbes(o ObserveEffect) []ProbeVia {
+	out := u.declaredProbes(o)
+	if u.strict {
+		return out
+	}
+	return append(out, u.drawnReads()...)
+}
+
+// declaredProbes is the effect's probes whose outcome can be stated, in Discharges order.
+func (u unsat) declaredProbes(o ObserveEffect) []ProbeVia {
 	var out []ProbeVia
 	for _, d := range Discharges(u.s.p, u.key, o, u.h) {
 		pv, ok := d.(ProbeVia)
@@ -315,10 +385,7 @@ func (u unsat) usableProbes(o ObserveEffect) []ProbeVia {
 			out = append(out, pv)
 		}
 	}
-	if u.strict {
-		return out
-	}
-	return append(out, u.drawnReads()...)
+	return out
 }
 
 // drawnReads is every drawn, uncontracted non-blocking read of the surface, in Surface order.
@@ -363,30 +430,87 @@ func (u unsat) uiFindings() []Finding {
 
 // preFinding: a step Precondition needs a satisfiable mint option (mintSatisfiable). A nested one is
 // judged through its step's.
-func (u unsat) preFinding(o Precondition) (Finding, bool) {
+//
+// One cause, one finding, whose remedy clears it: with no mint option at all, no-mint on the Def; with a
+// cyclic chain, cycle on the Def (AddMintOp gives it an acyclic option); otherwise every option needs an
+// id nothing mints, and the finding is no-mint on that innermost Def (cause is the Def it names, so a step
+// Precondition on that Def is the same finding).
+func (u unsat) preFinding(o Precondition) (f Finding, cause string, ok bool) {
 	if o.Nested != nil {
-		return Finding{}, false
+		return Finding{}, "", false
 	}
 	d := Def(o.Def)
-	ok, cycles := u.s.mintSatisfiable(d, []Def{d})
-	if ok {
-		return Finding{}, false
+	sat, cycles := u.s.mintSatisfiable(d, []Def{d})
+	if sat {
+		return Finding{}, "", false
 	}
 	op := u.steps[o.At]
-	code, why := CodePreNoMint, "no declared write on the surface mints "+o.Def+", which "+op+" takes as "+o.Param
-	if len(u.s.mintOptions(d)) > 0 {
-		code, why = CodePreCycle, "every mint option of "+o.Def+" is cyclic or needs an id no option mints"
-		var msgs []string
-		for _, c := range cycles {
-			if m := c.Error(); !slices.Contains(msgs, m) {
-				msgs = append(msgs, m)
-			}
-		}
-		if len(msgs) > 0 {
-			why += ": " + strings.Join(msgs, "; ")
+	if len(u.s.mintOptions(d)) == 0 {
+		return u.contractFinding(PREE, CodePreNoMint, op, "no declared write on the surface mints "+o.Def+", which "+op+" takes as "+o.Param, AddMintOp{Def: o.Def}), o.Def, true
+	}
+	var msgs []string
+	for _, c := range cycles {
+		if m := c.Error(); !slices.Contains(msgs, m) {
+			msgs = append(msgs, m)
 		}
 	}
-	return u.contractFinding(PREE, code, op, why, AddMintOp{Def: o.Def}), true
+	if len(msgs) > 0 {
+		return u.contractFinding(PREE, CodePreCycle, op, "every mint option of "+o.Def+" is cyclic: "+strings.Join(msgs, "; "), AddMintOp{Def: o.Def}), o.Def, true
+	}
+	leaf, found := u.s.unmintedLeaf(d, []Def{d})
+	if !found {
+		leaf = d // unreachable: an unsatisfiable option with no cycle needs an unminted id
+	}
+	return u.contractFinding(PREE, CodePreNoMint, op, fmt.Sprintf(
+		"every mint option of %s (which %s takes as %s) needs a %s, and no declared write on the surface mints %s", o.Def, op, o.Param, leaf, leaf),
+		AddMintOp{Def: string(leaf)}), string(leaf), true
+}
+
+// preOnce is a step Precondition's finding, once per (contract, Def): the first step that takes a Def
+// locates it, and a finding whose cause is a Def already reported is that Def's (seen).
+func (u unsat) preOnce(pre Precondition, seen map[string]bool) []Finding {
+	if seen[pre.Def] {
+		return nil
+	}
+	f, cause, ok := u.preFinding(pre)
+	if !ok {
+		return nil
+	}
+	dup := seen[cause]
+	seen[pre.Def], seen[cause] = true, true
+	if dup {
+		return nil
+	}
+	return []Finding{f}
+}
+
+// unmintedLeaf is the first id (depth first, in option order) that some mint option of d needs, off the
+// stack, and that no option mints.
+func (s subject) unmintedLeaf(d Def, stack []Def) (Def, bool) {
+	for _, via := range s.mintOptions(d) {
+		if leaf, ok := s.optionLeaf(via, stack); ok {
+			return leaf, true
+		}
+	}
+	return "", false
+}
+
+// optionLeaf is unmintedLeaf over the ids one mint option takes.
+func (s subject) optionLeaf(via OpRef, stack []Def) (Def, bool) {
+	sc, op, _ := declaredContractOp(s.p, via.Component, via.Op)
+	for _, prm := range op.Params {
+		e, isID := s.idParam(sc, prm)
+		if !isID || slices.Contains(stack, e) {
+			continue
+		}
+		if len(s.mintOptions(e)) == 0 {
+			return e, true
+		}
+		if leaf, ok := s.unmintedLeaf(e, append(slices.Clone(stack), e)); ok {
+			return leaf, true
+		}
+	}
+	return "", false
 }
 
 // mintSatisfiable: some mint option of d (Surface order) is satisfiable under the Defs being minted
@@ -464,16 +588,20 @@ func (u unsat) killFindings(o Kill) []Finding {
 		return nil
 	}
 	changes := []ContractChange{WidenResult{}}
-	if !op.ReadOnly && !u.s.isKind("engine") && !u.s.isKind("client") {
+	switch {
+	case op.ReadOnly || u.s.isKind("engine") || u.s.isKind("client"):
+	case u.readDeclaredAsWrite(o.Op):
+		changes = append(changes, MarkReadOnly{Op: op.Name})
+	default:
 		changes = append(changes, AddReadOp{Over: u.stateOver(o.Op)})
 	}
 	if !outcomeStatable(u.s.contract, op, true) {
-		return []Finding{u.contractFinding(DISCE, CodeDiscNoOutcome, o.Op, o.Op+" cannot state its outcome: no error, and its result admits no non-empty value", changes...)}
+		return []Finding{u.finding(DISCE, CodeDiscNoOutcome, o.Op, o.Op+" cannot state its outcome: no error, and its result admits no non-empty value", u.amend(o.Op, changes...))}
 	}
 	if u.killable(op) {
 		return nil
 	}
-	return []Finding{u.contractFinding(DISCE, CodeDiscNoKill, o.Op, o.Op+" admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply", changes...)}
+	return []Finding{u.finding(DISCE, CodeDiscNoKill, o.Op, o.Op+" admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply", u.amend(o.Op, changes...))}
 }
 
 // killable: some assertion on op can fail under its null (SPEC §5.11): an error (k1), a Returns the null
@@ -560,20 +688,39 @@ func (u unsat) probesCanDiffer(o ObserveEffect) bool {
 // unresolvedFindings is one finding per drawn call into the contract whose label names no operation the
 // contract declares: its expect accepts nothing, so nothing about the step can be asserted. The
 // architecture owns the label.
+//
+// A call whose label leads with no operation name at all (prose) is the architecture record's
+// (CodeProseLabel, ArchitectureScope); the contract record judges it only when strict (the witness needs
+// every step now).
 func (u unsat) unresolvedFindings() []Finding {
+	sys, _, _ := u.s.p.System()
 	var out []Finding
 	for _, sn := range u.s.scenarios {
 		for _, st := range sn.Stimuli {
-			if _, ok := contractOp(u.s.contract, st.Input.Op); ok {
-				continue
+			if _, ok := contractOp(u.s.contract, st.Input.Op); !ok {
+				out = append(out, u.unresolvedFinding(sys, sn.UseCase, st)...)
 			}
-			at := ViewLocus{UseCase: sn.UseCase, Node: st.Node}
-			out = append(out, viewFinding(DISCE, CodeUnresolvedOp, at, fmt.Sprintf(
-				"the call %q into %s names no operation its contract declares (op %q): nothing about the step can be asserted",
-				st.Input.Call, u.key, st.Input.Op), AmendView{UseCase: at.UseCase, Node: at.Node, Change: Relabel{Call: st.Input.Call}}))
 		}
 	}
 	return out
+}
+
+// unresolvedFinding is one unresolved step's finding: CodeUnresolvedOp when its label names ops, else
+// (prose) CodeProseLabel when strict.
+func (u unsat) unresolvedFinding(sys methodcheck.System, uc string, st scenario.Stimulus) []Finding {
+	at := ViewLocus{UseCase: uc, Node: st.Node}
+	relabel := AmendView{UseCase: at.UseCase, Node: at.Node, Change: Relabel{Call: st.Input.Call}}
+	label, _ := callLabel(sys, st.Input.Call)
+	switch {
+	case len(scenario.LabelOpNames(label)) > 0:
+		return []Finding{viewFinding(DISCE, CodeUnresolvedOp, at, fmt.Sprintf(
+			"the call %q into %s is labelled %q, which names no operation its contract declares: nothing about the step can be asserted",
+			st.Input.Call, u.key, label), relabel)}
+	case u.strict:
+		return []Finding{viewFinding(DISCE, CodeProseLabel, at, fmt.Sprintf(
+			"the call %q into %s is labelled %q, which names no operation: nothing about the step can be asserted", st.Input.Call, u.key, label), relabel)}
+	}
+	return nil
 }
 
 // mergeFindings keeps one finding per (family, code, locus), in first-seen order, its remedies the union

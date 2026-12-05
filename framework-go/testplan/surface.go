@@ -17,6 +17,9 @@ type SurfaceOp struct {
 	Declared bool
 	// Authorizes is true when the callee is a Manager or a Client, so a call carries a principal.
 	Authorizes bool
+	// Undetermined is true for a drawn Manager operation its drawn call chain does not decide
+	// (SourceUndetermined): Access is Writes, fail closed, and no existential gate fires on it.
+	Undetermined bool
 }
 
 // Surface is every operation a test of contract contractKey may call, for setup (Writes, and Reads to
@@ -51,12 +54,13 @@ func Surface(p methodcheck.Project, contractKey string) []SurfaceOp {
 	out := declaredSurfaceOps(sc, self.ID, self.Kind)
 
 	g := newChains(sys)
+	mc := newManagerChains(p)
 	// The component's other facets and drawn uncontracted ops follow its own contract.
 	own := map[string]bool{}
 	for _, o := range out {
 		own[scenario.Normalize(o.Op)] = true
 	}
-	out = append(out, peerSurfaceOps(p, g, self, own)...)
+	out = append(out, peerSurfaceOps(p, g, mc, self, own)...)
 	seen := map[string]bool{scenario.Normalize(self.ID): true}
 	others := byID(g.sharingPeers(self))
 	if isBrowserSurface(self) {
@@ -65,7 +69,7 @@ func Surface(p methodcheck.Project, contractKey string) []SurfaceOp {
 	for _, c := range others {
 		if !seen[scenario.Normalize(c.ID)] {
 			seen[scenario.Normalize(c.ID)] = true
-			out = append(out, peerSurfaceOps(p, g, c, map[string]bool{})...)
+			out = append(out, peerSurfaceOps(p, g, mc, c, map[string]bool{})...)
 		}
 	}
 	return out
@@ -134,7 +138,7 @@ func declaredSurfaceOps(sc methodcheck.ServiceContract, component, kind string) 
 
 // peerSurfaceOps is a component's declared operations not already in have (every contract that answers for it, by key), then the
 // operations the views draw into it that no contract declares.
-func peerSurfaceOps(p methodcheck.Project, g chains, c methodcheck.Component, have map[string]bool) []SurfaceOp {
+func peerSurfaceOps(p methodcheck.Project, g chains, mc *managerChains, c methodcheck.Component, have map[string]bool) []SurfaceOp {
 	var out []SurfaceOp
 	for _, sc := range contractsOf(p, c.ID) {
 		for _, op := range declaredSurfaceOps(sc, c.ID, c.Kind) {
@@ -149,8 +153,8 @@ func peerSurfaceOps(p methodcheck.Project, g chains, c methodcheck.Component, ha
 			continue
 		}
 		have[scenario.Normalize(name)] = true
-		a, _ := AccessOf(p, c.ID, name)
-		out = append(out, SurfaceOp{Component: c.ID, Op: name, Access: a, Authorizes: authorizes(c.Kind)})
+		a, src := accessOf(p, c.ID, name, mc)
+		out = append(out, SurfaceOp{Component: c.ID, Op: name, Access: a, Authorizes: authorizes(c.Kind), Undetermined: src == SourceUndetermined})
 	}
 	return out
 }
@@ -189,19 +193,23 @@ func newChains(sys methodcheck.System) chains {
 	return g
 }
 
-// add draws one edge between two components of the System; an end that is no component (an actor) draws none.
+// add draws one edge between two components of the System; an end that is no component (an actor) draws
+// none. A call label into a component is drawn whoever calls (an actor's call draws an op too).
 func (g chains) add(from, to, label string) {
-	f, okF := findComponent(g.sys, from)
 	t, okT := findComponent(g.sys, to)
-	if !okF || !okT {
+	if !okT {
 		return
 	}
-	fk, tk := scenario.Normalize(f.ID), scenario.Normalize(t.ID)
-	if !slices.Contains(g.edges[fk], tk) {
-		g.edges[fk] = append(g.edges[fk], tk)
-	}
+	tk := scenario.Normalize(t.ID)
 	if label != "" {
 		g.labels[tk] = append(g.labels[tk], label)
+	}
+	f, okF := findComponent(g.sys, from)
+	if !okF {
+		return
+	}
+	if fk := scenario.Normalize(f.ID); !slices.Contains(g.edges[fk], tk) {
+		g.edges[fk] = append(g.edges[fk], tk)
 	}
 }
 

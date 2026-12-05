@@ -31,8 +31,9 @@ func TestDischarges_ProbeExcludesBlockingReads(t *testing.T) {
 
 func TestDischarges_ProbeExcludesDrawnUncontractedRead(t *testing.T) {
 	// drawn_peer_read: audit-manager shares order-store with order-manager, so its drawn, uncontracted
-	// GetOrderTrail is on the Surface as a non-blocking read. It has no contract, so no probe schema and
-	// no generated call: it is not offered.
+	// GetOrderTrail (a Manager op its drawn chain classifies: its one call recalls from order-access) is
+	// on the Surface as a non-blocking read. It has no contract, so no probe schema and no generated call:
+	// it is not offered.
 	p := loadKit(t, "drawn_peer_read.json")
 	so, ok := find(Surface(p, "orderManager"), "audit-manager", "GetOrderTrail")
 	if !ok || so.Declared || so.Access != (Reads{}) {

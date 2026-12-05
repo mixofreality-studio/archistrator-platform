@@ -85,6 +85,10 @@ type WidenParam struct{ Param string }
 // a test can enter at and observe replies on.
 type AddEntryRoute struct{}
 
+// MarkReadOnly flags Op readOnly: it is a read the contract declares as a write (a SPEC §5.10 erratum:
+// a read declared as a write owes an effect nothing can observe, and adding a read would not help).
+type MarkReadOnly struct{ Op string }
+
 func (AddReadOp) contractChange()       {}
 func (MarkNonBlocking) contractChange() {}
 func (AddMintOp) contractChange()       {}
@@ -92,6 +96,7 @@ func (AddWriterOp) contractChange()     {}
 func (WidenResult) contractChange()     {}
 func (WidenParam) contractChange()      {}
 func (AddEntryRoute) contractChange()   {}
+func (MarkReadOnly) contractChange()    {}
 
 // ViewChange is a change to a use case's dynamic view.
 //
@@ -108,9 +113,13 @@ type DrawMint struct{ Def string }
 // an operation the callee's contract declares.
 type Relabel struct{ Call string }
 
-func (DrawRead) viewChange() {}
-func (DrawMint) viewChange() {}
-func (Relabel) viewChange()  {}
+// DrawWriter draws a call that writes this state in the same layer.
+type DrawWriter struct{ Over string }
+
+func (DrawRead) viewChange()   {}
+func (DrawMint) viewChange()   {}
+func (Relabel) viewChange()    {}
+func (DrawWriter) viewChange() {}
 
 // UseCaseChange is a change to a use case.
 //

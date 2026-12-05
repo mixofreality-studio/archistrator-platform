@@ -141,7 +141,8 @@ type Unresolved struct {
 // UnresolvedOps is the op names of a label's op clause that resolve to no operation of the callee,
 // once the callee has a contract: every "|" alternative, or the clause's one leading operation name
 // when it has a single one ("ReviewList — opens the list"). Prose ("requests one list action") is not
-// its business: a prose label into a contracted component is legal and carries no op. Without this,
+// its business: a prose label carries no op, and the existential design gate judges it (testplan
+// DISC-E/prose-label), since a stimulus with no op can assert nothing. Without this,
 // a name that fails to resolve would silently lose its stimulus. It resolves exactly as stimuli do
 // (resolverFor), so the gate and the derivation cannot disagree.
 func UnresolvedOps(in Input, component, label string) []Unresolved {

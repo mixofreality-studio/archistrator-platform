@@ -645,7 +645,9 @@ func clientContractedFindings(p Project, sys System) []Finding {
 // labelOpFindings is TP-LABEL-OP: an op name in a label (a "|" alternative, or a label's one
 // leading operation) that resolves to no op would silently lose its stimulus, and with it the proof
 // of that op. A bare name that is an operation of several Managers one machine client fronts is
-// ambiguous, and must be named as the client exposes it.
+// ambiguous, and must be named as the client exposes it. A prose label (no op name) is not this rule's:
+// the labels partition, and the existential design gate judges prose (testplan DISC-E/prose-label at
+// architecture record: a stimulus that carries no op can assert nothing).
 func labelOpFindings(sys System, in scenario.Input) []Finding {
 	var out []Finding
 	for i, dv := range sys.DynamicViews {
