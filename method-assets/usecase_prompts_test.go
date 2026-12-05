@@ -149,16 +149,44 @@ func TestUseCasePrompts_NoObservationVocabulary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	needles := []string{"object" + "Node", "in" + "State", "`anch" + "or`", "\"anch" + "or\"", "expected " + "state"}
+	banned := regexp.MustCompile(`(?i)object[ ]?` + `node|in` + `state|expected (?:state|value)|state it shows`)
+	anchor := regexp.MustCompile(`(?i)\banch` + `or\b`)
 	for _, path := range useCaseDiagramPrompts {
 		body, ok := files[path]
 		if !ok {
 			t.Fatalf("%s is not in the materialized prompts", path)
 		}
-		for _, needle := range needles {
-			if strings.Contains(string(body), needle) {
-				t.Errorf("%s still mentions %q; the diagram teaches sequencing only", path, needle)
-			}
+		text := string(body)
+		if loc := banned.FindString(text); loc != "" {
+			t.Errorf("%s still mentions %q; the diagram teaches sequencing only", path, loc)
+		}
+		// The architecture skill's Go struct comment calls a view key a "deep-link anchor"; that is
+		// not a node field, so it is the one exemption.
+		if path == ".claude/skills/the-method-architecture/SKILL.md" {
+			text = strings.ReplaceAll(text, "deep-link anchor", "")
+		}
+		if loc := anchor.FindString(text); loc != "" {
+			t.Errorf("%s still mentions %q; the diagram teaches sequencing only", path, loc)
+		}
+	}
+}
+
+// The critique's procedure is the PM's whole job at slot 4; a rewrite of its coverage wording once
+// deleted the ledger read, the verdict discipline, the ch.4 checks and the RUN-025 guard. Pin them.
+func TestCoreUseCasesCritique_KeepsItsProcedure(t *testing.T) {
+	files, err := ClaudeFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const critique = ".claude/commands/core-use-cases-critique.md"
+	body := string(files[critique])
+	for _, want := range []string{
+		"Read the ledger first", "Apply verdict discipline", "Never relitigate a resolved thread",
+		"**Count.**", "Rejection trail", "Essence trail", "No channel-shaped use case", "No CRUD core",
+		"Volatility exercise", "Abstraction, not restatement", "Realizable actions", "Door, at this slot",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("%s no longer says %q", critique, want)
 		}
 	}
 }

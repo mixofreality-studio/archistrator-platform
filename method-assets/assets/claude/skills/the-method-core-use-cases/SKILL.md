@@ -257,7 +257,7 @@ A whole model in that shape — one core use case and one variation of it (the d
             {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
             {"id": "decline-assignment", "kind": "action", "label": "Customer declines the assigned tradesman", "roleName": "Customer", "linkedActorId": "customer"},
             {"id": "search-next", "kind": "action", "label": "Search the registry again, excluding the declined tradesman", "roleName": "", "linkedActorId": null},
-            {"id": "tell-customer", "kind": "sendSignal", "label": "Tell the customer who is assigned next", "roleName": "Customer", "linkedActorId": "customer"},
+            {"id": "tell-customer", "kind": "sendSignal", "label": "Tell the customer the next assignment", "roleName": "Customer", "linkedActorId": "customer"},
             {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
           ],
           "edges": [
