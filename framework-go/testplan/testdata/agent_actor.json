@@ -108,7 +108,8 @@
         "name": "TaskAccess",
         "layer": "ResourceAccess",
         "operations": [
-          {"name": "StoreTask", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+          {"name": "StoreTask", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RecallTasks", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     }

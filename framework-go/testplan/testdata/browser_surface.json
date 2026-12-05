@@ -126,7 +126,21 @@
         "name": "RequestManager",
         "layer": "Manager",
         "operations": [
-          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListRequests", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    }
+  },
+  "phaseArtifacts": {
+    "uiDesign": {
+      "webApp": {
+        "surface": "webApp",
+        "content": "",
+        "screens": [
+          {"id": "requests", "route": "#/", "elements": [
+            {"id": "request-status", "role": "status", "name": "Request status", "repeats": false}
+          ]}
         ]
       }
     }

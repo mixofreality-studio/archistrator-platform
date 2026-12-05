@@ -53,44 +53,20 @@ func faultSeams(p methodcheck.Project) map[string]bool {
 }
 
 // browserEntries is, per contract of a browser component (web, mcpApp) of the System, by contract key,
-// the first route of the UI design that contract owns (firstRoute).
+// the first route of the UI design that contract owns (surfaceDesigns, first one recording a route).
 func browserEntries(p methodcheck.Project) map[string]string {
 	out := map[string]string{}
-	sys, committed, err := p.System()
-	if err != nil || !committed {
-		return out
-	}
-	for key, sc := range p.ServiceContracts {
-		target := sc.Component
-		if target == "" {
-			target = key
-		}
-		c, found := findComponent(sys, target)
-		if !found || !isBrowserSurface(c) {
-			continue
-		}
-		if route := firstRoute(p, key, target, c); route != "" {
+	for key := range p.ServiceContracts {
+		if route := firstRoute(surfaceDesigns(p, key)); route != "" {
 			out[key] = route
 		}
 	}
 	return out
 }
 
-// firstRoute is the first screen route of the UI design contract key owns (methodcheck.FindUIDesign).
-// The design is found by the contract key; a component's own contract (not a facet) may also own it
-// under the component's id or name. A facet never borrows its component's design, so it never enters at
-// another surface's route. Candidates are tried in that order; one whose design records no route yields
-// to the next.
-func firstRoute(p methodcheck.Project, key, target string, c methodcheck.Component) string {
-	candidates := []string{key}
-	if scenario.Normalize(target) == scenario.Normalize(key) {
-		candidates = append(candidates, c.ID, c.Name)
-	}
-	for _, name := range candidates {
-		d, ok := methodcheck.FindUIDesign(p, name)
-		if !ok {
-			continue
-		}
+// firstRoute is the first screen route of the first design that records one.
+func firstRoute(designs []methodcheck.UIDesignRecord) string {
+	for _, d := range designs {
 		for _, s := range d.Screens {
 			if s.Route != "" {
 				return s.Route
@@ -98,6 +74,38 @@ func firstRoute(p methodcheck.Project, key, target string, c methodcheck.Compone
 		}
 	}
 	return ""
+}
+
+// surfaceDesigns is the UI designs (methodcheck.FindUIDesign) contract key may own, in candidate order,
+// when it is a contract of a browser component (web, mcpApp) of the System; else none. The design is
+// found by the contract key; a component's own contract (not a facet) may also own it under the
+// component's id or name. A facet never borrows its component's design, so it never enters at another
+// surface's route.
+func surfaceDesigns(p methodcheck.Project, key string) []methodcheck.UIDesignRecord {
+	sys, committed, err := p.System()
+	if err != nil || !committed {
+		return nil
+	}
+	sc := p.ServiceContracts[key]
+	target := sc.Component
+	if target == "" {
+		target = key
+	}
+	c, found := findComponent(sys, target)
+	if !found || !isBrowserSurface(c) {
+		return nil
+	}
+	candidates := []string{key}
+	if scenario.Normalize(target) == scenario.Normalize(key) {
+		candidates = append(candidates, c.ID, c.Name)
+	}
+	var out []methodcheck.UIDesignRecord
+	for _, name := range candidates {
+		if d, ok := methodcheck.FindUIDesign(p, name); ok {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // capability is what a discharge needs of the harness beyond calling a contract operation.
