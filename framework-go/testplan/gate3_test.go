@@ -89,6 +89,11 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 	p = loadKit(t, "browser_surface.json")
 	p.PhaseArtifacts.UIDesign = nil
 	out["browser_surface.json~no-ui-design"] = p
+	// PRE-E/no-writer at architecture, one merged finding with a DrawWriter per Into
+	// (TestUnsatisfiable_ArchitectureNoWriter): the first clears its own cause, the other remains.
+	p = loadKit(t, "reads_without_writer.json")
+	p.ServiceContracts = nil
+	out["reads_without_writer.json~architecture"] = p
 	return out
 }
 
@@ -120,15 +125,20 @@ func stillOffers(fs []Finding, f Finding, r Remedy) bool {
 	})
 }
 
-// applyFirstRemedies applies the first remedy of every finding, each distinct remedy once, in order.
+// applyFirstRemedies applies, for each finding of the round in order, the first remedy of that finding as
+// the design now has it: the findings are re-run after each remedy, and a finding an earlier remedy of the
+// round already cleared is skipped, so the design gains no change it does not need.
 func applyFirstRemedies(p methodcheck.Project, fs []Finding) (methodcheck.Project, error) {
-	var applied []Remedy
-	for _, f := range fs {
-		r := f.Remedies()[0]
-		if slices.ContainsFunc(applied, func(x Remedy) bool { return reflect.DeepEqual(x, r) }) {
+	for i, f := range fs {
+		now := fs
+		if i > 0 {
+			now = designFindings(p)
+		}
+		j := slices.IndexFunc(now, func(g Finding) bool { return keyOf(g) == keyOf(f) })
+		if j < 0 {
 			continue
 		}
-		applied = append(applied, r)
+		r := now[j].Remedies()[0]
 		next, err := ApplyRemedy(p, f.At(), r)
 		if err != nil {
 			return p, fmt.Errorf("%s %s at %+v: remedy %T%+v: %w", f.Family, f.Code, f.At(), r, r, err)
@@ -157,8 +167,9 @@ func fixpoint(t *testing.T, p methodcheck.Project) (methodcheck.Project, []Findi
 	return p, designFindings(p), nil
 }
 
-// assertWitnessed: the design has reached a fixpoint with no finding under any scope, and Witness succeeds
-// for every contract.
+// assertWitnessed: the design has reached a fixpoint with no finding under any scope, and every contract
+// has a witness as gate 1 checks it (checkWitness: it fills every hole of the form and nothing else, and
+// validates against FormSchema), a sub-test per contract.
 func assertWitnessed(t *testing.T, p methodcheck.Project) {
 	t.Helper()
 	q, left, err := fixpoint(t, p)
@@ -169,9 +180,57 @@ func assertWitnessed(t *testing.T, p methodcheck.Project) {
 		t.Fatalf("no fixpoint within %d rounds: %s", gate3Rounds, renderFindings(left))
 	}
 	for _, k := range sortedKeys(q.ServiceContracts) {
-		if _, err := Witness(q, k); err != nil {
-			t.Errorf("Witness(%s) after the remedies: %v", k, err)
-		}
+		t.Run("witness/"+k, func(t *testing.T) { checkWitness(t, q, k) })
+	}
+}
+
+// designVariant names a design remedy's change variant ("testplan.AddReadOp"); "" for a plan or platform
+// remedy.
+func designVariant(r Remedy) string {
+	switch r := r.(type) {
+	case AmendContract:
+		return fmt.Sprintf("%T", r.Change)
+	case AmendView:
+		return fmt.Sprintf("%T", r.Change)
+	case AmendUseCase:
+		return fmt.Sprintf("%T", r.Change)
+	case FillHole, PickOption, PlatformGap:
+	}
+	return ""
+}
+
+// designVariants is every ContractChange, ViewChange and UseCaseChange variant.
+var designVariants = []any{
+	AddReadOp{}, MarkNonBlocking{}, AddMintOp{}, AddWriterOp{}, WidenResult{}, WidenParam{}, AddEntryRoute{}, MarkReadOnly{},
+	DrawRead{}, Relabel{}, DrawWriter{},
+	LinkActor{},
+}
+
+// neverFirst is the variants no finding can offer first, by construction: OBS-E no-reader always offers
+// AddReadOp (or MarkReadOnly) before the MarkNonBlocking per blocking read of the surface. Gate 3 covers it
+// as an alternative (assertAlternativesWitnessed).
+var neverFirst = []string{fmt.Sprintf("%T", MarkNonBlocking{})}
+
+func variantNames(vs []any) []string {
+	out := make([]string, 0, len(vs))
+	for _, v := range vs {
+		out = append(out, fmt.Sprintf("%T", v))
+	}
+	return slices.Sorted(slices.Values(out))
+}
+
+// assertAlternativesWitnessed: each later remedy of f, applied in place of the first, also leads to a
+// witness (the rest by first remedies), a sub-test per alternative.
+func assertAlternativesWitnessed(t *testing.T, p methodcheck.Project, f Finding) {
+	t.Helper()
+	for i, alt := range f.Remedies()[1:] {
+		t.Run(fmt.Sprintf("alt%d/%s", i+1, designVariant(alt)), func(t *testing.T) {
+			q, err := ApplyRemedy(p, f.At(), alt)
+			if err != nil {
+				t.Fatalf("ApplyRemedy(%T%+v): %v", alt, alt, err)
+			}
+			assertWitnessed(t, q)
+		})
 	}
 }
 
@@ -201,9 +260,12 @@ func assertFirstRemedyClears(t *testing.T, p methodcheck.Project, f Finding) met
 // whose Unsatisfiable is non-empty under some scope, applying the first remedy of every finding to the
 // design, round by round, reaches a fixpoint within gate3Rounds with no finding, and Witness then succeeds
 // for every contract. A sub-test per (fixture, finding) applies that finding's remedy first and asserts it
-// clears the finding, then runs the same fixpoint.
+// clears the finding, then runs the same fixpoint; and one per later alternative, which must lead to a
+// witness too. Across all subjects the first remedies cover every design variant but neverFirst, and the
+// remedies applied (first or alternative) cover every one.
 func TestGate3_DesignRemedyYieldsWitness(t *testing.T) {
 	subjects := 0
+	first, applied := map[string]bool{}, map[string]bool{}
 	for name, p := range gate3Subjects(t) {
 		fs := designFindings(p)
 		if len(fs) == 0 {
@@ -212,8 +274,13 @@ func TestGate3_DesignRemedyYieldsWitness(t *testing.T) {
 		subjects++
 		t.Run(name+"/all", func(t *testing.T) { assertWitnessed(t, p) })
 		for _, f := range fs {
+			first[designVariant(f.Remedies()[0])] = true
+			for _, r := range f.Remedies() {
+				applied[designVariant(r)] = true
+			}
 			t.Run(fmt.Sprintf("%s/%s@%+v", name, f.Code, f.At()), func(t *testing.T) {
 				assertWitnessed(t, assertFirstRemedyClears(t, p, f))
+				assertAlternativesWitnessed(t, p, f)
 			})
 		}
 	}
@@ -221,6 +288,39 @@ func TestGate3_DesignRemedyYieldsWitness(t *testing.T) {
 	// and halts/run044 have findings at a23751fc, and so does every corner (gate3Corners).
 	if subjects < 6+len(gate3Corners(t)) {
 		t.Fatalf("only %d designs with a finding: vacuous", subjects)
+	}
+	all := variantNames(designVariants)
+	wantFirst := slices.DeleteFunc(slices.Clone(all), func(v string) bool { return slices.Contains(neverFirst, v) })
+	if got := slices.Sorted(maps.Keys(first)); !slices.Equal(got, wantFirst) {
+		t.Errorf("first-remedy variants = %v, want %v", got, wantFirst)
+	}
+	if got := slices.Sorted(maps.Keys(applied)); !slices.Equal(got, all) {
+		t.Errorf("applied variants = %v, want %v", got, all)
+	}
+}
+
+// TestGate3_RelabelRanksTheDeclaredOp: a relabel's first remedy names the declared op the label meant. The
+// drawn ShowList, its op renamed ShowAll, matches by leading word; the prose "reads the list back" into the
+// ResourceAccess is classified a read, so a declared read (RecallList) ranks before any write.
+func TestGate3_RelabelRanksTheDeclaredOp(t *testing.T) {
+	corners := gate3Corners(t)
+	firstRelabel := func(t *testing.T, name string) Relabel {
+		t.Helper()
+		for _, f := range designFindings(corners[name]) {
+			if av, ok := f.Remedies()[0].(AmendView); ok {
+				if rl, ok := av.Change.(Relabel); ok {
+					return rl
+				}
+			}
+		}
+		t.Fatalf("%s offers no Relabel", name)
+		return Relabel{}
+	}
+	if got := firstRelabel(t, "ra_empty_list.json~unresolved"); got.Op != "ShowAll" {
+		t.Errorf("~unresolved relabels to %s, want ShowAll", got.Op)
+	}
+	if got := firstRelabel(t, "ra_empty_list.json~prose"); got.Op != "RecallList" {
+		t.Errorf("~prose relabels to %s, want the read RecallList", got.Op)
 	}
 }
 

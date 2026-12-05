@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/token"
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
@@ -64,12 +66,100 @@ func proseFindings(mc *managerChains, scns []scenario.Scenario) []Finding {
 			}
 			call, _ := drawnCall(mc.sys, st.Input.Call)
 			at := ViewLocus{UseCase: sn.UseCase, Node: st.Node}
+			relabel, more := relabelRemedies(mc.p, mc, at, st.Input.Call, call)
 			fs = append(fs, viewFinding(DISCE, CodeProseLabel, at, fmt.Sprintf(
 				"the call %s→%s is labelled %q, which names no operation: its stimulus carries no op, so nothing about it can be asserted", call.From, call.To, call.Label),
-				AmendView{UseCase: at.UseCase, Node: at.Node, Change: Relabel{Call: st.Input.Call}}))
+				relabel, more...))
 		}
 	}
 	return fs
+}
+
+// relabelRemedies is one Relabel of the drawn call (provenance) per op its callee's contracts declare,
+// ranked (Relabel): first the ops whose name matches a name the label leads with (labelNames), then the
+// ops whose access matches the drawn classification of that name (accessOf: a Manager's by its drawn chain,
+// any other by its name and layer), then the rest, each tier in declaration order. A callee that declares
+// no op is offered the spelled name alone. mc may be nil.
+func relabelRemedies(p methodcheck.Project, mc *managerChains, at ViewLocus, provenance string, call methodcheck.TraceCall) (AmendView, []AmendView) {
+	wants := labelNames(call.Label)
+	var ops []methodcheck.ContractOperation
+	for _, sc := range contractsOf(p, call.To) {
+		for _, o := range sc.Interface.Operations {
+			if !slices.ContainsFunc(ops, func(x methodcheck.ContractOperation) bool { return x.Name == o.Name }) {
+				ops = append(ops, o)
+			}
+		}
+	}
+	names := []string{wants[0]}
+	if len(ops) > 0 {
+		names = rankOps(ops, wants, drawnAccess(p, mc, call.To, wants[0]))
+	}
+	rs := make([]AmendView, 0, len(names))
+	for _, n := range names {
+		rs = append(rs, AmendView{UseCase: at.UseCase, Node: at.Node, Change: Relabel{Call: provenance, Op: n}})
+	}
+	return rs[0], rs[1:]
+}
+
+// labelNames is the op names a call label leads with, else (prose) its op clause spelled as one exported
+// name ("reads the list back" gives "ReadsTheListBack"), else "Operation". Never empty.
+func labelNames(label string) []string {
+	if names := scenario.LabelOpNames(label); len(names) > 0 {
+		return names
+	}
+	clause, _, _ := strings.Cut(label, "—")
+	clause, _, _ = strings.Cut(clause, "→")
+	clause, _, _ = strings.Cut(clause, "(")
+	if name := exportName(clause); token.IsIdentifier(name) && token.IsExported(name) {
+		return []string{name}
+	}
+	return []string{"Operation"}
+}
+
+// drawnAccess is how the drawing classifies a call named name into component (accessOf of the undeclared
+// name), nil when it does not decide.
+func drawnAccess(p methodcheck.Project, mc *managerChains, component, name string) *Access {
+	a, src := accessOf(p, component, name, mc)
+	if src == SourceUndetermined {
+		return nil
+	}
+	return &a
+}
+
+// rankOps is the op names in rank order: name matches, then access matches (when a is decided), then the
+// rest; stable within a tier.
+func rankOps(ops []methodcheck.ContractOperation, wants []string, a *Access) []string {
+	tier := func(o methodcheck.ContractOperation) int {
+		switch {
+		case slices.ContainsFunc(wants, func(w string) bool { return nameMatches(o.Name, w) }):
+			return 0
+		case a != nil && isWrites(*a) == !o.ReadOnly:
+			return 1
+		}
+		return 2
+	}
+	sorted := slices.Clone(ops)
+	slices.SortStableFunc(sorted, func(x, y methodcheck.ContractOperation) int { return tier(x) - tier(y) })
+	names := make([]string, 0, len(sorted))
+	for _, o := range sorted {
+		names = append(names, o.Name)
+	}
+	return names
+}
+
+// nameMatches: two op names are equal under Normalize, or share their leading word (ShowList, ShowAll).
+func nameMatches(a, b string) bool {
+	return scenario.Normalize(a) == scenario.Normalize(b) || strings.EqualFold(leadingWord(a), leadingWord(b))
+}
+
+// leadingWord is an exported name's first word: its first rune and the runes up to the next upper case.
+func leadingWord(name string) string {
+	for i, r := range name {
+		if i > 0 && unicode.IsUpper(r) {
+			return name[:i]
+		}
+	}
+	return name
 }
 
 // drawnFindings is OBS-E and PRE-E for one stateful component at architecture. OBS-E: a stimulated drawn

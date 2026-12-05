@@ -21,15 +21,16 @@ import (
 // ApplyRemedy applies one non-plan remedy to the design, mechanically. Test-and-tooling support for gates 2 and 3.
 // AddReadOp{Over} adds op "Read<Over>" (ReadOnly, result = the state's $def); MarkNonBlocking clears Blocking;
 // AddMintOp{Def} adds "Create<Def>" returning {<def>: Def}; AddWriterOp{Over} adds "Write<Over>"; WidenResult
-// replaces the result with an object carrying the old result plus a string field "outcome"; AmendView DrawRead/DrawMint
+// replaces the result with an object carrying the old result plus a string field "outcome"; AmendView DrawRead/DrawWriter
 // add the call to the dynamic view; AmendUseCase LinkActor sets linkedActorId.
 //
 // In full, per remedy (at names the finding in errors only; every remedy carries its own target):
 //   - AmendContract changes contract Contract (an unknown key is an error):
 //   - AddReadOp{Over}: op "Read<Over>" (Over exported: "message-bus" gives "ReadMessageBus"), no
 //     parameter, ReadOnly, not Blocking, no error; its result is {"$ref": "#/$defs/<Over>"} when Over is a
-//     $def of the contract, else {"type": "string"} (Over is the interface or component name: the state
-//     has no $def, so the read answers an opaque snapshot of it).
+//     $def of the contract, else {"type": "string"}: Over is the interface or component name and the state
+//     has no $def, so the read answers an opaque snapshot of it. That opaque result is an existence proof
+//     (some read can observe the effect), not a design: tooling must not auto-apply it as one.
 //   - MarkNonBlocking: op Op's Blocking is cleared.
 //   - AddMintOp{Def}: op "Create<Def>", no parameter, a write, no error, whose result is
 //     {"type": "object", "properties": {"<def>": {"$ref": "#/$defs/<Def>"}}, "required": ["<def>"]}
@@ -46,7 +47,8 @@ import (
 //     gains values). A dead part: a $ref with sibling keywords becomes anyOf[siblings, the $ref] (the
 //     nullable-$ref encoding becomes the union it means); an enum none of whose members has the schema's
 //     type loses its type; crossed bounds lose the upper bound; false becomes true.
-//   - AddEntryRoute: the UI design of browser surface Contract (created, owned by the contract key, when
+//   - AddEntryRoute: the UI design of browser surface Contract (a contract of a web or mcpApp component
+//     of the System; anything else is an error) (created, owned by the contract key, when
 //     it has none) gets a route: its first screen without one is routed "/<slug of Contract>", else a
 //     screen "entry" at that route is added.
 //   - MarkReadOnly{Op}: op Op is flagged ReadOnly, and not Blocking.
@@ -55,12 +57,9 @@ import (
 //     Into, from the same caller in the same mode (its read follows the write it observes).
 //   - DrawWriter{Into, Over}: a call "Write<Over>" into Into is drawn right before the node's first call
 //     into Into (the state is written before it is read).
-//   - DrawMint{Into, Def}: a call "Create<Def>" into Into is drawn right before the node's first call
-//     into Into (the id is minted before it is used).
-//   - Relabel{Call}: the drawn call the provenance "<useCase>/<node>/<index>" names is relabelled
-//     "<op> — <old label>": <op> is the first operation the callee's contract declares (contract key
-//     order), else (an uncontracted callee) the old label's op clause in exported form ("read the owner's
-//     todos" gives "ReadTheOwnerSTodos"), so the label leads with an operation name and keeps its prose.
+//   - Relabel{Call, Op}: the drawn call the provenance "<useCase>/<node>/<index>" names is relabelled
+//     "<Op> — <old label>", Op verbatim (the finding chose and ranked it; nothing is invented here), so the
+//     label leads with an operation name and keeps its prose.
 //   - AmendUseCase LinkActor{Actor}: the use case's activity node Node gets linkedActorId Actor. An empty
 //     Actor (the use case has no actor to link) is an error.
 //
@@ -99,6 +98,9 @@ func applyContractChange(p methodcheck.Project, r AmendContract) (methodcheck.Pr
 		return p, fmt.Errorf("no contract %q", r.Contract)
 	}
 	if _, ok := r.Change.(AddEntryRoute); ok {
+		if !browserContract(p, r.Contract) {
+			return p, fmt.Errorf("%s is not a browser surface (a contract of a web or mcpApp component)", r.Contract)
+		}
 		return addEntryRoute(p, r.Contract), nil
 	}
 	sc = cloneContract(sc)
@@ -264,11 +266,42 @@ func (w widener) widen(v any) (any, error) {
 			return nil, err
 		}
 	}
-	out, err := mapChildren(m, w.widen)
+	out, err := w.children(m)
 	if err != nil {
 		return nil, err
 	}
 	return w.widenSelf(out)
+}
+
+// children is m with every sub-schema widened, keywords and named members in sorted order: widening a
+// $def is a side effect (seen), so the walk order is fixed to keep a cyclic $def's result deterministic.
+func (w widener) children(m map[string]any) (map[string]any, error) {
+	out := make(map[string]any, len(m))
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		y, err := w.child(k, m[k])
+		if err != nil {
+			return nil, err
+		}
+		out[k] = y
+	}
+	return out, nil
+}
+
+// child is keyword k's value x with its sub-schemas widened (mapChild, a named map in sorted order).
+func (w widener) child(k string, x any) (any, error) {
+	named, isMap := x.(map[string]any)
+	if !isMap || !schemaMapKeywords[k] {
+		return mapChild(k, x, w.widen)
+	}
+	out := make(map[string]any, len(named))
+	for _, name := range slices.Sorted(maps.Keys(named)) {
+		y, err := w.widen(named[name])
+		if err != nil {
+			return nil, err
+		}
+		out[name] = y
+	}
+	return out, nil
 }
 
 // widenSelf applies each local fix to m (its parts already widened) while it is still dead.
@@ -351,6 +384,16 @@ func stringOf(v any) string {
 	return s
 }
 
+// browserContract: contract key is a contract of a browser component (web, mcpApp) of the committed System.
+func browserContract(p methodcheck.Project, key string) bool {
+	sys, committed, err := p.System()
+	if err != nil || !committed {
+		return false
+	}
+	c, found := findComponent(sys, subjectComponentID(p, key))
+	return found && isBrowserSurface(c)
+}
+
 // addEntryRoute gives the UI design of browser surface key a route (see ApplyRemedy).
 func addEntryRoute(p methodcheck.Project, key string) methodcheck.Project {
 	pa := methodcheck.PhaseArtifacts{}
@@ -398,12 +441,10 @@ func applyViewChange(p methodcheck.Project, r AmendView) (methodcheck.Project, e
 		switch c := r.Change.(type) {
 		case DrawRead:
 			return drawCall(model, r.UseCase, r.Node, c.Into, "Read"+exportName(c.Over), false)
-		case DrawMint:
-			return drawCall(model, r.UseCase, r.Node, c.Into, "Create"+exportName(c.Def), true)
 		case DrawWriter:
 			return drawCall(model, r.UseCase, r.Node, c.Into, "Write"+exportName(c.Over), true)
 		case Relabel:
-			return relabel(p, model, c.Call)
+			return relabel(model, c.Call, c.Op)
 		}
 		return fmt.Errorf("unknown view change %T", r.Change)
 	})
@@ -526,7 +567,10 @@ func callInto(x any, id string) bool {
 }
 
 // relabel relabels the drawn call provenance names (see ApplyRemedy).
-func relabel(p methodcheck.Project, model map[string]any, provenance string) error {
+func relabel(model map[string]any, provenance, op string) error {
+	if !token.IsIdentifier(op) || !token.IsExported(op) {
+		return fmt.Errorf("%q is not an exported operation name", op)
+	}
 	parts := strings.Split(provenance, "/")
 	if len(parts) < 3 {
 		return fmt.Errorf("%q is no call provenance", provenance)
@@ -543,32 +587,8 @@ func relabel(p methodcheck.Project, model map[string]any, provenance string) err
 	if i < 0 || i >= len(calls) {
 		return fmt.Errorf("no call %s is drawn", provenance)
 	}
-	call := calls[i]
-	old := stringOf(call["label"])
-	op := relabelOp(p, stringOf(call["to"]), old)
-	if op == "" {
-		return fmt.Errorf("the call %s into %s has no operation to name", provenance, stringOf(call["to"]))
-	}
-	call["label"] = op + " — " + old
+	calls[i]["label"] = op + " — " + stringOf(calls[i]["label"])
 	return nil
-}
-
-// relabelOp is the op a relabelled call into callee names: the first its contract declares, else the
-// label's op clause in exported form.
-func relabelOp(p methodcheck.Project, callee, label string) string {
-	for _, sc := range contractsOf(p, callee) {
-		if len(sc.Interface.Operations) > 0 {
-			return sc.Interface.Operations[0].Name
-		}
-	}
-	clause, _, _ := strings.Cut(label, "—")
-	clause, _, _ = strings.Cut(clause, "→")
-	clause, _, _ = strings.Cut(clause, "(")
-	name := exportName(clause)
-	if !token.IsIdentifier(name) || !token.IsExported(name) {
-		return ""
-	}
-	return name
 }
 
 // linkActor sets linkedActorId on node of use case uc's activity diagram.

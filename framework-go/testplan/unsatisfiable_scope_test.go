@@ -162,7 +162,8 @@ func TestUnsatisfiable_ProseLabel(t *testing.T) {
 		t.Fatalf("ArchitectureScope prose = %s, want one", renderFindings(Unsatisfiable(p, ArchitectureScope{})))
 	}
 	assertFinding(t, got[0], DISCE, CodeProseLabel, ViewLocus{UseCase: "add-todo", Node: "a"}, Architecture{},
-		AmendView{UseCase: "add-todo", Node: "a", Change: Relabel{Call: "add-todo/a/2"}})
+		AmendView{UseCase: "add-todo", Node: "a", Change: Relabel{Call: "add-todo/a/2", Op: "RecallList"}},
+		AmendView{UseCase: "add-todo", Node: "a", Change: Relabel{Call: "add-todo/a/2", Op: "RecordTodo"}})
 	if !strings.Contains(got[0].Message(), "reads the list back") {
 		t.Fatalf("message %q does not quote the label", got[0].Message())
 	}

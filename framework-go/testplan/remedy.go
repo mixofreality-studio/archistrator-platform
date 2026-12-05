@@ -107,18 +107,20 @@ type ViewChange interface{ viewChange() }
 // about, in the same layer): a view node can draw calls into several components, so the remedy names it.
 type DrawRead struct{ Into, Over string }
 
-// DrawMint draws a call into component Into that creates this id in the same layer.
-type DrawMint struct{ Into, Def string }
-
 // Relabel relabels the drawn call (its scenario provenance, "<useCase>/<node>/<index>") so that it names
-// an operation the callee's contract declares.
-type Relabel struct{ Call string }
+// Op. A finding offers one Relabel per operation the callee's contract declares, as alternatives, ranked
+// (relabelRemedies): ops whose name matches a name the label leads with (normalized, or by leading word:
+// ShowList → ShowAll), then ops whose access matches what the drawn chain classifies the call as, then
+// the rest. When nothing matches by name (a prose label), the order rests on that classification at most,
+// so it is only an existence proof: tooling must not auto-apply it, and the finding stays the
+// architecture's to decide. A callee with no contract is offered the label's op clause spelled as an
+// exported name, the same existence proof.
+type Relabel struct{ Call, Op string }
 
 // DrawWriter draws a call into component Into that writes this state in the same layer.
 type DrawWriter struct{ Into, Over string }
 
 func (DrawRead) viewChange()   {}
-func (DrawMint) viewChange()   {}
 func (Relabel) viewChange()    {}
 func (DrawWriter) viewChange() {}
 

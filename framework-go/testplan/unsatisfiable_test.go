@@ -324,7 +324,8 @@ func TestUnsatisfiable_UnresolvedStep(t *testing.T) {
 		t.Fatalf("listManager = %s, want one unresolved-op finding", renderFindings(got))
 	}
 	assertFinding(t, got[0], DISCE, CodeUnresolvedOp, ViewLocus{UseCase: "show-list", Node: "a"}, Architecture{},
-		AmendView{UseCase: "show-list", Node: "a", Change: Relabel{Call: "show-list/a/0"}})
+		AmendView{UseCase: "show-list", Node: "a", Change: Relabel{Call: "show-list/a/0", Op: "ShowAll"}},
+		AmendView{UseCase: "show-list", Node: "a", Change: Relabel{Call: "show-list/a/0", Op: "AddTodo"}})
 }
 
 // A browser reply is judged at UI-design record: no UI design, no entry route to observe it from. At
