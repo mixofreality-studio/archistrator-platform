@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // HarnessCapabilities is the typed platform table of what the generated test harness can execute. The
@@ -16,13 +17,16 @@ type HarnessCapabilities struct {
 	FaultSeam map[string]bool
 	// Clock is whether the harness controls the clock.
 	Clock bool
-	// BrowserEntry is, per browser surface (System component id), the route a browser test enters at.
+	// BrowserEntry is, per browser surface, the route a browser test enters at. A surface is the contract
+	// that owns a UI design, by key: one component's facets (webClient, webClientBilling, …) each own a
+	// design and enter at its own first route.
 	BrowserEntry map[string]string
 }
 
 // DefaultCapabilities is the platform harness over a project: a fault seam on every non-Engine component
 // whose contract declares an operation with Error (an Engine holds no seam: it is pure); clock control;
-// and, per browser surface (web, mcpApp), the first route of its UI design.
+// and, per browser surface (a contract of a web or mcpApp component, by key), the first route of the UI
+// design it owns.
 func DefaultCapabilities(p methodcheck.Project) HarnessCapabilities {
 	return HarnessCapabilities{FaultSeam: faultSeams(p), Clock: true, BrowserEntry: browserEntries(p)}
 }
@@ -48,31 +52,41 @@ func faultSeams(p methodcheck.Project) map[string]bool {
 	return out
 }
 
-// browserEntries is, per browser surface (web, mcpApp) of the System, the first route of its UI design.
+// browserEntries is, per contract of a browser component (web, mcpApp) of the System, by contract key,
+// the first route of the UI design that contract owns (firstRoute).
 func browserEntries(p methodcheck.Project) map[string]string {
 	out := map[string]string{}
 	sys, committed, err := p.System()
 	if err != nil || !committed {
 		return out
 	}
-	for _, c := range sys.Components {
-		if !isBrowserSurface(c) {
+	for key, sc := range p.ServiceContracts {
+		target := sc.Component
+		if target == "" {
+			target = key
+		}
+		c, found := findComponent(sys, target)
+		if !found || !isBrowserSurface(c) {
 			continue
 		}
-		if route := firstRoute(p, c); route != "" {
-			out[c.ID] = route
+		if route := firstRoute(p, key, target, c); route != "" {
+			out[key] = route
 		}
 	}
 	return out
 }
 
-// firstRoute is the first screen route of the browser surface's UI design, found by its id, then its
-// name, then its contract key (methodcheck.FindUIDesign), or "" when none is recorded.
-func firstRoute(p methodcheck.Project, c methodcheck.Component) string {
-	for _, name := range []string{c.ID, c.Name, c.ContractKey} {
-		if name == "" {
-			continue
-		}
+// firstRoute is the first screen route of the UI design contract key owns (methodcheck.FindUIDesign).
+// The design is found by the contract key; a component's own contract (not a facet) may also own it
+// under the component's id or name. A facet never borrows its component's design, so it never enters at
+// another surface's route. Candidates are tried in that order; one whose design records no route yields
+// to the next.
+func firstRoute(p methodcheck.Project, key, target string, c methodcheck.Component) string {
+	candidates := []string{key}
+	if scenario.Normalize(target) == scenario.Normalize(key) {
+		candidates = append(candidates, c.ID, c.Name)
+	}
+	for _, name := range candidates {
 		d, ok := methodcheck.FindUIDesign(p, name)
 		if !ok {
 			continue
@@ -82,7 +96,6 @@ func firstRoute(p methodcheck.Project, c methodcheck.Component) string {
 				return s.Route
 			}
 		}
-		return ""
 	}
 	return ""
 }
@@ -106,13 +119,14 @@ func needs(d Discharge) capability {
 	return capNone
 }
 
-// executes: the harness can execute discharge d in a test of System component self.
-func (h HarnessCapabilities) executes(self string, d Discharge) bool {
+// executes: the harness can execute discharge d in a test of contract contractKey. A browser discharge
+// needs that surface's own entry route, never another facet's.
+func (h HarnessCapabilities) executes(contractKey string, d Discharge) bool {
 	switch needs(d) {
 	case capNone:
 		return true
 	case capBrowserEntry:
-		return h.BrowserEntry[self] != ""
+		return h.BrowserEntry[contractKey] != ""
 	}
 	return false
 }

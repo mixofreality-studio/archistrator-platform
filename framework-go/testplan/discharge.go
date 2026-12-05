@@ -76,16 +76,20 @@ func Discharges(p methodcheck.Project, contractKey string, o Obligation, h Harne
 	case Kill:
 	case Separate:
 	}
-	self := subjectComponentID(p, contractKey)
-	return slices.DeleteFunc(candidates, func(d Discharge) bool { return !h.executes(self, d) })
+	return slices.DeleteFunc(candidates, func(d Discharge) bool { return !h.executes(contractKey, d) })
 }
 
-// observeEffectDischarges is one ProbeVia per non-blocking Reads operation of the Surface, in Surface
-// order (own contract first, then its facets, its drawn ops, peers and machine siblings). A blocking read
-// waits for something to happen, so it never observes an effect that already happened.
+// observeEffectDischarges is one ProbeVia per declared, non-blocking Reads operation of the Surface, in
+// Surface order (own contract first, then its facets, peers and machine siblings). A blocking read waits
+// for something to happen, so it never observes an effect that already happened. A drawn, uncontracted
+// operation has no parameter or result schema for the probe's holes and the generator cannot call it, so
+// the harness cannot execute it and it is never offered.
 func observeEffectDischarges(p methodcheck.Project, contractKey string) []Discharge {
 	var out []Discharge
 	for _, so := range Surface(p, contractKey) {
+		if !so.Declared {
+			continue
+		}
 		switch a := so.Access.(type) {
 		case Reads:
 			if !a.Blocking {
@@ -99,6 +103,8 @@ func observeEffectDischarges(p methodcheck.Project, contractKey string) []Discha
 
 // observeReplyDischarges: a browser shows the reply in its UI; a machine client answers with it.
 func observeReplyDischarges(o ObserveReply) []Discharge {
+	// SurfaceKind is a closed enum (Browser | Machine), both answered here; the trailing nil is unreachable
+	// for any SurfaceKind the package constructs.
 	switch o.Surface {
 	case Browser:
 		return []Discharge{UIObserve{}}

@@ -60,7 +60,6 @@
       "model": {
         "components": [
           {"id": "list-api", "name": "ListApi", "kind": "client", "layer": "client", "encapsulates": "list rest", "atomicBusinessVerbs": [], "surface": "rest"},
-          {"id": "list-web", "name": "ListWeb", "kind": "client", "layer": "client", "encapsulates": "list ui", "atomicBusinessVerbs": [], "surface": "web"},
           {"id": "list-manager", "name": "ListManager", "kind": "manager", "layer": "manager", "encapsulates": "list workflow", "atomicBusinessVerbs": ["create"]},
           {"id": "title-engine", "name": "TitleEngine", "kind": "engine", "layer": "engine", "encapsulates": "title rules", "atomicBusinessVerbs": ["validate"]},
           {"id": "list-access", "name": "ListAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "list storage", "atomicBusinessVerbs": ["store"]},
@@ -68,7 +67,6 @@
         ],
         "relationships": [
           {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "calls"},
-          {"from": "list-web", "to": "list-manager", "mode": "sync", "label": "calls"},
           {"from": "list-manager", "to": "title-engine", "mode": "sync", "label": "validates"},
           {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "stores"},
           {"from": "list-access", "to": "list-store", "mode": "sync", "label": "writes"}
@@ -157,19 +155,6 @@
           {"name": "StoreList", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/ListRow"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "UpdateList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}, {"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/ListRow"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "FetchList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/ListRow"}, "error": true, "readOnly": true, "blocking": false}
-        ]
-      }
-    }
-  },
-  "phaseArtifacts": {
-    "testPlan": {},
-    "uiDesign": {
-      "list-web": {
-        "surface": "list-web",
-        "content": "",
-        "screens": [
-          {"id": "lists", "route": "#/", "elements": [{"id": "list-title", "role": "heading", "name": "Lists", "repeats": false}]},
-          {"id": "list", "route": "#/list", "elements": []}
         ]
       }
     }

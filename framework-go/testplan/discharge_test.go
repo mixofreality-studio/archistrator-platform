@@ -1,9 +1,12 @@
 package testplan
 
 import (
+	"encoding/json"
 	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
 func TestDischarges_ProbeExcludesBlockingReads(t *testing.T) {
@@ -23,6 +26,21 @@ func TestDischarges_ProbeExcludesBlockingReads(t *testing.T) {
 	got = Discharges(p, "listManager", ObserveEffect{At: StepRef{Scenario: "create-list-P1", Seq: 1}}, DefaultCapabilities(p))
 	if want := []Discharge{ProbeVia{Component: "list-manager", Op: "GetList"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("listManager Discharges(ObserveEffect) = %v, want %v", got, want)
+	}
+}
+
+func TestDischarges_ProbeExcludesDrawnUncontractedRead(t *testing.T) {
+	// drawn_peer_read: audit-manager shares order-store with order-manager, so its drawn, uncontracted
+	// GetOrderTrail is on the Surface as a non-blocking read. It has no contract, so no probe schema and
+	// no generated call: it is not offered.
+	p := loadKit(t, "drawn_peer_read.json")
+	so, ok := find(Surface(p, "orderManager"), "audit-manager", "GetOrderTrail")
+	if !ok || so.Declared || so.Access != (Reads{}) {
+		t.Fatalf("precondition: Surface must carry audit-manager.GetOrderTrail as a drawn non-blocking read, got %+v ok=%v", so, ok)
+	}
+	got := Discharges(p, "orderManager", ObserveEffect{At: StepRef{Scenario: "s", Seq: 1}}, DefaultCapabilities(p))
+	if want := []Discharge{ProbeVia{Component: "order-manager", Op: "ListOrders"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Discharges(ObserveEffect) = %v, want %v", got, want)
 	}
 }
 
@@ -85,10 +103,11 @@ func TestDischarges_PreconditionWithoutMintOptionIsEmpty(t *testing.T) {
 }
 
 // TestDischarges_MintPathForEveryMintedDef holds the path walk to the one structural Def walk
-// (methodcheck.DefsReached via mintedBy): every Def an operation mints has at least one path in its result,
-// and every path ends at that Def.
+// (methodcheck.DefsReached) both ways: every Def an operation mints has at least one path in its result,
+// every path resolves in the result schema to a `$ref` to that Def, and a Def the result does not reach
+// has no path. The walk is deterministic.
 func TestDischarges_MintPathForEveryMintedDef(t *testing.T) {
-	for _, kit := range []string{"failnext_branch.json", "first_stimulus_minted.json", "nullable_minted.json", "cross_manager_precondition.json", "mint_cycle.json", "agent_actor.json"} {
+	for _, kit := range []string{"failnext_branch.json", "first_stimulus_minted.json", "nullable_minted.json", "cross_manager_precondition.json", "mint_cycle.json", "agent_actor.json", "drawn_peer_read.json"} {
 		p := loadKit(t, kit)
 		for key, sc := range p.ServiceContracts {
 			for _, op := range sc.Interface.Operations {
@@ -97,13 +116,57 @@ func TestDischarges_MintPathForEveryMintedDef(t *testing.T) {
 					if len(paths) == 0 {
 						t.Errorf("%s %s.%s mints %s but no path reaches it", kit, key, op.Name, d)
 					}
+					for _, path := range paths {
+						if got, ok := resolveRef(sc.Defs, op.Result, path); !ok || got != string(d) {
+							t.Errorf("%s %s.%s path %v resolves to %q (ok=%v), want $ref %s", kit, key, op.Name, path, got, ok, d)
+						}
+					}
 					if again := mintPaths(sc, op.Result, d); !reflect.DeepEqual(again, paths) {
 						t.Errorf("%s %s.%s: path walk not deterministic: %v vs %v", kit, key, op.Name, paths, again)
+					}
+				}
+				reached := methodcheck.DefsReached(op.Result, sc.Defs)
+				for d := range sc.Defs {
+					if !slices.Contains(reached, d) {
+						if paths := mintPaths(sc, op.Result, Def(d)); len(paths) != 0 {
+							t.Errorf("%s %s.%s: %s is not reached but has paths %v", kit, key, op.Name, d, paths)
+						}
 					}
 				}
 			}
 		}
 	}
+}
+
+// resolveRef follows path through a schema (a $ref to another Def is opened on the way) and answers the
+// $def the node at the end references.
+func resolveRef(defs map[string]json.RawMessage, node json.RawMessage, path []PathSeg) (string, bool) {
+	open := func(n json.RawMessage) json.RawMessage {
+		for range 16 {
+			tail, ok := methodcheck.SchemaRefTail(n)
+			if !ok {
+				return n
+			}
+			n = defs[tail]
+		}
+		return nil
+	}
+	for _, seg := range path {
+		var n struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+			Items      json.RawMessage            `json:"items"`
+		}
+		if json.Unmarshal(open(node), &n) != nil {
+			return "", false
+		}
+		switch s := seg.(type) {
+		case Member:
+			node = n.Properties[s.Name]
+		case Index:
+			node = n.Items
+		}
+	}
+	return methodcheck.SchemaRefTail(node)
 }
 
 func TestDischarges_MachineReplyIsResponse(t *testing.T) {
@@ -129,7 +192,7 @@ func TestDischarges_BrowserReplyIsUIObserve(t *testing.T) {
 	if len(replies) == 0 {
 		t.Fatal("webApp has no ObserveReply")
 	}
-	h := HarnessCapabilities{BrowserEntry: map[string]string{"web-app": "#/"}}
+	h := HarnessCapabilities{BrowserEntry: map[string]string{"webApp": "#/"}}
 	for _, r := range replies {
 		if got, want := Discharges(p, "webApp", r, h), []Discharge{UIObserve{}}; !reflect.DeepEqual(got, want) {
 			t.Fatalf("Discharges(%+v) = %v, want %v", r, got, want)
@@ -174,24 +237,51 @@ func TestDefaultCapabilities(t *testing.T) {
 	if !h.Clock {
 		t.Fatal("Clock = false, want true")
 	}
-	// The browser surface's first route; a machine client has no entry.
-	if want := map[string]string{"list-web": "#/"}; !reflect.DeepEqual(h.BrowserEntry, want) {
-		t.Fatalf("BrowserEntry = %v, want %v", h.BrowserEntry, want)
+	// No browser surface: no entry (a machine client has none).
+	if len(h.BrowserEntry) != 0 {
+		t.Fatalf("BrowserEntry = %v, want none", h.BrowserEntry)
 	}
 }
 
-// TestDischarges_NoOfferWithoutCapability sweeps every obligation of every contract: with no capability
-// at all, nothing that depends on one is offered. No discharge variant depends on a fault seam (FailNext
-// is an environment step, gated where Env is offered), so an empty FaultSeam changes no offer; a browser
-// reply is offered UIObserve only where the harness has an entry route for the surface.
-func TestDischarges_NoOfferWithoutCapability(t *testing.T) {
+// TestDefaultCapabilities_BrowserEntryPerFacet: BrowserEntry is keyed by the contract that owns the UI
+// design. Two facets of shop-web each enter at their own design's first route (shopWebArchive's first
+// screen has no route, so its first ROUTE is the second screen's); the facet shopWebHelp owns no design
+// and never borrows its component's; kioskWeb's design under its key/id has no route, so the next
+// candidate (the component's name) answers; the REST client has none.
+func TestDefaultCapabilities_BrowserEntryPerFacet(t *testing.T) {
+	p := loadKit(t, "browser_facets.json")
+	h := DefaultCapabilities(p)
+	want := map[string]string{"shopWeb": "#/", "shopWebArchive": "#/archive", "kioskWeb": "#/kiosk"}
+	if !reflect.DeepEqual(h.BrowserEntry, want) {
+		t.Fatalf("BrowserEntry = %v, want %v", h.BrowserEntry, want)
+	}
+	reply := ObserveReply{At: StepRef{Scenario: "s", Seq: 1}, Surface: Browser}
+	for _, key := range []string{"shopWeb", "shopWebArchive", "kioskWeb"} {
+		if got := Discharges(p, key, reply, h); !reflect.DeepEqual(got, []Discharge{UIObserve{}}) {
+			t.Fatalf("Discharges(%s browser reply) = %v, want [UIObserve]", key, got)
+		}
+	}
+	if got := Discharges(p, "shopWebHelp", reply, h); len(got) != 0 {
+		t.Fatalf("Discharges(shopWebHelp browser reply) = %v, want none (no design of its own)", got)
+	}
+	// Each facet is gated on its own route: an entry for shopWeb alone does not admit shopWebArchive.
+	shopOnly := HarnessCapabilities{BrowserEntry: map[string]string{"shopWeb": "#/"}}
+	if got := Discharges(p, "shopWeb", reply, shopOnly); !reflect.DeepEqual(got, []Discharge{UIObserve{}}) {
+		t.Fatalf("Discharges(shopWeb) = %v, want [UIObserve]", got)
+	}
+	if got := Discharges(p, "shopWebArchive", reply, shopOnly); len(got) != 0 {
+		t.Fatalf("Discharges(shopWebArchive) with only shopWeb's entry = %v, want none", got)
+	}
+}
+
+// TestDischarges_UIObserveNeedsBrowserEntry sweeps every obligation of every contract: with an empty
+// capability table, nothing that needs a capability (needs != capNone) is offered, and a browser reply is
+// withheld, not replaced. UIObserve is the one discharge that needs a capability; the FailNext and Clock
+// gates are environment-step offers (Task 4.5) and are tested there.
+func TestDischarges_UIObserveNeedsBrowserEntry(t *testing.T) {
 	none := HarnessCapabilities{}
 	for _, kit := range []string{"failnext_branch.json", "browser_surface.json"} {
 		p := loadKit(t, kit)
-		full := DefaultCapabilities(p)
-		full.BrowserEntry = map[string]string{"web-app": "#/", "list-web": "#/"}
-		noSeam := full
-		noSeam.FaultSeam = map[string]bool{}
 		keys := make([]string, 0, len(p.ServiceContracts))
 		for k := range p.ServiceContracts {
 			keys = append(keys, k)
@@ -199,10 +289,6 @@ func TestDischarges_NoOfferWithoutCapability(t *testing.T) {
 		slices.Sort(keys)
 		for _, key := range keys {
 			for _, o := range obligationsOf(t, p, key) {
-				withAll := Discharges(p, key, o, full)
-				if got := Discharges(p, key, o, noSeam); !reflect.DeepEqual(got, withAll) {
-					t.Errorf("%s %s %+v: an empty FaultSeam changed the offer: %v vs %v", kit, key, o, got, withAll)
-				}
 				for _, d := range Discharges(p, key, o, none) {
 					if c := needs(d); c != capNone {
 						t.Errorf("%s %s %+v: offered %+v, which needs a capability the harness lacks", kit, key, o, d)
@@ -211,9 +297,12 @@ func TestDischarges_NoOfferWithoutCapability(t *testing.T) {
 			}
 		}
 	}
-	// The browser reply is withheld, not replaced, without an entry route.
 	p := loadKit(t, "browser_surface.json")
-	for _, r := range only[ObserveReply](obligationsOf(t, p, "webApp")) {
+	replies := only[ObserveReply](obligationsOf(t, p, "webApp"))
+	if len(replies) == 0 {
+		t.Fatal("webApp has no ObserveReply")
+	}
+	for _, r := range replies {
 		if got := Discharges(p, "webApp", r, none); len(got) != 0 {
 			t.Fatalf("Discharges(%+v) without BrowserEntry = %v, want none", r, got)
 		}

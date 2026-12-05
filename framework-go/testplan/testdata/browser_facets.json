@@ -1,0 +1,97 @@
+{
+  "id": "browser-facets",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "Browser Facets",
+  "slots": {
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {"id": "shop-web", "name": "ShopWeb", "kind": "client", "layer": "client", "encapsulates": "shop ui", "atomicBusinessVerbs": [], "surface": "web"},
+          {"id": "kiosk-web", "name": "KioskScreen", "kind": "client", "layer": "client", "encapsulates": "kiosk ui", "atomicBusinessVerbs": [], "surface": "mcpApp"},
+          {"id": "shop-api", "name": "ShopApi", "kind": "client", "layer": "client", "encapsulates": "shop rest", "atomicBusinessVerbs": [], "surface": "rest"},
+          {"id": "shop-manager", "name": "ShopManager", "kind": "manager", "layer": "manager", "encapsulates": "shop workflow", "atomicBusinessVerbs": ["sell"]}
+        ],
+        "relationships": [
+          {"from": "shop-web", "to": "shop-manager", "mode": "sync", "label": "calls"},
+          {"from": "kiosk-web", "to": "shop-manager", "mode": "sync", "label": "calls"},
+          {"from": "shop-api", "to": "shop-manager", "mode": "sync", "label": "calls"}
+        ],
+        "dynamicViews": []
+      }
+    }
+  },
+  "serviceContracts": {
+    "shopWeb": {
+      "component": "shopWeb",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {"name": "ShopWeb", "layer": "Client", "operations": [
+        {"name": "ShowCart", "params": [], "result": {"type": "object"}, "error": false, "readOnly": true, "blocking": false}
+      ]}
+    },
+    "shopWebArchive": {
+      "component": "shopWeb",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {"name": "ShopWebArchive", "layer": "Client", "operations": [
+        {"name": "ShowArchive", "params": [], "result": {"type": "object"}, "error": false, "readOnly": true, "blocking": false}
+      ]}
+    },
+    "shopWebHelp": {
+      "component": "shopWeb",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {"name": "ShopWebHelp", "layer": "Client", "operations": [
+        {"name": "ShowHelp", "params": [], "result": {"type": "object"}, "error": false, "readOnly": true, "blocking": false}
+      ]}
+    },
+    "kioskWeb": {
+      "component": "kioskWeb",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {"name": "KioskWeb", "layer": "Client", "operations": [
+        {"name": "ShowKiosk", "params": [], "result": {"type": "object"}, "error": false, "readOnly": true, "blocking": false}
+      ]}
+    },
+    "shopApi": {
+      "component": "shopApi",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {"name": "ShopApi", "layer": "Client", "operations": [
+        {"name": "GetCart", "params": [], "result": {"type": "object"}, "error": false, "readOnly": true, "blocking": false}
+      ]}
+    }
+  },
+  "phaseArtifacts": {
+    "testPlan": {},
+    "uiDesign": {
+      "shopWeb": {
+        "surface": "shopWeb",
+        "content": "",
+        "screens": [{"id": "cart", "route": "#/", "elements": []}]
+      },
+      "shopWebArchive": {
+        "surface": "shopWebArchive",
+        "content": "",
+        "screens": [
+          {"id": "untitled", "route": "", "elements": []},
+          {"id": "archive", "route": "#/archive", "elements": []}
+        ]
+      },
+      "kiosk-web": {
+        "surface": "kiosk-web",
+        "content": "",
+        "screens": [{"id": "draft", "route": "", "elements": []}]
+      },
+      "KioskScreen": {
+        "surface": "KioskScreen",
+        "content": "",
+        "screens": [{"id": "kiosk", "route": "#/kiosk", "elements": []}]
+      }
+    }
+  }
+}
