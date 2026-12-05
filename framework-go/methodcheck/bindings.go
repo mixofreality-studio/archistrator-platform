@@ -187,7 +187,6 @@ const (
 	ArrangeContractCall ArrangeKind = "contractCall"
 	ArrangeAdvanceClock ArrangeKind = "advanceClock"
 	ArrangeFailNext     ArrangeKind = "failNext"
-	ArrangeSeedResource ArrangeKind = "seedResource"
 )
 
 // ArrangeCall is one typed setup action run before a scenario's first step.
@@ -222,12 +221,6 @@ type FailNext struct {
 	ErrorCode string `json:"errorCode"`
 }
 
-// SeedResource loads a fixture into a resource (kind "seedResource").
-type SeedResource struct {
-	Resource string          `json:"resource"`
-	Fixture  json.RawMessage `json:"fixture"`
-}
-
 // Kind implements ArrangeCall.
 func (ContractCall) Kind() ArrangeKind { return ArrangeContractCall }
 
@@ -237,22 +230,14 @@ func (AdvanceClock) Kind() ArrangeKind { return ArrangeAdvanceClock }
 // Kind implements ArrangeCall.
 func (FailNext) Kind() ArrangeKind { return ArrangeFailNext }
 
-// Kind implements ArrangeCall.
-func (SeedResource) Kind() ArrangeKind { return ArrangeSeedResource }
-
-// Seed decodes Fixture into its typed ResourceSeed (see DecodeResourceSeed).
-func (v SeedResource) Seed() (ResourceSeed, error) { return DecodeResourceSeed(v.Fixture) }
-
 func (ContractCall) isArrangeCall() {}
 func (AdvanceClock) isArrangeCall() {}
 func (FailNext) isArrangeCall()     {}
-func (SeedResource) isArrangeCall() {}
 
 type (
 	contractCallWire ContractCall
 	advanceClockWire AdvanceClock
 	failNextWire     FailNext
-	seedResourceWire SeedResource
 )
 
 // MarshalJSON writes the envelope.
@@ -267,11 +252,6 @@ func (v AdvanceClock) MarshalJSON() ([]byte, error) {
 
 // MarshalJSON writes the envelope.
 func (v FailNext) MarshalJSON() ([]byte, error) { return marshalEnvelope(v.Kind(), failNextWire(v)) }
-
-// MarshalJSON writes the envelope.
-func (v SeedResource) MarshalJSON() ([]byte, error) {
-	return marshalEnvelope(v.Kind(), seedResourceWire(v))
-}
 
 // UnmarshalArrangeCall decodes the {"kind","model"} envelope; an unknown kind is an error.
 func UnmarshalArrangeCall(raw []byte) (ArrangeCall, error) {
@@ -298,14 +278,8 @@ func UnmarshalArrangeCall(raw []byte) (ArrangeCall, error) {
 			return nil, fmt.Errorf("methodcheck: arrange failNext: %w", err)
 		}
 		return FailNext(v), nil
-	case ArrangeSeedResource:
-		var v seedResourceWire
-		if err := strictUnmarshal(model, &v); err != nil {
-			return nil, fmt.Errorf("methodcheck: arrange seedResource: %w", err)
-		}
-		return SeedResource(v), nil
 	}
-	return nil, fmt.Errorf("methodcheck: arrange call: unknown kind %q", kind)
+	return nil, fmt.Errorf("methodcheck: arrange call: unknown kind %q (one of contractCall|advanceClock|failNext)", kind)
 }
 
 // UnmarshalJSON decodes a ScenarioBinding, routing each arrange entry through the

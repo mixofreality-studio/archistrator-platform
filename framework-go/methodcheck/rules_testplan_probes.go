@@ -367,7 +367,7 @@ func (sc tpScope) nullSatisfiedOp(b ScenarioBinding, name string) (Finding, bool
 	if onlyRepeatsEarlier(sc, b.Steps, first, name) {
 		held = append(held, "c1: everything the plan observes at or after the first call repeats an observation made before it")
 	}
-	if !seedsAResource(b.Arrange) && sc.allInert(b.Arrange, b.Steps, name, op) && sc.nothingObservedDiffers(b.Steps, first, name) {
+	if sc.allInert(b.Arrange, b.Steps, name, op) && sc.nothingObservedDiffers(b.Steps, first, name) {
 		held = append(held, "c2: every call addresses by a literal an id the contract mints, which no step handed out")
 	}
 	if len(held) == 0 {
@@ -400,7 +400,7 @@ func (sc tpScope) nullSatisfiedRead(b ScenarioBinding, name string, op ContractO
 		"adding a step is no cure: TP-STEP binds one step per projected stimulus; "
 	// The arrange outlet both messages name: TP-HOOK admits it only with inputs no step of the read has.
 	const arranged = "an own-component arrange call of %s for a different subject (another owner, say: inputs that differ from every step of it), " +
-		"after arranging the state that makes its answer non-zero (by an operation that is no stimulus of this scenario, or seedResource), " +
+		"after arranging the state that makes its answer non-zero (by an operation that is no stimulus of this scenario), " +
 		"expecting that non-zero answer or an error the operation declares"
 	if allStepsCall(b.Steps, name) {
 		// Every step is a successful call of the read, so TP-FALSIFIABLE refuses a probe on any of them and
@@ -661,11 +661,6 @@ func lastChangeBefore(sc tpScope, steps []StepBinding, first int) int {
 		}
 	}
 	return 0
-}
-
-// seedsAResource reports a seedResource arrange call.
-func seedsAResource(arrange []ArrangeCall) bool {
-	return slices.ContainsFunc(arrange, func(a ArrangeCall) bool { _, ok := a.(SeedResource); return ok })
 }
 
 // literalMintedInput is c2 for one step: the step addresses, only through non-empty literals, an id the

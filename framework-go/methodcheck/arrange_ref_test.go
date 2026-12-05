@@ -59,7 +59,6 @@ func TestTP_ArgRef_ArrangeRefResolves(t *testing.T) {
 }
 
 func TestTP_ArgRef_ArrangeRefRefusals(t *testing.T) {
-	seed := SeedResource{Resource: "OrderDB", Fixture: json.RawMessage(goodSeed)}
 	void := ContractCall{Component: "billingManager", Operation: "RecordPayment", As: "customer",
 		Inputs: []TestArg{{Name: "invoiceId", Value: lit("inv-o-2")}, {Name: "amount", Value: lit("1")}}}
 	cases := map[string]struct {
@@ -69,7 +68,6 @@ func TestTP_ArgRef_ArrangeRefRefusals(t *testing.T) {
 	}{
 		"arrange 0 reads arrange 1": {[]ArrangeCall{getOrder(arrangeRef(1, "id")), getOrder(lit("o-2"))}, nil, "refers to arrange 1, which does not run before it"},
 		"an arrange reads itself":   {[]ArrangeCall{getOrder(lit("o-2")), getOrder(arrangeRef(1, "id"))}, nil, "refers to arrange 1, which does not run before it"},
-		"a seedResource target":     {[]ArrangeCall{seed}, arrangeRef(0, "id"), "refers to arrange 0, a seedResource, which returns no result"},
 		"index past the end":        {[]ArrangeCall{getOrder(lit("o-2"))}, arrangeRef(1, "id"), "refers to arrange 1, which this binding does not have (it has 1)"},
 		"negative index":            {[]ArrangeCall{getOrder(lit("o-2"))}, arrangeRef(-1, "id"), "refers to arrange -1, which this binding does not have"},
 		"bad path":                  {[]ArrangeCall{getOrder(lit("o-2"))}, arrangeRef(0, "owner"), `path "owner" does not resolve in the result of GetOrder`},

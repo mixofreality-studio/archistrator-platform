@@ -31,8 +31,6 @@ func describeArrange(a ArrangeCall) string {
 		return "advanceClock:" + x.Duration
 	case FailNext:
 		return "failNext:" + x.ErrorCode
-	case SeedResource:
-		return "seedResource:" + x.Resource
 	}
 	return ""
 }
@@ -152,7 +150,7 @@ func TestBindings_SwitchIsExhaustive(t *testing.T) {
 			t.Fatalf("describe(%#v) empty", v)
 		}
 	}
-	for _, a := range []ArrangeCall{ContractCall{}, AdvanceClock{}, FailNext{}, SeedResource{}} {
+	for _, a := range []ArrangeCall{ContractCall{}, AdvanceClock{}, FailNext{}} {
 		if describeArrange(a) == "" {
 			t.Fatalf("describeArrange(%#v) empty", a)
 		}
@@ -228,5 +226,18 @@ func TestContractCall_AsRoundTrips(t *testing.T) {
 	}
 	if _, err := UnmarshalArrangeCall([]byte(`{"kind":"contractCall","model":{"component":"c","operation":"o","by":"x","inputs":[],"expect":{"kind":"succeeds","model":{}}}}`)); err == nil {
 		t.Fatal("strict decoding still refuses an unknown field")
+	}
+}
+
+// seedResource is no arrange kind: a scenario reaches its state by real contract calls only.
+func TestArrange_SeedResourceKindRefused(t *testing.T) {
+	_, err := UnmarshalArrangeCall([]byte(`{"kind":"seedResource","model":{"resource":"OrderDB","fixture":{"kind":"postgres","model":{"sql":"SELECT 1"}}}}`))
+	if err == nil {
+		t.Fatal("seedResource decoded; it must be refused")
+	}
+	for _, want := range []string{`unknown kind "seedResource"`, "contractCall|advanceClock|failNext"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
 	}
 }

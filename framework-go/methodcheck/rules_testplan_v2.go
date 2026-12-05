@@ -436,8 +436,7 @@ func schemaItems(node json.RawMessage, defs map[string]json.RawMessage) (json.Ra
 // principal it runs as (an `as`; any other layer carries none), a failNext names a designed operation
 // of a ResourceAccess, a Utility or a Manager (never an Engine: it runs inline in the Manager's
 // workflow code, so a one-shot fault cannot survive replay), a
-// clock advance is a Go duration, a seed names a Resource component and carries a fixture
-// DecodeResourceSeed admits (a postgres, github or gitRepo seed). A mutating stimulus of the
+// clock advance is a Go duration. A mutating stimulus of the
 // scenario may not be arranged (TP-HOOK): the test would set up by doing the very thing it is
 // meant to observe. A read-only stimulus may be arranged, since a read builds no state, with
 // inputs that differ from every step of it (TP-HOOK otherwise).
@@ -460,13 +459,6 @@ func (sc tpScope) arrangeOne(a ArrangeCall, i int, section string) []Finding {
 		}
 	case FailNext:
 		return sc.failNextFindings(v, section)
-	case SeedResource:
-		if !sc.isResource(v.Resource) {
-			return []Finding{tpFinding(ruleTPArrange, sc.l, "%s: seedResource %q names no Resource component of the system", section, v.Resource)}
-		}
-		if _, err := v.Seed(); err != nil {
-			return []Finding{tpFinding(ruleTPArrange, sc.l, "%s: seedResource %q fixture is refused: %v; the fixture is exactly one of %s", section, v.Resource, err, ResourceSeedShapes)}
-		}
 	}
 	return nil
 }
@@ -524,7 +516,7 @@ func (sc tpScope) callPrincipalFindings(v ContractCall, contract ServiceContract
 		switch _, known := sc.principals[v.As]; {
 		case v.As == "":
 			return []Finding{tpFinding(ruleTPArrange, sc.l,
-				"%s: contractCall %s has no `as`: a %s authorizes its caller, so the call is refused when it runs anonymously; set `as` to one of the plan's principals (%s), or build the state with seedResource",
+				"%s: contractCall %s has no `as`: a %s authorizes its caller, so the call is refused when it runs anonymously; set `as` to one of the plan's principals (%s)",
 				section, callee, layer, principalKeys(sc.principals))}
 		case !known:
 			return []Finding{tpFinding(ruleTPArrange, sc.l,
@@ -614,12 +606,6 @@ func (sc tpScope) performsOwnStimulus(v ContractCall) []int {
 		}
 	}
 	return out
-}
-
-// isResource reports a Resource component named by id or name.
-func (sc tpScope) isResource(name string) bool {
-	c, ok := sc.env.component(name)
-	return ok && c.Kind == kindResource
 }
 
 // ---- TP-ACTOR-OBSERVED ----

@@ -395,13 +395,6 @@ func TestTP_NullSatisfied_Silent(t *testing.T) {
 			todosStep(5, "Reopen", `{"done":false}`, TestArg{Name: "todoId", Value: RefValue{Step: 1, Path: "id"}}),
 			recall(6, `{"todos":[{"wording":"alpha","done":false}]}`),
 		}},
-		"a literal minted id that a seeded fixture hands out": {
-			Arrange: []ArrangeCall{SeedResource{Resource: "todos", Fixture: json.RawMessage(`{"kind":"postgres","model":{"sql":"INSERT INTO todos (id, wording, done) VALUES ('t1', 'alpha', true)"}}`)}},
-			Steps: []StepBinding{
-				recall(1, `{"todos":[{"wording":"alpha","done":true}]}`),
-				todosStep(2, "Reopen", `{"done":false}`, TestArg{Name: "todoId", Value: lit(`"t1"`)}),
-				recall(3, `{"todos":[{"wording":"alpha","done":false}]}`),
-			}},
 		"a literal id on a step whose target is a ref, beside an owner literal": {Steps: []StepBinding{
 			recordStep,
 			todosStep(2, "Complete", `{"done":true}`, TestArg{Name: "todoId", Value: RefValue{Step: 1, Path: "id"}}),
