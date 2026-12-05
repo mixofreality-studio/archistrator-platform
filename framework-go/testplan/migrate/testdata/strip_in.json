@@ -1,0 +1,44 @@
+{
+  "id": "demo",
+  "zeta": 1.50,
+  "slots": {
+    "4": {
+      "model": {
+        "decisions": [
+          {
+            "useCase": {
+              "id": "find-thing",
+              "name": "Find <thing> & show",
+              "activity": {
+                "nodes": [
+                  {"id": "start", "kind": "start", "label": ""},
+                  {"id": "look", "kind": "action", "label": "Look", "anchor": ""},
+                  {"id": "found", "kind": "objectNode", "label": "Thing", "inState": "[found]"},
+                  {"id": "show", "kind": "action", "label": "Show", "inState": "[x]"},
+                  {"id": "n1", "kind": "note", "label": "keep me", "anchor": "show"},
+                  {"id": "end", "kind": "end", "label": ""}
+                ],
+                "edges": [
+                  {"from": "start", "to": "look", "kind": "controlFlow", "guard": ""},
+                  {"from": "look", "to": "found", "kind": "guardedFlow", "guard": "[found]"},
+                  {"from": "found", "to": "show", "kind": "controlFlow", "guard": ""},
+                  {"from": "show", "to": "end", "kind": "controlFlow", "guard": ""}
+                ]
+              }
+            }
+          },
+          {
+            "useCase": {
+              "id": "plain",
+              "name": "Plain",
+              "activity": {
+                "nodes": [{"id": "a", "kind": "action", "label": "A"}],
+                "edges": []
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

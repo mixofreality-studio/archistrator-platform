@@ -1,0 +1,83 @@
+{
+  "id": "demo",
+  "zeta": 1.50,
+  "slots": {
+    "4": {
+      "model": {
+        "decisions": [
+          {
+            "useCase": {
+              "id": "find-thing",
+              "name": "Find <thing> & show",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": ""
+                  },
+                  {
+                    "id": "look",
+                    "kind": "action",
+                    "label": "Look"
+                  },
+                  {
+                    "id": "show",
+                    "kind": "action",
+                    "label": "Show"
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "note",
+                    "label": "keep me"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": ""
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "start",
+                    "to": "look",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "look",
+                    "to": "show",
+                    "kind": "guardedFlow",
+                    "guard": "[found]"
+                  },
+                  {
+                    "from": "show",
+                    "to": "end",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "useCase": {
+              "id": "plain",
+              "name": "Plain",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "a",
+                    "kind": "action",
+                    "label": "A"
+                  }
+                ],
+                "edges": []
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
