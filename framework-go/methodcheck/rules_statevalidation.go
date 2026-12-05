@@ -140,7 +140,7 @@ func labelReadsResult(label string) bool {
 // (OperationReadOnly), because contracts record readOnly by name and only a readOnly op observes
 // a write (TP-OP-OBSERVABLE).
 func callReadsByName(label string) bool {
-	return labelReadsResult(label) && slices.ContainsFunc(labelOpNames(label), func(op string) bool {
+	return labelReadsResult(label) && slices.ContainsFunc(scenario.LabelOpNames(label), func(op string) bool {
 		return OperationReadOnly("resourceaccess", op)
 	})
 }
@@ -166,7 +166,7 @@ func nonReadOps(label string) []string {
 	if !labelReadsResult(label) {
 		return nil
 	}
-	return slices.DeleteFunc(labelOpNames(label), func(op string) bool { return OperationReadOnly("resourceaccess", op) })
+	return slices.DeleteFunc(scenario.LabelOpNames(label), func(op string) bool { return OperationReadOnly("resourceaccess", op) })
 }
 
 // notReadByName lists the ops of result-arrow calls into the Resource's ResourceAccesses that
@@ -270,7 +270,7 @@ func leafUnobserved(s System, c CoreUseCases) []Finding {
 func drawnOps(s System) map[string][]string {
 	drawn := map[string][]string{}
 	for _, call := range allCalls(s) {
-		for _, op := range labelOpNames(call.Label) {
+		for _, op := range scenario.LabelOpNames(call.Label) {
 			if !slices.Contains(drawn[call.To], op) {
 				drawn[call.To] = append(drawn[call.To], op)
 			}

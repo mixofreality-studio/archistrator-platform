@@ -5,8 +5,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // readVerbs are the Method operation-name prefixes that mark a side-effect-free read in any layer
@@ -38,24 +36,6 @@ func OperationReadOnly(layer, operation string) bool {
 	}
 	verbs := append(slices.Clone(readVerbs), layerReadVerbs[strings.ToLower(layer)]...)
 	return slices.ContainsFunc(verbs, func(v string) bool { return strings.HasPrefix(operation, v) })
-}
-
-// labelOpNames is the exported operation names a call label's op clause leads with, one per "|"
-// alternative. A view may draw an op in lower case ("recallList(owner)"); such an alternative is
-// re-read with its first rune upper-cased, which is the exported name the contract carries.
-func labelOpNames(label string) []string {
-	ops, invalid := scenario.LeadingOpNames(label)
-	for _, alt := range invalid {
-		r, size := utf8.DecodeRuneInString(alt)
-		if size == 0 || !unicode.IsLower(r) {
-			continue
-		}
-		recased, bad := scenario.LeadingOpNames(string(unicode.ToUpper(r)) + alt[size:])
-		if len(recased) == 1 && len(bad) == 0 {
-			ops = append(ops, recased[0])
-		}
-	}
-	return ops
 }
 
 // lowerFirst lower-cases the first rune, the spelling a dynamic view draws an op in.

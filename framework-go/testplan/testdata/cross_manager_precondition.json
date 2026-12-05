@@ -14,6 +14,8 @@
           {"id": "request-manager", "name": "RequestManager", "kind": "manager", "layer": "manager", "encapsulates": "request workflow", "atomicBusinessVerbs": ["request"]},
           {"id": "approval-manager", "name": "ApprovalManager", "kind": "manager", "layer": "manager", "encapsulates": "approval workflow", "atomicBusinessVerbs": ["approve"]},
           {"id": "report-manager", "name": "ReportManager", "kind": "manager", "layer": "manager", "encapsulates": "report workflow", "atomicBusinessVerbs": ["report"]},
+          {"id": "partner-api", "name": "PartnerApi", "kind": "client", "layer": "client", "encapsulates": "partner rest", "atomicBusinessVerbs": [], "surface": "rest"},
+          {"id": "ledger-manager", "name": "LedgerManager", "kind": "manager", "layer": "manager", "encapsulates": "ledger workflow", "atomicBusinessVerbs": ["post"]},
           {"id": "pricing-engine", "name": "PricingEngine", "kind": "engine", "layer": "engine", "encapsulates": "pricing rules", "atomicBusinessVerbs": ["price"]},
           {"id": "request-access", "name": "RequestAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "request storage", "atomicBusinessVerbs": ["store"]},
           {"id": "report-access", "name": "ReportAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "report storage", "atomicBusinessVerbs": ["store"]},
@@ -22,6 +24,7 @@
         ],
         "relationships": [
           {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "requests"},
+          {"from": "partner-api", "to": "request-manager", "mode": "sync", "label": "requests"},
           {"from": "request-manager", "to": "request-access", "mode": "sync", "label": "stores"},
           {"from": "approval-manager", "to": "request-access", "mode": "sync", "label": "loads"},
           {"from": "approval-manager", "to": "pricing-engine", "mode": "sync", "label": "prices"},
@@ -42,6 +45,54 @@
     }
   },
   "serviceContracts": {
+    "webApp": {
+      "component": "webApp",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {
+        "name": "WebApp",
+        "layer": "Client",
+        "operations": [
+          {"name": "AddRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "partnerApi": {
+      "component": "partnerApi",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {
+        "name": "PartnerApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "ledgerManager": {
+      "component": "ledgerManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "LedgerManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "PostEntry", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "ledgerManagerAudit": {
+      "component": "ledgerManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "LedgerManagerAudit",
+        "layer": "Manager",
+        "operations": [
+          {"name": "ListEntries", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
     "requestManager": {
       "component": "requestManager",
       "layer": "Manager",

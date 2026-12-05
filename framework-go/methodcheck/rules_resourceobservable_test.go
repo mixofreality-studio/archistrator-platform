@@ -525,8 +525,8 @@ func TestLabelOpNames(t *testing.T) {
 		{"", nil},
 	}
 	for _, tc := range cases {
-		if got := labelOpNames(tc.label); !slices.Equal(got, tc.want) {
-			t.Errorf("labelOpNames(%q) = %v, want %v", tc.label, got, tc.want)
+		if got := scenario.LabelOpNames(tc.label); !slices.Equal(got, tc.want) {
+			t.Errorf("LabelOpNames(%q) = %v, want %v", tc.label, got, tc.want)
 		}
 	}
 }

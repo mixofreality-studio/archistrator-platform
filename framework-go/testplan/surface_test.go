@@ -140,3 +140,47 @@ func TestSurface_UnknownContract(t *testing.T) {
 		t.Fatalf("Surface = %v, want nil", got)
 	}
 }
+
+// A facet's surface carries its component's other facets right after its own ops (SPEC 5.3: the
+// component is in its own layer and shares its own state).
+func TestSurface_SiblingFacetsFollowOwnOps(t *testing.T) {
+	p := loadKit(t, "cross_manager_precondition.json")
+	got := Surface(p, "ledgerManagerAudit")
+	want := []opKey{{"ledger-manager", "ListEntries", true}, {"ledger-manager", "PostEntry", true}}
+	if !reflect.DeepEqual(keysOf(got), want) {
+		t.Fatalf("facet B surface = %v, want %v", keysOf(got), want)
+	}
+	got = Surface(p, "ledgerManager")
+	want = []opKey{{"ledger-manager", "PostEntry", true}, {"ledger-manager", "ListEntries", true}}
+	if !reflect.DeepEqual(keysOf(got), want) {
+		t.Fatalf("facet A surface = %v, want %v", keysOf(got), want)
+	}
+}
+
+// A machine client that is both a same-layer peer and a sibling of the browser surface is listed once.
+func TestSurface_MachineSiblingListedOnce(t *testing.T) {
+	p := loadKit(t, "cross_manager_precondition.json")
+	n := 0
+	for _, o := range Surface(p, "webApp") {
+		if o.Component == "partner-api" && o.Op == "CreateRequest" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("partner-api.CreateRequest listed %d times, want 1", n)
+	}
+}
+
+// With no committed System the fallback still says who authorizes, from the contract's own layer.
+func TestSurface_FallbackAuthorizesFromContractLayer(t *testing.T) {
+	p := loadKit(t, "cross_manager_precondition.json")
+	delete(p.Slots, "5")
+	for _, o := range Surface(p, "approvalManager") {
+		if !o.Authorizes {
+			t.Fatalf("Manager op %v must authorize without a System", o)
+		}
+	}
+	if got := Surface(p, "pricingEngine"); len(got) != 1 || got[0].Authorizes {
+		t.Fatalf("Engine fallback = %v", got)
+	}
+}

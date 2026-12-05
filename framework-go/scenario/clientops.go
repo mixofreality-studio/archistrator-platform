@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // clientops.go is the grammar of a call label's op clause and what the framework derives from
@@ -73,6 +75,24 @@ func LeadingOpNames(label string) (ops, invalid []string) {
 		invalid = append(invalid, alt)
 	}
 	return ops, invalid
+}
+
+// LabelOpNames is the exported operation names a call label's op clause leads with, one per "|"
+// alternative. A view may draw an op in lower case ("recallList(owner)"); such an alternative is
+// re-read with its first rune upper-cased, which is the exported name the contract carries.
+func LabelOpNames(label string) []string {
+	ops, invalid := LeadingOpNames(label)
+	for _, alt := range invalid {
+		r, size := utf8.DecodeRuneInString(alt)
+		if size == 0 || !unicode.IsLower(r) {
+			continue
+		}
+		recased, bad := LeadingOpNames(string(unicode.ToUpper(r)) + alt[size:])
+		if len(recased) == 1 && len(bad) == 0 {
+			ops = append(ops, recased[0])
+		}
+	}
+	return ops
 }
 
 // ClientOps derives a browser surface's operations from the labels of the actor calls into it:

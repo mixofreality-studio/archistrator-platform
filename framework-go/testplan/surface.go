@@ -3,8 +3,6 @@ package testplan
 import (
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
@@ -23,7 +21,8 @@ type SurfaceOp struct {
 
 // Surface is every operation a test of contract contractKey may call, for setup (Writes, and Reads to
 // fetch an id) and for observation (non-blocking Reads):
-//   - the operations of the contract itself, in declaration order;
+//   - the operations of the contract itself, in declaration order, then its component's other facets
+//     (by key) and its drawn uncontracted operations;
 //   - the operations of every other component IN its layer whose drawn call chains reach a Resource that
 //     its own drawn call chains reach (the peers that share its state), by component id: declared
 //     operations first, then operations drawn in a view but not contracted;
@@ -43,15 +42,21 @@ func Surface(p methodcheck.Project, contractKey string) []SurfaceOp {
 	}
 	sys, committed, err := p.System()
 	if err != nil || !committed {
-		return declaredSurfaceOps(sc, target, "")
+		return declaredSurfaceOps(sc, target, sc.Layer)
 	}
 	self, found := findComponent(sys, target)
 	if !found {
-		return declaredSurfaceOps(sc, target, "")
+		return declaredSurfaceOps(sc, target, sc.Layer)
 	}
 	out := declaredSurfaceOps(sc, self.ID, self.Kind)
 
 	g := newChains(sys)
+	// The component's other facets and drawn uncontracted ops follow its own contract.
+	own := map[string]bool{}
+	for _, o := range out {
+		own[scenario.Normalize(o.Op)] = true
+	}
+	out = append(out, peerSurfaceOps(p, g, self, own)...)
 	seen := map[string]bool{scenario.Normalize(self.ID): true}
 	others := byID(g.sharingPeers(self))
 	if isBrowserSurface(self) {
@@ -60,7 +65,7 @@ func Surface(p methodcheck.Project, contractKey string) []SurfaceOp {
 	for _, c := range others {
 		if !seen[scenario.Normalize(c.ID)] {
 			seen[scenario.Normalize(c.ID)] = true
-			out = append(out, peerSurfaceOps(p, g, c)...)
+			out = append(out, peerSurfaceOps(p, g, c, map[string]bool{})...)
 		}
 	}
 	return out
@@ -102,7 +107,9 @@ func byID(cs []methodcheck.Component) []methodcheck.Component {
 }
 
 // authorizes: a Manager or a Client call carries a principal.
-func authorizes(kind string) bool { return kind == "manager" || kind == "client" }
+func authorizes(kind string) bool {
+	return strings.EqualFold(kind, "manager") || strings.EqualFold(kind, "client")
+}
 
 func isBrowserSurface(c methodcheck.Component) bool {
 	return c.Kind == "client" && (c.Surface == methodcheck.SurfaceWeb || c.Surface == methodcheck.SurfaceMCPApp)
@@ -125,11 +132,10 @@ func declaredSurfaceOps(sc methodcheck.ServiceContract, component, kind string) 
 	return out
 }
 
-// peerSurfaceOps is a peer's declared operations (every contract that answers for it), then the
+// peerSurfaceOps is a component's declared operations not already in have (every contract that answers for it, by key), then the
 // operations the views draw into it that no contract declares.
-func peerSurfaceOps(p methodcheck.Project, g chains, c methodcheck.Component) []SurfaceOp {
+func peerSurfaceOps(p methodcheck.Project, g chains, c methodcheck.Component, have map[string]bool) []SurfaceOp {
 	var out []SurfaceOp
-	have := map[string]bool{}
 	for _, sc := range contractsOf(p, c.ID) {
 		for _, op := range declaredSurfaceOps(sc, c.ID, c.Kind) {
 			if !have[scenario.Normalize(op.Op)] {
@@ -237,27 +243,11 @@ func (g chains) managersCalledBy(id string) []string {
 	return out
 }
 
-// labelOps is the exported operation names a call label leads with. A view may draw an op in lower case
-// ("loadRequest(id)"); such an alternative is read with its first rune upper-cased.
-func labelOps(label string) []string {
-	ops, invalid := scenario.LeadingOpNames(label)
-	for _, alt := range invalid {
-		r, size := utf8.DecodeRuneInString(alt)
-		if size == 0 || !unicode.IsLower(r) {
-			continue
-		}
-		if re, bad := scenario.LeadingOpNames(string(unicode.ToUpper(r)) + alt[size:]); len(re) == 1 && len(bad) == 0 {
-			ops = append(ops, re[0])
-		}
-	}
-	return ops
-}
-
 // drawnOpsInto is the operation names the call labels into the component lead with, in first-seen order.
 func (g chains) drawnOpsInto(id string) []string {
 	var out []string
 	for _, label := range g.labels[scenario.Normalize(id)] {
-		for _, o := range labelOps(label) {
+		for _, o := range scenario.LabelOpNames(label) {
 			if !slices.Contains(out, o) {
 				out = append(out, o)
 			}

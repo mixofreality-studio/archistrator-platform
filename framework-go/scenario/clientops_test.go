@@ -278,3 +278,22 @@ func TestManagerOpsThrough_WholeView(t *testing.T) {
 		t.Errorf("a client no view calls reaches nothing: %+v", got)
 	}
 }
+
+func TestLabelOpNames(t *testing.T) {
+	for _, tc := range []struct {
+		label string
+		want  []string
+	}{
+		{"getTodo(owner) → y", []string{"GetTodo"}},
+		{"GetTodo(owner)", []string{"GetTodo"}},
+		{"markTodo(owner) | listTodos(owner) → y", []string{"MarkTodo", "ListTodos"}},
+		{"reconcileOperatedState", []string{"ReconcileOperatedState"}},
+		{"closeBillingCycle(owner, cycle) — closes it", []string{"CloseBillingCycle"}},
+		{"requests one list action", nil},
+		{"", nil},
+	} {
+		if got := LabelOpNames(tc.label); !slices.Equal(got, tc.want) {
+			t.Errorf("LabelOpNames(%q) = %v, want %v", tc.label, got, tc.want)
+		}
+	}
+}
