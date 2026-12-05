@@ -1,0 +1,177 @@
+{
+  "id": "failnext-branch",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "FailNext Branch",
+  "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {"useCase": {
+            "id": "create-list", "name": "Create a list",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Create a list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "d1", "kind": "decision", "label": "Stored?", "roleName": "list-manager", "linkedActorId": null, "decidedBy": "list-manager"},
+                {"id": "created", "kind": "sendSignal", "label": "List created", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "failed", "kind": "sendSignal", "label": "List not created", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "m", "kind": "merge", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "d1", "kind": "controlFlow", "guard": ""},
+                {"from": "d1", "to": "created", "kind": "guardedFlow", "guard": "[stored]"},
+                {"from": "d1", "to": "failed", "kind": "guardedFlow", "guard": "[store failed]"},
+                {"from": "created", "to": "m", "kind": "controlFlow", "guard": ""},
+                {"from": "failed", "to": "m", "kind": "controlFlow", "guard": ""},
+                {"from": "m", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "rename-list", "name": "Rename a list",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Rename the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""}
+        ]
+      }
+    },
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {"id": "list-api", "name": "ListApi", "kind": "client", "layer": "client", "encapsulates": "list rest", "atomicBusinessVerbs": [], "surface": "rest"},
+          {"id": "list-web", "name": "ListWeb", "kind": "client", "layer": "client", "encapsulates": "list ui", "atomicBusinessVerbs": [], "surface": "web"},
+          {"id": "list-manager", "name": "ListManager", "kind": "manager", "layer": "manager", "encapsulates": "list workflow", "atomicBusinessVerbs": ["create"]},
+          {"id": "title-engine", "name": "TitleEngine", "kind": "engine", "layer": "engine", "encapsulates": "title rules", "atomicBusinessVerbs": ["validate"]},
+          {"id": "list-access", "name": "ListAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "list storage", "atomicBusinessVerbs": ["store"]},
+          {"id": "list-store", "name": "ListStore", "kind": "resource", "layer": "resource", "encapsulates": "list rows", "atomicBusinessVerbs": []}
+        ],
+        "relationships": [
+          {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "calls"},
+          {"from": "list-web", "to": "list-manager", "mode": "sync", "label": "calls"},
+          {"from": "list-manager", "to": "title-engine", "mode": "sync", "label": "validates"},
+          {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "stores"},
+          {"from": "list-access", "to": "list-store", "mode": "sync", "label": "writes"}
+        ],
+        "dynamicViews": [
+          {"useCaseId": "create-list", "key": "create-list", "title": "Create a list", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "CreateList(title)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "CreateList(title)", "alt": ""},
+              {"from": "list-manager", "to": "title-engine", "mode": "sync", "label": "Validate(title)", "alt": ""},
+              {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "StoreList(title)", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "rename-list", "key": "rename-list", "title": "Rename a list", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "RenameList(listId, title)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "RenameList(listId, title)", "alt": ""},
+              {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "UpdateList(listId, title)", "alt": ""}
+            ]}
+          ]}
+        ]
+      }
+    }
+  },
+  "serviceContracts": {
+    "listApi": {
+      "component": "listApi",
+      "layer": "Client",
+      "$defs": {
+        "ListId": {"type": "string"},
+        "List": {"type": "object", "properties": {"listId": {"$ref": "#/$defs/ListId"}, "title": {"type": "string"}}}
+      },
+      "interface": {
+        "name": "ListApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "CreateList", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RenameList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}, {"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "GetList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "listManager": {
+      "component": "listManager",
+      "layer": "Manager",
+      "$defs": {
+        "ListId": {"type": "string"},
+        "List": {"type": "object", "properties": {"listId": {"$ref": "#/$defs/ListId"}, "title": {"type": "string"}}},
+        "Imported": {"type": "object", "properties": {"primary": {"$ref": "#/$defs/List"}, "archive": {"$ref": "#/$defs/List"}}}
+      },
+      "interface": {
+        "name": "ListManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "CreateList", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RenameList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}, {"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "GetList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "WatchList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": true},
+          {"name": "ImportLists", "params": [{"name": "source", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/Imported"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "titleEngine": {
+      "component": "titleEngine",
+      "layer": "Engine",
+      "$defs": {},
+      "interface": {
+        "name": "TitleEngine",
+        "layer": "Engine",
+        "operations": [
+          {"name": "Validate", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"valid": {"type": "boolean"}}}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "listAccess": {
+      "component": "listAccess",
+      "layer": "ResourceAccess",
+      "$defs": {
+        "ListId": {"type": "string"},
+        "ListRow": {"type": "object", "properties": {"listId": {"$ref": "#/$defs/ListId"}, "title": {"type": "string"}}}
+      },
+      "interface": {
+        "name": "ListAccess",
+        "layer": "ResourceAccess",
+        "operations": [
+          {"name": "StoreList", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/ListRow"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "UpdateList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}, {"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/ListRow"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "FetchList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/ListRow"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    }
+  },
+  "phaseArtifacts": {
+    "testPlan": {},
+    "uiDesign": {
+      "list-web": {
+        "surface": "list-web",
+        "content": "",
+        "screens": [
+          {"id": "lists", "route": "#/", "elements": [{"id": "list-title", "role": "heading", "name": "Lists", "repeats": false}]},
+          {"id": "list", "route": "#/list", "elements": []}
+        ]
+      }
+    }
+  }
+}
