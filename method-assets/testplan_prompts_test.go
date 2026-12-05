@@ -1,6 +1,7 @@
 package methodassets
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -50,8 +51,6 @@ func TestTestPlanAndContractPromptsCarryTheirRules(t *testing.T) {
 		{serviceTestPlan, "into an Engine or a ResourceAccess it carries none"},
 		{frontendTestPlan, "into an Engine or a ResourceAccess it carries none"},
 		{testEngineer, "carries none `[TP-ARRANGE]`"},
-		{serviceTestPlan, "build the state with `seedResource`"},
-		{frontendTestPlan, "build the state with `seedResource`"},
 		// failNext never targets an Engine: it runs inline in workflow code, so the fault cannot replay (ISS-038-1).
 		{serviceTestPlan, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},
 		{frontendTestPlan, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},
@@ -62,19 +61,14 @@ func TestTestPlanAndContractPromptsCarryTheirRules(t *testing.T) {
 		{serviceTestPlan, "report the design defect upstream instead of planning it"},
 		{frontendTestPlan, "report the design defect upstream instead of planning it"},
 		{testEngineer, "report the design defect upstream instead of planning it"},
-		// Acting on a minted id no earlier step mints: arrange its creation and arrangeRef the result,
-		// ahead of seedResource, which needs the ResourceAccess's own tables (ISS-042-1). The web
-		// emitter resolves no refs, so frontend-test-plan says none of this.
+		// Acting on a minted id no earlier step mints: arrange its creation and arrangeRef the result.
+		// The web emitter resolves no refs, so frontend-test-plan says none of this.
 		{serviceTestPlan, `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}`},
 		{testEngineer, `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}`},
 		{serviceTestPlan, "when a stimulus acts on a minted id and no earlier step mints it"},
 		{testEngineer, "when a stimulus acts on a minted id and no earlier step mints it"},
 		{serviceTestPlan, "arrange a `contractCall` to the designed operation that creates it"},
 		{testEngineer, "arrange a `contractCall` to the designed operation that creates it"},
-		{serviceTestPlan, "prefer this over `seedResource`"},
-		{testEngineer, "prefer this over `seedResource`"},
-		{serviceTestPlan, "keep a postgres `seedResource` for state no designed operation can build"},
-		{testEngineer, "keep a postgres `seedResource` for state no designed operation can build"},
 		// The contract's layer rules: FIX-019.
 		{contractSkill, `never reason "total, so no error"`},
 		{detailedDesign, "declares `error: true`"},
@@ -147,13 +141,11 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 			"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-ARG-REF", "TP-ARRANGE", "TP-PROBE", "TP-STATE",
 			"TP-ACTOR-OBSERVED", "TP-PRINCIPAL", "TP-PRINCIPAL-RESOLVES", "input.actor", "input.viaActors", "never its `input.from`", "vacuous",
 			"TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", "onBehalfOf", "read-only", readOnlyZeroPhrase, "contract error code", "TP-OP-DISTINGUISHABLE", "contract defect for detailedDesign",
-			`{"kind":"postgres","model":{"sql":"..."}}`, `{"kind":"github","model":{"owner"`, `{"kind":"gitRepo","model":{"branch"`, "never the domain's own JSON",
 		},
 		cmd("frontend-test-plan"): {
 			"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-UI-TARGET", "TP-UI-ACTION", "UID-ROUTE", "TP-ARG-REF",
 			"TP-ARRANGE", "TP-ACTOR-OBSERVED", "TP-PRINCIPAL",
 			"TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", "onBehalfOf",
-			`{"kind":"postgres","model":{"sql":"..."}}`, `{"kind":"github","model":{"owner"`, `{"kind":"gitRepo","model":{"branch"`, "never the domain's own JSON",
 			// a step carries the stimulus's whole gesture: one or more actions, in order
 			"whole gesture", "one or more inputs named `action`", "`fill` then `press` Enter", "`dblclick` the label", "TP-STEP", "after the last action",
 		},
@@ -308,5 +300,31 @@ func TestPrompts_LongPollIsNotAReader(t *testing.T) {
 		if !strings.Contains(string(files[path]), "`TP-PROBE-POLLING` is an Error") {
 			t.Errorf("%s does not say TP-PROBE-POLLING is an Error", path)
 		}
+	}
+}
+
+// The database is never seeded (the test-plan redesign): setup reaches state only through the
+// contract's designed operations, so no test-plan command, testing skill or test-engineer charter
+// may offer a seed. The needles are built by concatenation so this file matches none of them.
+func TestPrompts_NoSeedShapes(t *testing.T) {
+	files, err := ClaudeFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	banned := regexp.MustCompile(`\b` + "seed" + "Resource" + `\b|"kind":\s*"(` + "post" + "gres" + `|` + "git" + "hub" + `|` + "git" + "Repo" + `)"`)
+	checked := 0
+	for path, body := range files {
+		if !strings.HasPrefix(path, ".claude/commands/") && !strings.HasPrefix(path, ".claude/skills/") && !strings.HasPrefix(path, ".claude/agents/") {
+			continue
+		}
+		checked++
+		for i, line := range strings.Split(string(body), "\n") {
+			if banned.MatchString(line) {
+				t.Errorf("%s:%d offers a seed shape: %q", path, i+1, banned.FindString(line))
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no prompt was checked")
 	}
 }
