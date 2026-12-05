@@ -24,14 +24,14 @@ const (
 	// analyzer-based `go fix -diff` gate; runners resolve it via the go.mod
 	// toolchain directive / setup-go.
 	GoVersion            = "1.26.0"
-	FrameworkGoVersion   = "v0.59.0"
-	AppGeneratorVersion  = "v0.40.0"
+	FrameworkGoVersion   = "v0.60.0"
+	AppGeneratorVersion  = "v0.41.0"
 	HTTPGeneratorVersion = "v0.6.0"
 	MCPGeneratorVersion  = "v0.3.0"
 	ProjectModelVersion  = "v0.9.0"
 	// ScenarioHostVersion is the release that ships cmd/webscenarios, the tool every web
 	// scenario batch and the surface check run under.
-	ScenarioHostVersion = "v0.14.0"
+	ScenarioHostVersion = "v0.15.0"
 
 	// The composition root's own dependencies; see compositionPins.
 	InfraOtelVersion     = "v0.1.1"
