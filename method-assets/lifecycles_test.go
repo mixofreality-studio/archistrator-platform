@@ -48,6 +48,7 @@ func TestLifecycles_ClosedOrderedTypeSet(t *testing.T) {
 
 // The acceptance test plan (Amendment C) is one dispatch and its gate: the plan binds the
 // residual use-case variants and the stpReview gate holds the ATP-* and TP-* rules.
+// Task 5.5 ruling: the shipped set validates with stp sending back to designReview and construction waiting on stpReview.
 func TestLifecycles_AcceptancePlanIsOneDispatchAndOneGate(t *testing.T) {
 	l, ok := LifecycleFor("testing:acceptancePlan")
 	if !ok {
@@ -73,6 +74,7 @@ func TestLifecycles_AcceptancePlanIsOneDispatchAndOneGate(t *testing.T) {
 
 // The acceptance milestone (Amendment C) is one venue job (no agent, no prompt, no workerClass)
 // and the testing review that judges its recorded run. The task ids are Figure A-1 ledger keys.
+// Task 5.5 ruling: the shipped set validates with stp sending back to designReview and construction waiting on stpReview.
 func TestLifecycles_AcceptanceIsAJobAndItsReview(t *testing.T) {
 	l, ok := LifecycleFor("milestone:acceptance")
 	if !ok {
@@ -209,9 +211,8 @@ func TestLifecycles_Acyclic(t *testing.T) {
 }
 
 // Figure A-1's fork (spec §12 B12, which supersedes §8's serialization): after
-// the design review the Test Plan branch and the Construction trunk run in
-// parallel — bindings need only the frozen contract, construction needs no test
-// plan — and they join at the integration phase's `testing` gate, which judges
+// the design review the Test Plan runs first and the Construction trunk waits
+// on its review (task 5.5 ruling: stp can reopen the design) and they join at the integration phase's `testing` gate, which judges
 // the run the integration task made of the reviewed plan's black-box tests
 // against the integrated component.
 func TestLifecycles_ServiceAndFrontendForkPerFigureA1(t *testing.T) {
@@ -220,7 +221,7 @@ func TestLifecycles_ServiceAndFrontendForkPerFigureA1(t *testing.T) {
 		"srsReview":      {"srs"},
 		"detailedDesign": {"srsReview"},
 		"designReview":   {"detailedDesign"},
-		"construction":   {"designReview"},
+		"construction":   {"designReview"}, // its ordering wait on stpReview is waitsOn (task 5.5 ruling), not an input
 		"codeReview":     {"construction"},
 		"stp":            {"designReview"},
 		"stpReview":      {"stp"},
@@ -242,10 +243,10 @@ func TestLifecycles_ServiceAndFrontendForkPerFigureA1(t *testing.T) {
 				t.Errorf("%s: %s dependsOn = %v, want %v", key, task.ID, task.DependsOn, deps)
 			}
 		}
-		// Tasks may depend only on earlier-authored tasks, and integration waits on the
-		// reviewed plan, so the order is: the Construction trunk (construction, codeReview),
-		// then the Test Plan branch (stp, stpReview), then the joins (integration, testing).
-		if l.Tasks[2].ID != "detailedDesign" || l.Tasks[4].ID != "construction" || l.Tasks[6].ID != "stp" || l.Tasks[7].ID != "stpReview" || l.Tasks[8].ID != "integration" || l.Tasks[9].ID != "testing" {
+		// Tasks may depend only on earlier-authored tasks, and construction waits on the
+		// reviewed plan (task 5.5 ruling), so the order is: the Test Plan (stp, stpReview),
+		// then the Construction trunk (construction, codeReview), then the joins (integration, testing).
+		if l.Tasks[2].ID != "detailedDesign" || l.Tasks[4].ID != "stp" || l.Tasks[5].ID != "stpReview" || l.Tasks[6].ID != "construction" || l.Tasks[8].ID != "integration" || l.Tasks[9].ID != "testing" {
 			t.Errorf("%s: the order must be construction, codeReview, stp, stpReview, then the integration and testing joins", key)
 		}
 	}
@@ -255,12 +256,15 @@ func TestLifecycles_ServiceAndFrontendForkPerFigureA1(t *testing.T) {
 // even transitively, on the test plan, and the test plan never on construction.
 // Only the joins, integration and testing, have both upstream: integration's scenario
 // checks are generated from the reviewed plan, so it cannot start before that review.
-func TestLifecycles_TestPlanAndConstructionAreParallel(t *testing.T) {
+// Ruling (task 5.5): stp sends back to designReview, so construction must wait (waitsOn, an
+// ordering-only edge) on the reviewed test plan; built in parallel it would stand on a design stp can reopen. The plan still never
+// waits on construction.
+func TestLifecycles_ConstructionWaitsOnTestPlanReview(t *testing.T) {
 	for _, key := range []string{"service", "frontend"} {
 		l, _ := LifecycleFor(key)
 		deps := map[string][]string{}
 		for _, task := range l.Tasks {
-			deps[task.ID] = task.DependsOn
+			deps[task.ID] = slices.Concat(task.DependsOn, task.WaitsOn) // waitsOn schedules like dependsOn
 		}
 		var upstream func(id string, seen map[string]bool) map[string]bool
 		upstream = func(id string, seen map[string]bool) map[string]bool {
@@ -272,12 +276,18 @@ func TestLifecycles_TestPlanAndConstructionAreParallel(t *testing.T) {
 			}
 			return seen
 		}
+		for _, branch := range []struct{ task, mustWaitFor string }{
+			{"construction", "stpReview"}, {"codeReview", "stpReview"},
+		} {
+			if !upstream(branch.task, map[string]bool{})[branch.mustWaitFor] {
+				t.Errorf("%s: %s does not wait for %s", key, branch.task, branch.mustWaitFor)
+			}
+		}
 		for _, branch := range []struct{ task, mustNotWaitFor string }{
-			{"construction", "stp"}, {"codeReview", "stp"},
 			{"stp", "construction"}, {"stpReview", "codeReview"},
 		} {
 			if upstream(branch.task, map[string]bool{})[branch.mustNotWaitFor] {
-				t.Errorf("%s: %s waits for %s, but the test plan and construction run in parallel", key, branch.task, branch.mustNotWaitFor)
+				t.Errorf("%s: %s waits for %s", key, branch.task, branch.mustNotWaitFor)
 			}
 		}
 		join := upstream("testing", map[string]bool{})
@@ -479,14 +489,38 @@ func TestValidateLifecycle_AcceptsTheFixtureAndAGateOnlyLifecycle(t *testing.T) 
 	}
 }
 
-// The route from integration back to the plan exists on exactly the lifecycles that bind a
+// The route from integration back to the plan (and from the plan back to design review) exists on exactly the lifecycles that bind a
 // plan; the integration lifecycle shares the command but has no stp to send back to.
+func TestLifecycles_StpSendsBackToDesignReview(t *testing.T) {
+	for _, typ := range []string{"service", "frontend"} {
+		l, ok := LifecycleFor(typ)
+		if !ok {
+			t.Fatalf("no %s lifecycle", typ)
+		}
+		for _, task := range l.Tasks {
+			switch task.ID {
+			case "stp":
+				if task.SendsBackTo != "designReview" {
+					t.Errorf("%s.stp sendsBackTo = %q, want designReview", typ, task.SendsBackTo)
+				}
+			case "integration":
+				if task.SendsBackTo != "stpReview" {
+					t.Errorf("%s.integration sendsBackTo = %q, want stpReview", typ, task.SendsBackTo)
+				}
+			}
+		}
+	}
+}
+
 func TestLifecycles_OnlyPlanBindingIntegrationsSendBack(t *testing.T) {
 	for _, l := range lifecycles {
 		for _, task := range l.Tasks {
 			want := ""
 			if task.ID == "integration" && (l.Type == "service" || l.Type == "frontend" || l.Type == "machineClient") {
 				want = "stpReview"
+			}
+			if task.ID == "stp" && (l.Type == "service" || l.Type == "frontend") {
+				want = "designReview"
 			}
 			if task.SendsBackTo != want {
 				t.Errorf("%s.%s sendsBackTo = %q, want %q", l.Type, task.ID, task.SendsBackTo, want)
@@ -518,7 +552,8 @@ func TestValidateLifecycle_ChecksSendBackRoutes(t *testing.T) {
 		"to a review it does not wait on": {func(l *Lifecycle) {
 			l.Tasks = append(l.Tasks, LifecycleTask{ID: "cDraft", Kind: LifecycleTaskDispatch, Title: "Draft C", Phase: "b", DependsOn: []string{"aDraft"}, Command: "glossary-draft", WorkerClass: "system-architect", ArtifactKind: "C", SendsBackTo: "aReview"})
 		}, "which it does not wait on"},
-		"to its own review": {func(l *Lifecycle) { l.Tasks[2].SendsBackTo = "bReview" }, "which waits on it"},
+		"to its own review":           {func(l *Lifecycle) { l.Tasks[2].SendsBackTo = "bReview" }, "which waits on it"},
+		"a waitsOn on a missing task": {func(l *Lifecycle) { l.Tasks[2].WaitsOn = []string{"ghost"} }, "not an earlier task"},
 		"leaving a stale pass": {func(l *Lifecycle) {
 			l.Tasks = append(l.Tasks, LifecycleTask{ID: "other", Kind: LifecycleTaskReview, Title: "Other", Phase: "b", DependsOn: []string{"aReview"}, Reviews: "aDraft"})
 		}, "passes behind that review"},
@@ -594,5 +629,41 @@ func TestValidateLifecycle_IntegrationWaitsOnTheTestPlanReview(t *testing.T) {
 	got := strings.Join(ValidateLifecycle(planFixture("stp")), "; ")
 	if !strings.Contains(got, `task "integration" integrates before the test plan review "stpReview" has passed`) {
 		t.Errorf("got %q, want integration refused for not waiting on stpReview", got)
+	}
+}
+
+// An ordering-only edge schedules but consumes nothing, so a task that merely waits on the
+// reopened review is not stale and the route stays valid; the same task depending on it is
+// refused unless it also waits on the source (the stale-pass case above), and a waitsOn on the
+// source satisfies the rule.
+func TestValidateLifecycle_WaitsOnOrdersButIsNotAnInput(t *testing.T) {
+	base := func(mutate func(*Lifecycle)) []string {
+		l := Lifecycle{Type: "x", Phases: []LifecyclePhase{{ID: "p", Label: "P", Weight: 100, Gate: "rev", ExitCriterion: "ok"}}, Tasks: []LifecycleTask{
+			{ID: "design", Kind: LifecycleTaskDispatch, Title: "D", Phase: "p", Command: "glossary-draft", WorkerClass: "system-architect", ArtifactKind: "D"},
+			{ID: "designRev", Kind: LifecycleTaskReview, Title: "DR", Phase: "p", DependsOn: []string{"design"}, Reviews: "design"},
+			{ID: "plan", Kind: LifecycleTaskDispatch, Title: "Plan", Phase: "p", DependsOn: []string{"designRev"}, Command: "glossary-draft", WorkerClass: "system-architect", ArtifactKind: "P", SendsBackTo: "designRev"},
+			{ID: "planRev", Kind: LifecycleTaskReview, Title: "PR", Phase: "p", DependsOn: []string{"plan"}, Reviews: "plan"},
+			{ID: "build", Kind: LifecycleTaskDispatch, Title: "B", Phase: "p", DependsOn: []string{"designRev"}, WaitsOn: []string{"planRev"}, Command: "glossary-draft", WorkerClass: "system-architect", ArtifactKind: "B"},
+			{ID: "rev", Kind: LifecycleTaskReview, Title: "R", Phase: "p", DependsOn: []string{"build", "planRev"}, Reviews: "build"},
+		}}
+		mutate(&l)
+		return ValidateLifecycle(l)
+	}
+	if got := base(func(*Lifecycle) {}); len(got) != 0 {
+		t.Errorf("build consumes the design and waits on the plan review, yet was refused: %v", got)
+	}
+	// A parallel sibling that consumes the design and does not wait on the source is refused.
+	if got := base(func(l *Lifecycle) { l.Tasks[4].WaitsOn = nil }); !strings.Contains(strings.Join(got, ";"), "passes behind that review") {
+		t.Errorf("a parallel sibling was accepted: %v", got)
+	}
+	if got := base(func(l *Lifecycle) { l.Tasks[4].WaitsOn = []string{"plan"} }); len(got) != 0 {
+		t.Errorf("a waitsOn on the source itself was refused: %v", got)
+	}
+	// An ordering-only wait on the reopened review is not an input, so nothing is stale behind it.
+	if got := base(func(l *Lifecycle) {
+		l.Tasks[4].DependsOn = []string{"design"}
+		l.Tasks[4].WaitsOn = []string{"designRev"}
+	}); len(got) != 0 {
+		t.Errorf("an ordering-only wait on the reopened review was treated as an input: %v", got)
 	}
 }

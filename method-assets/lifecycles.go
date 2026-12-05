@@ -65,6 +65,10 @@ type LifecycleTask struct {
 	// DependsOn names the tasks this one waits for. Each must appear EARLIER in
 	// Lifecycle.Tasks — see ValidateLifecycle.
 	DependsOn []string `json:"dependsOn"`
+	// WaitsOn names tasks this one starts only after, WITHOUT consuming their output: an
+	// ordering-only edge. It schedules exactly like DependsOn (same earlier-in-Tasks rule, same
+	// ancestry) but is not an input, so reopening the awaited task does not make this one stale.
+	WaitsOn []string `json:"waitsOn,omitempty"`
 	// Reviews names the dispatch task a review judges; that pair is what a
 	// send-back re-opens. Empty on a dispatch task.
 	Reviews string `json:"reviews,omitempty"`
@@ -155,6 +159,7 @@ func (l Lifecycle) clone() Lifecycle {
 	c := Lifecycle{Type: l.Type, Phases: slices.Clone(l.Phases), Tasks: make([]LifecycleTask, len(l.Tasks))}
 	for i, t := range l.Tasks {
 		t.DependsOn = slices.Clone(t.DependsOn)
+		t.WaitsOn = slices.Clone(t.WaitsOn)
 		t.SendsUpstreamTo = slices.Clone(t.SendsUpstreamTo)
 		c.Tasks[i] = t
 	}
@@ -271,7 +276,10 @@ type lifecycleValidator struct {
 	// ancestors[id] is every task id transitively depends on. An entry exists
 	// only for a task already accepted, which is what "earlier" is checked by.
 	ancestors map[string]map[string]bool
-	problems  []string
+	// inputAncestors[id] is the same closure over DependsOn alone: what a task consumes, so
+	// what makes it stale when reopened. WaitsOn orders scheduling and is absent here.
+	inputAncestors map[string]map[string]bool
+	problems       []string
 }
 
 func newLifecycleValidator(l Lifecycle) *lifecycleValidator {
@@ -280,6 +288,8 @@ func newLifecycleValidator(l Lifecycle) *lifecycleValidator {
 		phaseIDs:  map[string]bool{},
 		tasks:     map[string]LifecycleTask{},
 		ancestors: map[string]map[string]bool{},
+
+		inputAncestors: map[string]map[string]bool{},
 	}
 	for _, p := range l.Phases {
 		v.phaseIDs[p.ID] = true
@@ -299,6 +309,7 @@ func (v *lifecycleValidator) checkTasks() {
 		}
 		v.checkTaskFields(t)
 		v.ancestors[t.ID] = v.ancestorsOf(t)
+		v.inputAncestors[t.ID] = v.inputAncestorsOf(t)
 		v.tasks[t.ID] = t
 	}
 }
@@ -334,7 +345,7 @@ func dispatchIsComplete(t LifecycleTask) bool {
 
 func (v *lifecycleValidator) ancestorsOf(t LifecycleTask) map[string]bool {
 	out := map[string]bool{}
-	for _, dep := range t.DependsOn {
+	for _, dep := range slices.Concat(t.DependsOn, t.WaitsOn) {
 		upstream, earlier := v.ancestors[dep]
 		if !earlier {
 			v.addf("task %q depends on %q, which is not an earlier task (an unknown id, a self or forward reference, or a cycle)", t.ID, dep)
@@ -348,10 +359,26 @@ func (v *lifecycleValidator) ancestorsOf(t LifecycleTask) map[string]bool {
 	return out
 }
 
+// inputAncestorsOf follows DependsOn only; ancestorsOf has already reported any bad reference.
+func (v *lifecycleValidator) inputAncestorsOf(t LifecycleTask) map[string]bool {
+	out := map[string]bool{}
+	for _, dep := range t.DependsOn {
+		upstream, earlier := v.inputAncestors[dep]
+		if !earlier {
+			continue
+		}
+		out[dep] = true
+		for a := range upstream {
+			out[a] = true
+		}
+	}
+	return out
+}
+
 func (v *lifecycleValidator) checkRoots() {
 	roots := 0
 	for _, t := range v.l.Tasks {
-		if len(t.DependsOn) == 0 {
+		if len(t.DependsOn) == 0 && len(t.WaitsOn) == 0 {
 			roots++
 		}
 	}
@@ -412,8 +439,10 @@ func (v *lifecycleValidator) checkReviews() {
 
 // checkSendBackRoutes holds every SendsBackTo to what makes a re-open safe: it sits on a
 // dispatch task and names a review with a Reviews target, that review does not wait on the
-// source (the source could then never run), and everything downstream of the review is
-// downstream of the source too, so a re-open cannot leave a stale pass standing behind it.
+// source (the source could then never run), and everything that CONSUMES the review's output
+// (input-downstream: DependsOn only) waits on the source too, so a re-open cannot leave a stale
+// pass standing behind it. A WaitsOn edge is ordering only and makes nothing stale; the engine
+// re-opens just the judged pair, so only input-downstream work needs holding behind the source.
 func (v *lifecycleValidator) checkSendBackRoutes() {
 	for _, t := range v.l.Tasks {
 		if t.SendsBackTo != "" {
@@ -434,7 +463,7 @@ func (v *lifecycleValidator) checkSendBackRoute(t LifecycleTask) {
 	}
 	v.checkSendBackOrder(t)
 	for _, other := range v.l.Tasks {
-		if other.ID != t.ID && v.ancestors[other.ID][t.SendsBackTo] && !v.ancestors[other.ID][t.ID] {
+		if other.ID != t.ID && v.inputAncestors[other.ID][t.SendsBackTo] && !v.ancestors[other.ID][t.ID] {
 			v.addf("task %q sends back to %q, but %q passes behind that review without waiting on %q", t.ID, t.SendsBackTo, other.ID, t.ID)
 		}
 	}
