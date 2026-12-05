@@ -30,37 +30,7 @@ func TestComposedServerServesMCPAndSurfacesOverHTTP(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds and boots a sandbox binary")
 	}
-	m := freshSurfacesModel(t, freshSurfacesProject("", ""))
-	generated, err := composegen.Generate(m, freshSurfacesCfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfgFile, err := configgen.Generate(m, configgen.Config{ContainerKey: "server", EnvPrefix: "APP", PackageName: "main"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed, err := composegen.HooksSeed(m, freshSurfacesCfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wiring, err := httpgen.GenerateWiring(httpgen.WiringOptions{Package: "web"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	dir := t.TempDir()
-	files := freshHTTPSandbox(t)
-	for name, src := range generated {
-		files[name] = string(src)
-	}
-	files["config.gen.go"] = string(cfgFile["config.gen.go"])
-	files["hooks.go"] = string(seed) // the policy is generated: nothing of the seed is left to fill
-	files["internal/client/web/middleware.gen.go"] = string(wiring.MiddlewareGo)
-	files["internal/client/web/server.gen.go"] = string(wiring.ServerGo)
-	writeTree(t, dir, files)
-	if out, err := sandboxGo(dir, "build", "-o", "server", "."); err != nil {
-		t.Fatalf("the composed server does not build: %v\n%s", err, out)
-	}
+	dir := buildSurfacesSandbox(t)
 
 	dist := filepath.Join(dir, "dist")
 	writeTree(t, dist, map[string]string{
@@ -121,6 +91,44 @@ func TestComposedServerServesMCPAndSurfacesOverHTTP(t *testing.T) {
 			t.Fatalf("tools/call listGreet with the op nulled = %s, want the zero result", got)
 		}
 	})
+}
+
+// buildSurfacesSandbox generates the composition root of the fresh surfaces System into the HTTP
+// sandbox module, builds it into dir/server and returns dir.
+func buildSurfacesSandbox(t *testing.T) string {
+	t.Helper()
+	m := freshSurfacesModel(t, freshSurfacesProject("", ""))
+	generated, err := composegen.Generate(m, freshSurfacesCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgFile, err := configgen.Generate(m, configgen.Config{ContainerKey: "server", EnvPrefix: "APP", PackageName: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed, err := composegen.HooksSeed(m, freshSurfacesCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wiring, err := httpgen.GenerateWiring(httpgen.WiringOptions{Package: "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	files := freshHTTPSandbox(t)
+	for name, src := range generated {
+		files[name] = string(src)
+	}
+	files["config.gen.go"] = string(cfgFile["config.gen.go"])
+	files["hooks.go"] = string(seed) // the policy is generated: nothing of the seed is left to fill
+	files["internal/client/web/middleware.gen.go"] = string(wiring.MiddlewareGo)
+	files["internal/client/web/server.gen.go"] = string(wiring.ServerGo)
+	writeTree(t, dir, files)
+	if out, err := sandboxGo(dir, "build", "-o", "server", "."); err != nil {
+		t.Fatalf("the composed server does not build: %v\n%s", err, out)
+	}
+	return dir
 }
 
 // freshHTTPSandbox is the sandbox module: the real framework-go, OTel satellite and MCP SDK, a
@@ -194,9 +202,11 @@ func RegisterManagerWorker(w worker.Worker, m ListManager) {}
 	files["internal/client/web/list/list.go"] = `package list
 
 import (
+	"encoding/json"
 	"net/http"
 
 	mgr "` + freshModule + `/internal/manager/list"
+	fwm "github.com/mixofreality-studio/archistrator-platform/framework-go/manager"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/utilities/security"
 )
 
@@ -205,7 +215,18 @@ type Handler struct {
 	Security security.Security
 }
 
-func (h *Handler) Register(mux *http.ServeMux) {}
+// Register serves the one route the arrange test calls: the real Manager's answer for the caller.
+func (h *Handler) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/list/greet", func(w http.ResponseWriter, r *http.Request) {
+		got, err := h.Manager.Greet(fwm.Context{Context: r.Context()})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"greeting": string(got)})
+	})
+}
 `
 	files["internal/client/assistantmcpserver/list/list_tools.go"] = `package list
 

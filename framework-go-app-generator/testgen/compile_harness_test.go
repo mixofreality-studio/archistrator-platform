@@ -21,7 +21,6 @@ const stubScenariohost = `package scenariohost
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"testing"
 	"time"
@@ -96,7 +95,6 @@ func (p ProbeCalls) ManagerContextAs(t *testing.T, pr Principal) fwm.Context {
 }
 func (h *Host) AdvanceClock(t *testing.T, d time.Duration) {}
 func (h *Host) FailNext(t *testing.T, component, op, errorCode string) {}
-func (h *Host) SeedResource(t *testing.T, resource string, fixture json.RawMessage) {}
 `
 
 // moduleOpts shapes the throwaway module.

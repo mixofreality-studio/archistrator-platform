@@ -42,7 +42,7 @@ func TestNull_EmitsTestMainSwitch(t *testing.T) {
 	if strings.Contains(scenarios, "func TestMain") {
 		t.Errorf("the scenarios file must leave TestMain to the null file:\n%s", scenarios)
 	}
-	if !strings.Contains(scenarios, "subject = nullSubjectBillingManager(subject)") {
+	if !strings.Contains(scenarios, "var subject billing.BillingManager = nullSubjectBillingManager(realBillingManager)") {
 		t.Errorf("the scenarios file must route its subject through the null switch:\n%s", scenarios)
 	}
 }
@@ -259,5 +259,52 @@ func TestNull_NullingTheStimulusFailsTheScenario(t *testing.T) {
 	}
 	if !strings.Contains(out, "FAIL") || strings.Contains(out, "build failed") {
 		t.Fatalf("expected a test failure, not a build failure:\n%s", out)
+	}
+}
+
+// Setup runs on the real constructor. The scenario's `subject` is the real subject run through
+// nullSubject<Iface>, so a null-subject run nulls the stimulus; an arrange call on the plan's own
+// component is a real contract call that sets the world up, and is made on real<Iface>, the value the
+// null wraps. None of them may reach nullSubject<Iface> or `subject`.
+func TestNull_ArrangeUsesRealConstructor(t *testing.T) {
+	out := generateMutated(t, func(doc map[string]any) {
+		b := planBindingNoT(doc, "billingManager", "process-order-P2")
+		b["arrange"] = []any{
+			map[string]any{"kind": "contractCall", "model": map[string]any{
+				"component": "billingManager", "operation": "RecordPayment", "as": "customer",
+				"inputs": []any{
+					map[string]any{"name": "invoiceId", "value": lit("inv-o-1")},
+					map[string]any{"name": "amount", "value": lit(100)},
+				},
+				"expect": succeedsExp()}},
+			map[string]any{"kind": "contractCall", "model": map[string]any{
+				"component": "orderManager", "operation": "GetOrder", "as": "customer",
+				"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-2")}},
+				"expect": returnsExp(`{"id":"o-2"}`)}},
+		}
+	})
+	src := string(out.Generated[billingGen])
+	for _, want := range []string{
+		"var realBillingManager billing.BillingManager = scenariocompose.NewBillingManager(",
+		"var subject billing.BillingManager = nullSubjectBillingManager(realBillingManager)",
+		"realBillingManager.RecordPayment(h.ManagerContextAs(t, principal(\"customer\")), ",
+		"scenariocompose.NewOrderManager(t, h).GetOrder(",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("missing %q in\n%s", want, src)
+		}
+	}
+	arrangeStart, stepStart := strings.Index(src, "// arrange 1:"), strings.Index(src, "// step 1:")
+	if arrangeStart < 0 || stepStart < arrangeStart {
+		t.Fatalf("no arrange block ahead of step 1:\n%s", src)
+	}
+	arrange := src[arrangeStart:stepStart]
+	for _, banned := range []string{"nullSubject", "subject."} {
+		if strings.Contains(strings.ReplaceAll(arrange, "realBillingManager.", ""), banned) {
+			t.Errorf("an arrange call reaches %q; setup must run on the real constructor:\n%s", banned, arrange)
+		}
+	}
+	if !strings.Contains(src[stepStart:], "subject.RecordPayment(") {
+		t.Errorf("the step must still drive the (nullable) subject:\n%s", src[stepStart:])
 	}
 }

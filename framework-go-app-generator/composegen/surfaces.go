@@ -113,6 +113,11 @@ func (r *resolved) resolveBrowserSurfaces(m *projectmodel.Model) error {
 	return nil
 }
 
+// ArrangeContractPrefix is where the composed server serves its generated routes over the real
+// components, for a scenario's setup contract calls: <prefix><route path> runs the real operation even
+// when AIARCH_NULL_OPS nulls it on the route itself.
+const ArrangeContractPrefix = "/__scenariohost/contractCall"
+
 // ServedRoute is a composition-root route the generated root mounts itself.
 type ServedRoute struct{ Method, Path string }
 
@@ -161,8 +166,11 @@ func writeRootMounts(b *strings.Builder, r *resolved) {
 		b.WriteString("\troot.Handle(\"/\", genServer)\n")
 	}
 	// Plan 3 Task 3.5: the arrange endpoint of web scenarios, mounted only when the scenario host's
-	// address is configured (local profile alone), forwarding to the host's arrange server.
+	// address is configured (local profile alone). A setup contract call is served by the generated
+	// routes over the real components (arrangeServer: outside the null-operation middleware and the
+	// fault wrapper); everything else is forwarded to the host's arrange server.
 	b.WriteString("\tif scenariohostURL != \"\" {\n")
+	b.WriteString("\t\troot.Handle(\"" + ArrangeContractPrefix + "/\", http.StripPrefix(\"" + ArrangeContractPrefix + "\", arrangeServer))\n")
 	b.WriteString("\t\troot.Handle(\"/__scenariohost/\", arrangeForwarder(scenariohostURL))\n")
 	b.WriteString("\t}\n")
 	if len(r.mcpMounts) == 0 {

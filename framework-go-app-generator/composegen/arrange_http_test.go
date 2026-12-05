@@ -3,6 +3,8 @@ package composegen_test
 import (
 	"go/parser"
 	"go/token"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -51,5 +53,80 @@ func TestArrangeEndpoint_LocalOnly(t *testing.T) {
 		if !strings.Contains(string(fwd), want) {
 			t.Errorf("%s lacks %q:\n%s", composegen.ArrangeFile, want, fwd)
 		}
+	}
+}
+
+// There is no seed route: a scenario's setup is real contract calls (served by the arrange route
+// below), never a fixture loaded into a resource. The forwarder carries nothing named for one.
+func TestComposegen_NoSeedRoute(t *testing.T) {
+	got, err := composegen.Generate(loadGreenfield(t), greenfieldCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fwd, ok := got[composegen.ArrangeFile]
+	if !ok {
+		t.Fatalf("no %s generated", composegen.ArrangeFile)
+	}
+	if strings.Contains(strings.ToLower(string(fwd)), "seed") {
+		t.Errorf("%s names a seed:\n%s", composegen.ArrangeFile, fwd)
+	}
+	main := string(got[composegen.MainFile])
+	if strings.Contains(strings.ToLower(main), "contractcall/seed") {
+		t.Errorf("main.gen.go names a seed route:\n%s", main)
+	}
+}
+
+// The arrange route is the generated REST server over the REAL components: the managers it serves are
+// the bundle as it was before the fault and null-operation instruments, mounted under
+// /__scenariohost/contractCall inside the scenario host guard, ahead of the forwarder.
+func TestComposegen_ArrangeRouteServesTheRealManagers(t *testing.T) {
+	got, err := composegen.Generate(loadGreenfield(t), greenfieldCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := string(got[composegen.MainFile])
+	real := strings.Index(main, "arrangeManagers := webManagers")
+	faults := strings.Index(main, "webManagers, err = applyFaults(")
+	null := strings.Index(main, "webManagers, err = applyNullOps(")
+	if real < 0 || faults < real || null < faults {
+		t.Errorf("the real managers must be taken before the instruments (real %d, faults %d, null %d):\n%s", real, faults, null, main)
+	}
+	for _, want := range []string{
+		"arrangeServer := web.NewServer(dev, validator,",
+		"Manager: arrangeManagers.OrderManager",
+		`root.Handle("` + composegen.ArrangeContractPrefix + `/", http.StripPrefix("` + composegen.ArrangeContractPrefix + `", arrangeServer))`,
+	} {
+		if !strings.Contains(main, want) {
+			t.Errorf("main.gen.go lacks %q:\n%s", want, main)
+		}
+	}
+	guard, mount := strings.Index(main, `if scenariohostURL != ""`), strings.Index(main, "http.StripPrefix(")
+	if guard < 0 || mount < guard {
+		t.Errorf("the arrange route is not inside the scenariohostURL guard (guard %d, mount %d)", guard, mount)
+	}
+	if strings.Contains(main, "arrangeManagers.OrderManager = ") {
+		t.Errorf("the real managers must never be wrapped:\n%s", main)
+	}
+}
+
+// With AIARCH_NULL_OPS naming an operation the generated route answers its zero result, but a POST to
+// the arrange route still runs the real operation: setup never meets the null. Built into a real
+// binary and booted with a stub scenario host (the fault wrapper asks it before every route call).
+func TestComposegen_ArrangeRouteBypassesNull(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and boots a sandbox binary")
+	}
+	dir := buildSurfacesSandbox(t)
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(host.Close)
+	base := bootSandbox(t, dir, "APP_DEV_PRINCIPAL=dev-user", "APP_SCENARIOHOST_URL="+host.URL, "AIARCH_NULL_OPS=ListManager.Greet")
+
+	code, body := get(t, base+"/api/v1/list/greet")
+	if code != http.StatusOK || strings.Contains(body, "hello") {
+		t.Fatalf("GET the route with the op nulled = %d %q, want the zero result", code, body)
+	}
+	code, body = get(t, base+composegen.ArrangeContractPrefix+"/api/v1/list/greet")
+	if code != http.StatusOK || !strings.Contains(body, "hello dev-user") {
+		t.Fatalf("GET the arrange route with the op nulled = %d %q, want the real operation's answer", code, body)
 	}
 }

@@ -1,9 +1,7 @@
 package testgen
 
 import (
-	"bytes"
 	_ "embed" // tsRuntimeSource
-	"encoding/json"
 	"fmt"
 	"path"
 	"regexp"
@@ -77,7 +75,7 @@ func emitScenarioSpec(out *Output, dir string, web webEnv, plan componentPlan, d
 func refuseAdvanceClock(key string, bs boundScenario) error {
 	for _, a := range bs.Binding.Arrange {
 		if _, ok := a.(methodcheck.AdvanceClock); ok {
-			return fmt.Errorf("testgen: %s scenario %q arranges advanceClock, which a booted server cannot honour yet (E17); arrange state through a contract call or seedResource instead", key, bs.Scenario.ID)
+			return fmt.Errorf("testgen: %s scenario %q arranges advanceClock, which a booted server cannot honour yet (E17); arrange state through a contract call instead", key, bs.Scenario.ID)
 		}
 	}
 	return nil
@@ -187,9 +185,9 @@ func (w *specWriter) file() string {
 
 // arrange emits the binding's typed setup, in the plan's order, ahead of the first action. The switch is
 // exhaustive over the sealed ArrangeCall and has no default, so gochecksumtype fails the build of a
-// fifth kind nobody emits. A contract call goes to the component's generated REST route; failNext and
-// seedResource are the scenario host's, performed through the local profile's /__scenariohost endpoint
-// (tsruntime's arrange). advanceClock never reaches here: refuseAdvanceClock refused it.
+// fourth kind nobody emits. A contract call goes to the component's generated REST route on the real
+// component (tsruntime's arrange, through /__scenariohost/contractCall); failNext is the scenario
+// host's, performed through the local profile's /__scenariohost endpoint. advanceClock never reaches here: refuseAdvanceClock refused it.
 func (w *specWriter) arrange(bs boundScenario) error {
 	for i, a := range bs.Binding.Arrange {
 		w.line("// arrange %d: %s", i+1, a.Kind())
@@ -216,15 +214,6 @@ func (w *specWriter) arrangeLiteral(a methodcheck.ArrangeCall) (string, error) {
 		return "", fmt.Errorf("advanceClock (%s) is refused for a web scenario (E17)", v.Duration)
 	case methodcheck.FailNext:
 		return "{ kind: 'failNext', component: " + tsStr(v.Component) + ", operation: " + tsStr(v.Operation) + ", errorCode: " + tsStr(v.ErrorCode) + " }", nil
-	case methodcheck.SeedResource:
-		if _, err := v.Seed(); err != nil {
-			return "", fmt.Errorf("seedResource %q fixture is refused: %w", v.Resource, err)
-		}
-		var fixture bytes.Buffer
-		if err := json.Compact(&fixture, v.Fixture); err != nil {
-			return "", fmt.Errorf("seedResource %q fixture is not JSON: %w", v.Resource, err)
-		}
-		return "{ kind: 'seedResource', resource: " + tsStr(v.Resource) + ", fixture: " + fixture.String() + " }", nil
 	}
 	panic("unreachable: sealed ArrangeCall")
 }

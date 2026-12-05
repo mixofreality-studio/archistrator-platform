@@ -421,8 +421,8 @@ func (g *goEmit) emitScenario(plan componentPlan, bs boundScenario) {
 		fmt.Fprintf(&g.body, "\t\tt.Skip(%q)\n", bs.Binding.Skip.Reason+" (until "+bs.Binding.Skip.Until+")")
 	default:
 		g.imports[g.cfg.ModulePath+"/"+scenarioComposeDir] = true
-		fmt.Fprintf(&g.body, "\t\tvar subject %s = %s\n", g.subjectType(plan), g.ownTarget(plan).construct())
-		fmt.Fprintf(&g.body, "\t\tsubject = %s(subject) // the null-subject run (AIARCH_NULL_OPS) swaps the subject here\n", nullSubjectFunc(plan))
+		fmt.Fprintf(&g.body, "\t\tvar %s %s = %s // setup (arrange) runs on this real subject, never on the null\n", realSubjectVar(plan), g.subjectType(plan), g.ownTarget(plan).construct())
+		fmt.Fprintf(&g.body, "\t\tvar subject %s = %s(%s) // the null-subject run (AIARCH_NULL_OPS) swaps the stimulus subject here\n", g.subjectType(plan), nullSubjectFunc(plan), realSubjectVar(plan))
 		if len(bs.Steps) == 0 {
 			g.body.WriteString("\t\t_ = subject // the binding carries no steps\n")
 		}

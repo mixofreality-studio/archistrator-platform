@@ -50,6 +50,9 @@ func writeWebManagersBundle(b *strings.Builder, r *resolved) {
 	}
 	b.WriteString("\t}\n")
 	b.WriteString("\twebManagers = hooks.WrapManagers(webManagers)\n")
+	// The real components of the arrange route (arrange.gen.go): taken before the test instruments
+	// below, so a setup contract call never meets a fault or a null operation.
+	b.WriteString("\tarrangeManagers := webManagers\n")
 	// Plan 3 Task 3.5: a web scenario run points the server at the scenario host's arrange server,
 	// whose registered faults the Managers take. Innermost of the test instruments, so the null
 	// wrapper below stays outermost. Local profile only: the Config rule refuses the address elsewhere.
@@ -69,6 +72,12 @@ func writeServer(b *strings.Builder, r *resolved) {
 	b.WriteString("\tgenServer := web.NewServer(dev, validator,\n")
 	for _, mc := range r.webMgrs {
 		b.WriteString("\t\t&" + mc.webAlias + ".Handler{Manager: webManagers." + mc.iface + ", Security: sec},\n")
+	}
+	b.WriteString("\t)\n")
+	// The same generated routes over the real components, for the arrange route.
+	b.WriteString("\tarrangeServer := web.NewServer(dev, validator,\n")
+	for _, mc := range r.webMgrs {
+		b.WriteString("\t\t&" + mc.webAlias + ".Handler{Manager: arrangeManagers." + mc.iface + ", Security: sec},\n")
 	}
 	b.WriteString("\t)\n")
 	writeRootMounts(b, r)

@@ -258,6 +258,7 @@ func RunGenerated(cfg *Config, hooks Hooks, logger *slog.Logger) error {
 		OrderManager:       orderManager,
 	}
 	webManagers = hooks.WrapManagers(webManagers)
+	arrangeManagers := webManagers
 	scenariohostURL, err := cfg.LocalScenariohostURL(hooks.ResolveProfile(cfg))
 	if err != nil {
 		return err
@@ -275,9 +276,14 @@ func RunGenerated(cfg *Config, hooks Hooks, logger *slog.Logger) error {
 		&fulfillmentweb.Handler{Manager: webManagers.FulfillmentManager, Security: sec},
 		&orderweb.Handler{Manager: webManagers.OrderManager, Security: sec},
 	)
+	arrangeServer := web.NewServer(dev, validator,
+		&fulfillmentweb.Handler{Manager: arrangeManagers.FulfillmentManager, Security: sec},
+		&orderweb.Handler{Manager: arrangeManagers.OrderManager, Security: sec},
+	)
 	root := http.NewServeMux()
 	root.Handle("/", genServer)
 	if scenariohostURL != "" {
+		root.Handle("/__scenariohost/contractCall/", http.StripPrefix("/__scenariohost/contractCall", arrangeServer))
 		root.Handle("/__scenariohost/", arrangeForwarder(scenariohostURL))
 	}
 	hooks.ExtraMounts(root, cfg, dev, validator, sec, webManagers)

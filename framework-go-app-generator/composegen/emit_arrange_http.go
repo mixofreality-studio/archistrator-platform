@@ -6,10 +6,12 @@ import (
 
 // ArrangeFile is the generated arrange forwarder of a container that serves web-exposed Managers,
 // beside main.gen.go. A web scenario run (go tool webscenarios, Plan 3 Task 3.5) serves the arrange
-// endpoint - advanceClock, failNext, seedResource - on its own address; the browser test reaches it
-// through the composed server's origin, which forwards /__scenariohost/<kind> there. The mount exists
-// only when the generated Config yields a scenario host address, which it does under the local
-// profile alone (configgen's LocalScenariohostURL).
+// endpoint - advanceClock, failNext - on its own address; the browser test reaches it through the
+// composed server's origin, which forwards /__scenariohost/<kind> there. A setup contract call is not
+// forwarded: the composed server serves the generated routes over the real components under
+// /__scenariohost/contractCall, outside the null-operation middleware. The mount exists only when the
+// generated Config yields a scenario host address, which it does under the local profile alone
+// (configgen's LocalScenariohostURL).
 const ArrangeFile = "arrange.gen.go"
 
 // emitArrangeHTTP renders ArrangeFile.
@@ -32,8 +34,7 @@ import (
 	"time"
 )
 
-// arrangeTimeout bounds one forwarded arrange call (a seedResource may run SQL, nothing here waits
-// longer than a test would).
+// arrangeTimeout bounds one forwarded arrange call (nothing here waits longer than a test would).
 const arrangeTimeout = 30 * time.Second
 
 // arrangeForwarder serves POST /__scenariohost/<kind> by forwarding it, as POST /<kind>, to the

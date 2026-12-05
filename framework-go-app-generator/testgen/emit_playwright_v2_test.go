@@ -140,7 +140,8 @@ func TestPlaywright_LayerA_ImmediateUnderLatency(t *testing.T) {
 	// the arrange kinds the scenario host performs reach its endpoint (the local profile serves
 	// /__scenariohost, forwarding to the host a web scenario run serves), and nothing skips a scenario
 	// for want of it
-	requireContains(t, "runtime.gen.ts", rt, "'/__scenariohost/'", "case 'advanceClock':", "case 'failNext':", "case 'seedResource':")
+	requireContains(t, "runtime.gen.ts", rt, "'/__scenariohost/'", "case 'advanceClock':", "case 'failNext':", "arrangeContractPath")
+	requireAbsent(t, "runtime.gen.ts", rt, "seed")
 	requireAbsent(t, "runtime.gen.ts", rt, "skipUntilScenarioHost", "test.skip")
 }
 
@@ -263,7 +264,6 @@ func TestPlaywright_ArrangeOverRESTAndProbes(t *testing.T) {
 			"expect": returnsExp(`{"id":"o-1"}`),
 		}},
 		map[string]any{"kind": "failNext", "model": map[string]any{"component": "billingManager", "operation": "GetInvoice", "errorCode": "NotFound"}},
-		map[string]any{"kind": "seedResource", "model": map[string]any{"resource": "ordersDB", "fixture": map[string]any{"kind": "postgres", "model": map[string]any{"sql": "insert into t values (1)"}}}},
 	}
 	shopStepOf(doc)["probes"] = []any{map[string]any{
 		"for": "inv-req", "component": "billingManager", "operation": "GetInvoice",
@@ -278,13 +278,12 @@ func TestPlaywright_ArrangeOverRESTAndProbes(t *testing.T) {
 		"inv-o-1",
 		// the host's kinds are performed through the local profile's /__scenariohost endpoint
 		"await arrange(testInfo, { kind: 'failNext', component: 'billingManager', operation: 'GetInvoice', errorCode: 'NotFound' });",
-		"await arrange(testInfo, { kind: 'seedResource', resource: 'ordersDB', fixture: {\"kind\":\"postgres\",\"model\":{\"sql\":\"insert into t values (1)\"}} });",
 	)
 	requireAbsent(t, "spec", spec, "test.skip(true", "skipped until")
 	// arrange precedes the first action, probes follow it, and the arrange calls keep the plan's order
-	c, f, sd := strings.Index(spec, "kind: 'contractCall'"), strings.Index(spec, "kind: 'failNext'"), strings.Index(spec, "kind: 'seedResource'")
-	if n, p := strings.Index(spec, "page.goto("), strings.Index(spec, "await probe("); c < 0 || c >= f || f >= sd || sd >= n || n >= p {
-		t.Errorf("order wrong (contractCall %d, failNext %d, seedResource %d, goto %d, probe %d):\n%s", c, f, sd, n, p, spec)
+	c, f := strings.Index(spec, "kind: 'contractCall'"), strings.Index(spec, "kind: 'failNext'")
+	if n, p := strings.Index(spec, "page.goto("), strings.Index(spec, "await probe("); c < 0 || c >= f || f >= n || n >= p {
+		t.Errorf("order wrong (contractCall %d, failNext %d, goto %d, probe %d):\n%s", c, f, n, p, spec)
 	}
 }
 
@@ -391,15 +390,6 @@ func TestPlaywright_RuntimeIsTheEmbeddedSource(t *testing.T) {
 	out := generate(t)
 	if got := string(out.Generated[shopRuntime]); got != genHeader+"\n"+tsRuntimeSource {
 		t.Errorf("runtime.gen.ts must be the embedded tsruntime/runtime.ts under the generated header:\n%s", got)
-	}
-}
-
-// A seedResource fixture the scenario host would refuse at setup fails generation instead.
-func TestPlaywright_RefusedSeedFixtureFailsGeneration(t *testing.T) {
-	doc := shopDoc(t)
-	shopBinding(doc)["arrange"] = []any{map[string]any{"kind": "seedResource", "model": map[string]any{"resource": "ordersDB", "fixture": map[string]any{"rows": 2}}}}
-	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "seedResource") {
-		t.Fatalf("a fixture that is not a resource seed must fail generation: %v", err)
 	}
 }
 

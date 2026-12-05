@@ -49,7 +49,7 @@ func TestGo_NoHooksFileEmitted(t *testing.T) {
 	src := string(out.Generated[billingGen])
 	for _, want := range []string{
 		// the subject and the replay registration come from the generated scenariocompose package
-		"var subject billing.BillingManager = scenariocompose.NewBillingManager(t, h)",
+		"var realBillingManager billing.BillingManager = scenariocompose.NewBillingManager(t, h)",
 		"\"example.com/app/server/internal/scenariocompose\"",
 	} {
 		if !strings.Contains(src, want) {
@@ -182,7 +182,6 @@ func arrangeAllKinds(doc map[string]any) {
 			"expect": returnsExp(`{"id":"o-2"}`)}},
 		map[string]any{"kind": "advanceClock", "model": map[string]any{"duration": "1h"}},
 		map[string]any{"kind": "failNext", "model": map[string]any{"component": "orderManager", "operation": "PlaceOrder", "errorCode": "Down"}},
-		map[string]any{"kind": "seedResource", "model": map[string]any{"resource": "orderDB", "fixture": map[string]any{"kind": "postgres", "model": map[string]any{"sql": "insert into t values (1)"}}}},
 	}
 }
 
@@ -204,27 +203,26 @@ func TestGo_ArrangeExhaustive(t *testing.T) {
 		"expect(t, \"process-order-P2 arrange 1\", 0, aout, aerr,",
 		"h.AdvanceClock(t, time.Duration(3600000000000))",
 		"h.FailNext(t, \"orderManager\", \"PlaceOrder\", \"Down\")",
-		"h.SeedResource(t, \"orderDB\", json.RawMessage(`{\"kind\":\"postgres\",\"model\":{\"sql\":\"insert into t values (1)\"}}`))",
 		"\"time\"",
 	}
 	last := -1
-	for _, w := range want[:5] {
+	for _, w := range want[:4] {
 		i := strings.Index(src, w)
 		if i < 0 {
 			t.Fatalf("missing %q in\n%s", w, src)
 		}
-		if w == want[0] || w == want[2] || w == want[3] || w == want[4] {
+		if w == want[0] || w == want[2] || w == want[3] {
 			if i < last {
 				t.Errorf("arrange lines must keep the plan's order; %q came early", w)
 			}
 			last = i
 		}
 	}
-	if !strings.Contains(src, want[5]) {
+	if !strings.Contains(src, want[4]) {
 		t.Errorf("an advanceClock needs the time import:\n%s", src)
 	}
 	// arrange runs before the first step
-	if strings.Index(src, "h.SeedResource") > strings.Index(src, "// step 1: RecordPayment") {
+	if strings.Index(src, "h.FailNext") > strings.Index(src, "// step 1: RecordPayment") {
 		t.Errorf("arrange must precede step 1:\n%s", src)
 	}
 }
@@ -259,7 +257,7 @@ func TestGo_ArrangeSwitchIsExhaustiveWithoutDefault(t *testing.T) {
 	if hasDefault {
 		t.Error("the arrange switch has a default arm")
 	}
-	for _, kind := range []string{"ContractCall", "AdvanceClock", "FailNext", "SeedResource"} {
+	for _, kind := range []string{"ContractCall", "AdvanceClock", "FailNext"} {
 		found := false
 		for _, c := range cases {
 			found = found || c == kind
@@ -540,16 +538,6 @@ func TestGo_TypeChecksAgainstTheRealHost(t *testing.T) {
 	}, moduleOpts{realHost: true})
 	if msg, err := goIn(root, nil, "vet", "./..."); err != nil {
 		t.Fatalf("the generated files do not type-check against the real host: %v\n%s", err, msg)
-	}
-}
-
-// A seedResource fixture the scenario host would refuse at setup fails generation instead.
-func TestGo_RefusedSeedFixtureFailsGeneration(t *testing.T) {
-	doc := fixtureDoc(t)
-	b := planBinding(t, doc, "billingManager", "process-order-P2")
-	b["arrange"] = []any{map[string]any{"kind": "seedResource", "model": map[string]any{"resource": "orderDB", "fixture": map[string]any{"rows": 2}}}}
-	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "seedResource") {
-		t.Fatalf("a fixture that is not a resource seed must fail generation: %v", err)
 	}
 }
 

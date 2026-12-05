@@ -26,7 +26,10 @@ import (
 // The switch is the package's TestMain, generated into null.gen_test.go beside the scenarios file: it
 // reads AIARCH_NULL_OPS (a comma list of "<Iface>.<Op>") and the scenarios construct their subject
 // through nullSubject<Iface>, which is the real subject when the variable is unset. Only the named
-// operations are nulled, and only on the scenario's own subject: a probe of another component reads
+// operations are nulled, and only on the scenario's own subject, and only for its steps: setup runs on the
+// real constructor (real<Iface>, the value nullSubject<Iface> wraps), never on the null, so a null
+// stimulus cannot also null the state a scenario sets up through real contract calls. A probe of
+// another component reads through that component's real constructor: a probe of another component reads
 // through that component's real constructor, so a null stimulus leaves the world as it was and the
 // probe expectations must then fail.
 

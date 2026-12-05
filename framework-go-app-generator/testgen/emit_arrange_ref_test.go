@@ -79,7 +79,7 @@ func TestGo_ArrangeRefCompiles(t *testing.T) {
 
 // An arrangeRef the gate should have refused is a generation error, never a silently zero argument.
 func TestGo_UnresolvableArrangeRefFailsGeneration(t *testing.T) {
-	seed := map[string]any{"kind": "seedResource", "model": map[string]any{"resource": "orderDB", "fixture": map[string]any{"kind": "postgres", "model": map[string]any{"sql": "select 1"}}}}
+	clock := map[string]any{"kind": "advanceClock", "model": map[string]any{"duration": "1h"}}
 	void := map[string]any{"kind": "contractCall", "model": map[string]any{
 		"component": "orderManager", "operation": "Forget", "as": "customer", "inputs": []any{},
 		"expect": succeedsExp()}}
@@ -89,7 +89,7 @@ func TestGo_UnresolvableArrangeRefFailsGeneration(t *testing.T) {
 		want    string
 	}{
 		"past the end":     {[]any{getOrderCall(lit("o-2"))}, 1, "arrange 1"},
-		"not a call":       {[]any{seed}, 0, "seedResource"},
+		"not a call":       {[]any{clock}, 0, "advanceClock"},
 		"result-less":      {[]any{void}, 0, "no result"},
 		"arrange reads on": {[]any{getOrderCall(arrangeRefValue(0, "id"))}, 0, "does not run before"},
 	} {

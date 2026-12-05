@@ -1,8 +1,6 @@
 package testgen
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -12,7 +10,7 @@ import (
 )
 
 // emitArrange emits the binding's typed setup, in the plan's order, ahead of its first step. Every
-// ArrangeCall variant is one of four things a scenario host already does; none is code an agent wrote.
+// ArrangeCall variant is one of three things a scenario host already does; none is code an agent wrote.
 //
 // The switch is exhaustive over the sealed ArrangeCall and has no default, so gochecksumtype fails the
 // build of a fifth kind nobody emits.
@@ -41,8 +39,6 @@ func (g *goEmit) emitArrange(plan componentPlan, bs boundScenario) {
 			g.arrangeAdvanceClock(label, v)
 		case methodcheck.FailNext:
 			fmt.Fprintf(&g.body, "\t\th.FailNext(t, %q, %q, %q)\n", v.Component, v.Operation, v.ErrorCode)
-		case methodcheck.SeedResource:
-			g.arrangeSeedResource(label, v)
 		}
 	}
 }
@@ -119,14 +115,21 @@ func (g *goEmit) arrangeRefProblem(plan componentPlan, arrange []methodcheck.Arr
 	return ""
 }
 
-// arrangeTarget is the component an arrange call is made on and the expression calling it: the
-// subject when it is the plan's own, the generated compose package's constructor otherwise.
+// realSubjectVar is the variable holding plan's REAL subject. The scenario's `subject` is that value
+// run through nullSubject<Iface>, so a null-subject run replaces the stimulus operations; setup is a
+// real contract call and must never meet the null, so an arrange call on the plan's own component is
+// made on this variable and never on `subject`.
+func realSubjectVar(plan componentPlan) string { return "real" + ifaceName(plan) }
+
+// arrangeTarget is the component an arrange call is made on and the expression calling it: the plan's
+// real subject (realSubjectVar) when it is the plan's own, the generated compose package's
+// constructor otherwise. Both are real constructors; neither is the null wrapper.
 func (g *goEmit) arrangeTarget(plan componentPlan, component string) (target, string, error) {
 	if sameComponent(plan, component) {
 		if g.tools {
 			return target{}, "", errors.New("a machine client's arrange calls the components below it, not its own tools")
 		}
-		return g.ownTarget(plan), "subject", nil
+		return g.ownTarget(plan), realSubjectVar(plan), nil
 	}
 	tgt, err := g.targetFor(component)
 	if err != nil {
@@ -189,20 +192,4 @@ func (g *goEmit) arrangeAdvanceClock(label string, v methodcheck.AdvanceClock) {
 	}
 	g.usesTime = true
 	fmt.Fprintf(&g.body, "\t\th.AdvanceClock(t, time.Duration(%d)) // %s\n", int64(d), v.Duration)
-}
-
-// arrangeSeedResource loads the fixture into the resource the host boots. The fixture must decode
-// as a methodcheck.ResourceSeed, the same decode the host does at run time; one it refuses fails
-// generation rather than a scenario at setup.
-func (g *goEmit) arrangeSeedResource(label string, v methodcheck.SeedResource) {
-	if _, err := v.Seed(); err != nil {
-		g.fail(fmt.Errorf("testgen: %s: seedResource %q fixture is refused: %w", label, v.Resource, err))
-		return
-	}
-	var compact bytes.Buffer
-	if err := json.Compact(&compact, v.Fixture); err != nil {
-		g.fail(fmt.Errorf("testgen: %s: seedResource %q fixture is not JSON: %w", label, v.Resource, err))
-		return
-	}
-	fmt.Fprintf(&g.body, "\t\th.SeedResource(t, %q, json.RawMessage(%s))\n", v.Resource, rawString(compact.String()))
 }
