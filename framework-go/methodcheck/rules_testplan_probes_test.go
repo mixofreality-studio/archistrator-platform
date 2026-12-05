@@ -77,7 +77,7 @@ func TestTP_ProbePolling_Errors(t *testing.T) {
 	wantRules(t, runTP(t, p), ruleTPProbePolling, 0)
 	// a name that merely contains the verb is not a long poll
 	for _, name := range []string{"GetAwaitedInvoice", "Subscriptions", "Waiter", "Awaiting"} {
-		if pollingOperation(name) {
+		if PollingOperation(name) {
 			t.Errorf("%s is not a long-poll verb", name)
 		}
 	}

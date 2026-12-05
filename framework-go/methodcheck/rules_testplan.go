@@ -325,7 +325,7 @@ func probeable(op ContractOperation) bool { return probeableOp(op.ReadOnly, op.N
 
 // probeableOp is probeable for an operation known only by whether it reads and by its name, as a
 // dynamic-view call draws it: it reads, and it is no long poll.
-func probeableOp(readOnly bool, name string) bool { return readOnly && !pollingOperation(name) }
+func probeableOp(readOnly bool, name string) bool { return readOnly && !PollingOperation(name) }
 
 // opReachedFindings is TP-OP-REACHED (Error): every operation of every contract is
 // the input of at least one derived scenario, i.e. some use case's dynamic view calls

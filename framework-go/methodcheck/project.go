@@ -759,6 +759,10 @@ type ContractOperation struct {
 	// ReadOnly marks an operation that observes without changing state: only a
 	// read-only operation may serve as a probe.
 	ReadOnly bool `json:"readOnly"`
+	// Blocking marks a read-only operation that waits for something to happen (a long poll). A
+	// contracted operation is blocking only if its contract says so; the name list behind
+	// PollingOperation classifies drawn, uncontracted operations only.
+	Blocking bool `json:"blocking"`
 }
 
 // ContractParam is one operation parameter. Schema is a JSON Schema node (raw) —
@@ -1046,6 +1050,9 @@ func (p Project) coreUseCases() (CoreUseCases, bool, error) {
 	var m CoreUseCases
 	return m, true, decodeModel(s.Model, &m, "CoreUseCases")
 }
+
+// System is the committed System model: ok=false when the slot is not committed.
+func (p Project) System() (System, bool, error) { return p.system() }
 
 func (p Project) system() (System, bool, error) {
 	s, ok := p.slotByKind(kindSystem)

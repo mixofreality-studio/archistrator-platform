@@ -155,9 +155,9 @@ func sameJSON(a, b json.RawMessage) bool {
 // word waits for something to happen.
 var pollingVerbs = []string{"Subscribe", "Await", "Wait"}
 
-// pollingOperation reports an operation name whose leading word is a long-poll verb: the verb itself,
+// PollingOperation reports an operation name whose leading word is a long-poll verb: the verb itself,
 // or the verb followed by a capitalised word (SubscribeInvoice, WaitForInvoice).
-func pollingOperation(name string) bool {
+func PollingOperation(name string) bool {
 	for _, v := range pollingVerbs {
 		rest, ok := strings.CutPrefix(name, v)
 		if !ok {
@@ -172,7 +172,7 @@ func pollingOperation(name string) bool {
 
 // pollingFindings is TP-PROBE-POLLING for one probe's operation.
 func pollingFindings(op ContractOperation, section string, l *Location) []Finding {
-	if !pollingOperation(op.Name) {
+	if !PollingOperation(op.Name) {
 		return nil
 	}
 	return []Finding{tpFinding(ruleTPProbePolling, l,
