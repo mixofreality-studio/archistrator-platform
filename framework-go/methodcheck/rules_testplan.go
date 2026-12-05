@@ -250,24 +250,23 @@ func (sc tpScope) stepFindings(stim scenario.Stimulus, st StepBinding) []Finding
 	out = append(out, sc.uiDialectFindings(st, cop, section)...)
 	out = append(out, expectRequiredFindings(st, section, sc.l)...)
 	out = append(out, sc.refFindings(st.Inputs, st.Seq, -1, section)...)
-	proved, pf := sc.probeFindings(section, st.Seq, st.Probes)
+	placed, pf := sc.probeFindings(section, st.Seq, st.Probes)
 	out = append(out, pf...)
 	if !sc.acceptance {
 		out = append(out, sc.falsifiableFindings(st, cop, section)...)
 	}
 	out = append(out, sc.actorObservedFindings(stim, st, cop, section)...)
-	return append(out, sc.stateFindings(section, stim, st, cop, proved)...)
+	return append(out, sc.stateFindings(section, cop, placed)...)
 }
 
 // probeFindings is TP-PROBE: every probe names a designed READ-ONLY operation, supplies its
-// params, and is For a node on the scenario's path; the result is the set of scenario nodes
-// the probes claim to prove. A probe that could change state would make the observation
-// part of the experiment. An empty probe result is TP-EXPECT-REQUIRED's. A probe may call
-// exactly what is probeable: TP-PROBE refuses an operation that is not read-only, and
-// TP-PROBE-POLLING (pollingFindings) the read-only long poll, so one defect is one finding.
-func (sc tpScope) probeFindings(section string, seq int, probes []Probe) (map[string]bool, []Finding) {
-	proved := map[string]bool{}
-	var out []Finding
+// params, and is For a node on the scenario's path; placed counts the probes that name a designed
+// operation and are For a node on the path, the ones that can observe this path at all. A probe
+// that could change state would make the observation part of the experiment. An empty probe
+// result is TP-EXPECT-REQUIRED's. A probe may call exactly what is probeable: TP-PROBE refuses an
+// operation that is not read-only, and TP-PROBE-POLLING (pollingFindings) the read-only long poll,
+// so one defect is one finding.
+func (sc tpScope) probeFindings(section string, seq int, probes []Probe) (placed int, out []Finding) {
 	for i, pr := range probes {
 		pc, pop := findContract(sc.p, pr.Component)
 		cpop, ok := pop(pr.Operation)
@@ -279,7 +278,9 @@ func (sc tpScope) probeFindings(section string, seq int, probes []Probe) (map[st
 		if !observes(cpop) {
 			out = append(out, tpFinding(ruleTPProbe, sc.l, "%s: the operation is not read-only; a probe observes without changing state, so mark %s readOnly in its contract or probe through a read", psec, pr.Operation))
 		}
-		if !slices.Contains(sc.scn.Path, pr.For) {
+		if slices.Contains(sc.scn.Path, pr.For) {
+			placed++
+		} else {
 			out = append(out, tpFinding(ruleTPProbe, sc.l, "%s: probe is For %q, which is not a node on the path of %s", psec, pr.For, sc.scenario))
 		}
 		out = append(out, argFindings(pr.Inputs, cpop, pc, ruleTPProbe, ruleTPProbe, psec, sc.l)...)
@@ -287,49 +288,27 @@ func (sc tpScope) probeFindings(section string, seq int, probes []Probe) (map[st
 		out = append(out, expectFindings(pr.Expect, cpop, pc, ruleTPProbe, psec, sc.l)...)
 		out = append(out, expectZeroFindings(pr.Expect, cpop, pc, psec, sc.l)...)
 		out = append(out, pollingFindings(cpop, psec, sc.l)...)
-		if pr.For != "" {
-			proved[pr.For] = true
-		}
 	}
-	return proved, out
+	return placed, out
 }
 
-// stateFindings is TP-STATE: every expected state and every expected output on the
-// stimulus has a probe For its node. There is no unobservable escape (binding
-// model v2): an output no probe can observe is a design defect.
-//
-// A step on a read-only operation that asserts a result or an error is its own observation
-// (readOnlyObserves; a pure Engine's every operation, a ResourceAccess read): the probe that could
-// discharge its outputs would re-read the same operation (TP-PROBE-SELF) and could never differ
-// across a read (TP-FALSIFIABLE), so the step's expectation stands for them. Its falsifiability is
-// the null-subject run's.
-func (sc tpScope) stateFindings(section string, stim scenario.Stimulus, st StepBinding, op ContractOperation, proved map[string]bool) []Finding {
-	if readOnlyObserves(op, st) {
+// stateFindings is TP-STATE (interim predicate until S6, SPEC §14 S3): a step whose operation
+// writes (its contract does not mark it readOnly) carries at least one probe, so the test
+// observes the write's effect through a read. placed counts the step's probes that name a
+// designed operation For a node on the path (probeFindings); a probe TP-PROBE cannot place
+// observes nothing. There is no unobservable escape: a write no probe can observe is a design
+// defect (TP-OP-OBSERVABLE). A step on a read-only operation is its own observation and owes no
+// probe.
+func (sc tpScope) stateFindings(section string, op ContractOperation, placed int) []Finding {
+	if observes(op) || placed > 0 {
 		return nil
 	}
-	var out []Finding
-	for _, es := range stim.ExpectedStates {
-		if !proved[es.Node] {
-			out = append(out, tpFinding(ruleTPState, sc.l, "%s: expected state %s %s (node %s) has no probe", section, es.Object, es.InState, es.Node))
-		}
-	}
-	for _, eo := range stim.ExpectedOutputs {
-		if !proved[eo.Node] {
-			out = append(out, tpFinding(ruleTPState, sc.l, "%s: expected output %q (node %s) has no probe", section, eo.Label, eo.Node))
-		}
-	}
-	return out
-}
-
-// readOnlyObserves reports a step on a read-only operation whose expectation asserts a result or an
-// error: the step is its own observation, and that expectation discharges the outputs and states the
-// plan observes (TP-STATE; TP-ACTOR-OBSERVED for a machine client).
-func readOnlyObserves(op ContractOperation, st StepBinding) bool {
-	return observes(op) && probeAsserts(Probe{Expect: st.Expect})
+	return []Finding{tpFinding(ruleTPState, sc.l,
+		"%s: %s is not readOnly, so the step changes state, but it carries no probe: observe the effect with a probe through a readOnly operation", section, op.Name)}
 }
 
 // observes reports an operation that changes nothing: it is readOnly. A step on it is its own
-// observation (readOnlyObserves), it is owed no effect (unobservedOps), and TP-PROBE refuses a probe
+// observation and owes no probe (TP-STATE), it is owed no effect (unobservedOps), and TP-PROBE refuses a probe
 // on any other. A write that returns a result (a receipt) does not observe. Whether a PROBE can call
 // it to observe a write is the narrower question probeable answers.
 func observes(op ContractOperation) bool { return op.ReadOnly }
@@ -394,7 +373,7 @@ func contractKeyOf(p Project, c Component) (string, bool) {
 // opObservableFindings is TP-OP-OBSERVABLE (Error), the design-time twin of TP-STATE, for
 // every contracted component. For a non-ResourceAccess component the only observers are its own
 // contract's ops (ownContractObservableFindings). For a ResourceAccess, a scenario projected
-// onto the RA whose stimulus resolves to a non-readOnly op yet expects states or outputs can be proved only by reading the
+// onto the RA whose stimulus resolves to a non-readOnly op can be proved only by reading the
 // Resource back through some probeable op (readOnly, no long poll): of this contract or
 // of any other ResourceAccess over the same Resource. With no such reader, and every such
 // other ResourceAccess contracted (else no prediction), no plan can prove the outputs.
@@ -431,7 +410,7 @@ func contractObservableFindings(p Project, sys System, all []scenario.Scenario, 
 	unproved := unobservedOps(sc, scenario.ForComponentAs(all, key, false))
 	for _, name := range slices.Sorted(maps.Keys(unproved)) {
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
-			"%s.%s is not readOnly and no non-blocking readOnly op of this contract or of another ResourceAccess over %s can probe the outputs scenario(s) %s expect (TP-STATE, TP-PROBE); a returned result or receipt does not count, and neither does a long poll (subscribe/await/wait...), which a probe may not call (TP-PROBE-POLLING): add a non-blocking readOnly read (getX, readX, listX) over that Resource that a dynamic view calls (TP-OP-REACHED), else amend the architecture so the Resource is read (SYS-RESOURCE-UNREAD)",
+			"%s.%s is not readOnly and no non-blocking readOnly op of this contract or of another ResourceAccess over %s can probe the effect scenario(s) %s drive (TP-STATE, TP-PROBE); a returned result or receipt does not count, and neither does a long poll (subscribe/await/wait...), which a probe may not call (TP-PROBE-POLLING): add a non-blocking readOnly read (getX, readX, listX) over that Resource that a dynamic view calls (TP-OP-REACHED), else amend the architecture so the Resource is read (SYS-RESOURCE-UNREAD)",
 			key, name, strings.Join(resources, ", "), strings.Join(unproved[name], ", ")))
 	}
 	return out
@@ -450,7 +429,7 @@ func ownContractObservableFindings(p Project, sys System, x Component, sc Servic
 	var out []Finding
 	for _, name := range slices.Sorted(maps.Keys(unproved)) {
 		out = append(out, tpFinding(ruleTPOpObservable, loc(0, "serviceContracts."+key),
-			"%s.%s is not readOnly and no non-blocking readOnly op of the %s contract or of a downstream contracted component can probe the outputs scenario(s) %s expect (TP-STATE, TP-PROBE); a returned result or receipt does not count, and neither does a long poll (subscribe/await/wait...), which a probe may not call (TP-PROBE-POLLING): add a NON-BLOCKING readOnly op (getX, readX, listX; for a bus a delivered or sequence read such as getSequence or readDelivered) to this contract or read through a downstream component, and call it from a dynamic view (TP-OP-REACHED)",
+			"%s.%s is not readOnly and no non-blocking readOnly op of the %s contract or of a downstream contracted component can probe the effect scenario(s) %s drive (TP-STATE, TP-PROBE); a returned result or receipt does not count, and neither does a long poll (subscribe/await/wait...), which a probe may not call (TP-PROBE-POLLING): add a NON-BLOCKING readOnly op (getX, readX, listX; for a bus a delivered or sequence read such as getSequence or readDelivered) to this contract or read through a downstream component, and call it from a dynamic view (TP-OP-REACHED)",
 			key, name, key, strings.Join(unproved[name], ", ")))
 	}
 	return out
@@ -504,7 +483,7 @@ func reachableFrom(sys System, id string) []string {
 }
 
 // unobservedOps maps each non-readOnly op of sc, result or not, that a projected scenario's stimulus
-// drives with expected states or outputs to the ids of those scenarios.
+// drives to the ids of those scenarios.
 func unobservedOps(sc ServiceContract, projected []scenario.Scenario) map[string][]string {
 	return owedOps(projected, func(name string) (string, bool) {
 		op, found := findOp(sc, name)
@@ -514,15 +493,13 @@ func unobservedOps(sc ServiceContract, projected []scenario.Scenario) map[string
 
 // owedOps is the one walk of TP-OP-OBSERVABLE and SYS-LEAF-UNOBSERVED: it maps each op that
 // owed accepts (it returns the op's name and whether it is not readOnly) and that a projected
-// scenario's stimulus drives with expected states or outputs to the ids of those scenarios.
-// The rules differ only in how they classify an op.
+// scenario's stimulus drives to the ids of those scenarios. It is the design-time twin of the
+// interim TP-STATE: every step on a write carries a probe, so every write a scenario drives is
+// owed an observer. The rules differ only in how they classify an op.
 func owedOps(projected []scenario.Scenario, owed func(op string) (string, bool)) map[string][]string {
 	out := map[string][]string{}
 	for _, s := range projected {
 		for _, st := range s.Stimuli {
-			if len(st.ExpectedStates)+len(st.ExpectedOutputs) == 0 {
-				continue
-			}
 			name, ok := owed(st.Input.Op)
 			if ok && !slices.Contains(out[name], s.ID) {
 				out[name] = append(out[name], s.ID)

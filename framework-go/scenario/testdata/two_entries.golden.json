@@ -9,11 +9,6 @@
       "end"
     ],
     "guards": [],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -25,14 +20,7 @@
           "op": "",
           "call": ""
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -53,11 +41,6 @@
         "guard": ""
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -69,14 +52,7 @@
           "op": "",
           "call": ""
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   }

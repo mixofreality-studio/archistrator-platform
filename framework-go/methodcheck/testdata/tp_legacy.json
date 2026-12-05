@@ -559,31 +559,6 @@
                 ],
                 "probes": [
                   {
-                    "for": "inv-req",
-                    "component": "billingManager",
-                    "operation": "GetInvoice",
-                    "inputs": [
-                      {
-                        "name": "invoiceId",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "inv-o-2"
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "kind": "returns",
-                      "model": {
-                        "value": {
-                          "id": "inv-o-2",
-                          "state": "requested"
-                        }
-                      }
-                    }
-                  },
-                  {
                     "for": "send-invoice",
                     "component": "billingManager",
                     "operation": "GetInvoice",
@@ -685,7 +660,7 @@
                 ],
                 "probes": [
                   {
-                    "for": "pay-paid",
+                    "for": "pay",
                     "component": "billingManager",
                     "operation": "GetInvoice",
                     "inputs": [

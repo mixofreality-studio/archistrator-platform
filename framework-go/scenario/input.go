@@ -25,13 +25,11 @@ type Diagram struct {
 // Node is one activity-diagram node.
 type Node struct {
 	ID            string
-	Kind          string // wire names: start action decision merge fork join end swimLane note loop switch goto interruptEdge timeEvent acceptEvent sendSignal objectNode
+	Kind          string // wire names: start action decision merge fork join end swimLane note loop switch goto interruptEdge timeEvent acceptEvent sendSignal
 	Label         string
 	RoleName      string
 	LinkedActorID string
 	DecidedBy     string
-	InState       string // objectNode only
-	Anchor        string // note only
 }
 
 // Edge is a control-flow edge; Guard is "" for an unguarded flow.

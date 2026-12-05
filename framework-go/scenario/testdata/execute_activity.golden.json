@@ -6,18 +6,13 @@
     "path": [
       "pump-fires",
       "activity-eligible",
-      "activity-lifecycle-open",
       "next-task",
       "task-kind",
       "dispatch-task",
       "observe-validate",
-      "staged-artifact",
-      "attempt-episode",
       "exit-met",
       "merge-advance",
       "record-exit",
-      "activity-exit-recorded",
-      "earned-value-recomputed",
       "note-binary-exit",
       "end"
     ],
@@ -31,11 +26,6 @@
         "guard": "yes"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -47,14 +37,7 @@
           "op": "ExecuteNextActivity",
           "call": "execute-a-project-activity/pump-fires/0"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 2,
@@ -67,40 +50,7 @@
           "call": "execute-a-project-activity/activity-eligible/0",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -113,40 +63,7 @@
           "call": "execute-a-project-activity/activity-eligible/1",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 4,
@@ -166,42 +83,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          },
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          },
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 5,
@@ -217,14 +99,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 6,
@@ -240,14 +115,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 7,
@@ -263,14 +131,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 8,
@@ -286,14 +147,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 9,
@@ -309,22 +163,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "dispatch-task",
-            "kind": "inferred",
-            "to": "",
-            "label": "Dispatch the task's agentic job; stage its artifact on the activity branch",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 10,
@@ -340,14 +179,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 11,
@@ -363,14 +195,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 12,
@@ -386,14 +211,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 13,
@@ -409,22 +227,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "observe-validate",
-            "kind": "inferred",
-            "to": "",
-            "label": "Read the result back and validate it against the task's exit criterion",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 14,
@@ -440,14 +243,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 15,
@@ -463,14 +259,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 16,
@@ -486,14 +275,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 17,
@@ -509,14 +291,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -527,22 +302,16 @@
     "path": [
       "pump-fires",
       "activity-eligible",
-      "activity-lifecycle-open",
       "next-task",
       "task-kind",
       "dispatch-task",
       "observe-validate",
-      "staged-artifact",
-      "attempt-episode",
       "exit-met",
       "retry-remain",
       "escalate-operator",
-      "operator-note-recorded",
       "operator-intervened",
       "merge-advance",
       "record-exit",
-      "activity-exit-recorded",
-      "earned-value-recomputed",
       "note-binary-exit",
       "end"
     ],
@@ -564,11 +333,6 @@
         "guard": "yes"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -580,14 +344,7 @@
           "op": "ExecuteNextActivity",
           "call": "execute-a-project-activity/pump-fires/0"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 2,
@@ -600,30 +357,7 @@
           "call": "execute-a-project-activity/activity-eligible/0",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -636,30 +370,7 @@
           "call": "execute-a-project-activity/activity-eligible/1",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 4,
@@ -679,30 +390,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          },
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          }
-        ],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 5,
@@ -718,14 +406,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 6,
@@ -741,14 +422,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 7,
@@ -764,14 +438,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 8,
@@ -787,14 +454,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 9,
@@ -810,22 +470,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "dispatch-task",
-            "kind": "inferred",
-            "to": "",
-            "label": "Dispatch the task's agentic job; stage its artifact on the activity branch",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 10,
@@ -841,14 +486,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 11,
@@ -864,14 +502,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 12,
@@ -887,14 +518,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 13,
@@ -910,22 +534,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "observe-validate",
-            "kind": "inferred",
-            "to": "",
-            "label": "Read the result back and validate it against the task's exit criterion",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 14,
@@ -942,14 +551,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 15,
@@ -965,14 +567,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 16,
@@ -985,30 +580,7 @@
           "call": "execute-a-project-activity/escalate-operator/1",
           "actor": "operator"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "operator-note-recorded",
-              "object": "Operator note",
-              "inState": "[recorded on activity]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 17,
@@ -1021,30 +593,7 @@
           "call": "execute-a-project-activity/escalate-operator/2",
           "actor": "operator"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "operator-note-recorded",
-              "object": "Operator note",
-              "inState": "[recorded on activity]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 18,
@@ -1064,32 +613,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "operator-note-recorded",
-            "object": "Operator note",
-            "inState": "[recorded on activity]"
-          },
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 19,
@@ -1106,14 +630,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 20,
@@ -1129,14 +646,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 21,
@@ -1152,14 +662,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 22,
@@ -1175,14 +678,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 23,
@@ -1198,14 +694,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -1216,21 +705,15 @@
     "path": [
       "pump-fires",
       "activity-eligible",
-      "activity-lifecycle-open",
       "next-task",
       "task-kind",
       "propose-reviews",
-      "review-pr-open",
       "requires-human",
       "dispatch-reviewers",
       "verdict",
       "commit-artifact",
-      "artifact-committed",
-      "review-pr-merged",
       "merge-advance",
       "record-exit",
-      "activity-exit-recorded",
-      "earned-value-recomputed",
       "note-binary-exit",
       "end"
     ],
@@ -1248,11 +731,6 @@
         "guard": "approve"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -1264,14 +742,7 @@
           "op": "ExecuteNextActivity",
           "call": "execute-a-project-activity/pump-fires/0"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 2,
@@ -1284,45 +755,7 @@
           "call": "execute-a-project-activity/activity-eligible/0",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "review-pr-open",
-              "object": "Pull request",
-              "inState": "[open: activity branch -> main]"
-            },
-            {
-              "node": "artifact-committed",
-              "object": "Task artifact",
-              "inState": "[committed]"
-            },
-            {
-              "node": "review-pr-merged",
-              "object": "Pull request",
-              "inState": "[approved, merged]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -1335,45 +768,7 @@
           "call": "execute-a-project-activity/activity-eligible/1",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "review-pr-open",
-              "object": "Pull request",
-              "inState": "[open: activity branch -> main]"
-            },
-            {
-              "node": "artifact-committed",
-              "object": "Task artifact",
-              "inState": "[committed]"
-            },
-            {
-              "node": "review-pr-merged",
-              "object": "Pull request",
-              "inState": "[approved, merged]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 4,
@@ -1393,56 +788,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "commit-artifact",
-            "kind": "inferred",
-            "to": "",
-            "label": "Commit the staged artifact; the gate passes; the LifecyclePhase is earned",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          },
-          {
-            "node": "review-pr-open",
-            "object": "Pull request",
-            "inState": "[open: activity branch -> main]"
-          },
-          {
-            "node": "artifact-committed",
-            "object": "Task artifact",
-            "inState": "[committed]"
-          },
-          {
-            "node": "review-pr-merged",
-            "object": "Pull request",
-            "inState": "[approved, merged]"
-          },
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "sendBack reopens the judged task as revision n+1 on the same activity branch; the revision counter is the bound value, the prior staged artifact is not committed.",
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 5,
@@ -1458,14 +804,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 6,
@@ -1481,14 +820,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 7,
@@ -1504,14 +836,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 8,
@@ -1527,14 +852,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 9,
@@ -1551,14 +869,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 10,
@@ -1574,14 +885,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 11,
@@ -1597,14 +901,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 12,
@@ -1620,14 +917,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 13,
@@ -1643,14 +933,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 14,
@@ -1666,14 +949,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 15,
@@ -1689,14 +965,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 16,
@@ -1712,14 +981,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 17,
@@ -1735,14 +997,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 18,
@@ -1758,14 +1013,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -1776,21 +1024,15 @@
     "path": [
       "pump-fires",
       "activity-eligible",
-      "activity-lifecycle-open",
       "next-task",
       "task-kind",
       "propose-reviews",
-      "review-pr-open",
       "requires-human",
       "human-decision",
       "verdict",
       "commit-artifact",
-      "artifact-committed",
-      "review-pr-merged",
       "merge-advance",
       "record-exit",
-      "activity-exit-recorded",
-      "earned-value-recomputed",
       "note-binary-exit",
       "end"
     ],
@@ -1808,11 +1050,6 @@
         "guard": "approve"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -1824,14 +1061,7 @@
           "op": "ExecuteNextActivity",
           "call": "execute-a-project-activity/pump-fires/0"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 2,
@@ -1844,25 +1074,7 @@
           "call": "execute-a-project-activity/activity-eligible/0",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "review-pr-open",
-              "object": "Pull request",
-              "inState": "[open: activity branch -> main]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -1875,25 +1087,7 @@
           "call": "execute-a-project-activity/activity-eligible/1",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "review-pr-open",
-              "object": "Pull request",
-              "inState": "[open: activity branch -> main]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 4,
@@ -1913,25 +1107,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          },
-          {
-            "node": "review-pr-open",
-            "object": "Pull request",
-            "inState": "[open: activity branch -> main]"
-          }
-        ],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 5,
@@ -1947,14 +1123,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 6,
@@ -1970,14 +1139,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 7,
@@ -1993,14 +1155,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 8,
@@ -2016,14 +1171,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 9,
@@ -2040,14 +1188,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 10,
@@ -2060,35 +1201,7 @@
           "call": "execute-a-project-activity/human-decision/0",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "artifact-committed",
-              "object": "Task artifact",
-              "inState": "[committed]"
-            },
-            {
-              "node": "review-pr-merged",
-              "object": "Pull request",
-              "inState": "[approved, merged]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 11,
@@ -2101,37 +1214,7 @@
           "call": "execute-a-project-activity/human-decision/1",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [
-          "sendBack reopens the judged task as revision n+1 on the same activity branch; the revision counter is the bound value, the prior staged artifact is not committed."
-        ],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "artifact-committed",
-              "object": "Task artifact",
-              "inState": "[committed]"
-            },
-            {
-              "node": "review-pr-merged",
-              "object": "Pull request",
-              "inState": "[approved, merged]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 12,
@@ -2151,45 +1234,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "commit-artifact",
-            "kind": "inferred",
-            "to": "",
-            "label": "Commit the staged artifact; the gate passes; the LifecyclePhase is earned",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [
-          {
-            "node": "artifact-committed",
-            "object": "Task artifact",
-            "inState": "[committed]"
-          },
-          {
-            "node": "review-pr-merged",
-            "object": "Pull request",
-            "inState": "[approved, merged]"
-          },
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 13,
@@ -2205,14 +1250,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 14,
@@ -2228,14 +1266,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 15,
@@ -2251,14 +1282,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 16,
@@ -2274,14 +1298,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 17,
@@ -2297,14 +1314,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 18,
@@ -2320,14 +1330,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 19,
@@ -2343,14 +1346,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -2361,24 +1357,17 @@
     "path": [
       "pump-fires",
       "activity-eligible",
-      "activity-lifecycle-open",
       "next-task",
       "task-kind",
       "dispatch-task",
       "observe-validate",
-      "staged-artifact",
-      "attempt-episode",
       "exit-met",
       "retry-remain",
       "dispatch-task",
       "observe-validate",
-      "staged-artifact",
-      "attempt-episode",
       "exit-met",
       "merge-advance",
       "record-exit",
-      "activity-exit-recorded",
-      "earned-value-recomputed",
       "note-binary-exit",
       "end"
     ],
@@ -2400,11 +1389,6 @@
         "guard": "yes"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -2416,14 +1400,7 @@
           "op": "ExecuteNextActivity",
           "call": "execute-a-project-activity/pump-fires/0"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 2,
@@ -2436,50 +1413,7 @@
           "call": "execute-a-project-activity/activity-eligible/0",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -2492,50 +1426,7 @@
           "call": "execute-a-project-activity/activity-eligible/1",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 4,
@@ -2555,52 +1446,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          },
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          },
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          },
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 5,
@@ -2616,14 +1462,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 6,
@@ -2639,14 +1478,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 7,
@@ -2662,14 +1494,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 8,
@@ -2685,14 +1510,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 9,
@@ -2708,22 +1526,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "dispatch-task",
-            "kind": "inferred",
-            "to": "",
-            "label": "Dispatch the task's agentic job; stage its artifact on the activity branch",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 10,
@@ -2739,14 +1542,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 11,
@@ -2762,14 +1558,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 12,
@@ -2785,14 +1574,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 13,
@@ -2808,22 +1590,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "observe-validate",
-            "kind": "inferred",
-            "to": "",
-            "label": "Read the result back and validate it against the task's exit criterion",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 14,
@@ -2840,14 +1607,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 15,
@@ -2863,14 +1623,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 16,
@@ -2886,14 +1639,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 17,
@@ -2909,22 +1655,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "dispatch-task",
-            "kind": "inferred",
-            "to": "",
-            "label": "Dispatch the task's agentic job; stage its artifact on the activity branch",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 18,
@@ -2940,14 +1671,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 19,
@@ -2963,14 +1687,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 20,
@@ -2986,14 +1703,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 21,
@@ -3009,22 +1719,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "observe-validate",
-            "kind": "inferred",
-            "to": "",
-            "label": "Read the result back and validate it against the task's exit criterion",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 22,
@@ -3040,14 +1735,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 23,
@@ -3063,14 +1751,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 24,
@@ -3086,14 +1767,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 25,
@@ -3109,14 +1783,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -3127,25 +1794,18 @@
     "path": [
       "pump-fires",
       "activity-eligible",
-      "activity-lifecycle-open",
       "next-task",
       "task-kind",
       "dispatch-task",
       "observe-validate",
-      "staged-artifact",
-      "attempt-episode",
       "exit-met",
       "retry-remain",
       "escalate-operator",
-      "operator-note-recorded",
       "operator-intervened",
       "escalate-operator",
-      "operator-note-recorded",
       "operator-intervened",
       "merge-advance",
       "record-exit",
-      "activity-exit-recorded",
-      "earned-value-recomputed",
       "note-binary-exit",
       "end"
     ],
@@ -3171,11 +1831,6 @@
         "guard": "yes"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -3187,14 +1842,7 @@
           "op": "ExecuteNextActivity",
           "call": "execute-a-project-activity/pump-fires/0"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 2,
@@ -3207,30 +1855,7 @@
           "call": "execute-a-project-activity/activity-eligible/0",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -3243,30 +1868,7 @@
           "call": "execute-a-project-activity/activity-eligible/1",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 4,
@@ -3286,30 +1888,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          },
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          }
-        ],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 5,
@@ -3325,14 +1904,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 6,
@@ -3348,14 +1920,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 7,
@@ -3371,14 +1936,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 8,
@@ -3394,14 +1952,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 9,
@@ -3417,22 +1968,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "dispatch-task",
-            "kind": "inferred",
-            "to": "",
-            "label": "Dispatch the task's agentic job; stage its artifact on the activity branch",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 10,
@@ -3448,14 +1984,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 11,
@@ -3471,14 +2000,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 12,
@@ -3494,14 +2016,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 13,
@@ -3517,22 +2032,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "observe-validate",
-            "kind": "inferred",
-            "to": "",
-            "label": "Read the result back and validate it against the task's exit criterion",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 14,
@@ -3549,14 +2049,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 15,
@@ -3572,14 +2065,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 16,
@@ -3592,35 +2078,7 @@
           "call": "execute-a-project-activity/escalate-operator/1",
           "actor": "operator"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "operator-note-recorded",
-              "object": "Operator note",
-              "inState": "[recorded on activity]"
-            },
-            {
-              "node": "operator-note-recorded",
-              "object": "Operator note",
-              "inState": "[recorded on activity]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 17,
@@ -3633,35 +2091,7 @@
           "call": "execute-a-project-activity/escalate-operator/2",
           "actor": "operator"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "operator-note-recorded",
-              "object": "Operator note",
-              "inState": "[recorded on activity]"
-            },
-            {
-              "node": "operator-note-recorded",
-              "object": "Operator note",
-              "inState": "[recorded on activity]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 18,
@@ -3681,20 +2111,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "operator-note-recorded",
-            "object": "Operator note",
-            "inState": "[recorded on activity]"
-          }
-        ],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 19,
@@ -3711,14 +2128,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 20,
@@ -3734,14 +2144,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 21,
@@ -3754,30 +2157,7 @@
           "call": "execute-a-project-activity/escalate-operator/1",
           "actor": "operator"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "operator-note-recorded",
-              "object": "Operator note",
-              "inState": "[recorded on activity]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 22,
@@ -3790,30 +2170,7 @@
           "call": "execute-a-project-activity/escalate-operator/2",
           "actor": "operator"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "operator-note-recorded",
-              "object": "Operator note",
-              "inState": "[recorded on activity]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 23,
@@ -3833,32 +2190,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "operator-note-recorded",
-            "object": "Operator note",
-            "inState": "[recorded on activity]"
-          },
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 24,
@@ -3875,14 +2207,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 25,
@@ -3898,14 +2223,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 26,
@@ -3921,14 +2239,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 27,
@@ -3944,14 +2255,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 28,
@@ -3967,14 +2271,7 @@
             "operator"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -3985,11 +2282,9 @@
     "path": [
       "pump-fires",
       "activity-eligible",
-      "activity-lifecycle-open",
       "next-task",
       "task-kind",
       "propose-reviews",
-      "review-pr-open",
       "requires-human",
       "dispatch-reviewers",
       "verdict",
@@ -3997,13 +2292,9 @@
       "task-kind",
       "dispatch-task",
       "observe-validate",
-      "staged-artifact",
-      "attempt-episode",
       "exit-met",
       "merge-advance",
       "record-exit",
-      "activity-exit-recorded",
-      "earned-value-recomputed",
       "note-binary-exit",
       "end"
     ],
@@ -4029,11 +2320,6 @@
         "guard": "yes"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -4045,14 +2331,7 @@
           "op": "ExecuteNextActivity",
           "call": "execute-a-project-activity/pump-fires/0"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 2,
@@ -4065,45 +2344,7 @@
           "call": "execute-a-project-activity/activity-eligible/0",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "review-pr-open",
-              "object": "Pull request",
-              "inState": "[open: activity branch -> main]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -4116,45 +2357,7 @@
           "call": "execute-a-project-activity/activity-eligible/1",
           "actor": "architect-user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [
-            {
-              "node": "activity-lifecycle-open",
-              "object": "ActivityExecution",
-              "inState": "[lifecycle open, revision 1]"
-            },
-            {
-              "node": "review-pr-open",
-              "object": "Pull request",
-              "inState": "[open: activity branch -> main]"
-            },
-            {
-              "node": "staged-artifact",
-              "object": "Task artifact",
-              "inState": "[staged on activity branch]"
-            },
-            {
-              "node": "attempt-episode",
-              "object": "Agentic episode",
-              "inState": "[appended to episode ledger]"
-            },
-            {
-              "node": "activity-exit-recorded",
-              "object": "Activity",
-              "inState": "[exited: LifecyclePhase earned]"
-            },
-            {
-              "node": "earned-value-recomputed",
-              "object": "Earned-value projection",
-              "inState": "[recomputed]"
-            }
-          ],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 4,
@@ -4174,48 +2377,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [
-          {
-            "node": "activity-lifecycle-open",
-            "object": "ActivityExecution",
-            "inState": "[lifecycle open, revision 1]"
-          },
-          {
-            "node": "review-pr-open",
-            "object": "Pull request",
-            "inState": "[open: activity branch -> main]"
-          },
-          {
-            "node": "staged-artifact",
-            "object": "Task artifact",
-            "inState": "[staged on activity branch]"
-          },
-          {
-            "node": "attempt-episode",
-            "object": "Agentic episode",
-            "inState": "[appended to episode ledger]"
-          },
-          {
-            "node": "activity-exit-recorded",
-            "object": "Activity",
-            "inState": "[exited: LifecyclePhase earned]"
-          },
-          {
-            "node": "earned-value-recomputed",
-            "object": "Earned-value projection",
-            "inState": "[recomputed]"
-          }
-        ],
-        "hints": [
-          "sendBack reopens the judged task as revision n+1 on the same activity branch; the revision counter is the bound value, the prior staged artifact is not committed.",
-          "Exit is binary (done / not done); no percent-complete value is ever recorded. Earned value counts only exited activities against the committed network."
-        ],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 5,
@@ -4231,14 +2393,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 6,
@@ -4254,14 +2409,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 7,
@@ -4277,14 +2425,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 8,
@@ -4300,14 +2441,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 9,
@@ -4324,14 +2458,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 10,
@@ -4347,14 +2474,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 11,
@@ -4370,14 +2490,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 12,
@@ -4393,14 +2506,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 13,
@@ -4416,14 +2522,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 14,
@@ -4439,14 +2538,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 15,
@@ -4462,22 +2554,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "dispatch-task",
-            "kind": "inferred",
-            "to": "",
-            "label": "Dispatch the task's agentic job; stage its artifact on the activity branch",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 16,
@@ -4493,14 +2570,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 17,
@@ -4516,14 +2586,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 18,
@@ -4539,14 +2602,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 19,
@@ -4562,22 +2618,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "observe-validate",
-            "kind": "inferred",
-            "to": "",
-            "label": "Read the result back and validate it against the task's exit criterion",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 20,
@@ -4593,14 +2634,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 21,
@@ -4616,14 +2650,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 22,
@@ -4639,14 +2666,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 23,
@@ -4662,14 +2682,7 @@
             "architect-user"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   }

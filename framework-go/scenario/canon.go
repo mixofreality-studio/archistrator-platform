@@ -52,7 +52,7 @@ func Fingerprint(s []Scenario) (string, error) {
 
 // withNonNilSlices makes nil and empty slices encode identically ("[]").
 // It never writes through to the caller's scenario: the stimuli slice is
-// copied before its outcomes are normalized.
+// copied before its replies are normalized.
 func withNonNilSlices(s Scenario) Scenario {
 	if s.Path == nil {
 		s.Path = []string{}
@@ -60,26 +60,13 @@ func withNonNilSlices(s Scenario) Scenario {
 	if s.Guards == nil {
 		s.Guards = []Guard{}
 	}
-	s.Preconditions = nonNilOutcome(s.Preconditions)
 	stimuli := make([]Stimulus, len(s.Stimuli))
 	copy(stimuli, s.Stimuli)
 	for i := range stimuli {
-		stimuli[i].Outcome = nonNilOutcome(stimuli[i].Outcome)
-		stimuli[i].ActorOutcome = nonNilOutcome(stimuli[i].ActorOutcome)
+		if stimuli[i].Replies == nil {
+			stimuli[i].Replies = []Reply{}
+		}
 	}
 	s.Stimuli = stimuli
 	return s
-}
-
-func nonNilOutcome(o Outcome) Outcome {
-	if o.ExpectedOutputs == nil {
-		o.ExpectedOutputs = []Output{}
-	}
-	if o.ExpectedStates == nil {
-		o.ExpectedStates = []State{}
-	}
-	if o.Hints == nil {
-		o.Hints = []string{}
-	}
-	return o
 }

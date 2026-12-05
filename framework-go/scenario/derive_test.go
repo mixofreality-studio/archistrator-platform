@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -609,7 +610,9 @@ func TestDerive_RewordAbandon_Reported(t *testing.T) {
 	golden(t, "reword_abandon", b)
 }
 
-func TestDerive_ActorOutcomeOnClientStimulus(t *testing.T) {
+// The actor's client stimulus carries the reply the path reaches before the next actor stimulus;
+// the component stimuli it drives carry none. A component call lies between the act and the reply.
+func TestDerive_ReplyOnAskingStimulus(t *testing.T) {
 	all := must(Derive(load(t, "immediate")))
 	s := scenarioByID(t, all, "toggle-confirmed-P1")
 	if len(s.Stimuli) != 3 {
@@ -619,37 +622,76 @@ func TestDerive_ActorOutcomeOnClientStimulus(t *testing.T) {
 	if cl.Input.Kind == "call" || cl.Input.To != "webclient" {
 		t.Fatalf("first stimulus must be the actor's into the client, got %+v", cl.Input)
 	}
-	if len(cl.ActorOutcome.ExpectedOutputs) != 1 || cl.ActorOutcome.ExpectedOutputs[0].Node != "a2" {
-		t.Errorf("client ActorOutcome = %+v, want the sendSignal a2", cl.ActorOutcome)
+	want := []Reply{{Node: "told", To: "user", Lane: "User", Immediate: false}}
+	if !slices.Equal(cl.Replies, want) {
+		t.Errorf("client Replies = %+v, want %+v", cl.Replies, want)
 	}
-	// a2 is the reply of a1's callers (the client and the manager), not of the access they drive
-	if len(mgr.ExpectedOutputs) != 1 || mgr.ExpectedOutputs[0].Node != "a2" || len(ra.ExpectedOutputs) != 0 {
-		t.Errorf("manager Outcome = %+v, RA Outcome = %+v, want a2 on the manager only (performer rule)", mgr.Outcome, ra.Outcome)
-	}
-	if len(ra.ActorOutcome.ExpectedOutputs) != 0 || len(mgr.ActorOutcome.ExpectedOutputs) != 0 {
-		t.Errorf("only actor-originated stimuli carry an ActorOutcome: %+v / %+v", s.Stimuli[1].ActorOutcome, ra.ActorOutcome)
+	if len(mgr.Replies) != 0 || len(ra.Replies) != 0 {
+		t.Errorf("only actor-originated stimuli carry Replies: manager %+v, access %+v", mgr.Replies, ra.Replies)
 	}
 }
 
-func TestDerive_ImmediateFlag(t *testing.T) {
+// No component call lies between the act and the reply: the reply is Immediate.
+func TestDerive_ReplyImmediate(t *testing.T) {
 	all := must(Derive(load(t, "immediate")))
-	confirmed := scenarioByID(t, all, "toggle-confirmed-P1")
-	if o := confirmed.Stimuli[0].ActorOutcome.ExpectedOutputs[0]; o.Immediate {
-		t.Errorf("a component call lies between the action and a2: want Immediate=false, got %+v", o)
-	}
 	now := scenarioByID(t, all, "toggle-immediate-P1")
 	if len(now.Stimuli) != 1 {
 		t.Fatalf("want one stimulus, got %+v", now.Stimuli)
 	}
-	ao := now.Stimuli[0].ActorOutcome
-	if len(ao.ExpectedOutputs) != 1 || !ao.ExpectedOutputs[0].Immediate {
-		t.Errorf("no component call between action and b3: want Immediate=true, got %+v", ao.ExpectedOutputs)
-	}
-	if len(ao.ExpectedStates) != 1 || ao.ExpectedStates[0].Node != "b2" {
-		t.Errorf("objectNode b2 must attach to the actor stimulus, got %+v", ao.ExpectedStates)
+	want := []Reply{{Node: "b3", To: "user", Lane: "User", Immediate: true}}
+	if got := now.Stimuli[0].Replies; !slices.Equal(got, want) {
+		t.Errorf("Replies = %+v, want %+v", got, want)
 	}
 	b, _ := CanonicalJSON(all)
 	golden(t, "immediate", b)
+}
+
+// RUN-044 (ISS-044-1): the Manager publishes and then the agent is told. Nothing attaches to a
+// component stimulus any more, so the Publish stimulus owes no reply; the agent's own stimuli
+// into each front door carry it.
+func TestDerive_NoA1Attachment(t *testing.T) {
+	all := must(Derive(load(t, "run044_reply")))
+	s := scenarioThrough(t, all, "told-added")
+	pub := stimulusOf(t, s, "messagebus.Publish")
+	if pub.Input.Kind != "call" {
+		t.Fatalf("Publish must be a component call, got %+v", pub.Input)
+	}
+	if len(pub.Replies) != 0 {
+		t.Errorf("Publish stimulus carries Replies %+v, want none", pub.Replies)
+	}
+	if mgr := stimulusOf(t, s, "listmanager.AddTodo"); len(mgr.Replies) != 0 {
+		t.Errorf("Manager stimulus carries Replies %+v, want none", mgr.Replies)
+	}
+	want := []Reply{{Node: "told-added", To: "team-agent", Lane: "Team Agent", Immediate: false}}
+	for _, front := range []string{"restapi.AddTodo", "mcptools.AddTodo"} {
+		if got := stimulusOf(t, s, front).Replies; !slices.Equal(got, want) {
+			t.Errorf("%s Replies = %+v, want %+v", front, got, want)
+		}
+	}
+}
+
+// scenarioThrough is the first scenario whose path visits node.
+func scenarioThrough(t *testing.T, all []Scenario, node string) Scenario {
+	t.Helper()
+	for _, s := range all {
+		if slices.Contains(s.Path, node) {
+			return s
+		}
+	}
+	t.Fatalf("no scenario visits %s", node)
+	return Scenario{}
+}
+
+// stimulusOf is the one stimulus of s with target "component.op".
+func stimulusOf(t *testing.T, s Scenario, want string) Stimulus {
+	t.Helper()
+	for _, st := range s.Stimuli {
+		if target(st) == want {
+			return st
+		}
+	}
+	t.Fatalf("%s has no stimulus %s: %+v", s.ID, want, s.Stimuli)
+	return Stimulus{}
 }
 
 // A decision decided by an actor that no dynamic-view step carries is a defect:
@@ -676,17 +718,19 @@ func TestDerive_UnaddressedIsReported(t *testing.T) {
 	}
 }
 
-func TestForComponent_ClientKeepsActorOutcome(t *testing.T) {
+// A Client's projection keeps each stimulus's Replies; any other projection zeroes them, because
+// only a Client's test observes what an actor is told.
+func TestForComponentAs_NonClientZeroesReplies(t *testing.T) {
 	all := must(Derive(load(t, "immediate")))
 	cl := ForComponentAs(all, "web-client", true)
-	if len(cl) == 0 || len(cl[0].Stimuli[0].ActorOutcome.ExpectedOutputs) != 1 {
-		t.Fatalf("client projection must keep ActorOutcome, got %+v", cl)
+	if len(cl) == 0 || len(cl[0].Stimuli[0].Replies) != 1 {
+		t.Fatalf("client projection must keep Replies, got %+v", cl)
 	}
 	nc := ForComponentAs(all, "web-client", false)
-	if len(nc) == 0 || len(nc[0].Stimuli[0].ActorOutcome.ExpectedOutputs) != 0 || len(nc[0].Stimuli[0].ActorOutcome.ExpectedStates) != 0 {
-		t.Fatalf("non-client projection must zero ActorOutcome, got %+v", nc)
+	if len(nc) == 0 || nc[0].Stimuli[0].Replies != nil {
+		t.Fatalf("non-client projection must zero Replies, got %+v", nc)
 	}
-	if d := ForComponent(all, "web-client"); len(d[0].Stimuli[0].ActorOutcome.ExpectedOutputs) != 0 {
+	if d := ForComponent(all, "web-client"); d[0].Stimuli[0].Replies != nil {
 		t.Fatalf("ForComponent delegates with client=false, got %+v", d)
 	}
 }

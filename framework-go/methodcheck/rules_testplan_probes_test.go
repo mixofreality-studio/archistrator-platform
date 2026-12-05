@@ -212,9 +212,9 @@ func TestTestPrincipal_OnBehalfOfRoundTrips(t *testing.T) {
 	}
 }
 
-// A read-only operation observes through its own result: a step on one whose expectation asserts
-// something needs no probe to discharge the outputs and states it reaches (a probe could only re-read the
-// same thing, which TP-PROBE-SELF refuses). A step on an operation that can change state still needs one.
+// A read-only operation observes through its own result: a step on one owes no probe (a probe could
+// only re-read the same thing, which TP-PROBE-SELF refuses; a read step that asserts nothing is
+// TP-EXPECT-REQUIRED's). A step on an operation that can change state needs one, whatever it asserts.
 func TestTP_State_ReadOnlyStepObservesItself(t *testing.T) {
 	p := loadProject(t, "tp2_clean.json")
 	contract, look := findContract(p, "billingManager")
@@ -224,22 +224,15 @@ func TestTP_State_ReadOnlyStepObservesItself(t *testing.T) {
 		t.Fatal("fixture: GetInvoice reads, RecordPayment writes")
 	}
 	sc := tpScope{p: p, comp: "billingManager", scenario: "s", contract: contract, l: loc(0, "x")}
-	stim := scenario.Stimulus{Outcome: scenario.Outcome{ExpectedOutputs: []scenario.Output{{Node: "out-a", Label: "shown"}}}}
 
-	if fs := sc.stateFindings("sec", stim, StepBinding{Expect: returns(`{"state":"paid"}`)}, read, nil); len(fs) != 0 {
-		t.Errorf("a read step that asserts a result observes its own outputs: %v", fs)
+	if fs := sc.stateFindings("sec", read, 0); len(fs) != 0 {
+		t.Errorf("a read step is its own observation: %v", fs)
 	}
-	if fs := sc.stateFindings("sec", stim, StepBinding{Expect: Fails{Code: "X"}}, read, nil); len(fs) != 0 {
-		t.Errorf("a read step that asserts an error observes its own outputs: %v", fs)
+	if fs := sc.stateFindings("sec", write, 0); len(fs) != 1 || !strings.Contains(fs[0].Message, "RecordPayment") {
+		t.Errorf("a step that changes state needs a probe, whatever it asserts: %v", fs)
 	}
-	if fs := sc.stateFindings("sec", stim, StepBinding{}, read, nil); len(fs) != 1 {
-		t.Errorf("a read step that asserts nothing observes nothing: %v", fs)
-	}
-	if fs := sc.stateFindings("sec", stim, StepBinding{Expect: returns(`{"state":"paid"}`)}, write, nil); len(fs) != 1 {
-		t.Errorf("a step that changes state needs a probe for each output: %v", fs)
-	}
-	if fs := sc.stateFindings("sec", stim, StepBinding{}, write, map[string]bool{"out-a": true}); len(fs) != 0 {
-		t.Errorf("a probe discharges the output: %v", fs)
+	if fs := sc.stateFindings("sec", write, 1); len(fs) != 0 {
+		t.Errorf("a placed probe observes the write: %v", fs)
 	}
 }
 
@@ -640,33 +633,27 @@ func TestTPFalsifiable_IsRegistered(t *testing.T) {
 	}
 }
 
-func TestTPActorObserved_ReadOnlyResultDischargesMachineClient(t *testing.T) {
+// On a machine client the step's own expectation asserts the response the actor is told: Returns or
+// Fails admit it, whatever the operation; a bare Succeeds or no expect is refused once per step.
+// A step whose stimulus is answered by no reply owes nothing here.
+func TestTPActorObserved_MachineClientAssertsTheResponse(t *testing.T) {
 	sc, read, write := readWriteOps(t)
-	stim := scenario.Stimulus{ActorOutcome: scenario.Outcome{
-		ExpectedOutputs: []scenario.Output{{Node: "out-a", Label: "shown"}},
-		ExpectedStates:  []scenario.State{{Node: "st-a", Object: "Invoice", InState: "paid"}},
-	}}
-	if fs := sc.actorObservedFindings(stim, StepBinding{Expect: returns(`{"state":"paid"}`)}, read, "sec"); len(fs) != 0 {
-		t.Errorf("a read-only step asserting a result is admitted with no probe: %v", fs)
-	}
-	fs := sc.actorObservedFindings(stim, StepBinding{}, read, "sec")
-	if len(fs) != 2 {
-		t.Fatalf("a read-only step asserting nothing is refused for each outcome: %v", fs)
-	}
-	for _, f := range fs {
-		if f.RuleID != ruleTPActorObserved || !strings.Contains(f.Message, "assert the step's result") {
-			t.Errorf("TP-ACTOR-OBSERVED tells a read to assert its result: %+v", f)
+	stim := scenario.Stimulus{Replies: []scenario.Reply{{Node: "out-a", To: "customer"}, {Node: "out-b", To: "customer"}}}
+	for _, op := range []ContractOperation{read, write} {
+		for _, e := range []Expect{returns(`{"state":"paid"}`), Fails{Code: "X"}} {
+			if fs := sc.actorObservedFindings(stim, StepBinding{Expect: e}, op, "sec"); len(fs) != 0 {
+				t.Errorf("%s expecting %s asserts the response: %v", op.Name, e.Kind(), fs)
+			}
+		}
+		for _, e := range []Expect{Succeeds{}, nil} {
+			fs := sc.actorObservedFindings(stim, StepBinding{Expect: e}, op, "sec")
+			if len(fs) != 1 || fs[0].RuleID != ruleTPActorObserved || !strings.Contains(fs[0].Message, "out-a, out-b") {
+				t.Errorf("%s expecting %v asserts no response: want one TP-ACTOR-OBSERVED naming the replies, got %v", op.Name, e, fs)
+			}
 		}
 	}
-	if fs := sc.actorObservedFindings(stim, StepBinding{Expect: returns(`{"state":"paid"}`)}, write, "sec"); len(fs) != 2 {
-		t.Errorf("a mutating step still needs a probe per outcome: %v", fs)
-	}
-}
-
-func TestTPState_ReadOnlyExemptionIsShared(t *testing.T) {
-	_, read, write := readWriteOps(t)
-	if !readOnlyObserves(read, StepBinding{Expect: returns(`{"a":1}`)}) || readOnlyObserves(read, StepBinding{}) || readOnlyObserves(write, StepBinding{Expect: returns(`{"a":1}`)}) {
-		t.Error("readOnlyObserves is a read-only op whose expectation asserts")
+	if fs := sc.actorObservedFindings(scenario.Stimulus{}, StepBinding{Expect: Succeeds{}}, write, "sec"); len(fs) != 0 {
+		t.Errorf("a step answered by no reply owes no response: %v", fs)
 	}
 }
 

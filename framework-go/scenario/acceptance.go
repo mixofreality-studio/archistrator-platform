@@ -7,8 +7,8 @@ import (
 )
 
 // acceptance.go is the acceptance projection of the derived scenarios (FPC plan 4, Amendment
-// C). A client projection (ForComponentAs) keeps the stimuli into one Client with what its
-// actor sees; ForAcceptance keeps the whole path as one actor walks it through one Client, and
+// C). A client projection (ForComponentAs) keeps the stimuli into one Client with the replies
+// its actor is told; ForAcceptance keeps the whole path as one actor walks it through one Client, and
 // AcceptanceResidual names the variants no single client projection covers.
 
 // ForAcceptance is every scenario as one actor walks it through one client: for each scenario
@@ -18,7 +18,7 @@ import (
 // every actor-originated stimulus into another client at a node C does not serve, and every
 // actor-originated stimulus whose To is not a client (an event entering the system);
 // component-to-component stimuli (Input.Kind == "call") are dropped. Seq is renumbered from
-// 1; ActorOutcome is kept on every stimulus; ids (apart from the "@<C>" suffix, spelled as
+// 1; Replies are kept on every stimulus; ids (apart from the "@<C>" suffix, spelled as
 // the client was passed), titles, paths and guards are the source scenario's. A scenario with
 // no actor stimulus into a client yields no variant. Variants are sorted by id.
 func ForAcceptance(all []Scenario, clients []string) []Scenario {
@@ -48,9 +48,9 @@ type CrossClient struct{ Clients []string }
 // EventEntered: the variant's first stimulus is a timeEvent or acceptEvent whose To is not a client.
 type EventEntered struct{ Node string }
 
-// LaterOutcome: an ActorOutcome output of stimulus AfterStimulus is seen by an actor that did
-// not originate it (Output.To ∉ {Input.From} ∪ Input.Via), or the stimulus's To is not a
-// client (no client projection keeps its ActorOutcome: stimuliTo zeroes it for a non-client).
+// LaterOutcome: a reply to stimulus AfterStimulus is addressed to an actor who did not make the
+// stimulus (Reply.To != Input.Actor), or the stimulus's To is not a client (no client
+// projection keeps its Replies: stimuliTo zeroes them for a non-client).
 type LaterOutcome struct{ OutcomeNode, AfterStimulus string }
 
 func (CrossClient) isResidualReason()  {}
@@ -83,7 +83,7 @@ func describe(r ResidualReason) string {
 	case EventEntered:
 		return "the path is entered by an event at " + v.Node + ", before any client"
 	case LaterOutcome:
-		return fmt.Sprintf("outcome %s is seen by an actor other than the one who made stimulus %s", v.OutcomeNode, v.AfterStimulus)
+		return fmt.Sprintf("reply %s is addressed to an actor other than the one who made stimulus %s", v.OutcomeNode, v.AfterStimulus)
 	}
 	return ""
 }
@@ -211,26 +211,21 @@ func eventEntered(v Scenario, ks clientSet) (EventEntered, bool) {
 	return EventEntered{Node: first.Node}, isEvent && !ks.has(first.Input.To)
 }
 
-// laterOutcomes: the actor-visible outputs no client projection asserts for the actor who sees them.
+// laterOutcomes: the replies no client projection asserts for the actor they are addressed to.
+// A reply is the client projection's when the stimulus lands on a client and the reply is
+// addressed to the actor who made the stimulus (Reply.To == Input.Actor).
 func laterOutcomes(v Scenario, ks clientSet) []LaterOutcome {
 	var out []LaterOutcome
 	for _, st := range v.Stimuli {
-		for _, o := range st.ActorOutcome.ExpectedOutputs {
-			if ks.has(st.Input.To) && originatedBy(st.Input, o.To) {
+		for _, rp := range st.Replies {
+			if ks.has(st.Input.To) && Normalize(rp.To) == Normalize(st.Input.Actor) {
 				continue
 			}
-			r := LaterOutcome{OutcomeNode: o.Node, AfterStimulus: st.Node}
+			r := LaterOutcome{OutcomeNode: rp.Node, AfterStimulus: st.Node}
 			if !slices.Contains(out, r) {
 				out = append(out, r)
 			}
 		}
 	}
 	return out
-}
-
-// originatedBy reports whether actor made the stimulus: its caller, or one of the
-// alternative callers that collapsed into it.
-func originatedBy(in InputEv, actor string) bool {
-	key := Normalize(actor)
-	return Normalize(in.From) == key || slices.ContainsFunc(in.Via, func(a string) bool { return Normalize(a) == key })
 }

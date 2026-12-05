@@ -98,12 +98,12 @@ func TestForAcceptance_OneVariantPerCoverClient(t *testing.T) {
 		t.Errorf("@todoApi first stimulus From = %q, want team-agent", st.Input.From)
 	}
 	var seen []string
-	for _, o := range st.ActorOutcome.ExpectedOutputs {
-		seen = append(seen, o.Node)
+	for _, r := range st.Replies {
+		seen = append(seen, r.Node)
 	}
 	slices.Sort(seen)
 	if !slices.Equal(seen, []string{"out-team-agent", "out-team-member"}) {
-		t.Errorf("@todoApi ActorOutcome outputs = %v, want out-team-member and out-team-agent", seen)
+		t.Errorf("@todoApi Replies = %v, want out-team-member and out-team-agent", seen)
 	}
 	if !slices.IsSorted(variantIDs(vs)) {
 		t.Errorf("variants not sorted by id: %v", variantIDs(vs))
@@ -211,6 +211,26 @@ func TestIsResidual(t *testing.T) {
 	rs := []Residual{{Scenario: "a@x", Reason: EventEntered{Node: "t"}}, {Scenario: "a@x", Reason: CrossClient{Clients: []string{"x", "y"}}}}
 	if !IsResidual(rs, "a@x") || IsResidual(rs, "a@y") {
 		t.Errorf("IsResidual wrong over %v", rs)
+	}
+}
+
+// LaterOutcome is computed from Reply.To against the stimulus's Input.Actor: a reply to another
+// actor is residual, a reply to the asker is the client projection's.
+func TestAcceptance_LaterOutcomeFromReplyTo(t *testing.T) {
+	walk := func(to string) []Scenario {
+		return []Scenario{{ID: "ask-P1", Stimuli: []Stimulus{{
+			Seq: 1, Node: "n1",
+			Input:   InputEv{Kind: "action", From: "member", To: "clienta", Op: "Ask", Actor: "member"},
+			Replies: []Reply{{Node: "told", To: to, Lane: "Member"}},
+		}}}}
+	}
+	clients := []string{"clientA"}
+	other := AcceptanceResidual(walk("agent"), clients)
+	if want := (LaterOutcome{OutcomeNode: "told", AfterStimulus: "n1"}); !hasReason(other, "ask-P1@clientA", want) {
+		t.Errorf("a reply to another actor must be residual %v, got %v", want, other)
+	}
+	if asker := AcceptanceResidual(walk("member"), clients); len(asker) != 0 {
+		t.Errorf("a reply to the asker is not residual, got %v", asker)
 	}
 }
 

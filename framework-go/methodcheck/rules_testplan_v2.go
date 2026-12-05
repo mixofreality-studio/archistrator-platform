@@ -30,7 +30,7 @@ const (
 	ruleTPArgRef RuleID = "TP-ARG-REF"
 	// ruleTPArrange: each arrange call is well-formed against the committed design.
 	ruleTPArrange RuleID = "TP-ARRANGE"
-	// ruleTPActorObserved: what the actor sees after a Client stimulus is observed.
+	// ruleTPActorObserved: a Client step whose stimulus is answered by replies asserts what the actor is told.
 	ruleTPActorObserved RuleID = "TP-ACTOR-OBSERVED"
 	// ruleTPPrincipal: every actor that originates a stimulus has an identity to run as.
 	ruleTPPrincipal RuleID = "TP-PRINCIPAL"
@@ -610,68 +610,51 @@ func (sc tpScope) performsOwnStimulus(v ContractCall) []int {
 
 // ---- TP-ACTOR-OBSERVED ----
 
-// actorObservedFindings is TP-ACTOR-OBSERVED: the outputs and states the actor sees after
-// a Client stimulus (its ActorOutcome) must each be observed. A browser surface observes
-// them through the step's UI observation; a machine client through a probe For the node, or,
-// on a read-only operation, through the step's own asserted result (readOnlyObserves).
+// actorObservedFindings is TP-ACTOR-OBSERVED (interim predicate until S6, SPEC §14 S3): on a
+// Client plan, a step whose stimulus is answered by replies (Replies, which only a Client's
+// projection keeps) asserts what the actor is told. A browser surface asserts it as a UI
+// observation; a machine client as the step's response, an Expect that Returns a result or
+// Fails with an error. What the reply says is the test engineer's to state: the diagram draws
+// only that the actor is told.
 func (sc tpScope) actorObservedFindings(stim scenario.Stimulus, st StepBinding, cop ContractOperation, section string) []Finding {
-	oc := stim.ActorOutcome
-	if len(oc.ExpectedOutputs) == 0 && len(oc.ExpectedStates) == 0 {
+	if len(stim.Replies) == 0 {
 		return nil
 	}
 	if sc.web {
-		return sc.webObservedFindings(oc, st, cop, section)
+		return sc.webObservedFindings(stim.Replies, st, cop, section)
 	}
-	return sc.machineObservedFindings(oc, st, cop, section)
+	return sc.machineObservedFindings(stim.Replies, st, section)
 }
 
-// machineObservedFindings is the machine-client branch of TP-ACTOR-OBSERVED: each output and state the
-// actor sees has a probe For its node, unless a read-only step's own asserted result stands for them.
-func (sc tpScope) machineObservedFindings(oc scenario.Outcome, st StepBinding, cop ContractOperation, section string) []Finding {
-	if readOnlyObserves(cop, st) {
+// machineObservedFindings is the machine-client branch of TP-ACTOR-OBSERVED: the step's own
+// expectation asserts the response the actor is told, so it Returns a result or Fails with an
+// error; a bare Succeeds (or no expect) asserts nothing the actor could be told.
+func (sc tpScope) machineObservedFindings(replies []scenario.Reply, st StepBinding, section string) []Finding {
+	switch st.Expect.(type) {
+	case Returns, Fails:
 		return nil
+	case Succeeds, nil:
 	}
-	proved := map[string]bool{}
-	for _, pr := range st.Probes {
-		proved[pr.For] = true
-	}
-	hint := "no probe observes it"
-	if cop.ReadOnly {
-		hint = "the step asserts nothing: a read is its own observation, so assert the step's result"
-	}
-	var out []Finding
-	for _, eo := range oc.ExpectedOutputs {
-		if !proved[eo.Node] {
-			out = append(out, tpFinding(ruleTPActorObserved, sc.l, "%s: the actor sees output %q (node %s) but %s", section, eo.Label, eo.Node, hint))
-		}
-	}
-	for _, es := range oc.ExpectedStates {
-		if !proved[es.Node] {
-			out = append(out, tpFinding(ruleTPActorObserved, sc.l, "%s: the actor sees state %s %s (node %s) but %s", section, es.Object, es.InState, es.Node, hint))
-		}
-	}
-	return out
+	return []Finding{tpFinding(ruleTPActorObserved, sc.l,
+		"%s: the actor is told %s after this stimulus, but the step's expect asserts no response: expect the result it returns (returns) or the error it fails with (fails)", section, describeReplies(replies))}
 }
 
 // webObservedFindings: a browser surface's step must expect at least one UI observable.
-func (sc tpScope) webObservedFindings(oc scenario.Outcome, st StepBinding, cop ContractOperation, section string) []Finding {
+func (sc tpScope) webObservedFindings(replies []scenario.Reply, st StepBinding, cop ContractOperation, section string) []Finding {
 	if observesUI(cop, st.Expect) {
 		if obs, err := ParseUIObservation(resultText(st.Expect)); err == nil && len(obs) > 0 {
 			return nil
 		}
 	}
 	return []Finding{tpFinding(ruleTPActorObserved, sc.l,
-		"%s: the actor sees %s after this action, but the step expects no UI observable: assert what the user sees", section, describeActorOutcome(oc))}
+		"%s: the actor is told %s after this action, but the step expects no UI observable: assert what the user sees", section, describeReplies(replies))}
 }
 
-// describeActorOutcome names the nodes an actor outcome reaches.
-func describeActorOutcome(oc scenario.Outcome) string {
-	var nodes []string
-	for _, eo := range oc.ExpectedOutputs {
-		nodes = append(nodes, eo.Node)
-	}
-	for _, es := range oc.ExpectedStates {
-		nodes = append(nodes, es.Node)
+// describeReplies names the reply nodes, in path order.
+func describeReplies(replies []scenario.Reply) string {
+	nodes := make([]string, 0, len(replies))
+	for _, r := range replies {
+		nodes = append(nodes, r.Node)
 	}
 	return strings.Join(nodes, ", ")
 }

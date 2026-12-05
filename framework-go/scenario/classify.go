@@ -12,32 +12,24 @@ type class int
 const (
 	classInternal   class = iota // kept on the path, contributes nothing
 	classInput                   // opens a stimulus
-	classOutput                  // expected output (performer rule, A1)
-	classState                   // expected state (performer rule, A1)
-	classHint                    // anchored note: hint (performer rule, A1)
-	classStructural              // start, end, merge, fork, join, swimLane, goto, loop, interruptEdge
+	classReply                   // a sendSignal: a payload-free reply to its linked actor
+	classStructural              // start, end, merge, fork, join, swimLane, goto, loop, interruptEdge, note
 )
 
-// classify applies spec §2.2 in priority order.
-func classify(n Node, in Input, view *View) class {
+// classify applies spec §2.2 in priority order. Diagrams carry sequencing only:
+// a sendSignal is a reply, and a note is a comment no derivation reads.
+func classify(n Node, in Input) class {
 	switch n.Kind {
 	case "acceptEvent", "timeEvent":
 		return classInput
 	case "sendSignal":
-		return classOutput
-	case "objectNode":
-		return classState
-	case "note":
-		if n.Anchor != "" {
-			return classHint
-		}
-		return classStructural
-	case "start", "end", "merge", "fork", "join", "swimLane", "goto", "loop", "interruptEdge":
+		return classReply
+	case "start", "end", "merge", "fork", "join", "swimLane", "goto", "loop", "interruptEdge", "note":
 		return classStructural
 	case "decision", "switch":
 		return classifyBranch(n, in)
 	case "action":
-		return classifyAction(n, in, view)
+		return classifyAction(n, in)
 	}
 	return classInternal
 }
@@ -51,38 +43,15 @@ func classifyBranch(n Node, in Input) class {
 	return classInternal
 }
 
-// classifyAction: an action in an actor's lane is an accept event (rule 1); an
-// action whose step carries a call to an actor or an external resource is an
-// inferred output (rule 2); every other action is internal (rule 6).
-func classifyAction(n Node, in Input, view *View) class {
+// classifyAction: an action in an actor's lane is an accept event (rule 1); every
+// other action is internal (rule 6). Its dynamic-view calls into components are
+// still stimuli of their callees (callStimuli), and each callee owes what its
+// contract owes, not what the diagram draws.
+func classifyAction(n Node, in Input) class {
 	if n.LinkedActorID != "" && in.Actors[n.LinkedActorID] {
 		return classInput
 	}
-	if callsOutward(in, view, n.ID) {
-		return classOutput
-	}
 	return classInternal
-}
-
-// callsOutward reports whether any call of view step nodeID targets an actor,
-// or leaves the component graph (neither from an actor nor to a component).
-func callsOutward(in Input, view *View, nodeID string) bool {
-	for _, c := range stepCalls(view, nodeID) {
-		if in.Actors[c.To] || (!in.Actors[c.From] && !isComponent(in, c.To)) {
-			return true
-		}
-	}
-	return false
-}
-
-// callsActor reports whether any call of view step nodeID targets an actor.
-func callsActor(in Input, view *View, nodeID string) bool {
-	for _, c := range stepCalls(view, nodeID) {
-		if in.Actors[c.To] {
-			return true
-		}
-	}
-	return false
 }
 
 // stepCalls returns the calls of every view step attached to nodeID, in step

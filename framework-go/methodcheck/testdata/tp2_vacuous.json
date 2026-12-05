@@ -645,7 +645,7 @@
                 ],
                 "probes": [
                   {
-                    "for": "inv-req",
+                    "for": "send-invoice",
                     "component": "billingManager",
                     "operation": "GetInvoice",
                     "inputs": [
@@ -884,7 +884,7 @@
                     }
                   },
                   {
-                    "for": "inv-req",
+                    "for": "send-invoice",
                     "component": "billingManager",
                     "operation": "GetInvoice",
                     "inputs": [
@@ -935,7 +935,7 @@
                 ],
                 "probes": [
                   {
-                    "for": "pay-paid",
+                    "for": "pay",
                     "component": "billingManager",
                     "operation": "GetInvoice",
                     "inputs": [

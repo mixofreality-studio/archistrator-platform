@@ -16,11 +16,6 @@
         "guard": "[abandoned]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -34,14 +29,7 @@
           "guard": "[abandoned]",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -69,11 +57,6 @@
         "guard": "[acceptable]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -87,14 +70,7 @@
           "guard": "[else]",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 2,
@@ -107,14 +83,7 @@
           "call": "reword-a-todo/n4/0",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -127,14 +96,7 @@
           "call": "reword-a-todo/n4/1",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 4,
@@ -154,14 +116,7 @@
             "team-member"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 5,
@@ -177,14 +132,7 @@
             "team-member"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 6,
@@ -200,14 +148,7 @@
             "team-member"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 7,
@@ -223,22 +164,7 @@
             "team-member"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "n6",
-            "kind": "inferred",
-            "to": "",
-            "label": "Retitle the todo in place, keeping its identity and completed state",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -266,11 +192,6 @@
         "guard": "[else]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -284,14 +205,7 @@
           "guard": "[else]",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 2,
@@ -304,14 +218,7 @@
           "call": "reword-a-todo/n4/0",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -324,14 +231,7 @@
           "call": "reword-a-todo/n4/1",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 4,
@@ -351,14 +251,7 @@
             "team-member"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 5,
@@ -374,14 +267,7 @@
             "team-member"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 6,
@@ -397,14 +283,7 @@
             "team-member"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 7,
@@ -420,22 +299,7 @@
             "team-member"
           ]
         },
-        "expectedOutputs": [
-          {
-            "node": "n7",
-            "kind": "inferred",
-            "to": "",
-            "label": "Remove the todo under the blank reword rule",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   }

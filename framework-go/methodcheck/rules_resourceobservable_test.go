@@ -2,6 +2,7 @@ package methodcheck
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -10,7 +11,7 @@ import (
 )
 
 // SYS-RESOURCE-UNREAD and TP-OP-OBSERVABLE: a Resource that is written and never read, and
-// the ResourceAccess op whose scenario expects outputs nothing can read back (RUN-032).
+// the ResourceAccess op a scenario drives that nothing can read back (RUN-032).
 
 // unreadSystem is the RUN-032 shape: a Manager announces through a ResourceAccess into a
 // Resource nothing reads.
@@ -125,7 +126,7 @@ func TestSysResourceUnreadReachesArchitectureGate(t *testing.T) {
 }
 
 // observableProject adds to tp_clean a ResourceAccess "orderAccess" over a Resource, called
-// by orderManager in uc1's first step, so the stimulus into it carries the expected output.
+// by orderManager in uc1's first step, so a scenario drives its op.
 func observableProject(t *testing.T, ops []ContractOperation, other bool, otherContract bool) Project {
 	t.Helper()
 	p := loadProject(t, "tp_clean.json")
@@ -160,7 +161,6 @@ func observableProject(t *testing.T, ops []ContractOperation, other bool, otherC
 		Component: "orderAccess", Layer: "ResourceAccess",
 		Interface: ContractInterface{Name: "OrderAccess", Layer: "ResourceAccess", Operations: ops},
 	}
-	performedBy(t, p, "inv-req", "order-access")
 	if other && otherContract {
 		p.ServiceContracts["auditAccess"] = ServiceContract{
 			Component: "auditAccess", Layer: "ResourceAccess",
@@ -178,11 +178,10 @@ var (
 )
 
 func TestTP_OpObservable(t *testing.T) {
-	// The projection must give the void op a stimulus that expects something, or the
-	// cases below prove nothing.
+	// The projection must give the void op a stimulus, or the cases below prove nothing.
 	base := observableProject(t, []ContractOperation{voidAnnounce}, false, false)
 	if fs := runTP(t, base); !hasRuleFindings(fs, ruleTPOpObservable) {
-		t.Fatalf("void RA op with expected outputs must fire TP-OP-OBSERVABLE:\n%s", dumpFindings(fs))
+		t.Fatalf("a driven void RA op must fire TP-OP-OBSERVABLE:\n%s", dumpFindings(fs))
 	}
 	cases := []struct {
 		name  string
@@ -261,45 +260,21 @@ func assertObservableMessage(t *testing.T, fs []Finding) {
 	}
 }
 
-// performedBy puts uc1's activity node in component's lane, so that component performs what the
-// node observes (the performer rule) and the stimulus into it owes the observation. A call that
-// merely trails the step owes nothing.
-func performedBy(t *testing.T, p Project, node, component string) {
-	t.Helper()
-	found := false
-	setSlotModel(t, p, kindCoreUseCases, func(m map[string]any) {
-		for _, d := range m["decisions"].([]any) {
-			activity := d.(map[string]any)["useCase"].(map[string]any)["activity"].(map[string]any)
-			for _, n := range activity["nodes"].([]any) {
-				if nm := n.(map[string]any); nm["id"] == node {
-					nm["roleName"], found = component, true
-				}
-			}
-		}
-	})
-	if !found {
-		t.Fatalf("no activity node %s", node)
-	}
-}
-
-// busProject is trailingBusProject where the bus performs the observed state: the RUN-035 shape.
-func busProject(t *testing.T, kind, layer string, ops []ContractOperation) Project {
-	t.Helper()
-	p := trailingBusProject(t, kind, layer, ops)
-	performedBy(t, p, "inv-req", "message-bus")
-	return p
-}
-
-// TestTP_OpObservableTrailingPublish pins ISS-044-1: a void publish that only trails the step
-// inherits nothing of the Manager's observations, so nothing is owed by it.
+// TestTP_OpObservableTrailingPublish: a void publish that trails the Manager's step is a write a
+// scenario drives, so it is owed an observer of its own (SPEC §13, RUN-044: the bus's non-blocking
+// read discharges it). Nothing of the Manager's replies attaches to it (TestDerive_NoA1Attachment);
+// what it owes comes from its contract.
 func TestTP_OpObservableTrailingPublish(t *testing.T) {
-	p := trailingBusProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish})
+	p := busProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish})
+	wantRules(t, runTP(t, p), ruleTPOpObservable, 1)
+	drain := ContractOperation{Name: "Drain", Params: []ContractParam{}, ReadOnly: true}
+	p = busProject(t, kindUtility, layerUtility, []ContractOperation{voidPublish, drain})
 	wantRules(t, runTP(t, p), ruleTPOpObservable, 0)
 }
 
-// trailingBusProject adds to tp_clean a non-RA component (kind/layer given) with contract key
-// "messageBus", called by orderManager at the end of uc1's first step.
-func trailingBusProject(t *testing.T, kind, layer string, ops []ContractOperation) Project {
+// busProject adds to tp_clean a non-RA component (kind/layer given) with contract key
+// "messageBus", called by orderManager at the end of uc1's first step: the RUN-035 shape.
+func busProject(t *testing.T, kind, layer string, ops []ContractOperation) Project {
 	t.Helper()
 	p := loadProject(t, "tp_clean.json")
 	setSlotModel(t, p, kindSystem, func(m map[string]any) {
@@ -442,10 +417,13 @@ func TestTP_OpObservableNonRA(t *testing.T) {
 			t.Error("want TP-OP-OBSERVABLE for messageBus.Publish")
 		}
 	})
-	t.Run("void op whose scenarios expect nothing is silent", func(t *testing.T) {
+	t.Run("a driven void op is owed an observer; an undriven one is not", func(t *testing.T) {
 		sc := ServiceContract{Interface: ContractInterface{Name: "MessageBus", Operations: []ContractOperation{voidPublish}}}
 		projected := []scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}}}}}
-		if fs := ownContractObservableFindings(Project{}, System{}, Component{}, sc, "messageBus", projected); len(fs) != 0 {
+		if fs := ownContractObservableFindings(Project{}, System{}, Component{}, sc, "messageBus", projected); len(fs) != 1 || !strings.Contains(fs[0].Message, "messageBus.Publish") {
+			t.Errorf("findings = %v, want one for messageBus.Publish", fs)
+		}
+		if fs := ownContractObservableFindings(Project{}, System{}, Component{}, sc, "messageBus", nil); len(fs) != 0 {
 			t.Errorf("findings = %v, want none", fs)
 		}
 	})
@@ -483,27 +461,33 @@ func TestSysResourceUnreadTaughtFixesStayLegal(t *testing.T) {
 	}
 }
 
-// TestUnobservedOpsNeedsExpectation pins the precondition that limits TP-OP-OBSERVABLE to
-// the design-time twin of TP-STATE: a stimulus into a void op that expects no state and no
-// output proves nothing is owed, so the op is not flagged.
-func TestUnobservedOpsNeedsExpectation(t *testing.T) {
-	sc := ServiceContract{Interface: ContractInterface{Name: "OrderAccess", Operations: []ContractOperation{voidAnnounce}}}
-	stim := func(o scenario.Outcome) []scenario.Scenario {
-		return []scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "AnnounceOrder"}, Outcome: o}}}}
+// TestUnobservedOpsIsTheTwinOfTPState pins the predicate that makes TP-OP-OBSERVABLE the
+// design-time twin of the interim TP-STATE (every step on a write carries a probe): every
+// non-readOnly op a projected stimulus drives is owed an observer; a readOnly op, or an op no
+// stimulus drives, is not.
+func TestUnobservedOpsIsTheTwinOfTPState(t *testing.T) {
+	peek := ContractOperation{Name: "Peek", Params: []ContractParam{}, ReadOnly: true}
+	sc := ServiceContract{Interface: ContractInterface{Name: "OrderAccess", Operations: []ContractOperation{voidAnnounce, peek}}}
+	stim := func(ops ...string) []scenario.Scenario {
+		var ss []scenario.Stimulus
+		for i, op := range ops {
+			ss = append(ss, scenario.Stimulus{Seq: i + 1, Input: scenario.InputEv{Kind: "call", Op: op}})
+		}
+		return []scenario.Scenario{{ID: "S1", Stimuli: ss}}
 	}
 	cases := []struct {
 		name string
-		o    scenario.Outcome
+		ops  []string
 		want int
 	}{
-		{"nothing expected is silent", scenario.Outcome{}, 0},
-		{"hints alone are silent", scenario.Outcome{Hints: []string{"h"}}, 0},
-		{"expected output fires", scenario.Outcome{ExpectedOutputs: []scenario.Output{{Kind: "sendSignal", Label: "x"}}}, 1},
-		{"expected state fires", scenario.Outcome{ExpectedStates: []scenario.State{{}}}, 1},
+		{"no stimulus is silent", nil, 0},
+		{"a driven readOnly op is silent", []string{"Peek"}, 0},
+		{"a driven write fires", []string{"AnnounceOrder"}, 1},
+		{"a driven write fires once beside a read", []string{"Peek", "AnnounceOrder"}, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := len(unobservedOps(sc, stim(tc.o))); got != tc.want {
+			if got := len(unobservedOps(sc, stim(tc.ops...))); got != tc.want {
 				t.Errorf("unobservedOps = %d ops, want %d", got, tc.want)
 			}
 		})
@@ -690,11 +674,13 @@ func TestSysLeafUnobserved(t *testing.T) {
 			t.Errorf("findings = %v, want none", fs)
 		}
 	})
-	t.Run("a publish stimulus expecting nothing is silent", func(t *testing.T) {
-		owed := owedOps([]scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}}}}},
-			func(op string) (string, bool) { return op, !OperationReadOnly(kindUtility, op) })
-		if len(owed) != 0 {
-			t.Errorf("owed = %v, want none", owed)
+	t.Run("a driven publish is owed; a driven read is not", func(t *testing.T) {
+		owed := owedOps([]scenario.Scenario{{ID: "S1", Stimuli: []scenario.Stimulus{
+			{Seq: 1, Input: scenario.InputEv{Kind: "call", Op: "Publish"}},
+			{Seq: 2, Input: scenario.InputEv{Kind: "call", Op: "GetSequence"}},
+		}}}, func(op string) (string, bool) { return op, !OperationReadOnly(kindUtility, op) })
+		if want := map[string][]string{"Publish": {"S1"}}; !reflect.DeepEqual(owed, want) {
+			t.Errorf("owed = %v, want %v", owed, want)
 		}
 	})
 }

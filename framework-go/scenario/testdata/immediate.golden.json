@@ -6,15 +6,10 @@
     "path": [
       "a0",
       "a1",
-      "a2",
+      "told",
       "a3"
     ],
     "guards": [],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -27,22 +22,14 @@
           "call": "toggle-confirmed/a1/0",
           "actor": "user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "a2",
-              "kind": "sendSignal",
-              "to": "user",
-              "label": "Item shown done",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "told",
+            "to": "user",
+            "lane": "User",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -55,22 +42,7 @@
           "call": "toggle-confirmed/a1/1",
           "actor": "user"
         },
-        "expectedOutputs": [
-          {
-            "node": "a2",
-            "kind": "sendSignal",
-            "to": "user",
-            "label": "Item shown done",
-            "immediate": false
-          }
-        ],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       },
       {
         "seq": 3,
@@ -83,14 +55,7 @@
           "call": "toggle-confirmed/a1/2",
           "actor": "user"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": []
       }
     ]
   },
@@ -101,16 +66,10 @@
     "path": [
       "b0",
       "b1",
-      "b2",
       "b3",
       "b4"
     ],
     "guards": [],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -123,42 +82,14 @@
           "call": "toggle-immediate/b1/0",
           "actor": "user"
         },
-        "expectedOutputs": [
+        "replies": [
           {
             "node": "b3",
-            "kind": "sendSignal",
             "to": "user",
-            "label": "Item shown done",
+            "lane": "User",
             "immediate": true
           }
-        ],
-        "expectedStates": [
-          {
-            "node": "b2",
-            "object": "Item",
-            "inState": "[done]"
-          }
-        ],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "b3",
-              "kind": "sendSignal",
-              "to": "user",
-              "label": "Item shown done",
-              "immediate": true
-            }
-          ],
-          "expectedStates": [
-            {
-              "node": "b2",
-              "object": "Item",
-              "inState": "[done]"
-            }
-          ],
-          "hints": []
-        }
+        ]
       }
     ]
   }

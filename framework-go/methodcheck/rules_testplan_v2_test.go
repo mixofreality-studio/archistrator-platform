@@ -225,7 +225,7 @@ func TestTP_Probe_ForMustBeOnThePath(t *testing.T) {
 	b.Steps[0].Probes[0].For = "reject" // a node of the other branch
 	fs := runTP(t, p)
 	wantRules(t, fs, ruleTPProbe, 1)
-	wantRules(t, fs, ruleTPState, 1) // and pay-paid is now unproved
+	wantRules(t, fs, ruleTPState, 1) // and RecordPayment's write is now unobserved: its only probe cannot be placed
 }
 
 func TestTP_State_NoUnobservableEscape(t *testing.T) {
@@ -244,17 +244,20 @@ func TestTP_ActorObserved_Fires(t *testing.T) {
 	p := loadProject(t, "tp2_clean.json")
 	b := binding(t, p, "shopClient", "process-order-P2")
 	wantRules(t, runTP(t, p), ruleTPActorObserved, 0)
-	// step 1 shows the customer an invoice signal and an [requested] invoice
-	b.Steps[0].Probes = b.Steps[0].Probes[:1] // keep only send-invoice
+	// step 1 is answered by the send-invoice reply. A probe is the write's observation
+	// (TP-STATE), never the reply's: dropping the probes leaves the reply asserted by the
+	// step's own Returns.
+	b.Steps[0].Probes = nil
+	wantRules(t, runTP(t, p), ruleTPActorObserved, 0)
+	// a step that asserts no response leaves the reply unasserted, named by its node
+	b.Steps[0].Expect = nil
 	fs := runTP(t, p)
 	wantRules(t, fs, ruleTPActorObserved, 1)
 	for _, f := range fs {
-		if f.RuleID == ruleTPActorObserved && !strings.Contains(f.Message, "inv-req") {
-			t.Errorf("TP-ACTOR-OBSERVED must name the unobserved node: %s", f.Message)
+		if f.RuleID == ruleTPActorObserved && !strings.Contains(f.Message, "send-invoice") {
+			t.Errorf("TP-ACTOR-OBSERVED must name the reply: %s", f.Message)
 		}
 	}
-	b.Steps[0].Probes = nil
-	wantRules(t, runTP(t, p), ruleTPActorObserved, 2)
 }
 
 func TestTP_ActorObserved_WebClientNeedsUIObservable(t *testing.T) {
@@ -294,7 +297,15 @@ func TestTP_ActorObserved_WebClientNeedsUIObservable(t *testing.T) {
 	wantRules(t, runTP(t, p), ruleTPActorObserved, 0)
 	b.Steps[0].Expect = returns(`{"unknown":"x"}`)
 	b.Steps[1].Expect = Fails{Code: "Nope"}
-	wantRules(t, runTP(t, p), ruleTPActorObserved, 2) // neither step asserts what the customer sees
+	// step 1 is answered by the send-invoice reply and asserts no UI observable; step 2 (the
+	// payment) is answered by no reply, so its error expectation owes the customer nothing here
+	fs := runTP(t, p)
+	wantRules(t, fs, ruleTPActorObserved, 1)
+	for _, f := range fs {
+		if f.RuleID == ruleTPActorObserved && (!strings.Contains(f.Message, "step 1") || !strings.Contains(f.Message, "send-invoice")) {
+			t.Errorf("TP-ACTOR-OBSERVED must flag step 1's send-invoice reply: %s", f.Message)
+		}
+	}
 }
 
 func TestTP_Principal_Fires(t *testing.T) {

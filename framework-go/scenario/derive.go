@@ -21,9 +21,8 @@ func DeriveReport(in Input) (Report, error) {
 	var r Report
 	diagrams := append([]Diagram{}, in.Diagrams...)
 	sort.SliceStable(diagrams, func(i, j int) bool { return diagrams[i].UseCaseID < diagrams[j].UseCaseID })
-	calls := componentCalls(in)
 	for _, d := range diagrams {
-		kept, dropped, problems, err := deriveDiagram(in, calls, d)
+		kept, dropped, problems, err := deriveDiagram(in, d)
 		if err != nil {
 			return Report{}, err
 		}
@@ -41,7 +40,7 @@ func DeriveReport(in Input) (Report, error) {
 // deriveDiagram enumerates one diagram's paths from every entry, derives each
 // path's stimuli, drops a redundant start family (A3), numbers what is kept and
 // reports the defects of every kept scenario (SCN-*): nothing is dropped silently.
-func deriveDiagram(in Input, calls callGraph, d Diagram) (kept []Scenario, dropped int, problems []Problem, err error) {
+func deriveDiagram(in Input, d Diagram) (kept []Scenario, dropped int, problems []Problem, err error) {
 	g, err := buildGraph(d)
 	if err != nil {
 		return nil, 0, nil, err
@@ -52,14 +51,14 @@ func deriveDiagram(in Input, calls callGraph, d Diagram) (kept []Scenario, dropp
 		ps, backs := g.elementary(entry)
 		for _, rp := range append(ps, unrollOnce(ps, backs)...) {
 			s := Scenario{UseCase: d.UseCaseID, Path: rp.nodes, Guards: rp.guards, Title: title(d.Title, rp.guards)}
-			s.Preconditions, s.Stimuli = stimuli(in, calls, g, d, view, rp)
+			s.Stimuli = stimuli(in, g, d, view, rp)
 			cands = append(cands, s)
 		}
 	}
 	kept, dropped = dropRedundantStart(g, cands)
 	for i := range kept {
 		kept[i].ID = fmt.Sprintf("%s-P%d", d.UseCaseID, i+1)
-		problems = append(problems, scenarioProblems(in, g, view, kept[i])...)
+		problems = append(problems, scenarioProblems(in, g, kept[i])...)
 	}
 	return kept, dropped, problems, nil
 }
@@ -128,25 +127,18 @@ func title(base string, guards []Guard) string {
 
 // stimuli walks the path. At each node it opens one stimulus per dynamic-view
 // call into a component (A1, callStimuli) — or, for an input-classified node
-// with no such call, the single §2.2 input stimulus — then attaches the node's
-// outputs/states/hints by the performer rule (A1): to the latest stimulus opened
-// so far whose callee is, or reaches over the component call graph, a performer
-// of the node (performersOf; a node with none inherits those of the nearest
-// preceding node on the path that had any, as inheritable gives them). A performer
-// need not have a contract (isPerformer): bottom-up construction builds a Utility or
-// ResourceAccess before its Manager's contract exists, and the Manager is known from
-// its calls. With no performer, or no stimulus reaching it, they attach to the last
-// stimulus open (preconditions before the first) — unless no performer has a contract,
-// when no stimulus can be into it and the observation is dropped, not given to an
-// unrelated callee such as a trailing publish.
+// with no such call, the single §2.2 input stimulus — then, for a sendSignal,
+// attaches the reply to the actor stimuli before it (observeReply). Nothing
+// attaches to a component stimulus: what a component owes comes from its
+// contract, not from the diagram.
 // A node visited more than once (a loop unrolled) takes, at each visit, the
 // guard taken at that visit.
-func stimuli(in Input, calls callGraph, g graph, d Diagram, view *View, rp rawPath) (Outcome, []Stimulus) {
-	w := stimulusWalk{in: in, view: view, calls: calls, hints: hintsByAnchor(d)}
+func stimuli(in Input, g graph, d Diagram, view *View, rp rawPath) []Stimulus {
+	w := stimulusWalk{in: in}
 	guards := visitGuards(rp)
 	for _, id := range rp.nodes {
 		n := g.nodes[id]
-		cls := classify(n, in, view)
+		cls := classify(n, in)
 		guard := guards.next(id)
 		evs := callStimuli(in, d, view, n, guard)
 		if len(evs) == 0 && cls == classInput {
@@ -157,16 +149,11 @@ func stimuli(in Input, calls callGraph, g graph, d Diagram, view *View, rp rawPa
 			w.resolveActors(&ev, n)
 			w.out = append(w.out, Stimulus{Seq: len(w.out) + 1, Node: id, Input: ev})
 		}
-		own := performersOf(in, view, n)
-		if len(own) > 0 {
-			w.performers = own
-		}
-		w.observe(n, cls)
-		if len(own) > 0 {
-			w.performers = inheritable(in, view, n, own)
+		if cls == classReply {
+			w.observeReply(n)
 		}
 	}
-	return w.pre, w.out
+	return w.out
 }
 
 // resolveActors sets ev's Actor and, when ev has alternative callers (Via) or
@@ -255,15 +242,8 @@ func (c guardCursor) next(node string) string {
 
 // stimulusWalk is the state of one stimuli walk.
 type stimulusWalk struct {
-	in    Input
-	view  *View
-	calls callGraph
-	hints map[string][]string
-	pre   Outcome
-	out   []Stimulus
-	// performers is those of the current node, or else the inheritable ones of the
-	// nearest preceding node on the path that had any; empty until one has.
-	performers []string
+	in  Input
+	out []Stimulus
 }
 
 // lastActor is the index of the nearest stimulus opened so far that an actor
@@ -277,10 +257,10 @@ func (w *stimulusWalk) lastActor() (int, bool) {
 	return 0, false
 }
 
-// actorStimuli is the stimuli an actor-visible observation attaches to: the
-// nearest actor-originated stimulus at index last and its alternatives, the
-// actor-originated stimuli of the same node (an alt group's calls into different
-// clients each keep their own stimulus, and each client's actor sees the outcome).
+// actorStimuli is the stimuli a reply attaches to: the nearest actor-originated
+// stimulus at index last and its alternatives, the actor-originated stimuli of the
+// same node (an alt group's calls into different clients each keep their own
+// stimulus, and each client's actor is told).
 func (w *stimulusWalk) actorStimuli(last int) []*Stimulus {
 	var ss []*Stimulus
 	for i := 0; i <= last; i++ {
@@ -291,224 +271,20 @@ func (w *stimulusWalk) actorStimuli(last int) []*Stimulus {
 	return ss
 }
 
-// cur is the outcome the current node's observations attach to (the performer
-// rule, A1): the latest stimulus opened whose callee is or reaches a performer;
-// with no performer or no such stimulus, the last stimulus, or preconditions.
-func (w *stimulusWalk) cur() *Outcome {
-	if len(w.performers) > 0 {
-		for i := len(w.out) - 1; i >= 0; i-- {
-			if w.calls.reaches(componentOf(w.in, w.out[i].Input.To), w.performers) {
-				return &w.out[i].Outcome
-			}
-		}
-	}
-	if len(w.out) == 0 {
-		return &w.pre
-	}
-	if w.uncontracted() {
-		// every performer has no contract, so no stimulus can be into it and none
-		// of the opened ones reaches it: the observation is its own, not theirs
-		return &Outcome{}
-	}
-	return &w.out[len(w.out)-1].Outcome
-}
-
-// uncontracted reports whether the current node has performers and none of them
-// has a contract.
-func (w *stimulusWalk) uncontracted() bool {
-	if len(w.performers) == 0 {
-		return false
-	}
-	for _, p := range w.performers {
-		if isComponent(w.in, p) {
-			return false
-		}
-	}
-	return true
-}
-
-// observe attaches what node n contributes as an observation: its output or
-// state by classification, then any notes anchored to it.
-func (w *stimulusWalk) observe(n Node, cls class) {
-	switch cls {
-	case classOutput:
-		w.observeOutput(n)
-	case classState:
-		w.observeState(n)
-	case classInput, classInternal, classHint, classStructural:
-	}
-	if hs, ok := w.hints[n.ID]; ok {
-		c := w.cur()
-		c.Hints = append(c.Hints, hs...)
-	}
-}
-
-// observeOutput attaches n's output by the performer rule (A1, cur) and, when the
-// actor sees it (a sendSignal, or an inferred output of a step that calls an
-// actor), to the actor-originated stimulus before it. The output is Immediate
-// when that stimulus is the last one open, so no component call came since it.
-func (w *stimulusWalk) observeOutput(n Node) {
-	o := outputOf(n)
-	last, ok := w.lastActor()
-	toActor := ok && (n.Kind == "sendSignal" || callsActor(w.in, w.view, n.ID))
-	if toActor {
-		o.Immediate = last == len(w.out)-1
-	}
-	c := w.cur()
-	c.ExpectedOutputs = append(c.ExpectedOutputs, o)
-	if !toActor {
-		return
-	}
-	for _, st := range w.actorStimuli(last) {
-		st.ActorOutcome.ExpectedOutputs = append(st.ActorOutcome.ExpectedOutputs, o)
-	}
-}
-
-// observeState attaches n's object state by the performer rule (A1, cur) and to
-// the actor-originated stimulus before it.
-func (w *stimulusWalk) observeState(n Node) {
-	st := State{Node: n.ID, Object: n.Label, InState: n.InState}
-	c := w.cur()
-	c.ExpectedStates = append(c.ExpectedStates, st)
+// observeReply attaches the reply of sendSignal n to the actor stimuli of the
+// nearest actor-originated stimulus before it (actorStimuli). The reply is
+// Immediate when that stimulus is the last one open, so no component call came
+// since it. A reply before any actor stimulus answers no stimulus and attaches
+// to none.
+func (w *stimulusWalk) observeReply(n Node) {
 	last, ok := w.lastActor()
 	if !ok {
 		return
 	}
-	for _, as := range w.actorStimuli(last) {
-		as.ActorOutcome.ExpectedStates = append(as.ActorOutcome.ExpectedStates, st)
+	r := Reply{Node: n.ID, To: n.LinkedActorID, Lane: n.RoleName, Immediate: last == len(w.out)-1}
+	for _, st := range w.actorStimuli(last) {
+		st.Replies = append(st.Replies, r)
 	}
-}
-
-// performersOf is the components that perform node n: the distinct component
-// From ends of its own view calls, in call order; else its lane when that is a
-// component; else none.
-func performersOf(in Input, view *View, n Node) []string {
-	var ps []string
-	for _, c := range stepCalls(view, n.ID) {
-		if !isPerformer(in, c.From) {
-			continue
-		}
-		if p := componentOf(in, c.From); !slices.Contains(ps, p) {
-			ps = append(ps, p)
-		}
-	}
-	if len(ps) == 0 && n.RoleName != "" && isPerformer(in, n.RoleName) {
-		ps = []string{componentOf(in, n.RoleName)}
-	}
-	return ps
-}
-
-// isPerformer reports whether id is a component for the performer rule: a
-// contracted component, or any non-actor id that is an endpoint of a dynamic-view
-// call. Bottom-up construction builds a Utility or ResourceAccess before its
-// Manager's contract exists, so the Manager is known only from the calls it
-// makes. Stimuli, classification and the input target still ask isComponent.
-func isPerformer(in Input, id string) bool {
-	if id == "" || in.Actors[id] {
-		return false
-	}
-	key := Normalize(id)
-	for a := range in.Actors {
-		if Normalize(a) == key {
-			return false
-		}
-	}
-	if isComponent(in, id) {
-		return true
-	}
-	for _, c := range allCalls(in) {
-		if Normalize(c.From) == key || Normalize(c.To) == key {
-			return true
-		}
-	}
-	return false
-}
-
-// inheritable is what a later node with no performer of its own inherits from n:
-// its performers ps less those another performer that is not a front door calls
-// in n's step. Such a nested callee (a ResourceAccess reading its store for the
-// Manager) performs n but does not take over the reply of the component that
-// asked it. A front door (a Client, or a component an actor calls in the step)
-// hands the request on, so its callee stays. ps itself when nothing is left.
-func inheritable(in Input, view *View, n Node, ps []string) []string {
-	nested := nestedCallees(in, stepCalls(view, n.ID), ps)
-	var out []string
-	for _, p := range ps {
-		if !nested[p] {
-			out = append(out, p)
-		}
-	}
-	if len(out) == 0 {
-		return ps
-	}
-	return out
-}
-
-// nestedCallees is the components one of the performers ps calls in calls,
-// unless that caller is a front door: a Client, or a component an actor calls.
-func nestedCallees(in Input, calls []Call, ps []string) map[string]bool {
-	doors := map[string]bool{}
-	for _, c := range calls {
-		if in.Actors[c.From] {
-			doors[componentOf(in, c.To)] = true
-		}
-	}
-	nested := map[string]bool{}
-	for _, c := range calls {
-		from, to := componentOf(in, c.From), componentOf(in, c.To)
-		if from != to && slices.Contains(ps, from) && !doors[from] && !isClientComponent(in, c.From) {
-			nested[to] = true
-		}
-	}
-	return nested
-}
-
-// componentOf is the normalized component id names: the one its contract is a
-// facet of, else id itself.
-func componentOf(in Input, id string) string {
-	if key, ok := contractKey(in, id); ok && in.Contracts[key].FacetOf != "" {
-		return Normalize(in.Contracts[key].FacetOf)
-	}
-	return Normalize(id)
-}
-
-// callGraph is, per component, the components it calls in any dynamic view.
-type callGraph map[string][]string
-
-// componentCalls is the call graph of every view of in: each call From a
-// component To a component.
-func componentCalls(in Input) callGraph {
-	g := callGraph{}
-	for _, c := range allCalls(in) {
-		if !isPerformer(in, c.From) || !isPerformer(in, c.To) {
-			continue
-		}
-		from, to := componentOf(in, c.From), componentOf(in, c.To)
-		if !slices.Contains(g[from], to) {
-			g[from] = append(g[from], to)
-		}
-	}
-	return g
-}
-
-// reaches reports whether from is one of targets or calls one, transitively.
-func (g callGraph) reaches(from string, targets []string) bool {
-	seen := map[string]bool{from: true}
-	queue := []string{from}
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		if slices.Contains(targets, cur) {
-			return true
-		}
-		for _, next := range g[cur] {
-			if !seen[next] {
-				seen[next] = true
-				queue = append(queue, next)
-			}
-		}
-	}
-	return false
 }
 
 // callGroup is the calls of one node that land as one stimulus: a single call,
@@ -616,17 +392,6 @@ func groupOps(in Input, calls []Call) []opTarget {
 	return ops
 }
 
-// hintsByAnchor collects anchored note labels per anchor node, in declaration order.
-func hintsByAnchor(d Diagram) map[string][]string {
-	hints := map[string][]string{}
-	for _, n := range d.Nodes {
-		if n.Kind == "note" && n.Anchor != "" {
-			hints[n.Anchor] = append(hints[n.Anchor], n.Label)
-		}
-	}
-	return hints
-}
-
 // inputEvent is the §2.2 input of an input-classified node that makes no call
 // into a component: the actor (or deciding actor) is the source, and the
 // rule-5 component-lane fallback supplies the target.
@@ -639,16 +404,6 @@ func inputEvent(in Input, n Node, guard string) InputEv {
 		ev.From = n.LinkedActorID
 	}
 	return ev
-}
-
-// outputOf is the expected output an output-classified node contributes: a
-// sendSignal as declared, any other node as an inference from its dynamic view.
-func outputOf(n Node) Output {
-	o := Output{Node: n.ID, Kind: "inferred", To: n.LinkedActorID, Label: n.Label}
-	if n.Kind == "sendSignal" {
-		o.Kind = "sendSignal"
-	}
-	return o
 }
 
 // componentLane is the §2.2 rule-5 fallback: a node in a component's lane with no
@@ -664,15 +419,15 @@ func componentLane(in Input, n Node) string {
 }
 
 // ForComponent is ForComponentAs for a component that is not a Client: its
-// stimuli carry no ActorOutcome.
+// stimuli carry no Replies.
 func ForComponent(all []Scenario, component string) []Scenario {
 	return ForComponentAs(all, component, false)
 }
 
 // ForComponentAs keeps scenarios with ≥1 stimulus whose Input.To == Normalize(component),
 // with Stimuli filtered to those (Seq renumbered from 1, original seq kept in Stimulus.Node provenance).
-// A Client's projection (client) keeps each stimulus's ActorOutcome; an Engine's or
-// ResourceAccess's has it zeroed, because only a Client's test observes what an actor sees.
+// A Client's projection (client) keeps each stimulus's Replies; an Engine's or
+// ResourceAccess's has them zeroed, because only a Client's test observes what an actor is told.
 func ForComponentAs(all []Scenario, component string, client bool) []Scenario {
 	key := Normalize(component)
 	var out []Scenario
@@ -689,7 +444,7 @@ func ForComponentAs(all []Scenario, component string, client bool) []Scenario {
 }
 
 // stimuliTo is the stimuli whose Input.To is key, renumbered from 1, each without
-// its ActorOutcome unless client.
+// its Replies unless client.
 func stimuliTo(all []Stimulus, key string, client bool) []Stimulus {
 	var kept []Stimulus
 	for _, st := range all {
@@ -698,7 +453,7 @@ func stimuliTo(all []Stimulus, key string, client bool) []Stimulus {
 		}
 		st.Seq = len(kept) + 1
 		if !client {
-			st.ActorOutcome = Outcome{}
+			st.Replies = nil
 		}
 		kept = append(kept, st)
 	}

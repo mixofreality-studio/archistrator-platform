@@ -307,12 +307,86 @@ func TestTP_State_UnprovedExpectedState(t *testing.T) {
 	wantRules(t, fs, ruleTPState, 1)
 	for _, f := range fs {
 		if f.RuleID != ruleTPState {
-			continue // the now-empty step is TP-EXPECT-REQUIRED's
+			continue
 		}
-		if !strings.Contains(f.Message, "pay-paid") || !strings.Contains(f.Message, "[paid]") {
-			t.Fatalf("TP-STATE must name the node and state: %s", f.Message)
+		if !strings.Contains(f.Message, "process-order-P2 step 1") || !strings.Contains(f.Message, "RecordPayment") {
+			t.Fatalf("TP-STATE must name the step and the writing operation: %s", f.Message)
 		}
 	}
+}
+
+// The interim TP-STATE (SPEC §14 S3): every step whose operation's contract is not readOnly carries
+// at least one probe, placed on the path; a step on a readOnly operation owes none.
+func TestTP_State_EveryWriteStepHasProbe(t *testing.T) {
+	p := loadProject(t, "tp2_clean.json")
+	wantRules(t, runTP(t, p), ruleTPState, 0)
+
+	// every write step of the fixture, stripped of its probes, is one finding each
+	writes := 0
+	for comp, rec := range p.PhaseArtifacts.TestPlan {
+		_, look := findContract(p, comp)
+		for bi := range rec.Bindings {
+			for si := range rec.Bindings[bi].Steps {
+				st := &rec.Bindings[bi].Steps[si]
+				if op, ok := look(st.Operation); ok && !op.ReadOnly {
+					st.Probes = nil
+					writes++
+				}
+			}
+		}
+	}
+	if writes < 4 {
+		t.Fatalf("fixture must carry write steps on several plans, found %d", writes)
+	}
+	wantRules(t, runTP(t, p), ruleTPState, writes)
+
+	// a readOnly step with no probe is its own observation
+	p = loadProject(t, "tp2_clean.json")
+	if b := binding(t, p, "orderManager", "track-order-P1"); b.Steps[0].Operation != "GetOrder" || len(b.Steps[0].Probes) != 0 {
+		t.Fatalf("fixture: track-order-P1 reads GetOrder with no probe, got %+v", b.Steps[0])
+	}
+	wantRules(t, runTP(t, p), ruleTPState, 0)
+
+	// a probe TP-PROBE cannot place (For a node off the path) observes nothing
+	b := binding(t, p, "billingManager", "process-order-P2")
+	b.Steps[0].Probes = b.Steps[0].Probes[:1]
+	b.Steps[0].Probes[0].For = "reject"
+	fs := runTP(t, p)
+	wantRules(t, fs, ruleTPProbe, 1)
+	wantRules(t, fs, ruleTPState, 1)
+}
+
+// The interim TP-ACTOR-OBSERVED (SPEC §14 S3) on a machine client: a step whose stimulus has
+// Replies asserts the response, an Expect that Returns or Fails. shopClient process-order-P2 step 1
+// is answered by the send-invoice reply; step 2 (the payment) by none.
+func TestTP_ActorObserved_OnReplies(t *testing.T) {
+	p := loadProject(t, "tp2_clean.json")
+	b := binding(t, p, "shopClient", "process-order-P2")
+	if _, ok := b.Steps[0].Expect.(Returns); !ok {
+		t.Fatalf("fixture: step 1 returns, got %#v", b.Steps[0].Expect)
+	}
+	if _, ok := b.Steps[1].Expect.(Succeeds); !ok {
+		t.Fatalf("fixture: step 2 succeeds and is answered by no reply, got %#v", b.Steps[1].Expect)
+	}
+	wantRules(t, runTP(t, p), ruleTPActorObserved, 0)
+
+	b.Steps[0].Expect = Succeeds{}
+	fs := runTP(t, p)
+	wantRules(t, fs, ruleTPActorObserved, 1)
+	for _, f := range fs {
+		if f.RuleID == ruleTPActorObserved && !strings.Contains(f.Message, "send-invoice") {
+			t.Errorf("TP-ACTOR-OBSERVED must name the reply: %s", f.Message)
+		}
+	}
+
+	b.Steps[0].Expect = Fails{Code: "OrderRejected"}
+	wantRules(t, runTP(t, p), ruleTPActorObserved, 0)
+
+	// a non-Client plan never sees Replies: Succeeds on the Manager's replying step is silent
+	b.Steps[0].Expect = returns(`"o-2"`)
+	om := binding(t, p, "orderManager", "process-order-P2")
+	om.Steps[0].Expect = Succeeds{}
+	wantRules(t, runTP(t, p), ruleTPActorObserved, 0)
 }
 
 func TestTP_State_OutputNeedsProbe(t *testing.T) {
@@ -611,12 +685,17 @@ func TestDecodeProject_LegacyBuildStatusOrdinal(t *testing.T) {
 // tp_drift.json is tp_clean.json after a use-case edit the plan never followed: the
 // rejected branch is gone, so the accepted path is now process-order-P1 and the
 // committed bindings are stale — the former P2 is unknown and the P1 binding (written
-// for the rejected path) proves none of the accepted path's states.
+// for the rejected path) observes none of the accepted path's write.
 func TestTP_DriftFixture(t *testing.T) {
 	p := loadProject(t, "tp_drift.json")
 	fs := runTP(t, p)
 	wantRules(t, fs, ruleTPBound, 3) // both managers bind the vanished P2; billingManager never bound the renumbered P1
-	wantRules(t, fs, ruleTPState, 2) // orderManager P1: inv-req state + send-invoice output unproved
+	wantRules(t, fs, ruleTPState, 1) // orderManager P1: the accepted path's PlaceOrder write carries no probe
+	for _, f := range fs {
+		if f.RuleID == ruleTPState && !strings.Contains(f.Message, "orderManager process-order-P1 step 1") {
+			t.Errorf("TP-STATE must be the stale P1 binding's: %s", f.Message)
+		}
+	}
 	var stale bool
 	for _, f := range fs {
 		if f.RuleID == ruleTPBound && strings.Contains(f.Message, "stale after a use-case edit") {

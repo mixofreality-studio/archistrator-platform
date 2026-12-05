@@ -59,7 +59,7 @@ func sortEdges(es []Edge) {
 func knownKind(k string) bool {
 	switch k {
 	case "start", "action", "decision", "merge", "fork", "join", "end", "swimLane", "note", "loop",
-		"switch", "goto", "interruptEdge", "timeEvent", "acceptEvent", "sendSignal", "objectNode":
+		"switch", "goto", "interruptEdge", "timeEvent", "acceptEvent", "sendSignal":
 		return true
 	}
 	return false

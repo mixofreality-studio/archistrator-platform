@@ -852,8 +852,8 @@ type StepBinding struct {
 	Before    Expect    `json:"before,omitempty"`
 }
 
-// Probe observes one expected output/state (For = the scenario node id) by calling
-// a component operation after the step.
+// Probe observes the step's effect (For = a node on the scenario's path) by calling a
+// read-only component operation after the step.
 type Probe struct {
 	For       string    `json:"for"`
 	Component string    `json:"component"`

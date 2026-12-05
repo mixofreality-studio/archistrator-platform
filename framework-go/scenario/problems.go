@@ -26,12 +26,12 @@ type Problem struct {
 // each input stimulus that no contracted component receives, then, when an
 // actor-decided or actor-lane node lies on the path and no stimulus reaches a
 // Client, the first such node.
-func scenarioProblems(in Input, g graph, view *View, s Scenario) []Problem {
+func scenarioProblems(in Input, g graph, s Scenario) []Problem {
 	out := unaddressedProblems(in, s)
 	if reachesClient(in, s) {
 		return out
 	}
-	if id, ok := firstActorNode(in, g, view, s.Path); ok {
+	if id, ok := firstActorNode(in, g, s.Path); ok {
 		out = append(out, Problem{
 			UseCase: s.UseCase, Scenario: s.ID, Node: id, Code: ProblemActorPathClient,
 			Message: "path carries an input of an actor at node " + id + " but no stimulus reaches a contracted Client",
@@ -73,10 +73,10 @@ func reachesClient(in Input, s Scenario) bool {
 
 // firstActorNode is the first node on path that is an input of an actor: an
 // input-classified node in an actor's lane or decided by an actor.
-func firstActorNode(in Input, g graph, view *View, path []string) (string, bool) {
+func firstActorNode(in Input, g graph, path []string) (string, bool) {
 	for _, id := range path {
 		n := g.nodes[id]
-		if classify(n, in, view) == classInput && (in.Actors[n.LinkedActorID] || in.Actors[n.DecidedBy]) {
+		if classify(n, in) == classInput && (in.Actors[n.LinkedActorID] || in.Actors[n.DecidedBy]) {
 			return id, true
 		}
 	}

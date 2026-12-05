@@ -1,0 +1,70 @@
+{
+  "diagrams": [
+    {
+      "useCaseID": "agent-captures-a-todo",
+      "title": "Agent captures a todo",
+      "nodes": [
+        {"id": "start", "kind": "start"},
+        {"id": "submit-request", "kind": "action", "label": "Agent submits a todo", "roleName": "Team Agent", "linkedActorID": "team-agent"},
+        {"id": "check-access", "kind": "action", "label": "Check the agent may work the list"},
+        {"id": "access-permitted", "kind": "decision", "label": "Access permitted?"},
+        {"id": "validate-title", "kind": "action", "label": "Judge the wording"},
+        {"id": "title-usable", "kind": "decision", "label": "Wording usable?"},
+        {"id": "record-todo", "kind": "action", "label": "Record the todo"},
+        {"id": "announce-change", "kind": "action", "label": "Announce the list changed"},
+        {"id": "told-added", "kind": "sendSignal", "label": "Tell the agent the todo was added", "roleName": "Team Agent", "linkedActorID": "team-agent"},
+        {"id": "told-blank", "kind": "sendSignal", "label": "Tell the agent the wording is blank", "roleName": "Team Agent", "linkedActorID": "team-agent"},
+        {"id": "capture-settled", "kind": "merge"},
+        {"id": "told-refused", "kind": "sendSignal", "label": "Tell the agent access is refused", "roleName": "Team Agent", "linkedActorID": "team-agent"},
+        {"id": "request-settled", "kind": "merge"},
+        {"id": "end", "kind": "end"}
+      ],
+      "edges": [
+        {"from": "start", "to": "submit-request"},
+        {"from": "submit-request", "to": "check-access"},
+        {"from": "check-access", "to": "access-permitted"},
+        {"from": "access-permitted", "to": "validate-title", "guard": "[permitted]"},
+        {"from": "access-permitted", "to": "told-refused", "guard": "[else]"},
+        {"from": "validate-title", "to": "title-usable"},
+        {"from": "title-usable", "to": "record-todo", "guard": "[usable]"},
+        {"from": "title-usable", "to": "told-blank", "guard": "[else]"},
+        {"from": "record-todo", "to": "announce-change"},
+        {"from": "announce-change", "to": "told-added"},
+        {"from": "told-added", "to": "capture-settled"},
+        {"from": "told-blank", "to": "capture-settled"},
+        {"from": "capture-settled", "to": "request-settled"},
+        {"from": "told-refused", "to": "request-settled"},
+        {"from": "request-settled", "to": "end"}
+      ]
+    }
+  ],
+  "views": [
+    {
+      "useCaseID": "agent-captures-a-todo",
+      "steps": [
+        {
+          "nodeID": "submit-request",
+          "calls": [
+            {"from": "team-agent", "to": "rest-api", "mode": "sync", "label": "AddTodo — submits wording", "alt": "s1"},
+            {"from": "team-agent", "to": "mcp-tools", "mode": "sync", "label": "AddTodo — submits wording", "alt": "s1"},
+            {"from": "rest-api", "to": "list-manager", "mode": "sync", "label": "AddTodo(owner, title) → added todo", "alt": "s2"},
+            {"from": "mcp-tools", "to": "list-manager", "mode": "sync", "label": "AddTodo(owner, title) → added todo", "alt": "s2"}
+          ]
+        },
+        {"nodeID": "check-access", "calls": [{"from": "list-manager", "to": "vetting-engine", "mode": "sync", "label": "MayWorkList(principal, owner)"}]},
+        {"nodeID": "validate-title", "calls": [{"from": "list-manager", "to": "vetting-engine", "mode": "sync", "label": "JudgeTitle(wording)"}]},
+        {"nodeID": "record-todo", "calls": [{"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecordTodo(owner, title)"}]},
+        {"nodeID": "announce-change", "calls": [{"from": "list-manager", "to": "message-bus", "mode": "async", "label": "Publish(ListChanged(owner))"}]}
+      ]
+    }
+  ],
+  "actors": {"team-agent": true},
+  "contracts": {
+    "restApi": {"component": "restApi", "client": true, "ops": [{"name": "AddTodo"}]},
+    "mcpTools": {"component": "mcpTools", "client": true, "ops": [{"name": "AddTodo"}]},
+    "listManager": {"component": "listManager", "ops": [{"name": "AddTodo"}]},
+    "vettingEngine": {"component": "vettingEngine", "ops": [{"name": "MayWorkList"}, {"name": "JudgeTitle"}]},
+    "todoListAccess": {"component": "todoListAccess", "ops": [{"name": "RecordTodo"}]},
+    "messageBus": {"component": "messageBus", "ops": [{"name": "Publish"}]}
+  }
+}

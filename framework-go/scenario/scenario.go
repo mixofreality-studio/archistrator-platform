@@ -1,16 +1,16 @@
 package scenario
 
 // Scenario is one elementary path through a use case's activity diagram,
-// expressed as the ordered input stimuli along it and the outcome observed
-// after each one (the single-stimulus principle).
+// expressed as the ordered input stimuli along it and the replies each actor
+// stimulus is answered with. It is sequencing only: what a reply tells the actor
+// is the test engineer's to state.
 type Scenario struct {
-	ID            string     `json:"id"`
-	UseCase       string     `json:"useCase"`
-	Title         string     `json:"title"`
-	Path          []string   `json:"path"`
-	Guards        []Guard    `json:"guards"`
-	Preconditions Outcome    `json:"preconditions"` // outputs/states/hints seen before the first input
-	Stimuli       []Stimulus `json:"stimuli"`
+	ID      string     `json:"id"`
+	UseCase string     `json:"useCase"`
+	Title   string     `json:"title"`
+	Path    []string   `json:"path"`
+	Guards  []Guard    `json:"guards"`
+	Stimuli []Stimulus `json:"stimuli"`
 }
 
 // Guard records the guard taken at a decision node on the path.
@@ -19,18 +19,24 @@ type Guard struct {
 	Guard string `json:"guard"`
 }
 
-// Stimulus is one input on the path together with everything observed
-// between it and the next input.
+// Stimulus is one input on the path together with the replies that answer it.
 type Stimulus struct {
 	Seq   int     `json:"seq"`
 	Node  string  `json:"node"`
 	Input InputEv `json:"input"`
-	Outcome
-	// ActorOutcome is what the actor sees after this stimulus: the outputs and
-	// states the path reaches before the next actor-originated stimulus. It is set
-	// only on actor-originated stimuli (Input.Kind != "call"); Outcome, the A1
-	// attachment to the last stimulus open, stays for Engine/RA tests.
-	ActorOutcome Outcome `json:"actorOutcome"`
+	// Replies are the sendSignal nodes the path reaches after this stimulus and before the
+	// next actor-originated stimulus. Set only on actor-originated stimuli
+	// (Input.Kind != "call"); zeroed by ForComponentAs for a non-Client projection.
+	Replies []Reply `json:"replies"`
+}
+
+// Reply is a sequencing fact: the system tells actor To something at Node. What it
+// tells is the test engineer's to state.
+type Reply struct {
+	Node      string `json:"node"`
+	To        string `json:"to"`        // the actor id (LinkedActorID)
+	Lane      string `json:"lane"`      // RoleName as drawn; UC-OUTCOME-AT-ASKING-SURFACE reads it
+	Immediate bool   `json:"immediate"` // no component call lies between the asking stimulus and this reply
 }
 
 // InputEv is the input event of a stimulus. Every dynamic-view call into a
@@ -53,33 +59,6 @@ type InputEv struct {
 	// them, without repeats, in Via order; a later call of a component such a stimulus reached
 	// inherits them.
 	ViaActors []string `json:"viaActors,omitempty"`
-}
-
-// Outcome is what is observed after a stimulus (or, for Preconditions,
-// before the first one).
-type Outcome struct {
-	ExpectedOutputs []Output `json:"expectedOutputs"`
-	ExpectedStates  []State  `json:"expectedStates"`
-	Hints           []string `json:"hints"`
-}
-
-// Output is an expected output event.
-type Output struct {
-	Node  string `json:"node"`
-	Kind  string `json:"kind"` // sendSignal | inferred
-	To    string `json:"to"`
-	Label string `json:"label"`
-	// Immediate: no component call lies between the actor's stimulus and this
-	// output on the path, so the actor sees it without waiting on a component.
-	// Set only on outputs attached to an ActorOutcome.
-	Immediate bool `json:"immediate"`
-}
-
-// State is an expected observable object state.
-type State struct {
-	Node    string `json:"node"`
-	Object  string `json:"object"`
-	InState string `json:"inState"`
 }
 
 // Report is a derivation together with what the derivation decided about the

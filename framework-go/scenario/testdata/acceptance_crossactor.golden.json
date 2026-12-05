@@ -23,11 +23,6 @@
         "guard": "[permitted]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -40,29 +35,20 @@
           "call": "work-the-list/n1a/3.0",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -75,29 +61,20 @@
           "call": "work-the-list/n1a/3.1",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 3,
@@ -110,29 +87,20 @@
           "call": "work-the-list/n1a/3.2",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 4,
@@ -145,29 +113,20 @@
           "call": "work-the-list/n1a/3.3",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 5,
@@ -180,29 +139,20 @@
           "call": "work-the-list/n1a/3.4",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 6,
@@ -215,29 +165,20 @@
           "call": "work-the-list/n1a/3.5",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       }
     ]
   },
@@ -265,11 +206,6 @@
         "guard": "[permitted]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -290,29 +226,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -333,29 +260,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 3,
@@ -376,29 +294,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 4,
@@ -419,29 +328,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 5,
@@ -462,29 +362,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 6,
@@ -505,29 +396,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       }
     ]
   },
@@ -555,11 +437,6 @@
         "guard": "[permitted]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -572,29 +449,20 @@
           "call": "work-the-list/n1a/0.0",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -607,29 +475,20 @@
           "call": "work-the-list/n1a/0.1",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 3,
@@ -642,29 +501,20 @@
           "call": "work-the-list/n1a/0.2",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 4,
@@ -677,29 +527,20 @@
           "call": "work-the-list/n1a/0.3",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 5,
@@ -712,29 +553,20 @@
           "call": "work-the-list/n1a/0.4",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 6,
@@ -747,29 +579,20 @@
           "call": "work-the-list/n1a/0.5",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       }
     ]
   },
@@ -797,11 +620,6 @@
         "guard": "[permitted]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -814,29 +632,20 @@
           "call": "work-the-list/n1a/3.0",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -849,29 +658,20 @@
           "call": "work-the-list/n1a/3.1",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 3,
@@ -884,29 +684,20 @@
           "call": "work-the-list/n1a/3.2",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 4,
@@ -919,29 +710,20 @@
           "call": "work-the-list/n1a/3.3",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 5,
@@ -954,29 +736,20 @@
           "call": "work-the-list/n1a/3.4",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 6,
@@ -989,29 +762,20 @@
           "call": "work-the-list/n1a/3.5",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       }
     ]
   },
@@ -1039,11 +803,6 @@
         "guard": "[permitted]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -1064,29 +823,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -1107,29 +857,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 3,
@@ -1150,29 +891,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 4,
@@ -1193,29 +925,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 5,
@@ -1236,29 +959,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 6,
@@ -1279,29 +993,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       }
     ]
   },
@@ -1329,11 +1034,6 @@
         "guard": "[permitted]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -1346,29 +1046,20 @@
           "call": "work-the-list/n1a/0.0",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -1381,29 +1072,20 @@
           "call": "work-the-list/n1a/0.1",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 3,
@@ -1416,29 +1098,20 @@
           "call": "work-the-list/n1a/0.2",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 4,
@@ -1451,29 +1124,20 @@
           "call": "work-the-list/n1a/0.3",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 5,
@@ -1486,29 +1150,20 @@
           "call": "work-the-list/n1a/0.4",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 6,
@@ -1521,29 +1176,20 @@
           "call": "work-the-list/n1a/0.5",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       }
     ]
   },
@@ -1568,11 +1214,6 @@
         "guard": "[else]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -1585,29 +1226,20 @@
           "call": "work-the-list/n1a/3.0",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -1620,29 +1252,20 @@
           "call": "work-the-list/n1a/3.1",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 3,
@@ -1655,29 +1278,20 @@
           "call": "work-the-list/n1a/3.2",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 4,
@@ -1690,29 +1304,20 @@
           "call": "work-the-list/n1a/3.3",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 5,
@@ -1725,29 +1330,20 @@
           "call": "work-the-list/n1a/3.4",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 6,
@@ -1760,29 +1356,20 @@
           "call": "work-the-list/n1a/3.5",
           "actor": "team-agent"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       }
     ]
   },
@@ -1807,11 +1394,6 @@
         "guard": "[else]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -1832,29 +1414,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -1875,29 +1448,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 3,
@@ -1918,29 +1482,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 4,
@@ -1961,29 +1516,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 5,
@@ -2004,29 +1550,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 6,
@@ -2047,29 +1584,20 @@
             "team-agent"
           ]
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       }
     ]
   },
@@ -2094,11 +1622,6 @@
         "guard": "[else]"
       }
     ],
-    "preconditions": {
-      "expectedOutputs": [],
-      "expectedStates": [],
-      "hints": []
-    },
     "stimuli": [
       {
         "seq": 1,
@@ -2111,29 +1634,20 @@
           "call": "work-the-list/n1a/0.0",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 2,
@@ -2146,29 +1660,20 @@
           "call": "work-the-list/n1a/0.1",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 3,
@@ -2181,29 +1686,20 @@
           "call": "work-the-list/n1a/0.2",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 4,
@@ -2216,29 +1712,20 @@
           "call": "work-the-list/n1a/0.3",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 5,
@@ -2251,29 +1738,20 @@
           "call": "work-the-list/n1a/0.4",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       },
       {
         "seq": 6,
@@ -2286,29 +1764,20 @@
           "call": "work-the-list/n1a/0.5",
           "actor": "team-member"
         },
-        "expectedOutputs": [],
-        "expectedStates": [],
-        "hints": [],
-        "actorOutcome": {
-          "expectedOutputs": [
-            {
-              "node": "out-team-member",
-              "kind": "sendSignal",
-              "to": "team-member",
-              "label": "The surface shows the member the list as kept, with the true items-left count, or that the change is outside their reach",
-              "immediate": false
-            },
-            {
-              "node": "out-team-agent",
-              "kind": "sendSignal",
-              "to": "team-agent",
-              "label": "The agent is told the outcome of its change, or that the change is outside its delegation",
-              "immediate": false
-            }
-          ],
-          "expectedStates": [],
-          "hints": []
-        }
+        "replies": [
+          {
+            "node": "out-team-member",
+            "to": "team-member",
+            "lane": "Team Member",
+            "immediate": false
+          },
+          {
+            "node": "out-team-agent",
+            "to": "team-agent",
+            "lane": "Team Agent",
+            "immediate": false
+          }
+        ]
       }
     ]
   }

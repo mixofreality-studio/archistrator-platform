@@ -38,8 +38,7 @@ func TestCanonicalJSONSortsAndIsStable(t *testing.T) {
 func TestCanonicalJSONNilAndEmptyEncodeAlikeWithoutMutatingInput(t *testing.T) {
 	withNil := []Scenario{{ID: "UC1-P1", Stimuli: []Stimulus{{Seq: 1, Node: "n1"}}}}
 	withEmpty := []Scenario{{ID: "UC1-P1", Path: []string{}, Guards: []Guard{},
-		Preconditions: Outcome{ExpectedOutputs: []Output{}, ExpectedStates: []State{}, Hints: []string{}},
-		Stimuli:       []Stimulus{{Seq: 1, Node: "n1", Outcome: Outcome{ExpectedOutputs: []Output{}, ExpectedStates: []State{}, Hints: []string{}}}}}}
+		Stimuli: []Stimulus{{Seq: 1, Node: "n1", Replies: []Reply{}}}}}
 	ja, err := CanonicalJSON(withNil)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +50,7 @@ func TestCanonicalJSONNilAndEmptyEncodeAlikeWithoutMutatingInput(t *testing.T) {
 	if string(ja) != string(jb) {
 		t.Fatalf("nil and empty slices encode differently:\n%s\n%s", ja, jb)
 	}
-	if withNil[0].Path != nil || withNil[0].Stimuli[0].Hints != nil {
+	if withNil[0].Path != nil || withNil[0].Stimuli[0].Replies != nil {
 		t.Fatal("CanonicalJSON wrote through to its input")
 	}
 }
