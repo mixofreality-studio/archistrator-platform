@@ -368,8 +368,8 @@ func walkSegment(cur json.RawMessage, defs map[string]json.RawMessage, seg strin
 }
 
 // schemaType is a JSON Schema "type", which is a string or an array of strings. A nullable node
-// ({"type":["null","array"]}) reads as its one non-null type; any other array (a real union) reads as
-// "", which no switch over a type names, so the node stays undetermined.
+// ({"type":["null","array"]}) reads as its one non-null type; any other array (a real union, or null
+// alone) is an error, so the node is undecodable and every reader treats it as undetermined.
 type schemaType string
 
 // UnmarshalJSON accepts the string and the array form.
@@ -384,10 +384,11 @@ func (t *schemaType) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	many = slices.DeleteFunc(many, func(s string) bool { return s == "null" })
-	*t = ""
-	if len(many) == 1 {
-		*t = schemaType(many[0])
+	if len(many) != 1 {
+		// A real union, or null alone: the node is undetermined, which is what an undecodable node means.
+		return fmt.Errorf("methodcheck: schema type %s names %d non-null types, want exactly 1", b, len(many))
 	}
+	*t = schemaType(many[0])
 	return nil
 }
 
