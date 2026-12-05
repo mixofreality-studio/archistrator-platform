@@ -79,13 +79,29 @@ type ProjectSpec struct {
 // state must not be blocked) — it is logged and Check returns. It mirrors arch.Check
 // in posture but is deliberately more forgiving about an absent design (the design
 // may legitimately not exist yet).
+//
+// A gate whose design verdict needs more than the methodcheck rules (validate.Check: the
+// existential design gates too) runs CheckWith.
 func Check(t *testing.T, spec ProjectSpec) {
 	t.Helper()
-	proj, ok := readAndDecodeProject(t, spec)
+	CheckWith(t, spec, func(_ []byte, p Project) ([]Finding, error) { return GateFindings(p, spec) })
+}
+
+// DesignGate is the design verdict of a Method gate over the committed document: its raw bytes and
+// their decoding. It returns the findings Check reports, after any FindingPolicy.
+type DesignGate func(raw []byte, p Project) ([]Finding, error)
+
+// CheckWith is Check with the design verdict given by design instead of GateFindings: it reads and
+// decodes the committed document exactly as Check does, reports design's findings, then runs the
+// arch layer rules and the design-to-code alignment. validate.Check, the gate every built app runs,
+// is CheckWith over the whole-document gate (methodcheck plus the existential design gates).
+func CheckWith(t *testing.T, spec ProjectSpec, design DesignGate) {
+	t.Helper()
+	raw, proj, ok := readAndDecodeProject(t, spec)
 	if !ok {
 		return
 	}
-	findings, runErr := GateFindings(proj, spec)
+	findings, runErr := design(raw, proj)
 	handleValidationError(t, runErr)
 	reportFindings(t, findings)
 	committedSlots := proj.committedSlotCount()
@@ -109,14 +125,14 @@ func GateFindings(p Project, spec ProjectSpec) ([]Finding, error) {
 	return findings, nil
 }
 
-func readAndDecodeProject(t *testing.T, spec ProjectSpec) (Project, bool) {
+func readAndDecodeProject(t *testing.T, spec ProjectSpec) ([]byte, Project, bool) {
 	t.Helper()
 	path := filepath.Join(spec.RepoRoot, statePath)
 	raw, err := os.ReadFile(path) //nolint:gosec // path is RepoRoot-joined to a constant
 	if err != nil {
 		if os.IsNotExist(err) {
 			t.Logf("methodcheck: no %s under %s — nothing to validate (clean pass)", statePath, spec.RepoRoot)
-			return Project{}, false
+			return nil, Project{}, false
 		}
 		t.Fatalf("methodcheck: cannot read %s: %v", path, err)
 	}
@@ -127,7 +143,7 @@ func readAndDecodeProject(t *testing.T, spec ProjectSpec) (Project, bool) {
 	if !ok {
 		t.Logf("methodcheck: %s is empty — nothing to validate (clean pass)", statePath)
 	}
-	return proj, ok
+	return raw, proj, ok
 }
 
 func handleValidationError(t *testing.T, runErr error) {

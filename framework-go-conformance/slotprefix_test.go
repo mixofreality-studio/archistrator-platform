@@ -15,6 +15,7 @@ import (
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/appgen"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/validate"
 	methodassets "github.com/mixofreality-studio/archistrator-platform/method-assets"
 )
 
@@ -283,25 +284,19 @@ func replay(t *testing.T, raw []byte, co contractOrder) (map[string]any, []repla
 }
 
 // gateFindingsOf is the verdict of the gate a built app runs (scaffold aiarch_arch_test.go.tmpl:
-// methodcheck.Check over this spec, no FindingPolicy) on the prefix's design.
+// validate.Check over this spec, no FindingPolicy) on the prefix's design: the methodcheck rules and
+// the existential design gates.
 func gateFindingsOf(prefix []byte) ([]methodcheck.Finding, error) {
-	p, ok, err := methodcheck.DecodeProject(prefix)
+	findings, err := validate.GateFindings(prefix, methodcheck.ProjectSpec{SupportedSurfaces: appgen.SupportedSurfaces()})
 	if err != nil {
-		return nil, fmt.Errorf("methodcheck.DecodeProject: %w", err)
-	}
-	if !ok {
-		return nil, nil
-	}
-	findings, err := methodcheck.GateFindings(p, methodcheck.ProjectSpec{SupportedSurfaces: appgen.SupportedSurfaces()})
-	if err != nil {
-		return nil, fmt.Errorf("methodcheck.GateFindings: %w", err)
+		return nil, fmt.Errorf("validate.GateFindings: %w", err)
 	}
 	return findings, nil
 }
 
 // stepProblems validates the prefix as the write verbs would after recording the step: Tier 0
-// (the project model every generator loads), the methodcheck design rules as the gate every built
-// app runs judges them (GateFindings with the template's spec and no FindingPolicy: the
+// (the project model every generator loads), the design rules as the gate every built app runs
+// judges them (validate.GateFindings with the template's spec and no FindingPolicy: the
 // contracts-pending window is methodcheck's own), then Tier 1 admission of the step's kind (Local
 // problems).
 func stepProblems(prefix []byte, st replayStep) ([]string, error) {
@@ -428,7 +423,7 @@ func TestSlotPrefixReplay_ClientContractsAreDerivedNotRecorded(t *testing.T) {
 }
 
 // templateGateSpecFields is the field names of the methodcheck.ProjectSpec literal the scaffold's
-// generated TestMethod passes to methodcheck.Check, read off the rendered template.
+// generated TestMethod passes to validate.Check, read off the rendered template.
 func templateGateSpecFields(t *testing.T) []string {
 	t.Helper()
 	files, err := methodassets.ScaffoldFiles(methodassets.ScaffoldData{
@@ -459,13 +454,13 @@ func templateGateSpecFields(t *testing.T) []string {
 		if !ok || sel.Sel.Name != "Check" || len(call.Args) != 2 {
 			return true
 		}
-		if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "methodcheck" {
+		if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "validate" {
 			return true
 		}
 		calls++
 		lit, ok := call.Args[1].(*ast.CompositeLit)
 		if !ok {
-			t.Fatalf("methodcheck.Check is not passed a ProjectSpec literal: the replay cannot know the gate's policy")
+			t.Fatalf("validate.Check is not passed a ProjectSpec literal: the replay cannot know the gate's policy")
 		}
 		for _, el := range lit.Elts {
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
@@ -475,14 +470,14 @@ func templateGateSpecFields(t *testing.T) []string {
 		return true
 	})
 	if calls != 1 {
-		t.Fatalf("the scaffold's gate calls methodcheck.Check %d times, want exactly one", calls)
+		t.Fatalf("the scaffold's gate calls validate.Check %d times, want exactly one", calls)
 	}
 	slices.Sort(fields)
 	return fields
 }
 
 // The replay judges every prefix through the entry point a built app's gate calls: the scaffold's
-// TestMethod hands methodcheck.Check a ProjectSpec with no FindingPolicy, so GateFindings with the
+// TestMethod hands validate.Check a ProjectSpec with no FindingPolicy, so validate.GateFindings with the
 // replay's spec (SupportedSurfaces only) is that gate's design verdict. If the template ever adds a
 // field that changes how findings are judged, this fails and the replay must follow it.
 func TestSlotPrefixReplay_JudgesThroughTheScaffoldsGate(t *testing.T) {

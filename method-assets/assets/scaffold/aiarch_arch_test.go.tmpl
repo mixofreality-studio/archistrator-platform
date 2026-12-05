@@ -11,7 +11,8 @@
 //   - TestGeneratedOnlyPublic: only the generated contract is exported;
 //   - TestMethodLayering: downward-only imports, Temporal isolation, interface naming,
 //     the dependency menu, no hand-duplicated contract, and a go.mod every clone resolves;
-//   - TestMethod: the committed design rules, and design-to-code alignment;
+//   - TestMethod: the committed design rules (methodcheck and the existential design gates
+//     OBS-E, PRE-E, RUNAS-E, DISC-E and VALUE, through validate), and design-to-code alignment;
 //   - TestProjectModel: the committed state loads as every generator loads it.
 //
 // A package outside the layer directories fails these, including when it is the only
@@ -24,6 +25,7 @@ import (
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/arch"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/validate"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/appgen"
 	projectmodel "github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
 )
@@ -47,7 +49,7 @@ func TestMethodLayering(t *testing.T) {
 }
 
 func TestMethod(t *testing.T) {
-	methodcheck.Check(t, methodcheck.ProjectSpec{
+	validate.Check(t, methodcheck.ProjectSpec{
 		RepoRoot:       moduleRoot,
 		Arch:           arch.MethodSpec(moduleRoot),
 		NameNormalizer: methodcheck.StereotypeSuffixNormalizer,

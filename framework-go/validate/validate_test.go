@@ -2,8 +2,10 @@ package validate_test
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -272,12 +274,78 @@ func TestPlanWriteGate_RefusesUnloadable(t *testing.T) {
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
-			if r, err := validate.PlanWriteGate(raw, "todoListAccess", validate.Options{}); err == nil {
-				t.Fatalf("PlanWriteGate = %+v, want a refusal", r)
+			r, err := validate.PlanWriteGate(raw, "todoListAccess", validate.Options{})
+			if !errors.Is(err, validate.ErrUnloadable) {
+				t.Fatalf("PlanWriteGate = %+v, %v; want a refusal that says the plan does not load", r, err)
 			}
 		})
 	}
 	if _, err := validate.PlanWriteGate(withTestPlan(t, base, "todoListAccess", emptyPlan), "todoListAccess", validate.Options{}); err != nil {
 		t.Fatalf("a loadable plan is refused: %v", err)
+	}
+	// A coherence fault of the rules is a validation failure, not an unloadable plan: the System slot's
+	// model does not decode as a System.
+	bad := withTestPlan(t, editRaw(t, base, `"components": [`, `"components": 1, "x": [`), "todoListAccess", emptyPlan)
+	if _, err := validate.PlanWriteGate(bad, "todoListAccess", validate.Options{}); err == nil || errors.Is(err, validate.ErrUnloadable) {
+		t.Fatalf("PlanWriteGate on an incoherent design = %v, want a validation failure that is not ErrUnloadable", err)
+	}
+}
+
+// TestGateFindings_IsTheWholeDocumentGate: the verdict a built app's gate reports is ProjectJSON with the
+// spec's supported surfaces, then its FindingPolicy.
+func TestGateFindings_IsTheWholeDocumentGate(t *testing.T) {
+	raw := readKit(t, filepath.Join("halts", "run044.json"))
+	got, err := validate.GateFindings(raw, methodcheck.ProjectSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := validate.ProjectJSON(raw, validate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("GateFindings differs from ProjectJSON")
+	}
+	policed, err := validate.GateFindings(raw, methodcheck.ProjectSpec{FindingPolicy: func(fs []methodcheck.Finding) []methodcheck.Finding {
+		out := slices.Clone(fs)
+		for i := range out {
+			out[i].Severity = methodcheck.SeverityWarning
+		}
+		return out
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(policed) != len(want) || slices.ContainsFunc(policed, func(f methodcheck.Finding) bool { return f.Severity != methodcheck.SeverityWarning }) {
+		t.Fatalf("GateFindings does not apply the spec's FindingPolicy")
+	}
+}
+
+const checkSubprocessEnv = "VALIDATE_CHECK_SUBPROCESS"
+
+// TestCheck_FailsOnADesignGate: Check, the entry point of every built app's scaffolded TestMethod, fails
+// a project the existential design gate refuses. The child runs Check over a repo whose state is RUN-044
+// (a drawn publish only a long poll observes); the parent asserts it failed on OBS-E as an ERROR.
+func TestCheck_FailsOnADesignGate(t *testing.T) {
+	if os.Getenv(checkSubprocessEnv) == "1" {
+		root := t.TempDir()
+		dir := filepath.Join(root, ".aiarch", "state")
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "project.json"), readKit(t, filepath.Join("halts", "run044.json")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		validate.Check(t, methodcheck.ProjectSpec{RepoRoot: root, SupportedSurfaces: methodcheck.Surfaces()})
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCheck_FailsOnADesignGate$", "-test.v")
+	cmd.Env = append(os.Environ(), checkSubprocessEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected Check to FAIL on OBS-E; subprocess passed:\n%s", out)
+	}
+	if !strings.Contains(string(out), "ERROR  [OBS-E]  "+testplan.CodeObsNoReader+": ") {
+		t.Fatalf("subprocess failed, but not with OBS-E as an ERROR:\n%s", out)
 	}
 }

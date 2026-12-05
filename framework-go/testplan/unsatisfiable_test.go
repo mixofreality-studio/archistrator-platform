@@ -63,6 +63,16 @@ func assertFinding(t *testing.T, f Finding, fam Family, code string, at Locus, o
 	}
 }
 
+// assertMessage: f's message carries every part.
+func assertMessage(t *testing.T, f Finding, parts ...string) {
+	t.Helper()
+	for _, p := range parts {
+		if !strings.Contains(f.Message(), p) {
+			t.Fatalf("finding message %q does not name %q", f.Message(), p)
+		}
+	}
+}
+
 // TestUnsatisfiable_ObsE_BusLongPoll: the message bus's only read is the blocking long poll Subscribe, so
 // nothing observes Publish. The detailed design of messageBus owns it: add a read, or make Subscribe
 // non-blocking. (RUN-044 halted on this; its archive lacks the messageBus contract, so the contract-scope
@@ -76,6 +86,7 @@ func TestUnsatisfiable_ObsE_BusLongPoll(t *testing.T) {
 	assertFinding(t, got[0], OBSE, CodeObsNoReader, ContractLocus{Contract: "messageBus", Op: "Publish"}, DetailedDesign{Component: "messageBus"},
 		AmendContract{Contract: "messageBus", Op: "Publish", Change: AddReadOp{Over: "MessageBus"}},
 		AmendContract{Contract: "messageBus", Op: "Subscribe", Change: MarkNonBlocking{}})
+	assertMessage(t, got[0], "Publish", "non-blocking read")
 	if fs := Unsatisfiable(p, ContractScope{Contract: "orderManager"}); len(fs) != 0 {
 		t.Fatalf("orderManager = %s, want none", renderFindings(fs))
 	}
@@ -103,6 +114,7 @@ func TestUnsatisfiable_ObsE_ArchitectureDrawn(t *testing.T) {
 		}
 		assertFinding(t, f, OBSE, CodeObsNoReader, at, Architecture{},
 			AmendView{UseCase: at.UseCase, Node: at.Node, Change: DrawRead{Into: "message-bus", Over: "message-bus"}})
+		assertMessage(t, f, "Publish", "message-bus")
 	}
 	// One finding per drawn write, not per scenario.
 	if len(got) != 1 {
@@ -121,6 +133,7 @@ func TestUnsatisfiable_ObsE_ReplyWithoutResult(t *testing.T) {
 	}
 	assertFinding(t, got[0], OBSE, CodeObsReplyUnstated, ContractLocus{Contract: "webApi", Op: "CreateRequest"}, DetailedDesign{Component: "webApi"},
 		AmendContract{Contract: "webApi", Op: "CreateRequest", Change: WidenResult{}})
+	assertMessage(t, got[0], "CreateRequest", "neither an error nor a result")
 }
 
 // TestUnsatisfiable_PreE_NoMint: approvalManager takes a ReportId only report-manager, off its Surface,
@@ -134,6 +147,7 @@ func TestUnsatisfiable_PreE_NoMint(t *testing.T) {
 	}
 	assertFinding(t, got[0], PREE, CodePreNoMint, ContractLocus{Contract: "approvalManager", Op: "ApproveRequest"}, DetailedDesign{Component: "approvalManager"},
 		AmendContract{Contract: "approvalManager", Op: "ApproveRequest", Change: AddMintOp{Def: "ReportId"}})
+	assertMessage(t, got[0], "ReportId", "ApproveRequest")
 
 	if pre := slices.DeleteFunc(Unsatisfiable(loadHalt(t, "run042.json"), ArchitectureScope{}), func(f Finding) bool { return f.Family != PREE }); len(pre) != 0 {
 		t.Fatalf("run042 ArchitectureScope PRE-E = %s, want none (ids are not drawn)", renderFindings(pre))
@@ -154,6 +168,7 @@ func TestUnsatisfiable_PreE_Cycle(t *testing.T) {
 	}
 	assertFinding(t, got[0], PREE, CodePreCycle, ContractLocus{Contract: "tagManager", Op: "ApplyTag"}, DetailedDesign{Component: "tagManager"},
 		AmendContract{Contract: "tagManager", Op: "ApplyTag", Change: AddMintOp{Def: "TagId"}})
+	assertMessage(t, got[0], "TagId", "cyclic")
 	if !strings.Contains(got[0].Message(), "cyclic mint chain TagId → GroupId → TagId") {
 		t.Fatalf("message %q does not name the cycle", got[0].Message())
 	}
@@ -170,6 +185,7 @@ func TestUnsatisfiable_PreE_ReadsWithoutWriter(t *testing.T) {
 		}
 		assertFinding(t, got[0], PREE, CodePreNoWriter, ContractLocus{Contract: c.key, Op: c.op}, DetailedDesign{Component: c.key},
 			AmendContract{Contract: c.key, Op: c.op, Change: AddWriterOp{Over: "Catalog"}})
+		assertMessage(t, got[0], c.op, "writes the state it reads")
 	}
 }
 
@@ -189,6 +205,7 @@ func TestUnsatisfiable_RunAsE_EmptyActor(t *testing.T) {
 		}
 		assertFinding(t, got[0], RUNASE, CodeRunAsNoActor, UseCaseLocus{UseCase: "add-todo", Node: "a"}, UseCases{},
 			AmendUseCase{UseCase: "add-todo", Node: "a", Change: LinkActor{Actor: "owner"}})
+		assertMessage(t, got[0], "add-todo", "no actor")
 	}
 	want(t, Unsatisfiable(p, ContractScope{Contract: "listManager"}))
 	want(t, Unsatisfiable(p, ArchitectureScope{}))
@@ -207,6 +224,7 @@ func TestUnsatisfiable_DiscE_NoKill(t *testing.T) {
 	}
 	assertFinding(t, got[0], DISCE, CodeDiscNoKill, ContractLocus{Contract: "todoListAccess", Op: "RecallList"}, DetailedDesign{Component: "todoListAccess"},
 		AmendContract{Contract: "todoListAccess", Op: "RecallList", Change: WidenResult{}})
+	assertMessage(t, got[0], "RecallList", "admits no kill")
 }
 
 // TestUnsatisfiable_DiscE_SeparateBoolean: a {permitted: boolean} result admits two values, so the
@@ -236,6 +254,7 @@ func TestUnsatisfiable_DiscE_SeparateSingleton(t *testing.T) {
 	}
 	assertFinding(t, got[0], DISCE, CodeDiscSeparate, ContractLocus{Contract: "policyEngine", Op: "Evaluate"}, DetailedDesign{Component: "policyEngine"},
 		AmendContract{Contract: "policyEngine", Op: "Evaluate", Change: WidenResult{}})
+	assertMessage(t, got[0], "request-access-P1", "request-access-P2", "Evaluate")
 }
 
 // ---- carried from Task 4.6 review ----
@@ -277,6 +296,7 @@ func TestUnsatisfiable_ValueSplit(t *testing.T) {
 	assertFinding(t, got[0], VALUE, CodeValueAdmitsNone, ContractLocus{Contract: "policyEngine", Op: "Evaluate"}, DetailedDesign{Component: "policyEngine"},
 		AmendContract{Contract: "policyEngine", Op: "Evaluate", Change: WidenParam{Param: "resource"}},
 		AmendContract{Contract: "policyEngine", Op: "Evaluate", Change: WidenResult{}})
+	assertMessage(t, got[0], "Evaluate", "no value satisfies")
 
 	p = loadKit(t, "engine_zero_refusal.json")
 	editOps(p, "policyEngine", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
@@ -326,6 +346,7 @@ func TestUnsatisfiable_UnresolvedStep(t *testing.T) {
 	assertFinding(t, got[0], DISCE, CodeUnresolvedOp, ViewLocus{UseCase: "show-list", Node: "a"}, Architecture{},
 		AmendView{UseCase: "show-list", Node: "a", Change: Relabel{Call: "show-list/a/0", Op: "ShowAll"}},
 		AmendView{UseCase: "show-list", Node: "a", Change: Relabel{Call: "show-list/a/0", Op: "AddTodo"}})
+	assertMessage(t, got[0], "ShowList()", "listManager")
 }
 
 // A browser reply is judged at UI-design record: no UI design, no entry route to observe it from. At
@@ -344,6 +365,7 @@ func TestUnsatisfiable_UIDesignScope(t *testing.T) {
 		at, _ := f.At().(ContractLocus)
 		assertFinding(t, f, OBSE, CodeObsNoUIEntry, at, DetailedDesign{Component: "webApp"},
 			AmendContract{Contract: "webApp", Op: at.Op, Change: AddEntryRoute{}})
+		assertMessage(t, f, "webApp", "no UI-design entry route", at.Op)
 	}
 	if fs := Unsatisfiable(p, ContractScope{Contract: "webApp"}); len(fs) != 0 {
 		t.Fatalf("webApp ContractScope = %s, want none (browser replies are the UI design's)", renderFindings(fs))

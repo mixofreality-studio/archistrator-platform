@@ -132,6 +132,7 @@ func TestUnsatisfiable_PreE_InnermostUnminted(t *testing.T) {
 	}
 	assertFinding(t, got[0], PREE, CodePreNoMint, ContractLocus{Contract: "approvalManager", Op: "ApproveRequest"}, DetailedDesign{Component: "approvalManager"},
 		AmendContract{Contract: "approvalManager", Op: "ApproveRequest", Change: AddMintOp{Def: "ReportId"}})
+	assertMessage(t, got[0], "ApprovalId", "ReportId", "ApproveRequest")
 	if !strings.Contains(got[0].Message(), "ApprovalId") {
 		t.Fatalf("message %q does not name the Def that needs it", got[0].Message())
 	}
@@ -164,6 +165,7 @@ func TestUnsatisfiable_ProseLabel(t *testing.T) {
 	assertFinding(t, got[0], DISCE, CodeProseLabel, ViewLocus{UseCase: "add-todo", Node: "a"}, Architecture{},
 		AmendView{UseCase: "add-todo", Node: "a", Change: Relabel{Call: "add-todo/a/2", Op: "RecallList"}},
 		AmendView{UseCase: "add-todo", Node: "a", Change: Relabel{Call: "add-todo/a/2", Op: "RecordTodo"}})
+	assertMessage(t, got[0], "reads the list back", "names no operation")
 	if !strings.Contains(got[0].Message(), "reads the list back") {
 		t.Fatalf("message %q does not quote the label", got[0].Message())
 	}
@@ -197,6 +199,7 @@ func TestUnsatisfiable_ReadDeclaredAsWrite(t *testing.T) {
 	}
 	assertFinding(t, got[0], OBSE, CodeObsNoReader, showList, DetailedDesign{Component: "listManager"},
 		AmendContract{Contract: "listManager", Op: "ShowList", Change: MarkReadOnly{Op: "ShowList"}})
+	assertMessage(t, got[0], "ShowList", "declared a write")
 
 	p = loadKit(t, "bus_longpoll_declared.json")
 	editOps(p, "messageBus", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
@@ -211,10 +214,12 @@ func TestUnsatisfiable_ReadDeclaredAsWrite(t *testing.T) {
 	assertFinding(t, got[0], OBSE, CodeObsNoReader, at, DetailedDesign{Component: "messageBus"},
 		AmendContract{Contract: "messageBus", Op: "Publish", Change: MarkReadOnly{Op: "Publish"}},
 		AmendContract{Contract: "messageBus", Op: "Publish", Change: AddReadOp{Over: "MessageBus"}})
+	assertMessage(t, got[0], "Publish", "read declared as a write")
 	assertFinding(t, got[1], DISCE, CodeDiscNoKill, at, DetailedDesign{Component: "messageBus"},
 		AmendContract{Contract: "messageBus", Op: "Publish", Change: WidenResult{}},
 		AmendContract{Contract: "messageBus", Op: "Publish", Change: MarkReadOnly{Op: "Publish"}},
 		AmendContract{Contract: "messageBus", Op: "Publish", Change: AddReadOp{Over: "MessageBus"}})
+	assertMessage(t, got[1], "Publish", "admits no kill")
 }
 
 // At a contract record an undetermined drawn peer op may be the read still to come: no OBS-E (and no
@@ -259,6 +264,7 @@ func TestUnsatisfiable_ArchitectureNoWriter(t *testing.T) {
 	assertFinding(t, got[0], PREE, CodePreNoWriter, at, Architecture{},
 		AmendView{UseCase: at.UseCase, Node: at.Node, Change: DrawWriter{Into: "catalog-access", Over: "catalog-store"}},
 		AmendView{UseCase: at.UseCase, Node: at.Node, Change: DrawWriter{Into: "catalog-manager", Over: "catalog-store"}})
+	assertMessage(t, got[0], "RecallCatalog", "no write is drawn")
 }
 
 // RUNAS-E fires only where the callee authorizes its caller. An acceptEvent with no actor into a Manager
@@ -293,6 +299,7 @@ func TestUnsatisfiable_SchemaInvalid(t *testing.T) {
 	}
 	assertFinding(t, got[0], VALUE, CodeValueSchemaInvalid, ContractLocus{Contract: "policyEngine", Op: "Evaluate"}, DetailedDesign{Component: "policyEngine"},
 		AmendContract{Contract: "policyEngine", Op: "Evaluate", Change: WidenParam{Param: "resource"}})
+	assertMessage(t, got[0], "Evaluate", "schema cannot be read")
 
 	p = loadKit(t, "engine_zero_refusal.json")
 	sc := p.ServiceContracts["policyEngine"]
