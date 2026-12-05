@@ -290,7 +290,7 @@ func ScenarioTimeout() time.Duration {
 //
 // Every scenario also runs on a Postgres database of its own (PostgresDatabase),
 // empty when fn starts and dropped when the scenario ends; PostgresDSN names it
-// meanwhile, so components composed and resources seeded inside fn use it. Under
+// meanwhile, so components composed and resources written inside fn use it. Under
 // -short there is no Postgres: PostgresDSN is unchanged and no scenario is
 // skipped for it.
 //

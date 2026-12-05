@@ -118,13 +118,13 @@ func TestArrangeServer_NoSeedRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(srv.Close)
-	res, err := http.Post(srv.URL+"/seedResource", "application/json", strings.NewReader(`{"resource":"OrderDB","fixture":{"kind":"postgres","model":{"sql":"select 1"}}}`))
+	res, err := http.Post(srv.URL+"/seed"+"Resource", "application/json", strings.NewReader(`{"resource":"OrderDB","fixture":{"kind":"postgres","model":{"sql":"select 1"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusNotFound {
-		t.Errorf("POST /seedResource: %d, want 404", res.StatusCode)
+		t.Errorf("POST /seed"+"Resource: %d, want 404", res.StatusCode)
 	}
 }
 

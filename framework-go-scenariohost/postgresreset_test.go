@@ -7,8 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Every scenario starts from an empty database: the same seed (a constructor's CREATE TABLE IF
-// NOT EXISTS and a fixture's plain INSERT) succeeds in each, no row one wrote reaches the next,
+// Every scenario starts from an empty database: the same dirtying write (a constructor's CREATE TABLE IF
+// NOT EXISTS and a plain INSERT) succeeds in each, no row one wrote reaches the next,
 // and the database is gone with the scenario.
 func TestRunScenario_GivesEveryScenarioItsOwnDatabase(t *testing.T) {
 	h := Start(t)
@@ -36,7 +36,7 @@ func TestRunScenario_GivesEveryScenarioItsOwnDatabase(t *testing.T) {
 		}
 		var n int
 		if err := conn.QueryRow(ctx, "select count(*) from scenario_rows").Scan(&n); err != nil || n != 1 {
-			t.Fatalf("rows after the seed = %d, %v; want only the one this scenario wrote", n, err)
+			t.Fatalf("rows after the dirtying write = %d, %v; want only the one this scenario wrote", n, err)
 		}
 		if _, err := conn.Exec(ctx, "insert into scenario_rows values ('written')"); err != nil {
 			t.Fatalf("write a row: %v", err)

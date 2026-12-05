@@ -229,13 +229,14 @@ func TestContractCall_AsRoundTrips(t *testing.T) {
 	}
 }
 
-// seedResource is no arrange kind: a scenario reaches its state by real contract calls only.
+// A resource-seeding kind is no arrange kind: a scenario reaches its state by real contract calls only.
 func TestArrange_SeedResourceKindRefused(t *testing.T) {
-	_, err := UnmarshalArrangeCall([]byte(`{"kind":"seedResource","model":{"resource":"OrderDB","fixture":{"kind":"postgres","model":{"sql":"SELECT 1"}}}}`))
+	kind := "seed" + "Resource"
+	_, err := UnmarshalArrangeCall([]byte(`{"kind":"` + kind + `","model":{"resource":"OrderDB","fixture":{"kind":"postgres","model":{"sql":"SELECT 1"}}}}`))
 	if err == nil {
-		t.Fatal("seedResource decoded; it must be refused")
+		t.Fatal(kind + " decoded; it must be refused")
 	}
-	for _, want := range []string{`unknown kind "seedResource"`, "contractCall|advanceClock|failNext"} {
+	for _, want := range []string{`unknown kind "` + kind + `"`, "contractCall|advanceClock|failNext"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
 		}

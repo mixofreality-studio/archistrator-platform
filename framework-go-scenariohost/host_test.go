@@ -173,16 +173,16 @@ func TestHost_LeakedScopeIsResetAtScenarioEnd(t *testing.T) {
 		h := newHost()
 		h.ResultsRoot = t.TempDir()
 		h.RunScenario(t, probeComponent, "leaks-P1", func(t *testing.T) { h.BeginNonStimulus() })
-		if _, err := h.failNext("c", "o", "Boom"); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := h.TakeFault("c", "o"); ok {
-			fmt.Println("NEXT-SCENARIO-FAULT-TAKEN")
-		}
+		h.RunScenario(t, probeComponent, "next-P1", func(t *testing.T) {
+			h.FailNext(t, "c", "o", "Boom")
+			if code, ok := h.TakeFault("c", "o"); ok && code == "Boom" {
+				fmt.Println("NEXT-SCENARIO-FAULT-TAKEN")
+			}
+		})
 		return
 	}
 	out := runSubprocess(t, "TestHost_LeakedScopeIsResetAtScenarioEnd", "leaked-scope")
-	if !strings.Contains(out, "leaks-P1") || !strings.Contains(out, "left 1 non-stimulus scope") {
+	if !strings.Contains(out, "--- FAIL: TestHost_LeakedScopeIsResetAtScenarioEnd/leaks-P1") || !strings.Contains(out, "/leaks-P1 left 1 non-stimulus scope") {
 		t.Errorf("the leaked scope was not reported against its scenario:\n%s", out)
 	}
 	if !strings.Contains(out, "NEXT-SCENARIO-FAULT-TAKEN") {
