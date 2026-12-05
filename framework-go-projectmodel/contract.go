@@ -68,7 +68,7 @@ func ParseContract(key string, raw json.RawMessage) (*Contract, error) {
 var (
 	contractFields  = fieldSet("component", "layer", "goPackage", "infra", "stub", "deps", "title", "$id", "$schema", "$defs", "interface", "notes", "railAuthority", "ownedPaths")
 	interfaceFields = fieldSet("name", "layer", "operations")
-	operationFields = fieldSet("name", "params", "result", "error", "readOnly", "ui")
+	operationFields = fieldSet("name", "params", "result", "error", "readOnly", "blocking", "ui")
 	paramFields     = fieldSet("name", "pointer", "schema")
 	depFields       = fieldSet("name", "component", "goType", "goImport", "setting")
 )

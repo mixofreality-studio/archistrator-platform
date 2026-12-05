@@ -206,3 +206,30 @@ func TestValidateContract_ReadOnlyIsAKnownOperationField(t *testing.T) {
 		t.Error("readOnly did not decode")
 	}
 }
+
+// An operation may declare blocking (a long poll): methodcheck's design gates read it, so the loader
+// every generator runs first admits it, decodes it and writes it back; a misspelled field beside it is
+// still refused.
+func TestValidateContract_BlockingIsAKnownOperationField(t *testing.T) {
+	raw := json.RawMessage(`{"component":"messageBus","layer":"Utility","goPackage":"internal/utility/messagebus","title":"t","$defs":{},
+		"interface":{"name":"MessageBus","layer":"utility","operations":[{"name":"Subscribe","params":[],"error":true,"readOnly":true,"blocking":true}]}}`)
+	if probs := ValidateContract("messageBus", raw); len(probs) != 0 {
+		t.Fatalf("blocking refused: %v", probs)
+	}
+	c, err := ParseContract("messageBus", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Doc.Interface.Operations[0].Blocking {
+		t.Fatal("blocking did not decode")
+	}
+	out, err := json.Marshal(c.Doc.Interface.Operations[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"blocking":true`) {
+		t.Errorf("blocking did not round-trip: %s", out)
+	}
+	bad := json.RawMessage(strings.Replace(string(raw), `"blocking":true`, `"blocking":true,"blokcing":true`, 1))
+	findProblem(t, ValidateContract("messageBus", bad), CodeFieldUnknown)
+}
