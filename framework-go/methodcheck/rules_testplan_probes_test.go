@@ -22,7 +22,7 @@ func TestTP_ProbeSelf_Fires(t *testing.T) {
 	same := []TestArg{{Name: "invoiceId", Value: lit(`"inv-o-2"`)}}
 	b.Steps[0].Probes = []Probe{{
 		For: "n1", Component: "billingManager", Operation: "GetInvoice", Inputs: same,
-		Expect: TestExpect{Result: `{"state":"paid"}`},
+		Expect: returns(`{"state":"paid"}`),
 	}}
 	fs := runTP(t, p)
 	wantRules(t, fs, ruleTPProbeSelf, 1)
@@ -56,7 +56,7 @@ func TestTP_ProbePolling_Errors(t *testing.T) {
 		p.ServiceContracts["billingManager"] = c
 		b.Steps[0].Probes = []Probe{{
 			For: "n1", Component: "billingManager", Operation: name,
-			Inputs: []TestArg{{Name: "invoiceId", Value: lit(`"inv-o-3"`)}}, Expect: TestExpect{Result: "x"},
+			Inputs: []TestArg{{Name: "invoiceId", Value: lit(`"inv-o-3"`)}}, Expect: returns("x"),
 		}}
 		fs := runTP(t, p)
 		wantRules(t, fs, ruleTPProbePolling, 1)
@@ -164,7 +164,7 @@ func TestTP_ExpectZero_Warns(t *testing.T) {
 	wantRules(t, runTP(t, p), ruleTPExpectZero, 0)
 	b := binding(t, p, "orderManager", "track-order-P1")
 	for _, zero := range []string{`{"id":""}`, `{"total":0}`, `{"id":"","status":"","total":0}`} {
-		b.Steps[0].Expect = TestExpect{Result: zero}
+		b.Steps[0].Expect = returns(zero)
 		fs := runTP(t, p)
 		wantRules(t, fs, ruleTPExpectZero, 1)
 		for _, f := range fs {
@@ -174,14 +174,14 @@ func TestTP_ExpectZero_Warns(t *testing.T) {
 		}
 	}
 	// one field a nothing-doing operation cannot produce makes the expectation discriminating
-	b.Steps[0].Expect = TestExpect{Result: `{"id":"o-2","total":0}`}
+	b.Steps[0].Expect = returns(`{"id":"o-2","total":0}`)
 	wantRules(t, runTP(t, p), ruleTPExpectZero, 0)
 	// an expected error is not a result
-	b.Steps[0].Expect = TestExpect{ErrorExpected: true, ErrorCode: "NotFound"}
+	b.Steps[0].Expect = Fails{Code: "NotFound"}
 	wantRules(t, runTP(t, p), ruleTPExpectZero, 0)
 	// a probe's expectation is judged the same way
 	pb := binding(t, p, "billingManager", "process-order-P2")
-	pb.Steps[0].Probes[0].Expect = TestExpect{Result: `{"state":""}`}
+	pb.Steps[0].Probes[0].Expect = returns(`{"state":""}`)
 	wantRules(t, runTP(t, p), ruleTPExpectZero, 1)
 }
 
@@ -226,16 +226,16 @@ func TestTP_State_ReadOnlyStepObservesItself(t *testing.T) {
 	sc := tpScope{p: p, comp: "billingManager", scenario: "s", contract: contract, l: loc(0, "x")}
 	stim := scenario.Stimulus{Outcome: scenario.Outcome{ExpectedOutputs: []scenario.Output{{Node: "out-a", Label: "shown"}}}}
 
-	if fs := sc.stateFindings("sec", stim, StepBinding{Expect: TestExpect{Result: `{"state":"paid"}`}}, read, nil); len(fs) != 0 {
+	if fs := sc.stateFindings("sec", stim, StepBinding{Expect: returns(`{"state":"paid"}`)}, read, nil); len(fs) != 0 {
 		t.Errorf("a read step that asserts a result observes its own outputs: %v", fs)
 	}
-	if fs := sc.stateFindings("sec", stim, StepBinding{Expect: TestExpect{ErrorExpected: true, ErrorCode: "X"}}, read, nil); len(fs) != 0 {
+	if fs := sc.stateFindings("sec", stim, StepBinding{Expect: Fails{Code: "X"}}, read, nil); len(fs) != 0 {
 		t.Errorf("a read step that asserts an error observes its own outputs: %v", fs)
 	}
 	if fs := sc.stateFindings("sec", stim, StepBinding{}, read, nil); len(fs) != 1 {
 		t.Errorf("a read step that asserts nothing observes nothing: %v", fs)
 	}
-	if fs := sc.stateFindings("sec", stim, StepBinding{Expect: TestExpect{Result: `{"state":"paid"}`}}, write, nil); len(fs) != 1 {
+	if fs := sc.stateFindings("sec", stim, StepBinding{Expect: returns(`{"state":"paid"}`)}, write, nil); len(fs) != 1 {
 		t.Errorf("a step that changes state needs a probe for each output: %v", fs)
 	}
 	if fs := sc.stateFindings("sec", stim, StepBinding{}, write, map[string]bool{"out-a": true}); len(fs) != 0 {
@@ -286,20 +286,20 @@ func todosScope(c ServiceContract) tpScope {
 var ownerArg = TestArg{Name: "owner", Value: lit(`"o"`)}
 
 func recall(seq int, want string, probes ...Probe) StepBinding {
-	return StepBinding{Seq: seq, Operation: "Recall", Inputs: []TestArg{ownerArg}, Expect: TestExpect{Result: want}, Probes: probes}
+	return StepBinding{Seq: seq, Operation: "Recall", Inputs: []TestArg{ownerArg}, Expect: returns(want), Probes: probes}
 }
 
 func recallProbe(want string) Probe {
-	return Probe{For: "n", Component: "todosAccess", Operation: "Recall", Inputs: []TestArg{ownerArg}, Expect: TestExpect{Result: want}}
+	return Probe{For: "n", Component: "todosAccess", Operation: "Recall", Inputs: []TestArg{ownerArg}, Expect: returns(want)}
 }
 
 func todosStep(seq int, op, result string, inputs ...TestArg) StepBinding {
-	return StepBinding{Seq: seq, Operation: op, Inputs: append([]TestArg{ownerArg}, inputs...), Expect: TestExpect{Result: result}}
+	return StepBinding{Seq: seq, Operation: op, Inputs: append([]TestArg{ownerArg}, inputs...), Expect: returns(result)}
 }
 
 func recordArrange() []ArrangeCall {
 	return []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "Record",
-		Inputs: []TestArg{ownerArg, {Name: "wording", Value: lit(`"alpha"`)}}, Expect: TestExpect{Result: `{"wording":"alpha"}`}}}
+		Inputs: []TestArg{ownerArg, {Name: "wording", Value: lit(`"alpha"`)}}, Expect: returns(`{"wording":"alpha"}`)}}
 }
 
 const alphaList = `{"todos":[{"wording":"alpha"}]}`
@@ -324,7 +324,7 @@ func TestTP_NullSatisfied_Fires(t *testing.T) {
 		"sweep-the-list: probes repeat the earlier read (c1)": {ScenarioBinding{Arrange: recordArrange(), Steps: []StepBinding{
 			recall(1, alphaList),
 			{Seq: 2, Operation: "SetAllDoneState", Inputs: []TestArg{ownerArg, {Name: "done", Value: lit(`false`)}},
-				Expect: TestExpect{Result: `{"affected":0}`}, Probes: []Probe{recallProbe(alphaList), recallProbe(alphaList)}},
+				Expect: returns(`{"affected":0}`), Probes: []Probe{recallProbe(alphaList), recallProbe(alphaList)}},
 			recall(3, alphaList),
 		}}, "SetAllDoneState", "c1"},
 		"remove-a-todo: a literal minted id (c2)": {ScenarioBinding{Arrange: recordArrange(), Steps: []StepBinding{
@@ -363,7 +363,7 @@ func TestTP_NullSatisfied_Silent(t *testing.T) {
 			Result: json.RawMessage(`{"$ref":"#/$defs/Todo"}`)})
 	}
 	sc := todosScope(c)
-	recordStep := StepBinding{Seq: 1, Operation: "Record", Inputs: []TestArg{ownerArg, {Name: "wording", Value: lit(`"alpha"`)}}, Expect: TestExpect{Result: `{"wording":"alpha"}`}}
+	recordStep := StepBinding{Seq: 1, Operation: "Record", Inputs: []TestArg{ownerArg, {Name: "wording", Value: lit(`"alpha"`)}}, Expect: returns(`{"wording":"alpha"}`)}
 	discardRef := todosStep(2, "Discard", `{"discarded":true}`, TestArg{Name: "todoId", Value: RefValue{Step: 1, Path: "id"}})
 	cases := map[string]ScenarioBinding{
 		"the target is created by an earlier step and discarded": {Steps: []StepBinding{recordStep, discardRef, recall(3, `{"todos":[]}`)}},
@@ -373,14 +373,14 @@ func TestTP_NullSatisfied_Silent(t *testing.T) {
 			recall(3, `{"todos":[{"wording":"alpha","done":true}]}`),
 		}},
 		"an arrange also calls the operation": {Arrange: append(recordArrange(), ContractCall{Component: "todosAccess", Operation: "Discard",
-			Inputs: []TestArg{ownerArg, {Name: "todoId", Value: lit(`"x"`)}}, Expect: TestExpect{Result: `{"discarded":true}`}}),
+			Inputs: []TestArg{ownerArg, {Name: "todoId", Value: lit(`"x"`)}}, Expect: returns(`{"discarded":true}`)}),
 			Steps: []StepBinding{todosStep(1, "Discard", `{"discarded":false}`, TestArg{Name: "todoId", Value: lit(`"todo-not-in-list"`)}), recall(2, alphaList)}},
 		"a later read with no earlier twin differs": {Steps: []StepBinding{
 			todosStep(1, "SetAllDoneState", `{"affected":0}`, TestArg{Name: "done", Value: lit(`false`)}),
 			recall(2, alphaList),
 		}},
 		"a literal minted id whose step expects an error": {Arrange: recordArrange(), Steps: []StepBinding{
-			{Seq: 1, Operation: "Discard", Inputs: []TestArg{ownerArg, {Name: "todoId", Value: lit(`"nope"`)}}, Expect: TestExpect{ErrorExpected: true, ErrorCode: "NotFound"}},
+			{Seq: 1, Operation: "Discard", Inputs: []TestArg{ownerArg, {Name: "todoId", Value: lit(`"nope"`)}}, Expect: Fails{Code: "NotFound"}},
 			recall(2, alphaList),
 		}},
 		"an empty id list is not inert and a later read differs": {Steps: []StepBinding{
@@ -450,14 +450,14 @@ func TestTP_NullSatisfied_ClientChosenKey(t *testing.T) {
 	}
 	k1 := TestArg{Name: "key", Value: lit(`"k1"`)}
 	list := func(seq int, want string) StepBinding {
-		return StepBinding{Seq: seq, Operation: "List", Expect: TestExpect{Result: want}}
+		return StepBinding{Seq: seq, Operation: "List", Expect: returns(want)}
 	}
 	b := ScenarioBinding{
 		Arrange: []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "Put",
-			Inputs: []TestArg{k1, {Name: "done", Value: lit(`true`)}}, Expect: TestExpect{Result: `{"done":true}`}}},
+			Inputs: []TestArg{k1, {Name: "done", Value: lit(`true`)}}, Expect: returns(`{"done":true}`)}},
 		Steps: []StepBinding{
 			list(1, `{"entries":[{"key":"k1","done":true}]}`),
-			{Seq: 2, Operation: "Reopen", Inputs: []TestArg{k1}, Expect: TestExpect{Result: `{"done":false}`}},
+			{Seq: 2, Operation: "Reopen", Inputs: []TestArg{k1}, Expect: returns(`{"done":false}`)},
 			list(3, `{"entries":[{"key":"k1","done":false}]}`),
 		},
 	}
@@ -489,11 +489,11 @@ func TestTP_NullSatisfied_ClientChosenKeyNestedInObject(t *testing.T) {
 		t.Errorf("a def reachable through a parameter's schema is taken, not minted: %v", got)
 	}
 	list := func(seq int, want string) StepBinding {
-		return StepBinding{Seq: seq, Operation: "List", Expect: TestExpect{Result: want}}
+		return StepBinding{Seq: seq, Operation: "List", Expect: returns(want)}
 	}
 	arrange := []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "Put",
-		Inputs: []TestArg{{Name: "entry", Value: lit(`{"key":"k1","done":true}`)}}, Expect: TestExpect{Result: `{"done":true}`}}}
-	reopen := StepBinding{Seq: 2, Operation: "Reopen", Inputs: []TestArg{{Name: "key", Value: lit(`"k1"`)}}, Expect: TestExpect{Result: `{"done":false}`}}
+		Inputs: []TestArg{{Name: "entry", Value: lit(`{"key":"k1","done":true}`)}}, Expect: returns(`{"done":true}`)}}
+	reopen := StepBinding{Seq: 2, Operation: "Reopen", Inputs: []TestArg{{Name: "key", Value: lit(`"k1"`)}}, Expect: returns(`{"done":false}`)}
 	differs := ScenarioBinding{Arrange: arrange, Steps: []StepBinding{
 		list(1, `{"entries":[{"key":"k1","done":true}]}`), reopen, list(3, `{"entries":[{"key":"k1","done":false}]}`)}}
 	if fs := todosScope(c).nullSatisfiedFindings(differs); len(fs) != 0 {
@@ -553,7 +553,7 @@ func TestTP_NullSatisfied_WiredIntoValidation(t *testing.T) {
 		}
 		st := bm["steps"].([]any)[0].(map[string]any)
 		st["operation"] = "CancelOrder"
-		st["expect"] = map[string]any{"result": `{"cancelled":false}`, "errorExpected": false}
+		st["expect"] = map[string]any{"kind": "returns", "model": map[string]any{"value": map[string]any{"cancelled": false}}}
 		st["probes"] = []any{}
 		st["inputs"] = []any{map[string]any{"name": "orderId", "value": map[string]any{"kind": "literal", "model": map[string]any{"json": "order-not-in-list"}}}}
 	}
@@ -614,12 +614,12 @@ func readWriteOps(t *testing.T) (tpScope, ContractOperation, ContractOperation) 
 }
 
 func probeOf() Probe {
-	return Probe{Component: "billingManager", Operation: "GetInvoice", For: "out-a", Expect: TestExpect{Result: `{"state":"paid"}`}}
+	return Probe{Component: "billingManager", Operation: "GetInvoice", For: "out-a", Expect: returns(`{"state":"paid"}`)}
 }
 
 func TestTPFalsifiable_ReadOnlyStepWithProbeIsRefused(t *testing.T) {
 	sc, read, write := readWriteOps(t)
-	asserts := TestExpect{Result: `{"state":"paid"}`}
+	asserts := returns(`{"state":"paid"}`)
 
 	fs := sc.falsifiableFindings(StepBinding{Operation: "GetInvoice", Expect: asserts, Probes: []Probe{probeOf()}}, read, "sec")
 	if len(fs) != 1 || fs[0].RuleID != ruleTPFalsifiable || fs[0].Severity != SeverityError {
@@ -634,7 +634,7 @@ func TestTPFalsifiable_ReadOnlyStepWithProbeIsRefused(t *testing.T) {
 	if fs := sc.falsifiableFindings(StepBinding{Expect: asserts, Probes: []Probe{probeOf()}}, write, "sec"); len(fs) != 0 {
 		t.Errorf("a mutating step keeps its probes: %v", fs)
 	}
-	errExpect := TestExpect{ErrorExpected: true, ErrorCode: "NotFound"}
+	errExpect := Fails{Code: "NotFound"}
 	if fs := sc.falsifiableFindings(StepBinding{Expect: errExpect, Probes: []Probe{probeOf()}}, read, "sec"); len(fs) != 0 {
 		t.Errorf("an error-expected read step is untouched: %v", fs)
 	}
@@ -653,7 +653,7 @@ func TestTPActorObserved_ReadOnlyResultDischargesMachineClient(t *testing.T) {
 		ExpectedOutputs: []scenario.Output{{Node: "out-a", Label: "shown"}},
 		ExpectedStates:  []scenario.State{{Node: "st-a", Object: "Invoice", InState: "paid"}},
 	}}
-	if fs := sc.actorObservedFindings(stim, StepBinding{Expect: TestExpect{Result: `{"state":"paid"}`}}, read, "sec"); len(fs) != 0 {
+	if fs := sc.actorObservedFindings(stim, StepBinding{Expect: returns(`{"state":"paid"}`)}, read, "sec"); len(fs) != 0 {
 		t.Errorf("a read-only step asserting a result is admitted with no probe: %v", fs)
 	}
 	fs := sc.actorObservedFindings(stim, StepBinding{}, read, "sec")
@@ -665,14 +665,14 @@ func TestTPActorObserved_ReadOnlyResultDischargesMachineClient(t *testing.T) {
 			t.Errorf("TP-ACTOR-OBSERVED tells a read to assert its result: %+v", f)
 		}
 	}
-	if fs := sc.actorObservedFindings(stim, StepBinding{Expect: TestExpect{Result: `{"state":"paid"}`}}, write, "sec"); len(fs) != 2 {
+	if fs := sc.actorObservedFindings(stim, StepBinding{Expect: returns(`{"state":"paid"}`)}, write, "sec"); len(fs) != 2 {
 		t.Errorf("a mutating step still needs a probe per outcome: %v", fs)
 	}
 }
 
 func TestTPState_ReadOnlyExemptionIsShared(t *testing.T) {
 	_, read, write := readWriteOps(t)
-	if !readOnlyObserves(read, StepBinding{Expect: TestExpect{Result: `{"a":1}`}}) || readOnlyObserves(read, StepBinding{}) || readOnlyObserves(write, StepBinding{Expect: TestExpect{Result: `{"a":1}`}}) {
+	if !readOnlyObserves(read, StepBinding{Expect: returns(`{"a":1}`)}) || readOnlyObserves(read, StepBinding{}) || readOnlyObserves(write, StepBinding{Expect: returns(`{"a":1}`)}) {
 		t.Error("readOnlyObserves is a read-only op whose expectation asserts")
 	}
 }
@@ -705,7 +705,7 @@ func TestTPFalsifiable_WiredIntoValidation(t *testing.T) {
 		st["probes"] = []any{map[string]any{
 			"for": "inv-req", "component": "billingManager", "operation": "GetInvoice",
 			"inputs": []any{map[string]any{"name": "invoiceId", "value": map[string]any{"kind": "literal", "model": map[string]any{"json": "inv-o-2"}}}},
-			"expect": map[string]any{"result": `{"id":"inv-o-2","state":"requested"}`, "errorExpected": false},
+			"expect": map[string]any{"kind": "returns", "model": map[string]any{"value": map[string]any{"id": "inv-o-2", "state": "requested"}}},
 		}}
 	}
 	raw, err := json.Marshal(doc)

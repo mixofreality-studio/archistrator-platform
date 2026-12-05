@@ -38,8 +38,8 @@ func TestTP2_VacuousFixture(t *testing.T) {
 func TestTP_ExpectRequired_FiresOnEmptyAndBraces(t *testing.T) {
 	p := loadProject(t, "tp2_clean.json")
 	b := binding(t, p, "billingManager", "track-order-P1")
-	for _, empty := range []string{"", "{}", "[]", "null", " { } ", `""`} {
-		b.Steps[0].Expect.Result = empty
+	for _, empty := range []string{"", "{}", "null", " { } "} {
+		b.Steps[0].Expect = returns(empty)
 		fs := runTP(t, p)
 		wantRules(t, fs, ruleTPExpectRequired, 1)
 		for _, f := range fs {
@@ -49,18 +49,19 @@ func TestTP_ExpectRequired_FiresOnEmptyAndBraces(t *testing.T) {
 		}
 	}
 	// an error-expected step asserts the error, not a result
-	b.Steps[0].Expect = TestExpect{ErrorExpected: true, ErrorCode: "NotFound"}
+	b.Steps[0].Expect = Fails{Code: "NotFound"}
 	wantRules(t, runTP(t, p), ruleTPExpectRequired, 0)
 }
 
 func TestTP_ExpectRequired_ProbeResultSatisfiesAVoidStep(t *testing.T) {
 	p := loadProject(t, "tp2_clean.json")
 	b := binding(t, p, "billingManager", "process-order-P2")
-	if b.Steps[0].Expect.Result != "" {
-		t.Fatal("fixture: RecordPayment is void and asserts through its probe")
+	if b.Steps[0].Expect != (Succeeds{}) {
+		t.Fatal("fixture: RecordPayment is void and succeeds")
 	}
+	b.Steps[0].Expect = nil // absent is fine while a probe asserts
 	wantRules(t, runTP(t, p), ruleTPExpectRequired, 0)
-	b.Steps[0].Probes[0].Expect.Result = ""
+	b.Steps[0].Probes[0].Expect = nil
 	fs := runTP(t, p)
 	// the probe asserts nothing, and with it the step asserts nothing: one finding each
 	wantRules(t, fs, ruleTPExpectRequired, 2)
@@ -320,11 +321,11 @@ func TestTP_ActorObserved_WebClientNeedsUIObservable(t *testing.T) {
 	for i := range b.Steps {
 		b.Steps[i].Inputs = []TestArg{{Name: "action", Value: lit(act("click", tgt("pay")))}}
 	}
-	b.Steps[0].Expect = TestExpect{Result: `[` + act("visible", tgt("invoice-sent")) + `]`}
-	b.Steps[1].Expect = TestExpect{Result: `[` + act("checked", tgt("paid")) + `]`}
+	b.Steps[0].Expect = returns(`[` + act("visible", tgt("invoice-sent")) + `]`)
+	b.Steps[1].Expect = returns(`[` + act("checked", tgt("paid")) + `]`)
 	wantRules(t, runTP(t, p), ruleTPActorObserved, 0)
-	b.Steps[0].Expect = TestExpect{Result: `{"unknown":"x"}`}
-	b.Steps[1].Expect = TestExpect{ErrorExpected: true, ErrorCode: "Nope"}
+	b.Steps[0].Expect = returns(`{"unknown":"x"}`)
+	b.Steps[1].Expect = Fails{Code: "Nope"}
 	wantRules(t, runTP(t, p), ruleTPActorObserved, 2) // neither step asserts what the customer sees
 }
 
@@ -494,7 +495,6 @@ func TestTPArrange_ReachedThroughValidateProjectJSON(t *testing.T) {
 			bm["arrange"] = []any{map[string]any{"kind": "contractCall", "model": map[string]any{
 				"component": "orderManager", "operation": "GetOrder",
 				"inputs": []any{map[string]any{"name": "orderId", "value": map[string]any{"kind": "literal", "model": map[string]any{"json": "o-2"}}}},
-				"expect": map[string]any{"errorExpected": false},
 			}}}
 		}
 	}

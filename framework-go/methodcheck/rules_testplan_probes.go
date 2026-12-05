@@ -72,7 +72,7 @@ func isAgentActor(a Actor) bool {
 // the two observations to differ; a read changes nothing, so no probe can differ. The step asserts
 // its result, which discharges what the plan observes (TP-STATE, TP-ACTOR-OBSERVED).
 func (sc tpScope) falsifiableFindings(st StepBinding, op ContractOperation, section string) []Finding {
-	if !op.ReadOnly || st.Expect.ErrorExpected || len(st.Probes) == 0 {
+	if !op.ReadOnly || expectFails(st.Expect) || len(st.Probes) == 0 {
 		return nil
 	}
 	return []Finding{tpFinding(ruleTPFalsifiable, sc.l,
@@ -191,18 +191,19 @@ func pollingFindings(op ContractOperation, section string, l *Location) []Findin
 // the answer). Both rules share zeroResult, the zero a null subject returns as the generated
 // comparator sees it, so an expectation like {"todos":[]} on a required array, or {"note":""} on an
 // optional member, is not zero here: the null's null array and omitted member do not satisfy it.
-func expectZeroFindings(expect TestExpect, op ContractOperation, contract ServiceContract, section string, l *Location) []Finding {
+func expectZeroFindings(expect Expect, op ContractOperation, contract ServiceContract, section string, l *Location) []Finding {
 	if !expectsZero(expect, op, contract) {
 		return nil
 	}
 	return []Finding{tpWarning(ruleTPExpectZero, l,
-		"%s: the expected result %s is what %s returns when it does nothing (its zero result), so a null subject satisfies it; assert a value the operation has to produce, or pair the step with evidence TP-NULL-SATISFIED accepts (a read that differs from the state before it, a call that targets something an earlier step created)", section, strings.TrimSpace(expect.Result), op.Name)}
+		"%s: the expected result %s is what %s returns when it does nothing (its zero result), so a null subject satisfies it; assert a value the operation has to produce, or pair the step with evidence TP-NULL-SATISFIED accepts (a read that differs from the state before it, a call that targets something an earlier step created)", section, resultText(expect), op.Name)}
 }
 
 // expectsZero reports a non-error, non-empty expected result that the operation's zero result satisfies.
 // An uncomputable zero result predicts nothing.
-func expectsZero(expect TestExpect, op ContractOperation, contract ServiceContract) bool {
-	if expect.ErrorExpected || emptyResult(expect.Result) || len(op.Result) == 0 {
+func expectsZero(expect Expect, op ContractOperation, contract ServiceContract) bool {
+	r, ok := expect.(Returns)
+	if !ok || emptyValue(r.Value) || len(op.Result) == 0 {
 		return false
 	}
 	zero, ok := zeroResult(op.Result, contract.Defs, 0)
@@ -210,8 +211,8 @@ func expectsZero(expect TestExpect, op ContractOperation, contract ServiceContra
 		return false
 	}
 	var want any
-	if json.Unmarshal([]byte(expect.Result), &want) != nil {
-		want = expect.Result
+	if json.Unmarshal(r.Value, &want) != nil {
+		return false // a Returns value is JSON; an undecodable one predicts nothing
 	}
 	return zeroSatisfies(want, zero)
 }
@@ -456,11 +457,16 @@ func (sc tpScope) probeKilled(steps []StepBinding, name string, op ContractOpera
 
 // failsNull reports an expectation the null subject's zero result and nil error does not satisfy: an
 // expected error, or a non-empty result the zero does not satisfy. An empty expectation asserts nothing.
-func (sc tpScope) failsNull(expect TestExpect, op ContractOperation) bool {
-	if expect.ErrorExpected {
+func (sc tpScope) failsNull(expect Expect, op ContractOperation) bool {
+	switch v := expect.(type) {
+	case Fails:
 		return true
+	case Returns:
+		return !emptyValue(v.Value) && !expectsZero(v, op, sc.contract)
+	case Succeeds:
+		return false // a null subject returns without error
 	}
-	return !emptyResult(expect.Result) && !expectsZero(expect, op, sc.contract)
+	return false // an absent expectation asserts nothing
 }
 
 // stepsRefd reports whether any step input or probe input refs one of the steps seqs.
@@ -603,15 +609,14 @@ func (sc tpScope) arrangeCalls(arrange []ArrangeCall, name string) bool {
 type observation struct {
 	component, operation string
 	inputs               []TestArg
-	expect               TestExpect
+	expect               Expect
 }
 
 // sameObservation reports two reads of the same operation on the same inputs expecting the same outcome.
 func sameObservation(a, b observation) bool {
 	return scenario.Normalize(a.component) == scenario.Normalize(b.component) &&
 		a.operation == b.operation && sameInputs(a.inputs, b.inputs) &&
-		a.expect.ErrorExpected == b.expect.ErrorExpected && a.expect.ErrorCode == b.expect.ErrorCode &&
-		sameJSON(json.RawMessage(a.expect.Result), json.RawMessage(b.expect.Result))
+		sameExpect(a.expect, b.expect)
 }
 
 // stepObservations is the step's own call followed by its probes.

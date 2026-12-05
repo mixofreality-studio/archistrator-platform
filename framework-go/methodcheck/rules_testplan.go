@@ -1002,21 +1002,35 @@ func argTypeFinding(in TestArg, p ContractParam, contract ServiceContract, op Co
 // expectFindings is TP-EXPECT: an error-expected step requires the operation to
 // declare error:true; a non-error step's declared result value must agree with the
 // operation's result kind (coarse class — not full schema validation).
-func expectFindings(expect TestExpect, op ContractOperation, contract ServiceContract, rule RuleID, section string, l *Location) []Finding {
-	if expect.ErrorExpected {
+func expectFindings(expect Expect, op ContractOperation, contract ServiceContract, rule RuleID, section string, l *Location) []Finding {
+	switch v := expect.(type) {
+	case Fails:
 		if !op.Error {
 			return []Finding{tpFinding(rule, l, "%s: the step expects an error but operation %q does not declare error:true; it cannot fail the way the binding asserts", section, op.Name)}
 		}
 		return nil // an error-expected step asserts no result value
+	case Succeeds:
+		if len(op.Result) != 0 {
+			return []Finding{tpFinding(rule, l, "%s: the step expects bare success but operation %q declares a result; assert the result it returns (returns), not that it succeeds", section, op.Name)}
+		}
+		return nil
+	case Returns:
+		return returnsFindings(v, op, contract, rule, section, l)
 	}
-	if expect.Result == "" {
+	return nil // absent: TP-EXPECT-REQUIRED's
+}
+
+// returnsFindings is expectFindings' Returns arm: a value needs a result to be a value of, of a
+// compatible kind.
+func returnsFindings(v Returns, op ContractOperation, contract ServiceContract, rule RuleID, section string, l *Location) []Finding {
+	if resultText(v) == "" {
 		return nil // no result asserted → nothing to shape-check
 	}
 	if len(op.Result) == 0 {
 		return []Finding{tpFinding(rule, l, "%s: the step asserts a result value but operation %q declares no result (void)", section, op.Name)}
 	}
 	resultKind := schemaKind(op.Result, contract.Defs)
-	valueKind := jsonValueKind(expect.Result)
+	valueKind := jsonValueKind(resultText(v))
 	if !kindsConflict(resultKind, valueKind) {
 		return nil
 	}
@@ -1248,11 +1262,11 @@ func (sc tpScope) atLeastOneAction(n int, section string) []Finding {
 func (sc tpScope) uiObservations(st StepBinding, op ContractOperation, section string) ([]UIObservable, []Finding) {
 	var out []Finding
 	var obs []UIObservable
-	for _, e := range []*TestExpect{&st.Expect, st.Before} {
-		if e == nil || !observesUI(op, *e) {
+	for _, e := range []Expect{st.Expect, st.Before} {
+		if !observesUI(op, e) {
 			continue
 		}
-		parsed, err := ParseUIObservation(e.Result)
+		parsed, err := ParseUIObservation(resultText(e))
 		if err != nil {
 			out = append(out, tpFinding(ruleTPExpect, sc.l, "%s: the expected observation: %v", section, err))
 			continue
@@ -1277,7 +1291,7 @@ func refParams(op ContractOperation, def string) map[string]bool {
 }
 
 // observesUI reports whether the step asserts a UIObservation result.
-func observesUI(op ContractOperation, e TestExpect) bool {
+func observesUI(op ContractOperation, e Expect) bool {
 	tail, ok := schemaRefTail(op.Result)
-	return ok && tail == "UIObservation" && !e.ErrorExpected && e.Result != ""
+	return ok && tail == "UIObservation" && resultText(e) != ""
 }

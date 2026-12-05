@@ -10,7 +10,7 @@ func TestTP_NullSatisfied_AllStepsOutletsPassFalsifiable(t *testing.T) {
 	bob := TestArg{Name: "owner", Value: lit(`"bob"`)}
 	read, _ := sc.op("PermitRead")
 	alice := TestArg{Name: "owner", Value: lit(`"alice"`)} // a different subject: TP-HOOK refuses the step's own inputs
-	arrange := ContractCall{Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{alice}, Expect: TestExpect{Result: `{"permitted":true}`}}
+	arrange := ContractCall{Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{alice}, Expect: returns(`{"permitted":true}`)}
 	for name, b := range map[string]ScenarioBinding{
 		"own-component arrange call the null fails": {Arrange: []ArrangeCall{arrange}, Steps: []StepBinding{rulesStep(1, "PermitRead", `{"permitted":false}`, bob)}},
 		"non-zero answer for the step":              {Steps: []StepBinding{rulesStep(1, "PermitRead", `{"permitted":true}`, bob)}},
@@ -26,8 +26,8 @@ func TestTP_NullSatisfied_AllStepsOutletsPassFalsifiable(t *testing.T) {
 			}
 		})
 	}
-	probed := StepBinding{Seq: 1, Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: TestExpect{Result: `{"permitted":false}`}, Probes: []Probe{
-		{For: "x", Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{{Name: "owner", Value: lit(`"alice"`)}}, Expect: TestExpect{Result: `{"permitted":true}`}}}}
+	probed := StepBinding{Seq: 1, Operation: "PermitRead", Inputs: []TestArg{bob}, Expect: returns(`{"permitted":false}`), Probes: []Probe{
+		{For: "x", Component: "todosAccess", Operation: "PermitRead", Inputs: []TestArg{{Name: "owner", Value: lit(`"alice"`)}}, Expect: returns(`{"permitted":true}`)}}}
 	if fs := sc.falsifiableFindings(probed, read, "s"); len(fs) == 0 {
 		t.Errorf("a probe on a read-only step must be refused, which is why c3 does not name it")
 	}

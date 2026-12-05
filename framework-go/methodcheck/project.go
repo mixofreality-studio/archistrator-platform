@@ -826,32 +826,25 @@ type SkipReason struct {
 // and expected outcome, the probes that observe downstream effects, and, when set,
 // the state asserted before the action (the differential's pre-state).
 type StepBinding struct {
-	Seq       int         `json:"seq"`
-	Operation string      `json:"operation"`
-	Inputs    []TestArg   `json:"inputs"`
-	Expect    TestExpect  `json:"expect"`
-	Probes    []Probe     `json:"probes"`
-	Before    *TestExpect `json:"before,omitempty"`
+	Seq       int       `json:"seq"`
+	Operation string    `json:"operation"`
+	Inputs    []TestArg `json:"inputs"`
+	Expect    Expect    `json:"expect,omitempty"`
+	Probes    []Probe   `json:"probes"`
+	Before    Expect    `json:"before,omitempty"`
 }
 
 // Probe observes one expected output/state (For = the scenario node id) by calling
 // a component operation after the step.
 type Probe struct {
-	For       string     `json:"for"`
-	Component string     `json:"component"`
-	Operation string     `json:"operation"`
-	Inputs    []TestArg  `json:"inputs"`
-	Expect    TestExpect `json:"expect"`
+	For       string    `json:"for"`
+	Component string    `json:"component"`
+	Operation string    `json:"operation"`
+	Inputs    []TestArg `json:"inputs"`
+	Expect    Expect    `json:"expect,omitempty"`
 	// As is the actor the probe runs as (an acceptance plan's cross-actor observation); the
 	// step's own actor when empty. ATP-PROBE-AS holds it to the plan's principals.
 	As string `json:"as,omitempty"`
-}
-
-// TestExpect is a step's expected outcome: a result value OR an expected error.
-type TestExpect struct {
-	Result        string `json:"result,omitempty"`
-	ErrorExpected bool   `json:"errorExpected"`
-	ErrorCode     string `json:"errorCode,omitempty"`
 }
 
 // ---- check runs (mirror projectstate/phaseartifacts.go TestingState; the Go type

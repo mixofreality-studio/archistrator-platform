@@ -54,12 +54,12 @@ func requireAccepted(t *testing.T, fs []Finding) {
 }
 
 func readCall(op, result string, owner TestArg) ContractCall {
-	return ContractCall{Component: "todosAccess", Operation: op, Inputs: []TestArg{owner}, Expect: TestExpect{Result: result}}
+	return ContractCall{Component: "todosAccess", Operation: op, Inputs: []TestArg{owner}, Expect: returns(result)}
 }
 
 func recordFor(owner TestArg) ContractCall {
 	return ContractCall{Component: "todosAccess", Operation: "Record",
-		Inputs: []TestArg{owner, {Name: "wording", Value: lit(`"alpha"`)}}, Expect: TestExpect{Result: `{"wording":"alpha"}`}}
+		Inputs: []TestArg{owner, {Name: "wording", Value: lit(`"alpha"`)}}, Expect: returns(`{"wording":"alpha"}`)}
 }
 
 func TestTP_NullSatisfied_OutletsPassEveryRule_AllStepsCall(t *testing.T) {
@@ -72,7 +72,7 @@ func TestTP_NullSatisfied_OutletsPassEveryRule_AllStepsCall(t *testing.T) {
 			Arrange: []ArrangeCall{recordFor(bobOwner), readCall("Tally", `{"count":1}`, bobOwner)},
 			Steps:   []StepBinding{rulesStep(1, "Tally", zeroTally, eveOwner)}},
 		"arrange read of another subject expecting an error": {
-			Arrange: []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "Tally", Inputs: []TestArg{bobOwner}, Expect: TestExpect{ErrorExpected: true}}},
+			Arrange: []ArrangeCall{ContractCall{Component: "todosAccess", Operation: "Tally", Inputs: []TestArg{bobOwner}, Expect: Fails{}}},
 			Steps:   []StepBinding{rulesStep(1, "Tally", zeroTally, eveOwner)}},
 	} {
 		t.Run(name, func(t *testing.T) { requireAccepted(t, emptyStateFindings(ops, b)) })
@@ -121,7 +121,7 @@ func TestTP_NullSatisfied_OutletsPassEveryRule_MixedReads(t *testing.T) {
 // A probe on a mutating step is the mixed message's remaining outlet.
 func TestTP_NullSatisfied_OutletsPassEveryRule_ProbeOnMutatingStep(t *testing.T) {
 	record := rulesStep(1, "Record", `{"wording":"alpha"}`, bobOwner, TestArg{Name: "wording", Value: lit(`"alpha"`)})
-	record.Probes = []Probe{{For: "n", Component: "todosAccess", Operation: "Tally", Inputs: []TestArg{bobOwner}, Expect: TestExpect{Result: `{"count":1}`}}}
+	record.Probes = []Probe{{For: "n", Component: "todosAccess", Operation: "Tally", Inputs: []TestArg{bobOwner}, Expect: returns(`{"count":1}`)}}
 	s := scenario.Scenario{ID: "s-P1", Path: []string{"n"}, Stimuli: []scenario.Stimulus{
 		{Seq: 1, Input: scenario.InputEv{To: "todosaccess", Op: "Record"}},
 		{Seq: 2, Input: scenario.InputEv{To: "todosaccess", Op: "Tally"}},

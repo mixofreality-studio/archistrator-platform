@@ -265,14 +265,14 @@ func TestTP_Expect_ErrorNotDeclared(t *testing.T) {
 func TestTP_Expect_ResultShape(t *testing.T) {
 	p := loadProject(t, "tp_clean.json")
 	b := binding(t, p, "orderManager", "process-order-P2")
-	b.Steps[0].Expect.Result = `{"orderId":"o-2"}` // PlaceOrder returns an OrderID string
+	b.Steps[0].Expect = returns(`{"orderId":"o-2"}`) // PlaceOrder returns an OrderID string
 	wantRules(t, runTP(t, p), ruleTPExpect, 1)
 }
 
 func TestTP_Expect_ResultOnVoid(t *testing.T) {
 	p := loadProject(t, "tp_clean.json")
 	b := binding(t, p, "billingManager", "process-order-P2")
-	b.Steps[0].Expect.Result = "ok" // RecordPayment is void
+	b.Steps[0].Expect = returns("ok") // RecordPayment is void
 	wantRules(t, runTP(t, p), ruleTPExpect, 1)
 }
 
@@ -799,4 +799,32 @@ func TestTP_Skip_CycleRuleLeavesTheRestUnchanged(t *testing.T) {
 		m["activities"] = []any{map[string]any{"name": "C-order-manager", "componentId": "order-manager"}}
 	})
 	wantRules(t, runTP(t, p), ruleTPSkip, 0)
+}
+
+func TestTP_Expect_FailsOnErrorlessOp(t *testing.T) {
+	p := loadProject(t, "tp_clean.json")
+	sc := p.ServiceContracts["orderManager"]
+	sc.Interface.Operations[0].Error = false
+	p.ServiceContracts["orderManager"] = sc
+	b := binding(t, p, "orderManager", "process-order-P2")
+	b.Steps[0].Expect = Fails{Code: "OrderRejected"}
+	wantRules(t, runTP(t, p), ruleTPExpect, 2) // P1's fails and this one
+}
+
+func TestTP_Expect_SucceedsOnResultOp(t *testing.T) {
+	p := loadProject(t, "tp_clean.json")
+	b := binding(t, p, "orderManager", "process-order-P2")
+	b.Steps[0].Expect = Succeeds{} // PlaceOrder returns an OrderID
+	wantRules(t, runTP(t, p), ruleTPExpect, 1)
+}
+
+func TestTP_ExpectRequired_EmptyReturnsRefused(t *testing.T) {
+	p := loadProject(t, "tp2_clean.json")
+	b := binding(t, p, "billingManager", "track-order-P1")
+	for _, empty := range []string{`{}`, `null`} {
+		b.Steps[0].Expect = Returns{Value: json.RawMessage(empty)}
+		wantRules(t, runTP(t, p), ruleTPExpectRequired, 1)
+	}
+	b.Steps[0].Expect = Returns{Value: json.RawMessage(`[]`)}
+	wantRules(t, runTP(t, p), ruleTPExpectRequired, 0)
 }

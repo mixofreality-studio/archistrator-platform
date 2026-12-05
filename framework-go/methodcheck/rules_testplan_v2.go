@@ -106,29 +106,57 @@ func (e tpEnv) isWeb(comp string, sc ServiceContract) bool {
 
 // ---- TP-EXPECT-REQUIRED ----
 
-// emptyResult reports an expected result that asserts nothing: absent, whitespace, or
-// the JSON values {}, [], null and "".
-func emptyResult(result string) bool {
-	trimmed := strings.TrimSpace(result)
-	if trimmed == "" {
+// emptyValue reports a Returns value that asserts nothing: absent, whitespace, null or {}. A
+// value of [], 0, false or "" is a legal assertion.
+func emptyValue(v json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(v))
+	if trimmed == "" || trimmed == "null" {
 		return true
 	}
-	var v any
-	if err := json.Unmarshal([]byte(trimmed), &v); err != nil {
-		return false // bare text is a value
+	var m map[string]any
+	return json.Unmarshal([]byte(trimmed), &m) == nil && len(m) == 0
+}
+
+// resultText is the JSON text of a Returns expectation's value, "" for any other expectation.
+func resultText(e Expect) string {
+	if r, ok := e.(Returns); ok {
+		return strings.TrimSpace(string(r.Value))
 	}
-	switch x := v.(type) {
-	case nil:
+	return ""
+}
+
+// expectFails reports an expectation of an error.
+func expectFails(e Expect) bool {
+	_, ok := e.(Fails)
+	return ok
+}
+
+// sameExpect reports two expectations asserting the same outcome.
+func sameExpect(a, b Expect) bool {
+	switch x := a.(type) {
+	case Returns:
+		y, ok := b.(Returns)
+		return ok && sameJSON(x.Value, y.Value)
+	case Fails:
+		y, ok := b.(Fails)
+		return ok && x.Code == y.Code
+	case Succeeds:
+		_, ok := b.(Succeeds)
+		return ok
+	}
+	return b == nil
+}
+
+// expectAsserts reports an expectation that asserts an outcome: an error, a bare success, or a
+// non-empty result.
+func expectAsserts(e Expect) bool {
+	switch v := e.(type) {
+	case Returns:
+		return !emptyValue(v.Value)
+	case Fails, Succeeds:
 		return true
-	case string:
-		return x == ""
-	case []any:
-		return len(x) == 0
-	case map[string]any:
-		return len(x) == 0
-	default:
-		return false
 	}
+	return false
 }
 
 // expectRequiredFindings is TP-EXPECT-REQUIRED: a step that does not expect an error
@@ -136,7 +164,7 @@ func emptyResult(result string) bool {
 // expect an error asserts a result.
 func expectRequiredFindings(st StepBinding, section string, l *Location) []Finding {
 	var out []Finding
-	if !st.Expect.ErrorExpected && emptyResult(st.Expect.Result) && !slices.ContainsFunc(st.Probes, probeAsserts) {
+	if !expectAsserts(st.Expect) && !slices.ContainsFunc(st.Probes, probeAsserts) {
 		out = append(out, tpFinding(ruleTPExpectRequired, l,
 			"%s: the step asserts nothing: expect a non-empty result, an error, or give it a probe that asserts the effect (an empty result, {} or [] passes whether or not the action worked)", section))
 	}
@@ -151,7 +179,7 @@ func expectRequiredFindings(st StepBinding, section string, l *Location) []Findi
 
 // probeAsserts reports a probe that states a non-empty result or expects an error.
 func probeAsserts(pr Probe) bool {
-	return pr.Expect.ErrorExpected || !emptyResult(pr.Expect.Result)
+	return expectAsserts(pr.Expect)
 }
 
 // ---- TP-ARG-REF ----
@@ -640,7 +668,7 @@ func (sc tpScope) machineObservedFindings(oc scenario.Outcome, st StepBinding, c
 // webObservedFindings: a browser surface's step must expect at least one UI observable.
 func (sc tpScope) webObservedFindings(oc scenario.Outcome, st StepBinding, cop ContractOperation, section string) []Finding {
 	if observesUI(cop, st.Expect) {
-		if obs, err := ParseUIObservation(st.Expect.Result); err == nil && len(obs) > 0 {
+		if obs, err := ParseUIObservation(resultText(st.Expect)); err == nil && len(obs) > 0 {
 			return nil
 		}
 	}

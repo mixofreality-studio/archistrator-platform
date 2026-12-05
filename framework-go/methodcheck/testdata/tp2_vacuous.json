@@ -640,8 +640,10 @@
                 "seq": 1,
                 "operation": "PlaceOrder",
                 "expect": {
-                  "errorExpected": true,
-                  "errorCode": "OrderRejected"
+                  "kind": "fails",
+                  "model": {
+                    "code": "OrderRejected"
+                  }
                 },
                 "inputs": [
                   {
@@ -671,8 +673,10 @@
                 "seq": 1,
                 "operation": "PlaceOrder",
                 "expect": {
-                  "result": "{}",
-                  "errorExpected": false
+                  "kind": "returns",
+                  "model": {
+                    "value": {}
+                  }
                 },
                 "inputs": [
                   {
@@ -704,11 +708,7 @@
                           }
                         }
                       }
-                    ],
-                    "expect": {
-                      "result": "",
-                      "errorExpected": false
-                    }
+                    ]
                   },
                   {
                     "for": "send-invoice",
@@ -724,11 +724,7 @@
                           }
                         }
                       }
-                    ],
-                    "expect": {
-                      "result": "",
-                      "errorExpected": false
-                    }
+                    ]
                   }
                 ]
               }
@@ -743,8 +739,13 @@
                 "seq": 1,
                 "operation": "GetOrder",
                 "expect": {
-                  "result": "{\"id\":\"o-2\",\"status\":\"accepted\"}",
-                  "errorExpected": false
+                  "kind": "returns",
+                  "model": {
+                    "value": {
+                      "id": "o-2",
+                      "status": "accepted"
+                    }
+                  }
                 },
                 "inputs": [
                   {
@@ -776,9 +777,6 @@
               {
                 "seq": 1,
                 "operation": "RecordPayment",
-                "expect": {
-                  "errorExpected": false
-                },
                 "inputs": [
                   {
                     "name": "invoiceId",
@@ -812,8 +810,13 @@
                 "seq": 1,
                 "operation": "GetInvoice",
                 "expect": {
-                  "result": "{\"id\":\"inv-o-2\",\"state\":\"paid\"}",
-                  "errorExpected": false
+                  "kind": "returns",
+                  "model": {
+                    "value": {
+                      "id": "inv-o-2",
+                      "state": "paid"
+                    }
+                  }
                 },
                 "inputs": [
                   {
@@ -867,8 +870,10 @@
                   }
                 ],
                 "expect": {
-                  "errorExpected": true,
-                  "errorCode": "OrderRejected"
+                  "kind": "fails",
+                  "model": {
+                    "code": "OrderRejected"
+                  }
                 },
                 "probes": []
               }
@@ -897,8 +902,10 @@
                   }
                 ],
                 "expect": {
-                  "result": "o-2",
-                  "errorExpected": false
+                  "kind": "returns",
+                  "model": {
+                    "value": "o-2"
+                  }
                 },
                 "probes": [
                   {
@@ -917,8 +924,13 @@
                       }
                     ],
                     "expect": {
-                      "result": "{\"id\":\"inv-o-2\",\"state\":\"requested\"}",
-                      "errorExpected": false
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "id": "inv-o-2",
+                          "state": "requested"
+                        }
+                      }
                     }
                   },
                   {
@@ -937,8 +949,13 @@
                       }
                     ],
                     "expect": {
-                      "result": "{\"id\":\"inv-o-2\",\"state\":\"requested\"}",
-                      "errorExpected": false
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "id": "inv-o-2",
+                          "state": "requested"
+                        }
+                      }
                     }
                   }
                 ]
@@ -966,9 +983,6 @@
                     }
                   }
                 ],
-                "expect": {
-                  "errorExpected": false
-                },
                 "probes": [
                   {
                     "for": "pay-paid",
@@ -986,8 +1000,13 @@
                       }
                     ],
                     "expect": {
-                      "result": "{\"id\":\"inv-o-2\",\"state\":\"paid\"}",
-                      "errorExpected": false
+                      "kind": "returns",
+                      "model": {
+                        "value": {
+                          "id": "inv-o-2",
+                          "state": "paid"
+                        }
+                      }
                     }
                   }
                 ]

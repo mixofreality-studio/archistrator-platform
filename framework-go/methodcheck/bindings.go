@@ -203,11 +203,11 @@ type ArrangeCall interface {
 // authorizes its caller, so a call into one carries it; a call into any other layer reads no
 // principal and carries none [TP-ARRANGE].
 type ContractCall struct {
-	Component string     `json:"component"`
-	Operation string     `json:"operation"`
-	As        string     `json:"as,omitempty"`
-	Inputs    []TestArg  `json:"inputs"`
-	Expect    TestExpect `json:"expect"`
+	Component string    `json:"component"`
+	Operation string    `json:"operation"`
+	As        string    `json:"as,omitempty"`
+	Inputs    []TestArg `json:"inputs"`
+	Expect    Expect    `json:"expect,omitempty"`
 }
 
 // AdvanceClock moves the test clock forward by a Go duration string (kind "advanceClock").
@@ -281,11 +281,11 @@ func UnmarshalArrangeCall(raw []byte) (ArrangeCall, error) {
 	}
 	switch ArrangeKind(kind) {
 	case ArrangeContractCall:
-		var v contractCallWire
+		var v ContractCall // its UnmarshalJSON decodes the expect envelope
 		if err := strictUnmarshal(model, &v); err != nil {
 			return nil, fmt.Errorf("methodcheck: arrange contractCall: %w", err)
 		}
-		return ContractCall(v), nil
+		return v, nil
 	case ArrangeAdvanceClock:
 		var v advanceClockWire
 		if err := strictUnmarshal(model, &v); err != nil {

@@ -177,7 +177,7 @@ func asBrowserStep(t *testing.T, p Project, action, observation string) {
 	p.PhaseArtifacts.UIDesign["billingManager"] = todoDesign()
 	b := binding(t, p, "billingManager", "process-order-P2")
 	b.Steps[0].Inputs = []TestArg{{Name: "action", Value: lit(action)}}
-	b.Steps[0].Expect = TestExpect{Result: observation}
+	b.Steps[0].Expect = returns(observation)
 }
 
 // The TP rules hold a browser step to the dialect when the plan is written: a known

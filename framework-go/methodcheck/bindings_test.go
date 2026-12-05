@@ -77,7 +77,7 @@ func TestBindings_DecodeLiteralAndRef(t *testing.T) {
 	if got := describeArrange(arr); got != "advanceClock:90s" {
 		t.Fatalf("describeArrange = %s", got)
 	}
-	cc, err := UnmarshalArrangeCall([]byte(`{"kind":"contractCall","model":{"component":"billingManager","operation":"Open","inputs":[{"name":"id","value":{"kind":"literal","model":{"json":"i-1"}}}],"expect":{"errorExpected":false}}}`))
+	cc, err := UnmarshalArrangeCall([]byte(`{"kind":"contractCall","model":{"component":"billingManager","operation":"Open","inputs":[{"name":"id","value":{"kind":"literal","model":{"json":"i-1"}}}],"expect":{"kind":"succeeds","model":{}}}}`))
 	if err != nil {
 		t.Fatalf("contractCall: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestBindings_DecodeLiteralAndRef(t *testing.T) {
 
 	// A full record round-trips through MarshalJSON in the same envelope.
 	var tp TestPlanRecord
-	raw := `{"component":"c","principals":{"alice":{"subject":"u-1","roles":["admin"]}},"bindings":[{"scenario":"s-P1","arrange":[{"kind":"failNext","model":{"component":"r","operation":"Get","errorCode":"Boom"}}],"steps":[{"seq":1,"operation":"Do","inputs":[{"name":"x","value":{"kind":"ref","model":{"step":1,"path":"id"}}}],"expect":{"errorExpected":false},"probes":[],"before":{"errorExpected":false}}],"skip":null}]}`
+	raw := `{"component":"c","principals":{"alice":{"subject":"u-1","roles":["admin"]}},"bindings":[{"scenario":"s-P1","arrange":[{"kind":"failNext","model":{"component":"r","operation":"Get","errorCode":"Boom"}}],"steps":[{"seq":1,"operation":"Do","inputs":[{"name":"x","value":{"kind":"ref","model":{"step":1,"path":"id"}}}],"expect":{"kind":"succeeds","model":{}},"probes":[],"before":{"kind":"succeeds","model":{}}}],"skip":null}]}`
 	if err := json.Unmarshal([]byte(raw), &tp); err != nil {
 		t.Fatalf("plan decode: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestBindings_MissingModelRefused(t *testing.T) {
 
 func TestBindings_LegacyHookFieldRefused(t *testing.T) {
 	for _, field := range []string{"hook", "unobservable"} {
-		raw := `{"phaseArtifacts":{"testPlan":{"c":{"component":"c","principals":{},"bindings":[{"scenario":"s-P1","arrange":[],"steps":[{"seq":1,"operation":"Do","inputs":[],"expect":{"errorExpected":false},"probes":[],"` + field + `":true}],"skip":null}]}}}}`
+		raw := `{"phaseArtifacts":{"testPlan":{"c":{"component":"c","principals":{},"bindings":[{"scenario":"s-P1","arrange":[],"steps":[{"seq":1,"operation":"Do","inputs":[],"expect":{"kind":"succeeds","model":{}},"probes":[],"` + field + `":true}],"skip":null}]}}}}`
 		_, _, err := DecodeProject([]byte(raw))
 		if err == nil || !strings.Contains(err.Error(), field) {
 			t.Fatalf("%s: want a decode error naming the field, got %v", field, err)
@@ -207,7 +207,7 @@ func TestTP_PrincipalDelegation_IntentsNeedOnBehalfOf(t *testing.T) {
 }
 
 func TestContractCall_AsRoundTrips(t *testing.T) {
-	raw := `{"kind":"contractCall","model":{"component":"billingManager","operation":"Open","as":"alice","inputs":[],"expect":{"errorExpected":false}}}`
+	raw := `{"kind":"contractCall","model":{"component":"billingManager","operation":"Open","as":"alice","inputs":[],"expect":{"kind":"succeeds","model":{}}}}`
 	a, err := UnmarshalArrangeCall([]byte(raw))
 	if err != nil {
 		t.Fatalf("decode: %v", err)
@@ -226,7 +226,7 @@ func TestContractCall_AsRoundTrips(t *testing.T) {
 	if strings.Contains(string(none), `"as"`) {
 		t.Fatalf("an empty as is omitted: %s", none)
 	}
-	if _, err := UnmarshalArrangeCall([]byte(`{"kind":"contractCall","model":{"component":"c","operation":"o","by":"x","inputs":[],"expect":{"errorExpected":false}}}`)); err == nil {
+	if _, err := UnmarshalArrangeCall([]byte(`{"kind":"contractCall","model":{"component":"c","operation":"o","by":"x","inputs":[],"expect":{"kind":"succeeds","model":{}}}}`)); err == nil {
 		t.Fatal("strict decoding still refuses an unknown field")
 	}
 }
