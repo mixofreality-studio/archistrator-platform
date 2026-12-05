@@ -253,7 +253,7 @@ func TestCoreUseCasesCritique_ReadsTheCoverageTable(t *testing.T) {
 	for _, tc := range []struct{ path, want string }{
 		{critique, "getUseCaseCoverage"},
 		{critique, "Door"},
-		{critique, "Outcomes the actor sees"},
+		{critique, "Replies"},
 		{critique, "NONE"},
 		{critique, "every review preset"},
 		{critique, "override"},
