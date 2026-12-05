@@ -217,6 +217,19 @@ func expectsZero(expect Expect, op ContractOperation, contract ServiceContract) 
 	return zeroSatisfies(want, zero)
 }
 
+// ZeroResult is what a null subject returns for an operation's result schema (zeroResult), and whether
+// that is decidable. It is the one null model: testplan's DISC-E and witness read it here.
+func ZeroResult(result json.RawMessage, defs map[string]json.RawMessage) (any, bool) {
+	return zeroResult(result, defs, 0)
+}
+
+// ZeroSatisfies reports whether the zero result satisfies the expectation want (decoded with
+// json.Unmarshal), with the generated subset assertion's semantics (zeroSatisfies).
+func ZeroSatisfies(want, zero any) bool { return zeroSatisfies(want, zero) }
+
+// EmptyValue reports a Returns value that asserts nothing: absent, null or {} (TP-EXPECT-REQUIRED).
+func EmptyValue(v json.RawMessage) bool { return emptyValue(v) }
+
 // zeroResult is the JSON form of what a null subject returns, as the generated comparator sees it: the
 // json.Marshal of the Go zero value modelgen emits for schema (modelgen/emit_defs.go emitStructField),
 // judged by the generated subset() (testgen/emit_go.go matchHelpers). The correspondence:

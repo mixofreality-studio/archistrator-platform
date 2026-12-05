@@ -2,54 +2,77 @@ package testplan
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
 // Witness is a deterministic plan of contract contractKey: a TestPlanRecord that fills every hole of its
 // form (Form) by the SPEC §12 gate 1 rules, valid against FormSchema. It proves the design admits a legal
-// plan before any agent is dispatched.
-//   - Every choice takes its first option (an effect's first probe, a Precondition's first mint, the
-//     first principal a call runs as), and the free setup and environment lists stay empty.
-//   - Every input is a Literal generated from its schema (witnessValue): the first enum member, "w-<hole>"
-//     strings, 1 (or the minimum), true, one item per array, every member of an object.
-//   - A step's expect is Returns (a non-zero value of the result) when the op has a result; else Succeeds
-//     when the step is observed otherwise (an effect probe or a browser reply); else Fails when the op has
-//     an error; else Succeeds. A probe's expect prefers Succeeds to Fails.
-//   - For every Separate pair (A, B), B's values at and after the separating step are generated as a
-//     later variant than A's (separateVariants), so their assertions differ.
+// plan before any agent is dispatched. It gates on Unsatisfiable: a contract with a gap has no plan, and
+// the error is ErrUnsatisfiable naming the gaps.
+//   - A Precondition takes its first satisfiable mint option (no cycle on its branch, every nested
+//     Precondition satisfiable: mintSatisfiable); an effect takes, of the probes it can fill, the one its
+//     variant picks (the first, for variant 0); a call runs as the first principal; the free setup and
+//     environment lists stay empty.
+//   - Every input is a Literal generated from its schema (witnessValue).
+//   - An expect (step or probe) is Returns when the result admits a non-empty value that the null
+//     decidably fails (returnsKills) or there is no error to fall back on; else Fails when the op has an
+//     error; else Succeeds. A void step observed otherwise (an effect probe, a browser reply) and every
+//     void probe prefer Succeeds at variant 0.
+//   - For every Separate pair (A, B), B's values at and after the separating step are generated as a later
+//     variant than A's (separateVariants). Where B's Returns cannot differ from A's (the result does not
+//     admitsTwo), B fails with its variant's code when the op has an error.
 //   - Principals are synthetic: subject "w-<actor>", the actor as its one role, and for an agent a
 //     delegator (the first human principal, else "w-delegator").
 //   - A browser step acts on (and observes) the first element of the surface's UI design.
 //
-// The error is Form's, or a hole no fill can answer (it accepts nothing, or a choice has no option): the
-// form admits no plan, and Unsatisfiable names the gap.
+// Any other error is Form's, or an engine defect (a hole Unsatisfiable said could be filled).
 func Witness(p methodcheck.Project, contractKey string) (TestPlanRecord, error) {
-	f, err := Form(p, contractKey)
+	gaps, r, err := analyze(p, contractKey)
 	if err != nil {
 		return TestPlanRecord{}, err
 	}
-	obs, err := Obligations(p, contractKey)
+	if len(gaps) > 0 {
+		return TestPlanRecord{}, ErrUnsatisfiable{Gaps: gaps}
+	}
+	return r, nil
+}
+
+// ErrNoCanonicalValue is a value the witness generator cannot make: a pattern, a format it does not know,
+// or bounds no candidate meets. It is a platform gap (the generator's), never the design's.
+type ErrNoCanonicalValue struct {
+	Hole    HoleID
+	Keyword string
+	Detail  string
+}
+
+func (e ErrNoCanonicalValue) Error() string {
+	return fmt.Sprintf("testplan: no canonical value for hole %s: %s %s", e.Hole, e.Keyword, e.Detail)
+}
+
+// buildWitness fills the form of u's contract. u has no design gap.
+func buildWitness(u unsat) (TestPlanRecord, error) {
+	f, err := Form(u.s.p, u.key)
 	if err != nil {
 		return TestPlanRecord{}, err
 	}
-	w := witness{schemas: f.Schemas, variants: separateVariants(obs)}
-	w.uiDesigns, w.entry = surfaceDesigns(p, contractKey), DefaultCapabilities(p).BrowserEntry[contractKey]
+	w := witness{u: u, schemas: f.Schemas, variants: separateVariants(u.obs)}
+	w.uiDesigns, w.entry = surfaceDesigns(u.s.p, u.key), u.h.BrowserEntry[u.key]
 	r := TestPlanRecord{
-		Contract: contractKey, FormDigest: f.Digest,
-		Principals: map[string]Principal{}, Subjects: map[string]ExtraSubject{}, Holes: map[HoleID]Fill{},
-	}
-	for actor, pr := range witnessPrincipals(obs) {
-		r.Principals[actor] = pr
+		Contract: u.key, FormDigest: f.Digest,
+		Principals: witnessPrincipals(u.obs), Subjects: map[string]ExtraSubject{}, Holes: map[HoleID]Fill{},
 	}
 	for _, sf := range f.Scenarios {
 		if err := w.scenario(sf, r.Holes); err != nil {
-			return TestPlanRecord{}, fmt.Errorf("testplan: witness %s: %w", contractKey, err)
+			return TestPlanRecord{}, fmt.Errorf("testplan: witness %s: %w", u.key, err)
 		}
 	}
 	return r, nil
@@ -57,19 +80,25 @@ func Witness(p methodcheck.Project, contractKey string) (TestPlanRecord, error) 
 
 // witness fills one form.
 type witness struct {
+	u         unsat
 	schemas   map[SchemaKey]json.RawMessage
 	variants  map[string][]variantFrom // per scenario
 	uiDesigns []methodcheck.UIDesignRecord
 	entry     string
 }
 
+// call is the contract operation an expect hole states the outcome of.
+type call struct {
+	sc methodcheck.ServiceContract
+	op methodcheck.ContractOperation
+}
+
 // variantFrom: from step seq From on, a scenario's values are generated as variant V.
 type variantFrom struct{ From, V int }
 
 // separateVariants gives the later scenario of every Separate pair a variant greater than every variant
-// the earlier one has at or after the separating step. Pairs come in Obligations order (the earlier
-// scenario first, by projection order), so a scenario's own variants are settled before it is the
-// earlier one of a pair.
+// the earlier one has. Pairs come in Obligations order (the earlier scenario first, by projection order),
+// so a scenario's own variants are settled before it is the earlier one of a pair.
 func separateVariants(obs []Obligation) map[string][]variantFrom {
 	out := map[string][]variantFrom{}
 	for _, o := range obs {
@@ -123,8 +152,18 @@ func witnessPrincipals(obs []Obligation) map[string]Principal {
 
 // scenario fills every top-level hole of one scenario into holes.
 func (w witness) scenario(sf ScenarioForm, holes map[HoleID]Fill) error {
-	if err := w.fillAll(holes, append([]Hole{sf.Setup, sf.Env}, sf.Pre...), 0, true); err != nil {
-		return err
+	holes[sf.Setup.ID] = Setup{Calls: []SetupCall{}}
+	holes[sf.Env.ID] = Env{Steps: []EnvStep{}}
+	for _, h := range sf.Pre {
+		d, err := w.stepPreDef(sf, h.ID)
+		if err != nil {
+			return err
+		}
+		f, err := w.pre(h, []Def{d})
+		if err != nil {
+			return err
+		}
+		holes[h.ID] = f
 	}
 	for _, st := range sf.Steps {
 		if err := w.step(sf.ID, st, holes); err != nil {
@@ -134,30 +173,50 @@ func (w witness) scenario(sf ScenarioForm, holes map[HoleID]Fill) error {
 	return nil
 }
 
-// step fills one step's holes with the scenario's variant there. Its expect prefers Succeeds to Fails
-// when an effect probe or a browser reply observes the step.
+// stepPreDef is the Def a step Precondition hole mints: its parameter's, on the step's op.
+func (w witness) stepPreDef(sf ScenarioForm, id HoleID) (Def, error) {
+	seq, param, ok := preHoleStep(sf.ID, id)
+	i := slices.IndexFunc(sf.Steps, func(st StepForm) bool { return st.Seq == seq })
+	if !ok || i < 0 {
+		return "", fmt.Errorf("pre hole %s names no step", id)
+	}
+	return w.paramDef(w.u.s.contract, sf.Steps[i].Op, param, id)
+}
+
+// paramDef is the id Def that parameter param of op (in contract sc) takes.
+func (w witness) paramDef(sc methodcheck.ServiceContract, op, param string, id HoleID) (Def, error) {
+	o, _ := contractOp(sc, op)
+	for _, prm := range o.Params {
+		if d, isID := w.u.s.idParam(sc, prm); isID && prm.Name == param {
+			return d, nil
+		}
+	}
+	return "", fmt.Errorf("pre hole %s: %s.%s takes no id %s", id, sc.Interface.Name, op, param)
+}
+
+// step fills one step's holes with the scenario's variant there.
 func (w witness) step(scn string, st StepForm, holes map[HoleID]Fill) error {
 	v := w.variant(scn, st.Seq)
-	if err := w.fillAll(holes, st.Inputs, v, true); err != nil {
+	op, _ := contractOp(w.u.s.contract, st.Op)
+	if err := w.inputs(st.Inputs, v, holes); err != nil {
 		return err
 	}
 	observed := slices.ContainsFunc(st.Replies, func(h Hole) bool { return len(h.Accepts) > 0 })
 	if st.Effect != nil {
 		observed = observed || len(st.Effect.Options) > 0
-		if err := w.fillAll(holes, []Hole{*st.Effect}, v, true); err != nil {
+		f, err := w.effect(*st.Effect, v)
+		if err != nil {
 			return err
 		}
+		holes[st.Effect.ID] = f
 	}
-	if err := w.fillAll(holes, []Hole{st.Expect}, v, observed); err != nil {
+	f, err := w.expect(st.Expect, call{w.u.s.contract, op}, v, observed)
+	if err != nil {
 		return err
 	}
-	return w.fillAll(holes, st.Replies, v, true)
-}
-
-// fillAll fills every hole of hs into holes.
-func (w witness) fillAll(holes map[HoleID]Fill, hs []Hole, v int, preferSucceeds bool) error {
-	for _, h := range hs {
-		f, err := w.fill(h, v, preferSucceeds)
+	holes[st.Expect.ID] = f
+	for _, h := range st.Replies {
+		f, err := w.observations(h, v)
 		if err != nil {
 			return err
 		}
@@ -166,29 +225,131 @@ func (w witness) fillAll(holes map[HoleID]Fill, hs []Hole, v int, preferSucceeds
 	return nil
 }
 
-// fill answers hole h with variant v. preferSucceeds is whether an expect without a result takes
-// Succeeds over Fails (the call is observed otherwise, or it is a probe).
-func (w witness) fill(h Hole, v int, preferSucceeds bool) (Fill, error) {
-	if len(h.Accepts) == 0 {
-		return nil, fmt.Errorf("hole %s accepts no fill", h.ID)
+// inputs fills a step's input holes into holes.
+func (w witness) inputs(hs []Hole, v int, holes map[HoleID]Fill) error {
+	for _, h := range hs {
+		f, err := w.input(h, v)
+		if err != nil {
+			return err
+		}
+		holes[h.ID] = f
 	}
+	return nil
+}
+
+// input answers a step or call input (an act hole is a browser step's input).
+func (w witness) input(h Hole, v int) (Fill, error) {
 	switch h.Kind {
-	case HoleKindInput:
-		return w.literal(h, v)
-	case HoleKindExpect:
-		return w.expect(h, v, preferSucceeds)
-	case HoleKindEffect, HoleKindPre:
-		return w.choose(h, v)
-	case HoleKindPrincipal:
-		return runAs(h)
-	case HoleKindReply:
-		return w.observations(h, v)
 	case HoleKindAct:
 		return w.actions()
-	case HoleKindSetup, HoleKindEnv, HoleKindSubjects:
-		return emptyList(h)
+	case HoleKindInput:
+		val, err := w.valueOf(h, v)
+		if err != nil {
+			return nil, err
+		}
+		return Literal{JSON: val}, nil
+	case HoleKindExpect, HoleKindEffect, HoleKindReply, HoleKindPre, HoleKindSetup, HoleKindEnv, HoleKindPrincipal, HoleKindSubjects:
 	}
-	return nil, fmt.Errorf("hole %s: unknown kind %q", h.ID, h.Kind)
+	return nil, fmt.Errorf("hole %s: %q is not an input", h.ID, h.Kind)
+}
+
+// effect takes, of the probes whose holes it can fill, the one variant v picks: the first for variant 0,
+// another for a later variant when there is one (so a Separate pair's probes differ).
+func (w witness) effect(h Hole, v int) (Fill, error) {
+	var filled []Choose
+	var firstErr error
+	for _, o := range h.Options {
+		c, err := w.probe(o, v)
+		if err != nil {
+			firstErr = cmpOr(firstErr, err)
+			continue
+		}
+		filled = append(filled, c)
+	}
+	if len(filled) == 0 {
+		return nil, cmpOr(firstErr, fmt.Errorf("hole %s has no probe", h.ID))
+	}
+	return filled[v%len(filled)], nil
+}
+
+func cmpOr(a, b error) error {
+	if a != nil {
+		return a
+	}
+	return b
+}
+
+// probe fills one probe option's holes: its inputs, its expect and the principal it runs as.
+func (w witness) probe(o Option, v int) (Choose, error) {
+	pv, ok := o.Discharge.(ProbeVia)
+	if !ok {
+		return Choose{}, fmt.Errorf("option %s is no probe", o.ID)
+	}
+	sc, op, _ := declaredContractOp(w.u.s.p, pv.Component, pv.Op)
+	holes := map[HoleID]Fill{}
+	for _, oh := range o.Holes {
+		var f Fill
+		var err error
+		switch oh.Kind {
+		case HoleKindExpect:
+			f, err = w.expect(oh, call{sc, op}, v, true)
+		case HoleKindPrincipal:
+			f, err = runAs(oh)
+		default:
+			f, err = w.input(oh, v)
+		}
+		if err != nil {
+			return Choose{}, err
+		}
+		holes[oh.ID] = f
+	}
+	return Choose{Option: o.ID, Holes: holes}, nil
+}
+
+// pre takes the first mint option that is satisfiable under the Defs being minted (stack) and whose
+// holes it can fill: the mint call's inputs, its principal and its nested Preconditions.
+func (w witness) pre(h Hole, stack []Def) (Fill, error) {
+	var firstErr error
+	for _, o := range h.Options {
+		c, err := w.mint(o, stack)
+		if err == nil {
+			return c, nil
+		}
+		firstErr = cmpOr(firstErr, err)
+	}
+	return nil, cmpOr(firstErr, fmt.Errorf("pre hole %s has no satisfiable mint option", h.ID))
+}
+
+func (w witness) mint(o Option, stack []Def) (Choose, error) {
+	mb, ok := o.Discharge.(MintBySetup)
+	if !ok {
+		return Choose{}, fmt.Errorf("option %s is no mint", o.ID)
+	}
+	if ok, _ := w.u.s.optionSatisfiable(OpRef{Component: mb.Component, Op: mb.Op}, stack); !ok {
+		return Choose{}, fmt.Errorf("option %s is not satisfiable", o.ID)
+	}
+	sc, _, _ := declaredContractOp(w.u.s.p, mb.Component, mb.Op)
+	holes := map[HoleID]Fill{}
+	for _, oh := range o.Holes {
+		var f Fill
+		var err error
+		switch oh.Kind {
+		case HoleKindPre:
+			var d Def
+			if d, err = w.paramDef(sc, mb.Op, lastSegment(oh.ID), oh.ID); err == nil {
+				f, err = w.pre(oh, append(slices.Clone(stack), d))
+			}
+		case HoleKindPrincipal:
+			f, err = runAs(oh)
+		default:
+			f, err = w.input(oh, 0)
+		}
+		if err != nil {
+			return Choose{}, err
+		}
+		holes[oh.ID] = f
+	}
+	return Choose{Option: o.ID, Holes: holes}, nil
 }
 
 // runAs is the first principal of the hole's catalog.
@@ -199,82 +360,70 @@ func runAs(h Hole) (Fill, error) {
 	return Choose{Option: h.Catalog[0], Holes: map[HoleID]Fill{}}, nil
 }
 
-// emptyList is the empty free setup list, environment list or extra-subjects map.
-func emptyList(h Hole) (Fill, error) {
-	switch h.Kind {
-	case HoleKindSetup:
-		return Setup{Calls: []SetupCall{}}, nil
-	case HoleKindEnv:
-		return Env{Steps: []EnvStep{}}, nil
-	case HoleKindSubjects:
-		return Subjects{Extra: map[string]ExtraSubject{}}, nil
+// expect states call c's outcome at variant v. Returns when the result admits a non-empty value that
+// either kills the null (returnsKills) and differs from variant 0's, or has no error to fall back on;
+// else Fails (with the variant's code) on an op with an error. A void call takes Succeeds when it may
+// (preferSucceeds: it is observed otherwise, or it is a probe) at variant 0, or when it cannot fail.
+func (w witness) expect(h Hole, c call, v int, preferSucceeds bool) (Fill, error) {
+	canFail := slices.Contains(h.Accepts, FillFails)
+	fails := Fails{Code: variantString("w-fail", v)}
+	if slices.Contains(h.Accepts, FillReturns) {
+		return w.returnsOrFails(h, c, v, canFail, fails)
 	}
-	return nil, fmt.Errorf("hole %s: %q is not a list", h.ID, h.Kind)
-}
-
-// choose takes the hole's first option and fills every one of its holes.
-func (w witness) choose(h Hole, v int) (Fill, error) {
-	if len(h.Options) == 0 {
-		return nil, fmt.Errorf("hole %s has no option", h.ID)
-	}
-	o := h.Options[0]
-	holes := map[HoleID]Fill{}
-	for _, oh := range o.Holes {
-		f, err := w.fill(oh, v, true)
-		if err != nil {
-			return nil, err
-		}
-		holes[oh.ID] = f
-	}
-	return Choose{Option: o.ID, Holes: holes}, nil
-}
-
-// literal is a value generated from the input's schema.
-func (w witness) literal(h Hole, v int) (Fill, error) {
-	val, err := w.valueOf(h, v)
-	if err != nil {
-		return nil, err
-	}
-	return Literal{JSON: val}, nil
-}
-
-// expect is Returns when the call has a result, else Succeeds or Fails (preferSucceeds orders them).
-func (w witness) expect(h Hole, v int, preferSucceeds bool) (Fill, error) {
-	order := []FillKind{FillReturns, FillFails, FillSucceeds}
-	if preferSucceeds {
-		order = []FillKind{FillReturns, FillSucceeds, FillFails}
-	}
-	for _, k := range order {
-		if !slices.Contains(h.Accepts, k) {
-			continue
-		}
-		switch k {
-		case FillReturns:
-			val, err := w.valueOf(h, v)
-			if err != nil {
-				return nil, err
-			}
-			return Returns{Value: val}, nil
-		case FillFails:
-			return Fails{Code: variantString("w-fail", v)}, nil
-		case FillSucceeds:
-			return Succeeds{}, nil
-		case FillLiteral, FillRef, FillOmit, FillChoose, FillPrincipal, FillUIActions, FillUIObservations, FillSetup, FillEnv, FillSubjects:
-		}
+	succeeds := slices.Contains(h.Accepts, FillSucceeds)
+	switch {
+	case succeeds && (!canFail || (preferSucceeds && v == 0)):
+		return Succeeds{}, nil
+	case canFail:
+		return fails, nil
 	}
 	return nil, fmt.Errorf("hole %s accepts no outcome", h.ID)
 }
 
+// returnsOrFails is the outcome of a call with a result: Returns when its value is non-empty and either
+// kills the null and differs from variant 0's, or there is no error to fall back on; else fails.
+func (w witness) returnsOrFails(h Hole, c call, v int, canFail bool, fails Fails) (Fill, error) {
+	val, err := w.valueOf(h, v)
+	if err != nil {
+		return nil, err
+	}
+	statable := !methodcheck.EmptyValue(val)
+	if statable && (!canFail || (returnsKills(c.sc, c.op, val) && (v == 0 || w.varies(h)))) {
+		return Returns{Value: val}, nil
+	}
+	if canFail {
+		return fails, nil
+	}
+	return nil, fmt.Errorf("hole %s: the result admits no non-empty value and the op cannot fail", h.ID)
+}
+
+// varies: the hole's schema admits two canonical values.
+func (w witness) varies(h Hole) bool {
+	v, err := w.schemaOf(h)
+	return err == nil && admitsTwo(v)
+}
+
+// schemaOf is the hole's decoded schema; no schema is the empty schema.
+func (w witness) schemaOf(h Hole) (any, error) {
+	raw := w.schemas[h.Schema]
+	if len(raw) == 0 {
+		return map[string]any{}, nil
+	}
+	return decodeJSON(raw)
+}
+
 // valueOf is a value of the hole's schema, encoded.
 func (w witness) valueOf(h Hole, v int) (json.RawMessage, error) {
-	var schema any = map[string]any{}
-	if raw := w.schemas[h.Schema]; len(raw) > 0 {
-		var err error
-		if schema, err = decodeJSON(raw); err != nil {
-			return nil, err
-		}
+	schema, err := w.schemaOf(h)
+	if err != nil {
+		return nil, err
 	}
 	val, err := witnessValue(schema, "w-"+string(h.ID), v)
+	var noValue ErrNoCanonicalValue
+	if errors.As(err, &noValue) {
+		noValue.Hole = h.ID
+		return nil, noValue
+	}
 	if err != nil {
 		return nil, fmt.Errorf("hole %s: %w", h.ID, err)
 	}
@@ -296,6 +445,9 @@ func (w witness) actions() (Fill, error) {
 // observations is the text of the surface's first design element (variant v), or the entry route when
 // the design has no element.
 func (w witness) observations(h Hole, v int) (Fill, error) {
+	if len(h.Accepts) == 0 {
+		return nil, fmt.Errorf("hole %s accepts no fill", h.ID)
+	}
 	if el, ok := w.firstElement(); ok {
 		return UIObservations{Items: []methodcheck.UIObservable{
 			methodcheck.UIText{Target: methodcheck.UITarget{Element: el}, Text: variantString("w-"+string(h.ID), v)},
@@ -329,13 +481,18 @@ func variantString(s string, v int) string {
 	return s + "-" + strconv.Itoa(v)
 }
 
-// witnessValue is the canonical value of schema (a decoded, inlined hole schema) for variant v: the
-// first type that is not null; the v-th enum member (wrapping) or the const; seed (suffixed per variant)
-// for a string; 1 + v, raised to the minimum, for a number; true for variant 0 and false for 1 (wrapping)
-// for a boolean; every property of an object (one "w" entry of a map); one item of an array (minItems
-// when larger); the first branch of a oneOf or anyOf. Variants differ whenever the schema admits two
-// values (admitsTwo), so a Separate pair's assertions differ. A pattern, or a constraint no candidate
-// meets, is an error.
+// ---- canonical values ----
+
+// witnessValue is the canonical value of schema (a decoded, inlined hole schema) for variant v:
+//   - the const; the enum member v places after the first non-zero member (wrapping);
+//   - of a oneOf or anyOf, branch v mod n, at variant v div n;
+//   - by type (witnessType): null; true for variant 0 and false for 1 (wrapping); the least allowed number
+//     at or above 1, plus v; seed (suffixed per variant), or the variant's canonical uuid, date-time, date,
+//     email or uri for those formats; every property of an object (one "w" entry of a map); an array of
+//     the least allowed length (at least 1), one longer per variant when its items cannot vary.
+//
+// Variants 0 and 1 differ exactly when admitsTwo holds. A pattern, an unknown format, or bounds no
+// candidate meets are an ErrNoCanonicalValue (a platform gap).
 func witnessValue(schema any, seed string, v int) (any, error) {
 	m, ok := schema.(map[string]any)
 	if !ok {
@@ -347,23 +504,79 @@ func witnessValue(schema any, seed string, v int) (any, error) {
 	if c, ok := m["const"]; ok {
 		return c, nil
 	}
-	if e, ok := m["enum"].([]any); ok && len(e) > 0 {
-		return e[v%len(e)], nil
+	if e, ok := enumMembers(m); ok {
+		if len(e) == 0 {
+			return nil, ErrNoCanonicalValue{Keyword: "enum", Detail: "no member has the schema's type"}
+		}
+		start := max(slices.IndexFunc(e, func(x any) bool { return !isZeroValue(x) }), 0)
+		return e[(start+v)%len(e)], nil
 	}
-	if b, ok := firstBranch(m); ok {
-		return witnessValue(b, seed, v)
+	if bs := branches(m); len(bs) > 0 {
+		return witnessValue(bs[v%len(bs)], seed, v/len(bs))
 	}
 	return typedValue(m, seed, v)
 }
 
-// firstBranch is the first branch of a oneOf, else of an anyOf.
-func firstBranch(m map[string]any) (any, bool) {
+// enumMembers is a schema's enum members that also have its type (both keywords constrain: a nullable
+// enum whose type lists only "null" admits only null), and whether it has an enum.
+func enumMembers(m map[string]any) ([]any, bool) {
+	e, ok := m["enum"].([]any)
+	if !ok {
+		return nil, false
+	}
+	types := schemaTypes(m)
+	if len(types) == 0 {
+		return e, true
+	}
+	return slices.DeleteFunc(slices.Clone(e), func(x any) bool { return !typeMatchesValue(types, x) }), true
+}
+
+// typeMatchesValue: a decoded JSON value has one of the JSON Schema types.
+func typeMatchesValue(types []string, x any) bool {
+	return slices.ContainsFunc(types, func(t string) bool {
+		switch y := x.(type) {
+		case nil:
+			return t == "null"
+		case string:
+			return t == "string"
+		case bool:
+			return t == "boolean"
+		case json.Number:
+			f, err := y.Float64()
+			return t == "number" || (t == "integer" && err == nil && f == math.Trunc(f))
+		case []any:
+			return t == "array"
+		case map[string]any:
+			return t == "object"
+		}
+		return false
+	})
+}
+
+// isZeroValue: a JSON value the null's Go zero equals ("", 0, false, null).
+func isZeroValue(x any) bool {
+	switch y := x.(type) {
+	case nil:
+		return true
+	case string:
+		return y == ""
+	case bool:
+		return !y
+	case json.Number:
+		f, err := y.Float64()
+		return err == nil && f == 0
+	}
+	return false
+}
+
+// branches is a oneOf's branches, else an anyOf's.
+func branches(m map[string]any) []any {
 	for _, k := range []string{"oneOf", "anyOf"} {
 		if bs, ok := m[k].([]any); ok && len(bs) > 0 {
-			return bs[0], true
+			return bs
 		}
 	}
-	return nil, false
+	return nil
 }
 
 // typedValue is the canonical value of the schema's type (witnessType).
@@ -403,53 +616,114 @@ func witnessType(m map[string]any) string {
 	return ""
 }
 
-func witnessNumber(m map[string]any, v int) (any, error) {
+// leastNumber is the least number at or above 1 the schema's lower bounds allow.
+func leastNumber(m map[string]any) float64 {
 	n := 1.0
 	if lo, ok := number(m["minimum"]); ok && lo > n {
 		n = lo
 	}
 	if lo, ok := number(m["exclusiveMinimum"]); ok && lo >= n {
-		n = lo + 1
+		n = math.Floor(lo) + 1
 	}
-	n += float64(v)
+	return n
+}
+
+func witnessNumber(m map[string]any, v int) (any, error) {
+	n := leastNumber(m)
+	if step, ok := number(m["multipleOf"]); ok && step > 0 {
+		n = math.Ceil(n/step) * step
+		n += float64(v) * step
+	} else {
+		n += float64(v)
+	}
 	if hi, ok := number(m["maximum"]); ok && n > hi {
-		return nil, fmt.Errorf("no number in [%v, %v] for variant %d", n-float64(v), hi, v)
+		return nil, ErrNoCanonicalValue{Keyword: "maximum", Detail: fmt.Sprintf("%v leaves no number for variant %d", hi, v)}
 	}
-	if _, ok := m["multipleOf"]; ok {
-		return nil, fmt.Errorf("multipleOf is not generated")
+	if hi, ok := number(m["exclusiveMaximum"]); ok && n >= hi {
+		return nil, ErrNoCanonicalValue{Keyword: "exclusiveMaximum", Detail: fmt.Sprintf("%v leaves no number for variant %d", hi, v)}
 	}
 	return json.Number(strconv.FormatFloat(n, 'f', -1, 64)), nil
 }
 
-func witnessString(m map[string]any, seed string, v int) (any, error) {
-	if _, ok := m["pattern"]; ok {
-		return nil, fmt.Errorf("a pattern is not generated")
+// formatValue is the canonical value of a string format at variant v.
+func formatValue(format string, v int) (string, bool) {
+	day := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, v)
+	switch format {
+	case "uuid":
+		return fmt.Sprintf("00000000-0000-4000-8000-%012x", v+1), true
+	case "date-time":
+		return day.Format(time.RFC3339), true
+	case "date":
+		return day.Format(time.DateOnly), true
+	case "email":
+		return fmt.Sprintf("w%d@example.com", v), true
+	case "uri":
+		return fmt.Sprintf("https://example.com/w%d", v), true
 	}
-	if f, ok := m["format"]; ok {
-		return nil, fmt.Errorf("format %v is not generated", f)
+	return "", false
+}
+
+func witnessString(m map[string]any, seed string, v int) (any, error) {
+	if p, ok := m["pattern"]; ok {
+		return nil, ErrNoCanonicalValue{Keyword: "pattern", Detail: fmt.Sprint(p)}
 	}
 	s := variantString(seed, v)
+	_, formatted := m["format"]
+	if f, ok := m["format"].(string); ok {
+		if s, ok = formatValue(f, v); !ok {
+			return nil, ErrNoCanonicalValue{Keyword: "format", Detail: f}
+		}
+	}
 	if lo, ok := number(m["minLength"]); ok && float64(len(s)) < lo {
 		s += strings.Repeat("x", int(lo)-len(s))
 	}
 	if hi, ok := number(m["maxLength"]); ok && float64(len(s)) > hi {
-		return nil, fmt.Errorf("maxLength %v is shorter than the generated %q", hi, s)
+		return shortString(hi, v, formatted)
 	}
 	return s, nil
 }
 
-func witnessArray(m map[string]any, seed string, v int) (any, error) {
-	n := 1
-	if lo, ok := number(m["minItems"]); ok && int(lo) > n {
-		n = int(lo)
+// shortString is the shortest string that still varies (the variant's digits), within maxLength hi; a
+// formatted string cannot be shortened.
+func shortString(hi float64, v int, formatted bool) (any, error) {
+	s := strconv.Itoa(v)
+	if formatted || float64(len(s)) > hi {
+		return nil, ErrNoCanonicalValue{Keyword: "maxLength", Detail: fmt.Sprintf("%v leaves no string for variant %d", hi, v)}
 	}
+	return s, nil
+}
+
+// arrayLengths is an array schema's least length (at least 1) and, when bounded, its greatest.
+func arrayLengths(m map[string]any) (lo, hi int, bounded bool) {
+	lo = 1
+	if n, ok := number(m["minItems"]); ok && int(n) > lo {
+		lo = int(n)
+	}
+	if n, ok := number(m["maxItems"]); ok {
+		return lo, int(n), true
+	}
+	return lo, 0, false
+}
+
+func witnessArray(m map[string]any, seed string, v int) (any, error) {
 	items, ok := m["items"]
 	if !ok {
 		items = true
 	}
+	lo, hi, bounded := arrayLengths(m)
+	if bounded && lo > hi {
+		return nil, ErrNoCanonicalValue{Keyword: "maxItems", Detail: fmt.Sprintf("%d is below the least length %d", hi, lo)}
+	}
+	n, itemVariant := lo, v
+	if !admitsTwo(items) { // the items cannot vary: the length does, within the bounds
+		n, itemVariant = lo+v, 0
+		if bounded {
+			n = lo + v%(hi-lo+1)
+		}
+	}
 	out := make([]any, 0, n)
 	for range n {
-		x, err := witnessValue(items, seed, v)
+		x, err := witnessValue(items, seed, itemVariant)
 		if err != nil {
 			return nil, err
 		}
@@ -461,10 +735,15 @@ func witnessArray(m map[string]any, seed string, v int) (any, error) {
 func witnessObject(m map[string]any, seed string, v int) (any, error) {
 	out := map[string]any{}
 	props, _ := m["properties"].(map[string]any)
+	required, _ := m["required"].([]any)
 	for _, name := range slices.Sorted(maps.Keys(props)) {
 		x, err := witnessValue(props[name], seed, v)
+		var noValue ErrNoCanonicalValue
+		if errors.As(err, &noValue) && !slices.Contains(required, any(name)) {
+			continue // an optional member the generator cannot make is left out
+		}
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+			return nil, err
 		}
 		out[name] = x
 	}

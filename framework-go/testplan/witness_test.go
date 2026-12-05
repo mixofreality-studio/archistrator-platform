@@ -3,6 +3,7 @@ package testplan
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -22,7 +23,7 @@ const greenfieldPath = "../../framework-go-conformance/testdata/greenfield/proje
 // gap; its declared, scenario-bearing twin is bus_longpoll_declared.json.)
 var gapKits = map[string]string{
 	"bus_longpoll_declared.json":      "messageBus.Publish has only a blocking long poll to observe it (OBS-E) and no result or error (DISC-E)",
-	"mint_cycle.json":                 "minting a TagId needs a GroupId and minting a GroupId needs a TagId (PRE-E cycle); ApplyTag has no read (OBS-E)",
+	"mint_cycle.json":                 "ApplyTag has no read to observe it (OBS-E); its TagId mint options include a cycle (CreateTag ↔ CreateGroup), exercised by TestUnsatisfiable_PreconditionIsExistsOverOptions",
 	"cross_manager_precondition.json": "approvalManager's ReportId is minted only off its Surface (PRE-E: a Precondition with no mint option)",
 }
 
@@ -61,6 +62,11 @@ func TestWitness_ExistsForSatisfiableFixtures(t *testing.T) {
 			if len(gaps) > 0 {
 				if !isGapKit {
 					t.Errorf("%s/%s: Unsatisfiable = %s; want none (a satisfiable fixture)", name, key, renderGaps(gaps))
+				}
+				// The converse: Witness gates on the gaps and names exactly them.
+				var unsat ErrUnsatisfiable
+				if _, err := Witness(p, key); !errors.As(err, &unsat) || !reflect.DeepEqual(unsat.Gaps, gaps) {
+					t.Errorf("%s/%s: Witness error = %v, want ErrUnsatisfiable with %s", name, key, err, renderGaps(gaps))
 				}
 				continue
 			}
@@ -292,11 +298,62 @@ func TestUnsatisfiable_BusLongPollOnly(t *testing.T) {
 	}
 }
 
-func TestUnsatisfiable_MintCycleAndNoMint(t *testing.T) {
-	cyc := Unsatisfiable(loadKit(t, "mint_cycle.json"), "tagManager")
-	if !slices.ContainsFunc(cyc, func(g Gap) bool { return g.Family == PREE && strings.Contains(g.Why, "cyclic") }) {
-		t.Fatalf("mint_cycle: Unsatisfiable = %s, want a PRE-E cycle", renderGaps(cyc))
+// editOps applies edit to contract key's operations of p (a freshly loaded kit).
+func editOps(p methodcheck.Project, key string, edit func([]methodcheck.ContractOperation) []methodcheck.ContractOperation) {
+	sc := p.ServiceContracts[key]
+	sc.Interface.Operations = edit(slices.Clone(sc.Interface.Operations))
+	p.ServiceContracts[key] = sc
+}
+
+// setOp replaces op name's result and error.
+func setOp(p methodcheck.Project, key, name, result string, hasError bool) {
+	editOps(p, key, func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+		for i := range ops {
+			if ops[i].Name == name {
+				ops[i].Result, ops[i].Error = json.RawMessage(result), hasError
+			}
+		}
+		return ops
+	})
+}
+
+// PRE-E is an ∃ over mint options: mint_cycle's TagId is minted by CreateTag (which needs a GroupId,
+// whose only mint needs a TagId: a cycle) or by CopyTag (which needs a LabelId, minted by CreateLabel from
+// a name). One acyclic option suffices; with it removed, the cycle is the gap.
+func TestUnsatisfiable_PreconditionIsExistsOverOptions(t *testing.T) {
+	withRead := func() methodcheck.Project {
+		p := loadKit(t, "mint_cycle.json")
+		editOps(p, "tagManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+			return append(ops, methodcheck.ContractOperation{Name: "ListTags", Result: json.RawMessage(`{"type":"object","properties":{"total":{"type":"integer"}}}`), Error: true, ReadOnly: true})
+		})
+		return p
 	}
+	if gaps := Unsatisfiable(loadKit(t, "mint_cycle.json"), "tagManager"); slices.ContainsFunc(gaps, func(g Gap) bool { return g.Family == PREE }) {
+		t.Fatalf("mint_cycle: Unsatisfiable = %s, want no PRE-E (CopyTag is acyclic)", renderGaps(gaps))
+	}
+	p := withRead()
+	if gaps := Unsatisfiable(p, "tagManager"); len(gaps) != 0 {
+		t.Fatalf("mint_cycle + a read: Unsatisfiable = %s, want none", renderGaps(gaps))
+	}
+	r, err := Witness(p, "tagManager")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pre, ok := r.Holes[PreHole("apply-tag-P1", 1, "tagId")].(Choose)
+	if !ok || !strings.HasPrefix(string(pre.Option), "mint:tag-manager.CopyTag#") {
+		t.Fatalf("pre hole fill = %+v, want the acyclic CopyTag option", r.Holes[PreHole("apply-tag-P1", 1, "tagId")])
+	}
+	checkWitness(t, p, "tagManager")
+
+	cyclic := withRead()
+	editOps(cyclic, "tagManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+		return slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.Name == "CopyTag" })
+	})
+	gaps := Unsatisfiable(cyclic, "tagManager")
+	if len(gaps) != 1 || gaps[0].Family != PREE || !strings.Contains(gaps[0].Why, "cyclic mint chain TagId → GroupId → TagId") {
+		t.Fatalf("mint_cycle without CopyTag: Unsatisfiable = %s, want one PRE-E naming the cycle", renderGaps(gaps))
+	}
+
 	// cross_manager_precondition: approvalManager takes a ReportId that only report-manager, off its
 	// Surface, mints. The Precondition has no mint option.
 	none := Unsatisfiable(loadKit(t, "cross_manager_precondition.json"), "approvalManager")
@@ -304,6 +361,136 @@ func TestUnsatisfiable_MintCycleAndNoMint(t *testing.T) {
 	if len(none) != 1 || none[0].Family != PREE || !reflect.DeepEqual(none[0].Obligation, want) {
 		t.Fatalf("cross_manager_precondition: Unsatisfiable = %s, want one PRE-E on %+v", renderGaps(none), want)
 	}
+}
+
+// A bare {type:object} result admits only {}, which asserts nothing and which the null cannot be judged
+// against: with no error and no probe (an Engine owes none), nothing can state the op's outcome.
+func TestUnsatisfiable_KillNeedsADecidableAssertion(t *testing.T) {
+	p := loadKit(t, "engine_zero_refusal.json")
+	setOp(p, "policyEngine", "Evaluate", `{"type":"object"}`, false)
+	gaps := Unsatisfiable(p, "policyEngine")
+	if !slices.ContainsFunc(gaps, func(g Gap) bool { return g.Family == DISCE && g.Obligation == Obligation(Kill{Op: "Evaluate"}) }) {
+		t.Fatalf("bare object, no error: Unsatisfiable = %s, want DISC-E Kill{Evaluate}", renderGaps(gaps))
+	}
+	// A result the null satisfies decidably ({permitted:false} required, the only value) kills nothing.
+	p = loadKit(t, "engine_zero_refusal.json")
+	setOp(p, "policyEngine", "Evaluate", `{"type":"object","required":["permitted"],"properties":{"permitted":{"type":"boolean","enum":[false]}}}`, false)
+	if gaps := Unsatisfiable(p, "policyEngine"); !slices.ContainsFunc(gaps, func(g Gap) bool { return g.Obligation == Obligation(Kill{Op: "Evaluate"}) }) {
+		t.Fatalf("zero-only result: Unsatisfiable = %s, want DISC-E Kill{Evaluate}", renderGaps(gaps))
+	}
+}
+
+// TestWitness_KillsEveryOp: no witness asserts an empty Returns, and every op a plan stimulates is killed
+// by a step on it (SPEC §5.11): a Fails, a Returns the null decidably fails, an effect probe, or a browser
+// observation.
+func TestWitness_KillsEveryOp(t *testing.T) {
+	fx := witnessFixtures(t)
+	for _, name := range sortedKeys(fx) {
+		p := fx[name]
+		for _, key := range sortedKeys(p.ServiceContracts) {
+			r, err := Witness(p, key)
+			if err != nil {
+				continue // gap contracts: TestWitness_ExistsForSatisfiableFixtures holds the converse
+			}
+			f := formOf(t, p, key)
+			for id, fill := range r.Holes {
+				assertNoEmptyReturns(t, name+"/"+key+" "+string(id), fill)
+			}
+			killed := map[string]bool{}
+			for _, sf := range f.Scenarios {
+				for _, st := range sf.Steps {
+					op, _ := contractOp(p.ServiceContracts[key], st.Op)
+					if stepKills(p.ServiceContracts[key], op, st, r) {
+						killed[st.Op] = true
+					}
+				}
+			}
+			for _, o := range obligationsOf(t, p, key) {
+				if k, ok := o.(Kill); ok && !killed[k.Op] {
+					t.Errorf("%s/%s: the witness kills no step on %s", name, key, k.Op)
+				}
+			}
+		}
+	}
+}
+
+func assertNoEmptyReturns(t *testing.T, at string, fill Fill) {
+	t.Helper()
+	if f, ok := fill.(Returns); ok && methodcheck.EmptyValue(f.Value) {
+		t.Errorf("%s: Returns %s asserts nothing", at, f.Value)
+	}
+	if f, ok := fill.(Choose); ok {
+		for id, x := range f.Holes {
+			assertNoEmptyReturns(t, at+" "+string(id), x)
+		}
+	}
+}
+
+// stepKills: one of k1–k4 holds at the step.
+func stepKills(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, st StepForm, r TestPlanRecord) bool {
+	if _, ok := r.Holes[st.Expect.ID].(Fails); ok {
+		return true
+	}
+	if e, ok := r.Holes[st.Expect.ID].(Returns); ok && returnsKills(sc, op, e.Value) {
+		return true
+	}
+	if st.Effect != nil {
+		if _, ok := r.Holes[st.Effect.ID].(Choose); ok {
+			return true
+		}
+	}
+	return slices.ContainsFunc(st.Replies, func(h Hole) bool {
+		_, ok := r.Holes[h.ID].(UIObservations)
+		return ok
+	})
+}
+
+// A Separate pair on an op whose result cannot differ (a const) but which can fail: the later scenario
+// fails with its own code, so the pair asserts differently.
+func TestWitness_SeparateFallsBackToFails(t *testing.T) {
+	p := loadKit(t, "engine_zero_refusal.json")
+	setOp(p, "policyEngine", "Evaluate", `{"type":"object","properties":{"permitted":{"const":true}}}`, true)
+	if gaps := Unsatisfiable(p, "policyEngine"); len(gaps) != 0 {
+		t.Fatalf("const result with an error: Unsatisfiable = %s, want none", renderGaps(gaps))
+	}
+	r, err := Witness(p, "policyEngine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := r.Holes[ExpectHole("request-access-P1", 1)], r.Holes[ExpectHole("request-access-P2", 1)]
+	if _, ok := a.(Returns); !ok {
+		t.Fatalf("A's expect = %#v, want Returns (it kills the null)", a)
+	}
+	if f, ok := b.(Fails); !ok || f.Code == "" {
+		t.Fatalf("B's expect = %#v, want Fails with the variant's code", b)
+	}
+	checkWitness(t, p, "policyEngine")
+}
+
+// M-2: the two reply gaps.
+func TestUnsatisfiable_ReplyGaps(t *testing.T) {
+	t.Run("browser surface without a UI design", func(t *testing.T) {
+		p := loadKit(t, "browser_surface.json")
+		p.PhaseArtifacts.UIDesign = nil
+		gaps := Unsatisfiable(p, "webApp")
+		if len(gaps) == 0 || !slices.ContainsFunc(gaps, func(g Gap) bool {
+			_, isReply := g.Obligation.(ObserveReply)
+			return g.Family == OBSE && isReply
+		}) {
+			t.Fatalf("Unsatisfiable(webApp) = %s, want OBS-E on its replies", renderGaps(gaps))
+		}
+	})
+	t.Run("machine reply with neither result nor error", func(t *testing.T) {
+		p := loadKit(t, "browser_surface.json")
+		setOp(p, "webApi", "CreateRequest", ``, false)
+		gaps := Unsatisfiable(p, "webApi")
+		if !slices.ContainsFunc(gaps, func(g Gap) bool {
+			r, isReply := g.Obligation.(ObserveReply)
+			return g.Family == OBSE && isReply && r.Surface == Machine
+		}) {
+			t.Fatalf("Unsatisfiable(webApi) = %s, want OBS-E on the machine reply", renderGaps(gaps))
+		}
+	})
 }
 
 // TestUnsatisfiable_SeparateNeedsAVaryingAssertion: engine_zero_refusal's policyEngine separates its two
@@ -342,9 +529,15 @@ func TestAdmitsTwo(t *testing.T) {
 		{`{"type":"object","properties":{"a":{"const":1},"b":{"enum":["x"]}}}`, false},
 		{`{"type":"object","properties":{"a":{"const":1},"b":{"type":"integer"}}}`, true},
 		{`{"type":"object","additionalProperties":{"type":"string"}}`, true},
-		{`{"type":"array","items":{"const":1}}`, false},
+		{`{"type":"array","items":{"const":1}}`, true}, // the length varies
+		{`{"type":"array","items":{"const":1},"maxItems":1}`, false},
+		{`{"type":"array","items":{"const":1},"minItems":2,"maxItems":3}`, true},
 		{`{"type":"array"}`, true},
-		{`{"oneOf":[{"const":1},{"type":"string"}]}`, false},
+		{`{"oneOf":[{"const":1},{"type":"string"}]}`, true}, // the variant picks the branch
+		{`{"oneOf":[{"const":1}]}`, false},
+		{`{"type":"string","format":"uuid"}`, true},
+		{`{"type":"string","format":"date-time"}`, true},
+		{`{"enum":["","a"]}`, true},
 		{`{"type":["null","integer"]}`, true},
 	} {
 		v, err := decodeJSON(json.RawMessage(c.schema))
@@ -363,6 +556,58 @@ func TestAdmitsTwo(t *testing.T) {
 		if differ := !jsonEqual(a, b); differ != c.want {
 			t.Errorf("witnessValue(%s) variants differ = %v (%v vs %v), want %v", c.schema, differ, a, b, c.want)
 		}
+	}
+}
+
+func TestWitnessValue_Constraints(t *testing.T) {
+	for _, c := range []struct{ schema, want string }{
+		{`{"type":"string","format":"uuid"}`, `"00000000-0000-4000-8000-000000000001"`},
+		{`{"type":"string","format":"date-time"}`, `"2026-01-01T00:00:00Z"`},
+		{`{"type":"string","format":"date"}`, `"2026-01-01"`},
+		{`{"type":"string","format":"email"}`, `"w0@example.com"`},
+		{`{"type":"string","format":"uri"}`, `"https://example.com/w0"`},
+		{`{"enum":["",0,"b"],"type":"string"}`, `"b"`}, // the first non-zero member of the type
+		{`{"enum":[0,1],"type":["integer","null"]}`, `1`},
+		{`{"type":"integer","minimum":5,"multipleOf":4}`, `8`},
+		{`{"type":"string","minLength":3}`, `"wxx"`},
+		{`{"type":"array","items":{"const":1},"minItems":2}`, `[1,1]`},
+		// An optional member no value satisfies (an enum none of whose members has the type) is left out.
+		{`{"type":"object","properties":{"k":{"enum":[0,1],"type":["null"]},"n":{"type":"integer"}}}`, `{"n":1}`},
+	} {
+		v, _ := decodeJSON(json.RawMessage(c.schema))
+		got, err := witnessValue(v, "w", 0)
+		if err != nil {
+			t.Errorf("witnessValue(%s): %v", c.schema, err)
+			continue
+		}
+		if raw := mustJSON(t, got); string(raw) != c.want {
+			t.Errorf("witnessValue(%s) = %s, want %s", c.schema, raw, c.want)
+		}
+		if errs := validateSchema(json.RawMessage(c.schema), mustJSON(t, got)); len(errs) > 0 {
+			t.Errorf("witnessValue(%s) = %v does not validate: %v", c.schema, got, errs)
+		}
+	}
+	// A pattern, an unknown format and a required member without a value are platform gaps, typed.
+	for _, s := range []string{
+		`{"type":"string","pattern":"^[a-z]+$"}`,
+		`{"type":"string","format":"hostname"}`,
+		`{"type":"object","required":["k"],"properties":{"k":{"enum":[0],"type":"string"}}}`,
+	} {
+		v, _ := decodeJSON(json.RawMessage(s))
+		var noValue ErrNoCanonicalValue
+		if _, err := witnessValue(v, "w", 0); !errors.As(err, &noValue) {
+			t.Errorf("witnessValue(%s) error = %v, want ErrNoCanonicalValue", s, err)
+		}
+	}
+	// Through Unsatisfiable, such a value is a platform gap, not a witness error.
+	p := loadKit(t, "engine_zero_refusal.json")
+	editOps(p, "policyEngine", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+		ops[0].Params = []methodcheck.ContractParam{{Name: "resource", Schema: json.RawMessage(`{"type":"string","pattern":"^r"}`)}}
+		return ops
+	})
+	gaps := Unsatisfiable(p, "policyEngine")
+	if len(gaps) != 1 || gaps[0].Platform != "witness-value" || gaps[0].Family != VALUE || gaps[0].Obligation != nil {
+		t.Fatalf("pattern param: Unsatisfiable = %s, want one platform gap", renderGaps(gaps))
 	}
 }
 
@@ -559,6 +804,15 @@ func validateNode(root map[string]any, s, v any, at string, errs *[]string) {
 			validateArray(root, m, v, at, errs, k)
 		case "minLength", "maxLength", "minimum", "maximum":
 			validateBound(k, kv, v, fail)
+		case "multipleOf":
+			n, okN := number(v)
+			step, _ := number(kv)
+			if okN && math.Mod(n, step) != 0 {
+				fail("multipleOf %v, got %v", step, n)
+			}
+		case "format":
+			// an annotation in 2020-12 (its assertion vocabulary is off by default); the generator's
+			// format values are pinned by TestWitnessValue_Constraints
 		default:
 			if !ignoredKeywords[k] {
 				fail("unsupported keyword %s", k)

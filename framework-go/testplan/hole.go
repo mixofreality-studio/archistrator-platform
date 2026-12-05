@@ -272,7 +272,25 @@ func (h HoleID) pre(param string) HoleID {
 	return h + HoleID("/pre/"+param)
 }
 
-// The grammar read back, for the two places a hole's id carries a name the schema needs.
+// The grammar read back, for the places a hole's id carries a name the schema or the witness needs.
+
+// preHoleStep is the step seq and parameter of a step Precondition hole of scenario scn,
+// <scn>/pre/s<seq>/<param>.
+func preHoleStep(scn string, id HoleID) (int, string, bool) {
+	rest, ok := strings.CutPrefix(string(id), scn+"/pre/s")
+	if !ok {
+		return 0, "", false
+	}
+	seqText, param, found := strings.Cut(rest, "/")
+	seq, err := strconv.Atoi(seqText)
+	if !found || err != nil || param == "" || strings.Contains(param, "/") {
+		return 0, "", false
+	}
+	return seq, param, true
+}
+
+// lastSegment is a hole id's last segment: the parameter of an input or nested pre hole.
+func lastSegment(id HoleID) string { return string(id[strings.LastIndex(string(id), "/")+1:]) }
 
 // principalActor is the actor of a RunAs hole, principal/<actor>.
 func principalActor(id HoleID) (string, bool) { return strings.CutPrefix(string(id), "principal/") }
