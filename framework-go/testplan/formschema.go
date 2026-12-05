@@ -8,17 +8,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
-
-// setupRefPattern admits a reference to a free setup call's result ("setup<i>.result<path>"). The setup
-// list is the engineer's, so those targets are known only once it is filled; Check resolves them
-// against the fill's own earlier setup calls.
-const setupRefPattern = `^setup[1-9][0-9]*\.result(\.[^.\[\]]+|\[[0-9]+\])*$`
 
 // FormSchema is the closed JSON Schema (2020-12) of a fill of form f: a TestPlanRecord with the form's
 // contract and digest, a principal per RunAs actor, and every top-level hole of the form answered by a
@@ -38,7 +34,10 @@ func FormSchema(f PlanForm) json.RawMessage {
 	principals := map[string]any{}
 	var actors []string
 	for _, h := range f.Principals {
-		actor := strings.TrimPrefix(string(h.ID), "principal/")
+		actor, ok := principalActor(h.ID)
+		if !ok {
+			panic("testplan: principal hole " + string(h.ID) + " is outside the HoleID grammar")
+		}
 		principals[actor] = g.valueRef(h.Schema, false)
 		actors = append(actors, actor)
 	}
@@ -54,7 +53,7 @@ func FormSchema(f PlanForm) json.RawMessage {
 		"contract":   map[string]any{"const": f.Contract},
 		"formDigest": map[string]any{"const": f.Digest},
 		"principals": object(principals, actors),
-		"subjects":   mapOf(extraSubjectSchema()),
+		"subjects":   subjectsMap(),
 		"holes":      object(holes, ids),
 		"authoredAt": map[string]any{"type": "string"},
 	}, []string{"contract", "formDigest", "principals", "subjects", "holes"})
@@ -94,9 +93,12 @@ func object(props map[string]any, required []string) map[string]any {
 	return o
 }
 
-// mapOf is a map with any non-empty key and values of schema v, closed by patternProperties.
-func mapOf(v any) map[string]any {
-	return map[string]any{"type": "object", "additionalProperties": false, "patternProperties": map[string]any{"^.+$": v}}
+// subjectsMap is the extra subjects, by key (subjectKeyFrag), closed by patternProperties.
+func subjectsMap() map[string]any {
+	return map[string]any{
+		"type": "object", "additionalProperties": false,
+		"patternProperties": map[string]any{"^" + subjectKeyFrag + "$": extraSubjectSchema()},
+	}
 }
 
 // envelope is the {"kind","model"} envelope of one variant.
@@ -196,8 +198,10 @@ func (g schemaGen) modelSchema(k FillKind, h Hole) any {
 	case FillUIActions, FillUIObservations, FillSetup, FillEnv:
 		return listModelSchema(k, h)
 	}
-	return nothing()
+	panic(unknownFillKind(k))
 }
+
+func unknownFillKind(k FillKind) string { return fmt.Sprintf("testplan: unknown FillKind %q", k) }
 
 // valueModelSchema is the model of a value or an outcome.
 func (g schemaGen) valueModelSchema(k FillKind, h Hole) any {
@@ -210,14 +214,20 @@ func (g schemaGen) valueModelSchema(k FillKind, h Hole) any {
 		return object(map[string]any{"value": g.valueRef(h.Schema, true)}, []string{"value"})
 	case FillFails:
 		return object(map[string]any{"code": map[string]any{"type": "string"}}, []string{"code"})
+	case FillOmit, FillSucceeds:
+		return object(map[string]any{}, nil)
+	case FillChoose, FillPrincipal, FillSubjects, FillUIActions, FillUIObservations, FillSetup, FillEnv:
 	}
-	return object(map[string]any{}, nil) // Omit, Succeeds
+	panic(unknownFillKind(k))
 }
 
 // choiceModelSchema is the model of an option choice, a principal or the extra subjects.
 func (g schemaGen) choiceModelSchema(k FillKind, h Hole) any {
 	switch k {
 	case FillChoose:
+		if h.Kind == HoleKindPrincipal { // the identity a call runs as
+			return g.chosen(asSchema(h.Catalog, true), nil)
+		}
 		vs := make([]any, 0, len(h.Options)+1)
 		for _, o := range h.Options {
 			vs = append(vs, g.chosen(map[string]any{"const": string(o.ID)}, o.Holes))
@@ -225,8 +235,36 @@ func (g schemaGen) choiceModelSchema(k FillKind, h Hole) any {
 		return oneOf(append(vs, g.catalogChoices(h.Catalog)...))
 	case FillPrincipal:
 		return g.valueRef(h.Schema, false)
+	case FillSubjects:
+		return object(map[string]any{"extra": subjectsMap()}, []string{"extra"})
+	case FillLiteral, FillRef, FillOmit, FillReturns, FillFails, FillSucceeds, FillUIActions, FillUIObservations, FillSetup, FillEnv:
 	}
-	return object(map[string]any{"extra": mapOf(extraSubjectSchema())}, []string{"extra"}) // Subjects
+	panic(unknownFillKind(k))
+}
+
+// asSchema is THE rule for the identity a call runs as, wherever a call names it (a SetupCall's "as",
+// and the Choose answering a probe's or mint's "as" hole): one of the form's principals, from an enum
+// generated from the hole's catalog (principal:<actor>), OR an extra subject's key (subject:<key> in a
+// Choose, the bare key in a SetupCall), by pattern. The key is the fill's own, so Check (Task 6.2)
+// verifies it is declared in the fill's subjects.
+func asSchema(principals []OptionID, choose bool) map[string]any {
+	keys := make([]any, 0, len(principals))
+	prefix := ""
+	if choose {
+		prefix = "subject:"
+	}
+	for _, id := range principals {
+		if choose {
+			keys = append(keys, string(id))
+		} else {
+			keys = append(keys, principalKey(id))
+		}
+	}
+	subject := map[string]any{"type": "string", "pattern": "^" + prefix + subjectKeyFrag + "$"}
+	if len(keys) == 0 {
+		return subject
+	}
+	return map[string]any{"anyOf": []any{map[string]any{"enum": keys}, subject}}
 }
 
 // catalogChoices is the Choose branches over catalog options ids: the options with no holes of their
@@ -261,8 +299,11 @@ func listModelSchema(k FillKind, h Hole) any {
 		return itemsObject(uiObservableSchema())
 	case FillSetup:
 		return object(map[string]any{"calls": map[string]any{"type": "array", "items": catalogRefs(h.Catalog)}}, []string{"calls"})
+	case FillEnv:
+		return object(map[string]any{"steps": map[string]any{"type": "array", "items": catalogRefs(h.Catalog)}}, []string{"steps"})
+	case FillLiteral, FillRef, FillOmit, FillReturns, FillFails, FillSucceeds, FillChoose, FillPrincipal, FillSubjects:
 	}
-	return object(map[string]any{"steps": map[string]any{"type": "array", "items": catalogRefs(h.Catalog)}}, []string{"steps"}) // Env
+	panic(unknownFillKind(k))
 }
 
 // holesObject is an option's own holes, every one required.
@@ -302,25 +343,23 @@ func (g schemaGen) setupCallSchema(o Option) map[string]any {
 	props := map[string]any{"op": map[string]any{"const": string(o.ID)}}
 	required := []string{"op", "inputs", "expect"}
 	for _, h := range o.Holes {
-		id := string(h.ID)
-		switch {
-		case strings.Contains(id, "/in/"):
-			param := id[strings.LastIndex(id, "/in/")+len("/in/"):]
+		switch h.Kind {
+		case HoleKindInput:
+			param, ok := inputParam(h.ID)
+			if !ok {
+				panic("testplan: input hole " + string(h.ID) + " is outside the HoleID grammar")
+			}
 			inputs[param] = g.fillSchema(h)
 			params = append(params, param)
-		case strings.HasSuffix(id, "/expect"):
+		case HoleKindExpect:
 			props["expect"] = g.fillSchema(h)
-		case strings.HasSuffix(id, "/as"):
-			keys := make([]any, 0, len(h.Catalog))
-			for _, id := range h.Catalog {
-				keys = append(keys, principalKey(id))
-			}
-			// A principal key of the form, or an extra subject's key (known once the fill names it).
-			props["as"] = map[string]any{"type": "string", "minLength": 1}
-			if len(keys) > 0 {
-				props["as"] = map[string]any{"anyOf": []any{map[string]any{"enum": keys}, map[string]any{"type": "string", "minLength": 1}}}
-			}
+		case HoleKindPrincipal:
+			props["as"] = asSchema(h.Catalog, false)
 			required = append(required, "as")
+		case HoleKindEffect, HoleKindReply, HoleKindAct, HoleKindPre, HoleKindSetup, HoleKindEnv, HoleKindSubjects:
+			panic(fmt.Sprintf("testplan: a setup call has no %s hole (%s)", h.Kind, h.ID))
+		default:
+			panic(fmt.Sprintf("testplan: unknown HoleKind %q", h.Kind))
 		}
 	}
 	props["inputs"] = object(inputs, params)
@@ -810,10 +849,12 @@ func collectSubSchemas(n any, path []PathSeg, out *[]subSchema) {
 }
 
 // schemaFits: a value of the target schema is always a valid value of the parameter schema, judged
-// structurally over inlined schemas. Equal schemas (up to annotations) fit. A scalar parameter with no
-// enum takes any scalar target of one of its types (an integer fits a number); a parameter with an enum
-// takes a target whose enum is a subset of it. Nothing else fits: an object or array parameter takes
-// only an equal schema. It is the one fit function of the form's ref targets.
+// structurally and conservatively over inlined schemas (an unsure case does not fit). Equal schemas (up
+// to annotations) fit. Otherwise both must be scalar: each target type a parameter type (an integer fits
+// a number); a parameter enum must contain every value the target allows (its enum, or its const); and
+// every other constraint of the parameter must be on the target, equal or tighter (constraintsFit).
+// Nothing else fits: an object or array parameter takes only an equal schema. It is the one fit function
+// of the form's ref targets, and Check's VALUE phase reuses it.
 func schemaFits(param, target json.RawMessage) bool {
 	pv, perr := decodeJSON(param)
 	tv, terr := decodeJSON(target)
@@ -826,7 +867,59 @@ func schemaFits(param, target json.RawMessage) bool {
 	}
 	pm, ok1 := p.(map[string]any)
 	tm, ok2 := t.(map[string]any)
-	return ok1 && ok2 && scalarTypesFit(schemaTypes(pm), schemaTypes(tm)) && enumFits(pm, tm)
+	return ok1 && ok2 && scalarTypesFit(schemaTypes(pm), schemaTypes(tm)) && enumFits(pm, tm) && constraintsFit(pm, tm)
+}
+
+// Constraint keywords by how a tighter target compares: a larger lower bound, a smaller upper bound.
+var (
+	lowerBounds = map[string]bool{"minLength": true, "minimum": true, "exclusiveMinimum": true, "minItems": true, "minProperties": true, "minContains": true}
+	upperBounds = map[string]bool{"maxLength": true, "maximum": true, "exclusiveMaximum": true, "maxItems": true, "maxProperties": true, "maxContains": true}
+)
+
+// constraintsFit: every constraint keyword of the parameter (beyond type and enum) is on the target with
+// an equal or tighter value: a bound at least as tight, a multipleOf that is a multiple of the
+// parameter's, and any other keyword (pattern, format, const, …) equal.
+func constraintsFit(pm, tm map[string]any) bool {
+	for k, pv := range pm {
+		if k == "type" || k == "enum" {
+			continue
+		}
+		tv, ok := tm[k]
+		if !ok || !constraintFits(k, pv, tv) {
+			return false
+		}
+	}
+	return true
+}
+
+func constraintFits(k string, pv, tv any) bool {
+	switch {
+	case lowerBounds[k] || upperBounds[k] || k == "multipleOf":
+		p, okP := number(pv)
+		t, okT := number(tv)
+		if !okP || !okT {
+			return false
+		}
+		switch {
+		case lowerBounds[k]:
+			return t >= p
+		case upperBounds[k]:
+			return t <= p
+		}
+		ratio := t / p
+		return p != 0 && ratio == math.Trunc(ratio)
+	}
+	return jsonEqual(pv, tv)
+}
+
+// number is a decoded JSON number.
+func number(v any) (float64, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	return f, err == nil
 }
 
 // scalarTypesFit: both are scalar types and each target type is a parameter type (an integer fits a
@@ -840,13 +933,17 @@ func scalarTypesFit(ptypes, ttypes []string) bool {
 	})
 }
 
-// enumFits: the parameter has no enum, or the target's enum is a subset of it.
+// enumFits: the parameter has no enum, or every value the target allows (its enum, else its const) is in
+// it.
 func enumFits(pm, tm map[string]any) bool {
 	penum, hasPEnum := pm["enum"].([]any)
 	if !hasPEnum {
 		return true
 	}
 	tenum, hasTEnum := tm["enum"].([]any)
+	if c, hasConst := tm["const"]; !hasTEnum && hasConst {
+		tenum, hasTEnum = []any{c}, true
+	}
 	if !hasTEnum {
 		return false
 	}

@@ -130,7 +130,8 @@ func formWith(p methodcheck.Project, contractKey string, h HarnessCapabilities) 
 	}
 	f := PlanForm{
 		Contract: contractKey, Context: b.context(), Catalog: b.catalog, Teach: teachTable(),
-		Subjects: newHole(SubjectsHole, HoleKindSubjects, []FillKind{FillSubjects}),
+		Subjects:   newHole(SubjectsHole, HoleKindSubjects, []FillKind{FillSubjects}),
+		Principals: []Hole{}, Scenarios: []ScenarioForm{},
 	}
 	for _, r := range b.runAs {
 		hole := newHole(PrincipalHole(r.Actor), HoleKindPrincipal, []FillKind{FillPrincipal})
@@ -686,20 +687,17 @@ func (b formBuilder) callHoles(parent HoleID, component string, sc methodcheck.S
 
 // callExpect is the expect hole a call has under rule, if any.
 func (b formBuilder) callExpect(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, rule expectRule) ([]Hole, error) {
-	var h Hole
-	var err error
 	switch rule {
 	case noExpect:
 		return nil, nil
 	case probeExpect:
-		h, err = b.expectHole(id, sc, op, true, true)
+		h, err := b.expectHole(id, sc, op, true, true)
+		return []Hole{h}, err
 	case setupExpect:
-		h, err = b.setupExpectHole(id, sc, op)
+		h, err := b.setupExpectHole(id, sc, op)
+		return []Hole{h}, err
 	}
-	if err != nil {
-		return nil, err
-	}
-	return []Hole{h}, nil
+	return nil, fmt.Errorf("testplan: unknown expect rule %d", rule)
 }
 
 // calleeAuthorizes: the Surface says the callee carries a principal.

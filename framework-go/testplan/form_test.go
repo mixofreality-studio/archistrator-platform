@@ -326,7 +326,11 @@ func TestRefTargetID_RoundTrip(t *testing.T) {
 		{ProbeResult{Seq: 4, N: 2}, []PathSeg{Member{"a"}, Member{"b_c"}, Index{3}, Index{0}}, "probe4.2.result.a.b_c[3][0]"},
 		{StepResult{Seq: 1}, []PathSeg{Member{"a.b"}, Member{"x[0]"}, Member{""}}, `s1.result["a.b"]["x[0]"][""]`},
 		{PlanLiteral{Component: "list-api", Scenario: "add-P1", Hole: "add-P1/s1/in/title"}, []PathSeg{}, "plan:list-api:add-P1/s1/in/title.result"},
+		// HTML characters stay literal; a quote and a backslash are JSON-escaped.
+		{StepResult{Seq: 2}, []PathSeg{Member{"a<b&c>"}, Member{`q"\`}}, `s2.result["a<b&c>"]["q\"\\"]`},
+		{SetupResult{Index: 1}, []PathSeg{Member{"a.b"}, Index{0}}, `setup1.result["a.b"][0]`},
 	}
+	setupRef := regexp.MustCompile(setupRefPattern)
 	for _, c := range cases {
 		if got := refTargetID(c.from, c.path); got != c.id {
 			t.Fatalf("render %v %v = %s, want %s", c.from, c.path, got, c.id)
@@ -335,10 +339,27 @@ func TestRefTargetID_RoundTrip(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(from, c.from) || !reflect.DeepEqual(path, c.path) {
 			t.Fatalf("parse %s = %v %v %v, want %v %v", c.id, from, path, err, c.from, c.path)
 		}
+		// The setup-ref pattern and the parser are one grammar.
+		_, isSetup := c.from.(SetupResult)
+		if setupRef.MatchString(string(c.id)) != isSetup {
+			t.Fatalf("setupRefPattern on %s = %v, want %v", c.id, !isSetup, isSetup)
+		}
 	}
-	for _, bad := range []RefTargetID{"", "x1.result", "s0.result", "s01.result", "s1", "s1.res", "probe1.result", "s1.result.", "s1.result[", "s1.result[01]", "s1.result[-1]", `s1.result["ok"]`, "s1.result.a..b", "plan:x.result"} {
-		if _, _, err := ParseRefTargetID(bad); err == nil {
-			t.Fatalf("ParseRefTargetID(%q) accepted a malformed id", bad)
+	bad := []RefTargetID{
+		"", "x1.result", "s0.result", "s01.result", "s1", "s1.res", "probe1.result", "s1.result.", "s1.result[",
+		"s1.result[01]", "s1.result[-1]", `s1.result["ok"]`, "s1.result.a..b", "plan:x.result",
+		"s1.result[\"a\\" + "u003cb\"]", // not canonical: a \u-escaped "<" renders as ["a<b"]
+		`s1.result["a\/b"]`,             // not canonical: renders as ["a/b"]
+		"setup1.result.a b",
+	}
+	for _, id := range bad {
+		if _, _, err := ParseRefTargetID(id); err == nil {
+			t.Fatalf("ParseRefTargetID(%q) accepted a malformed or non-canonical id", id)
+		}
+	}
+	for _, id := range []string{"setup1.result.a b", "setup0.result", "setup1.result.", "s1.result", "setup1.result[01]"} {
+		if setupRef.MatchString(id) {
+			t.Fatalf("setupRefPattern admitted %q", id)
 		}
 	}
 	n := 0
@@ -681,6 +702,55 @@ func TestFormSchema_ClosedEverywhere(t *testing.T) {
 }
 
 // The schema's UI dialect tables cover exactly the dialect's kinds.
+// schemaFits is conservative: a parameter constraint fits only a target with the same keyword, equal or
+// tighter.
+func TestSchemaFits_Constraints(t *testing.T) {
+	cases := []struct {
+		name          string
+		param, target string
+		fits          bool
+	}{
+		{"identical", `{"type":"string","minLength":2,"pattern":"^a"}`, `{"type":"string","pattern":"^a","minLength":2}`, true},
+		{"minLength tighter", `{"type":"string","minLength":1}`, `{"type":"string","minLength":3}`, true},
+		{"minLength looser", `{"type":"string","minLength":3}`, `{"type":"string","minLength":1}`, false},
+		{"minLength absent", `{"type":"string","minLength":1}`, `{"type":"string"}`, false},
+		{"pattern equal", `{"type":"string","pattern":"^[a-z]+$"}`, `{"type":"string","pattern":"^[a-z]+$","maxLength":4}`, true},
+		{"pattern differs", `{"type":"string","pattern":"^[a-z]+$"}`, `{"type":"string","pattern":"^[a-z]*$"}`, false},
+		{"minimum tighter", `{"type":"number","minimum":0}`, `{"type":"integer","minimum":5}`, true},
+		{"minimum looser", `{"type":"integer","minimum":5}`, `{"type":"integer","minimum":0}`, false},
+		{"maximum tighter", `{"type":"integer","maximum":10}`, `{"type":"integer","maximum":3}`, true},
+		{"multipleOf multiple", `{"type":"integer","multipleOf":2}`, `{"type":"integer","multipleOf":6}`, true},
+		{"multipleOf not", `{"type":"integer","multipleOf":4}`, `{"type":"integer","multipleOf":6}`, false},
+		{"format equal", `{"type":"string","format":"uuid"}`, `{"type":"string","format":"uuid"}`, true},
+		{"format absent", `{"type":"string","format":"uuid"}`, `{"type":"string"}`, false},
+		{"format differs", `{"type":"string","format":"uuid"}`, `{"type":"string","format":"email"}`, false},
+		{"const equal", `{"type":"string","const":"x"}`, `{"type":"string","const":"x","minLength":1}`, true},
+		{"const differs", `{"type":"string","const":"x"}`, `{"type":"string","const":"y"}`, false},
+		{"const into enum", `{"type":"string","enum":["x","y"]}`, `{"type":"string","const":"x"}`, true},
+		{"unconstrained param", `{"type":"string"}`, `{"type":"string","pattern":"^a","format":"uuid"}`, true},
+		{"object differs", `{"type":"object","properties":{"a":{"type":"string"}}}`, `{"type":"object"}`, false},
+	}
+	for _, c := range cases {
+		if got := schemaFits(json.RawMessage(c.param), json.RawMessage(c.target)); got != c.fits {
+			t.Errorf("%s: schemaFits(%s, %s) = %v, want %v", c.name, c.param, c.target, got, c.fits)
+		}
+	}
+}
+
+// One rule for "as": a SetupCall's as and the Choose on a probe's or mint's as hole both admit the
+// catalog principals by enum or an extra-subject key by pattern.
+func TestFormSchema_AsRule(t *testing.T) {
+	raw := string(FormSchema(formOf(t, loadProjectFile(t, todomvcPath), "listManager")))
+	for _, want := range []string{
+		`"enum":["team-agent","team-member"]`, `"pattern":"^` + subjectKeyFrag + `$"`, // SetupCall.as
+		`"enum":["principal:team-agent","principal:team-member"]`, `"pattern":"^subject:` + subjectKeyFrag + `$"`, // Choose
+	} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("listManager FormSchema lacks %s", want)
+		}
+	}
+}
+
 func TestFormSchema_UIDialectComplete(t *testing.T) {
 	var actions, observables []string
 	for k := range uiActionModels {

@@ -77,9 +77,14 @@ const (
 //	                                     minted id in the result, "" for the result itself
 //	setup:<component>.<Op>               a free setup call (setup hole)
 //	principal:<key>                      the principal a call runs as (an option's "as" hole)
+//	subject:<key>                        an extra subject a call runs as (an "as" hole; the fill declares
+//	                                     it in its subjects, so it is no catalog option)
 //	failNext:<component>.<Op>            a FailNext environment step (env hole)
 //	advanceClock                         an AdvanceClock environment step (env hole)
 type OptionID string
+
+// subjectKeyFrag is an extra subject's key: the keys of TestPlanRecord.Subjects.
+const subjectKeyFrag = `[A-Za-z0-9][A-Za-z0-9_.-]*`
 
 // RefTargetID names one earlier result an input may reference: "s<seq>.result<path>",
 // "setup<i>.result<path>" or "probe<seq>.<n>.result<path>", where <path> is rendered ".name" per
@@ -267,6 +272,20 @@ func (h HoleID) pre(param string) HoleID {
 	return h + HoleID("/pre/"+param)
 }
 
+// The grammar read back, for the two places a hole's id carries a name the schema needs.
+
+// principalActor is the actor of a RunAs hole, principal/<actor>.
+func principalActor(id HoleID) (string, bool) { return strings.CutPrefix(string(id), "principal/") }
+
+// inputParam is the parameter of an input hole, …/in/<param> (a parameter name has no "/").
+func inputParam(id HoleID) (string, bool) {
+	i := strings.LastIndex(string(id), "/in/")
+	if i < 0 || strings.Contains(string(id[i+len("/in/"):]), "/") {
+		return "", false
+	}
+	return string(id[i+len("/in/"):]), true
+}
+
 // ---- the OptionID grammar ----
 //
 // Every OptionID names a component by its System component id (e.g. "list-manager"), the identity
@@ -322,14 +341,31 @@ func failNextTarget(id OptionID) (component, op string, ok bool) {
 //
 // N is a positive integer, index a non-negative one, both without leading zeros. A member whose name is
 // an ident ([A-Za-z_$][A-Za-z0-9_$-]*) renders ".name"; any other name renders as a JSON string in
-// brackets, so every path renders to exactly one id and parses back.
+// brackets (encoded without HTML escaping), so every path renders to exactly one id; the parser accepts
+// only that canonical rendering.
+
+// The grammar's terminals, as regular-expression fragments. The parser and the setup-ref pattern
+// (setupRefPattern) are both built from them.
+const (
+	identFrag  = `[A-Za-z_$][A-Za-z0-9_$-]*`
+	posFrag    = `[1-9][0-9]*`
+	indexFrag  = `(?:0|[1-9][0-9]*)`
+	quotedFrag = `"(?:[^"\\\x00-\x1f]|\\.)*"`
+	segFrag    = `(?:\.` + identFrag + `|\[` + indexFrag + `\]|\[` + quotedFrag + `\])`
+)
 
 var (
-	identRE   = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$-]*`)
-	positive  = regexp.MustCompile(`^[1-9][0-9]*`)
-	nonNegRE  = regexp.MustCompile(`^(0|[1-9][0-9]*)`)
-	wholeName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$-]*$`)
+	identRE   = regexp.MustCompile(`^` + identFrag)
+	positive  = regexp.MustCompile(`^` + posFrag)
+	nonNegRE  = regexp.MustCompile(`^` + indexFrag)
+	wholeName = regexp.MustCompile(`^` + identFrag + `$`)
 )
+
+// setupRefPattern admits a reference to a free setup call's result, "setup<i>.result<path>", by the
+// RefTargetID grammar. The setup list is the engineer's, so those targets are known only once it is
+// filled; Check resolves them against the fill's own earlier setup calls (and ParseRefTargetID holds
+// them to the canonical rendering).
+const setupRefPattern = `^setup` + posFrag + `\.result` + segFrag + `*$`
 
 func renderPath(path []PathSeg) string {
 	var b strings.Builder
@@ -339,8 +375,7 @@ func renderPath(path []PathSeg) string {
 			if wholeName.MatchString(s.Name) {
 				b.WriteString("." + s.Name)
 			} else {
-				q, _ := json.Marshal(s.Name)
-				b.WriteString("[" + string(q) + "]")
+				b.WriteString("[" + quoteName(s.Name) + "]")
 			}
 		case Index:
 			b.WriteString("[" + strconv.Itoa(s.N) + "]")
@@ -349,7 +384,17 @@ func renderPath(path []PathSeg) string {
 	return b.String()
 }
 
-// ParseRefTargetID is the inverse of the renderer: the source and path a RefTargetID names.
+// quoteName is a member name as a JSON string, without HTML escaping ("a<b" stays literal).
+func quoteName(name string) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(name) // a string always encodes
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// ParseRefTargetID is the inverse of the renderer: the source and path a RefTargetID names. Only the
+// canonical rendering parses: refTargetID(from, path) == id.
 func ParseRefTargetID(id RefTargetID) (RefSource, []PathSeg, error) {
 	from, rest, err := parseRefHead(string(id))
 	if err != nil {
@@ -358,6 +403,9 @@ func ParseRefTargetID(id RefTargetID) (RefSource, []PathSeg, error) {
 	path, err := parseRefPath(rest)
 	if err != nil {
 		return nil, nil, fmt.Errorf("testplan: ref target %q: %w", id, err)
+	}
+	if canonical := refTargetID(from, path); canonical != id {
+		return nil, nil, fmt.Errorf("testplan: ref target %q is not canonical; it renders as %q", id, canonical)
 	}
 	return from, path, nil
 }
@@ -504,17 +552,17 @@ func refTargetID(from RefSource, path []PathSeg) RefTargetID {
 // its own commit.
 var teachPlaceholder = map[FillKind]string{
 	FillLiteral:        "literal: a JSON value valid against the hole's schema",
-	FillRef:            "ref: one of the hole's ref targets, an earlier result whose schema fits",
+	FillRef:            "ref: one of the hole's ref targets (an earlier result whose schema fits), or setup<i>.result… for the result of your own i-th setup call",
 	FillOmit:           "omit: leave the optional parameter out",
 	FillReturns:        "returns: a non-empty subset of the result the call must answer",
 	FillFails:          "fails: the error code the call must fail with",
 	FillSucceeds:       "succeeds: the call returns without error and without a result",
-	FillChoose:         "choose: one of the hole's options, with every one of its own holes filled",
+	FillChoose:         "choose: one of the hole's options, or of its catalog (the form's catalog, by id), with every one of the option's own holes filled",
 	FillPrincipal:      "principal: the subject and roles the actor's calls run as",
 	FillUIActions:      "uiActions: the browser actions of the step, on UI-design elements of its screen",
 	FillUIObservations: "uiObservations: what the user is shown, on UI-design elements of the asking screen",
-	FillSetup:          "setup: the contract calls, from the hole's options, made before the first step",
-	FillEnv:            "env: the environment steps, from the hole's options, taken before the first step",
+	FillSetup:          "setup: the contract calls, from the hole's catalog (the form's catalog, by id), made before the first step",
+	FillEnv:            "env: the environment steps, from the hole's catalog (the form's catalog, by id), taken before the first step",
 	FillSubjects:       "subjects: other identities of an actor role the plan uses",
 }
 
