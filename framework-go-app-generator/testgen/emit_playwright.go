@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // tsRuntimeSource is the runtime every generated spec of a surface imports (installLatency, immediate,
@@ -467,21 +468,29 @@ func (w *specWriter) known(t methodcheck.UITarget) error {
 	return nil
 }
 
-// immediateWarnings names every output of the step's actor outcome the derivation marks Immediate (the
-// actor sees it without waiting on a component). Nothing asserts one immediately: tying an observable to
-// an output needs a typed join (an explicit field of the binding's observable that a methodcheck rule
-// validates against the derived outcome), and matching the output's label, which is narrative, against
-// element names is not one. Until that join exists the only immediate assertions are Layer A's, which
-// the action determines, and each Immediate output is reported here instead of guessed at.
+// immediateWarnings names every reply of the step's stimulus that the derivation marks Immediate and
+// that is addressed to the actor who made the stimulus (the actor sees it without waiting on a
+// component). A reply to another actor is that actor's, not this browser's (the residual LaterOutcome
+// reasons carry it). Nothing asserts a reply immediately: a reply is a sequencing fact with no label or
+// payload, and tying an observable to it needs a typed join (an explicit field of the binding's
+// observable that a methodcheck rule validates against the derived reply), which does not exist. Until
+// it does the only immediate assertions are Layer A's, which the action determines, and each Immediate
+// reply is reported here instead of guessed at.
 func immediateWarnings(surface, scenarioID string, st boundStep) []string {
 	var out []string
-	for _, o := range st.Stim.ActorOutcome.ExpectedOutputs {
-		if o.Immediate {
-			out = append(out, fmt.Sprintf("testgen: %s %s step %d: output %s %q is marked Immediate but no typed observable is joined to it, so nothing asserts it immediately",
-				surface, scenarioID, st.Bind.Seq, o.Node, o.Label))
+	for _, r := range st.Stim.Replies {
+		if r.Immediate && madeBy(st.Stim.Input, r.To) {
+			out = append(out, fmt.Sprintf("testgen: %s %s step %d: reply %s to %q is marked Immediate but no typed observable is joined to it, so nothing asserts it immediately",
+				surface, scenarioID, st.Bind.Seq, r.Node, r.Lane))
 		}
 	}
 	return out
+}
+
+// madeBy reports whether actor made the stimulus: its Actor, or one of its ViaActors.
+func madeBy(in scenario.InputEv, actor string) bool {
+	key := scenario.Normalize(actor)
+	return scenario.Normalize(in.Actor) == key || slices.ContainsFunc(in.ViaActors, func(a string) bool { return scenario.Normalize(a) == key })
 }
 
 // playwrightActionLine spells one UIAction as a page action on the located element. check/uncheck use

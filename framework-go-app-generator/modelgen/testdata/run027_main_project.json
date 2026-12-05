@@ -1183,14 +1183,6 @@
                     "linkedActorId": null
                   },
                   {
-                    "id": "show-owner-view",
-                    "kind": "objectNode",
-                    "label": "Owner's filtered list, with the chosen filter marked and the true items-left count",
-                    "roleName": "Team member",
-                    "linkedActorId": "team-member",
-                    "inState": "[current]"
-                  },
-                  {
                     "id": "tell-agent-view",
                     "kind": "sendSignal",
                     "label": "Agent receives the filtered todos and the items-left count",
@@ -1265,12 +1257,6 @@
                   },
                   {
                     "from": "compose-view",
-                    "to": "show-owner-view",
-                    "kind": "controlFlow",
-                    "guard": ""
-                  },
-                  {
-                    "from": "show-owner-view",
                     "to": "tell-agent-view",
                     "kind": "controlFlow",
                     "guard": ""
