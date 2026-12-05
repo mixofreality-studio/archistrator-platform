@@ -103,18 +103,19 @@ func (MarkReadOnly) contractChange()    {}
 //sumtype:decl
 type ViewChange interface{ viewChange() }
 
-// DrawRead draws a non-blocking read of this state in the same layer.
-type DrawRead struct{ Over string }
+// DrawRead draws a non-blocking read of this state into component Into (the component the finding is
+// about, in the same layer): a view node can draw calls into several components, so the remedy names it.
+type DrawRead struct{ Into, Over string }
 
-// DrawMint draws a call that creates this id in the same layer.
-type DrawMint struct{ Def string }
+// DrawMint draws a call into component Into that creates this id in the same layer.
+type DrawMint struct{ Into, Def string }
 
 // Relabel relabels the drawn call (its scenario provenance, "<useCase>/<node>/<index>") so that it names
 // an operation the callee's contract declares.
 type Relabel struct{ Call string }
 
-// DrawWriter draws a call that writes this state in the same layer.
-type DrawWriter struct{ Over string }
+// DrawWriter draws a call into component Into that writes this state in the same layer.
+type DrawWriter struct{ Into, Over string }
 
 func (DrawRead) viewChange()   {}
 func (DrawMint) viewChange()   {}

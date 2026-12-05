@@ -69,7 +69,7 @@ func (e ErrUnsatisfiable) Error() string {
 // findings with an owner and remedies, over scope:
 //   - ArchitectureScope: per System component, over its drawn ops (no contract is read): OBS-E on a
 //     stimulated write with no drawn non-blocking read in its layer's surface (Architecture, DrawRead);
-//     PRE-E on a stateful component whose stimulated reads have no drawn writer (Architecture, DrawMint);
+//     PRE-E on a stateful component whose stimulated reads have no drawn writer (Architecture, DrawWriter);
 //     RUNAS-E on an actor-originated stimulus with no actor (UseCases, LinkActor). Ids are not drawn, so
 //     the mint chain is judged at contract record only, and results are not drawn, so DISC-E is too.
 //   - ContractScope: the contract's obligations (Obligations), an exact ∃ over the discharge

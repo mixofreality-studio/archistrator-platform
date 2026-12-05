@@ -108,7 +108,7 @@ func drawnNoReader(p methodcheck.Project, mc *managerChains, c methodcheck.Compo
 		if a, src := accessOf(p, c.ID, s.op, mc); src == SourceDrawn && isWrites(a) {
 			fs = append(fs, viewFinding(OBSE, CodeObsNoReader, s.at, fmt.Sprintf(
 				"the drawn %s into %s writes, and no non-blocking read is drawn into %s or a same-layer peer sharing its state", s.op, c.ID, c.ID),
-				AmendView{UseCase: s.at.UseCase, Node: s.at.Node, Change: DrawRead{Over: over}}))
+				AmendView{UseCase: s.at.UseCase, Node: s.at.Node, Change: DrawRead{Into: c.ID, Over: over}}))
 		}
 	}
 	return fs
@@ -123,7 +123,7 @@ func isWrites(a Access) bool {
 func drawnNoWriter(s drawnSite, over string, c methodcheck.Component) Finding {
 	return viewFinding(PREE, CodePreNoWriter, s.at, fmt.Sprintf(
 		"the drawn %s reads %s, and no write is drawn into %s or a same-layer peer sharing its state", s.op, over, c.ID),
-		AmendView{UseCase: s.at.UseCase, Node: s.at.Node, Change: DrawWriter{Over: over}})
+		AmendView{UseCase: s.at.UseCase, Node: s.at.Node, Change: DrawWriter{Into: c.ID, Over: over}})
 }
 
 // drawnSite is a drawn op and the first view node that draws it.

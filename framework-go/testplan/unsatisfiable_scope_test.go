@@ -254,7 +254,10 @@ func TestUnsatisfiable_ArchitectureNoWriter(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("ArchitectureScope = %s, want one PRE-E (both ops sit at one node)", renderFindings(got))
 	}
-	assertFinding(t, got[0], PREE, CodePreNoWriter, at, Architecture{}, AmendView{UseCase: at.UseCase, Node: at.Node, Change: DrawWriter{Over: "catalog-store"}})
+	// One finding, one remedy per component: each names the component it draws the writer into.
+	assertFinding(t, got[0], PREE, CodePreNoWriter, at, Architecture{},
+		AmendView{UseCase: at.UseCase, Node: at.Node, Change: DrawWriter{Into: "catalog-access", Over: "catalog-store"}},
+		AmendView{UseCase: at.UseCase, Node: at.Node, Change: DrawWriter{Into: "catalog-manager", Over: "catalog-store"}})
 }
 
 // RUNAS-E fires only where the callee authorizes its caller. An acceptEvent with no actor into a Manager

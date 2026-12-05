@@ -102,7 +102,7 @@ func TestUnsatisfiable_ObsE_ArchitectureDrawn(t *testing.T) {
 			t.Fatalf("finding at %T, want a ViewLocus: %s", f.At(), renderFindings([]Finding{f}))
 		}
 		assertFinding(t, f, OBSE, CodeObsNoReader, at, Architecture{},
-			AmendView{UseCase: at.UseCase, Node: at.Node, Change: DrawRead{Over: "message-bus"}})
+			AmendView{UseCase: at.UseCase, Node: at.Node, Change: DrawRead{Into: "message-bus", Over: "message-bus"}})
 	}
 	// One finding per drawn write, not per scenario.
 	if len(got) != 1 {

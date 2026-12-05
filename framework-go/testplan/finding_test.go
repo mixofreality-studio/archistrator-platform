@@ -97,7 +97,7 @@ func TestFinding_ToMethodcheck(t *testing.T) {
 
 func TestFinding_OwnersFixRemedyKinds(t *testing.T) {
 	c := contractFinding(OBSE, "OBS-E/no-read", ContractLocus{Contract: "C", Op: "Op"}, DetailedDesign{Component: "C"}, "no read", AmendContract{Contract: "C", Op: "Op", Change: AddReadOp{Over: "S"}})
-	v := viewFinding(PREE, "PRE-E/mint", ViewLocus{UseCase: "UC", Node: "n"}, "no mint", AmendView{UseCase: "UC", Node: "n", Change: DrawMint{Def: "Id"}})
+	v := viewFinding(PREE, "PRE-E/mint", ViewLocus{UseCase: "UC", Node: "n"}, "no mint", AmendView{UseCase: "UC", Node: "n", Change: DrawMint{Into: "c", Def: "Id"}})
 	u := useCaseFinding(RUNASE, "RUNAS-E/actor", UseCaseLocus{UseCase: "UC", Node: "n"}, "no actor", AmendUseCase{UseCase: "UC", Node: "n", Change: LinkActor{Actor: "A"}})
 	p := platformFinding(VALUE, "VALUE/platform", HoleLocus{Hole: "h"}, "gap", PlatformGap{Capability: "witness-value"})
 	if _, ok := c.Owner().(DetailedDesign); !ok {
