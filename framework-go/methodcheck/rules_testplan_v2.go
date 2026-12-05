@@ -159,14 +159,14 @@ func expectAsserts(e Expect) bool {
 	return false
 }
 
-// expectRequiredFindings is TP-EXPECT-REQUIRED: a step that does not expect an error
-// asserts a result itself or through at least one probe, and a probe that does not
-// expect an error asserts a result.
+// expectRequiredFindings is TP-EXPECT-REQUIRED: a step carries its own expect (a result, an error,
+// or succeeds for a void operation; a probe never stands in for it), and every probe carries one
+// too. A missing expect and a Returns whose value is empty, null or {} assert nothing.
 func expectRequiredFindings(st StepBinding, section string, l *Location) []Finding {
 	var out []Finding
-	if !expectAsserts(st.Expect) && !slices.ContainsFunc(st.Probes, probeAsserts) {
+	if !expectAsserts(st.Expect) {
 		out = append(out, tpFinding(ruleTPExpectRequired, l,
-			"%s: the step asserts nothing: expect a non-empty result, an error, or give it a probe that asserts the effect (an empty result, {} or [] passes whether or not the action worked)", section))
+			"%s: the step asserts nothing: expect a non-empty result, an error, or succeeds for a void operation (a missing expect, null or {} passes whether or not the action worked)", section))
 	}
 	for i, pr := range st.Probes {
 		if !probeAsserts(pr) {

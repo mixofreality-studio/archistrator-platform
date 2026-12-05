@@ -25,8 +25,8 @@ func TestTP2_CleanFixtureIsClean(t *testing.T) {
 
 func TestTP2_VacuousFixture(t *testing.T) {
 	fs := runTP(t, loadProject(t, "tp2_vacuous.json"))
-	// orderManager P2: brace result + 2 empty probes; billingManager P2: nothing asserted.
-	wantRules(t, fs, ruleTPExpectRequired, 4)
+	// orderManager P2: brace result + 2 empty probes; billingManager P2 and shopClient P2: no expect at all.
+	wantRules(t, fs, ruleTPExpectRequired, 5)
 	wantRules(t, fs, ruleTPPrincipal, 1)
 	for _, f := range fs {
 		if f.Severity != SeverityError {
@@ -53,20 +53,23 @@ func TestTP_ExpectRequired_FiresOnEmptyAndBraces(t *testing.T) {
 	wantRules(t, runTP(t, p), ruleTPExpectRequired, 0)
 }
 
-func TestTP_ExpectRequired_ProbeResultSatisfiesAVoidStep(t *testing.T) {
+// A step always carries its own expect (a void step says Succeeds); a probe's assertion never
+// stands in for it.
+func TestTP_ExpectRequired_StepNeedsItsOwnExpect(t *testing.T) {
 	p := loadProject(t, "tp2_clean.json")
 	b := binding(t, p, "billingManager", "process-order-P2")
 	if b.Steps[0].Expect != (Succeeds{}) {
 		t.Fatal("fixture: RecordPayment is void and succeeds")
 	}
-	b.Steps[0].Expect = nil // absent is fine while a probe asserts
 	wantRules(t, runTP(t, p), ruleTPExpectRequired, 0)
-	b.Steps[0].Probes[0].Expect = nil
-	fs := runTP(t, p)
-	// the probe asserts nothing, and with it the step asserts nothing: one finding each
-	wantRules(t, fs, ruleTPExpectRequired, 2)
-	b.Steps[0].Probes = nil
+	b.Steps[0].Expect = nil // the probe asserts, the step does not
 	wantRules(t, runTP(t, p), ruleTPExpectRequired, 1)
+	b.Steps[0].Probes[0].Expect = nil
+	wantRules(t, runTP(t, p), ruleTPExpectRequired, 2) // the step and the probe
+	b.Steps[0].Expect = Succeeds{}
+	wantRules(t, runTP(t, p), ruleTPExpectRequired, 1) // the probe alone
+	b.Steps[0].Probes = nil
+	wantRules(t, runTP(t, p), ruleTPExpectRequired, 0)
 }
 
 func TestTP_ArgRef_Passes(t *testing.T) {

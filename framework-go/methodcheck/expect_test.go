@@ -33,13 +33,7 @@ func TestExpect_DecodeVariants(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.raw, err)
 		}
-		if gk, ok := got.(Returns); ok {
-			if string(gk.Value) != string(c.want.(Returns).Value) {
-				t.Errorf("%s: got %s", c.raw, gk.Value)
-			}
-			continue
-		}
-		if got != c.want {
+		if !sameExpect(got, c.want) {
 			t.Errorf("%s: got %#v want %#v", c.raw, got, c.want)
 		}
 		back, err := json.Marshal(got)
@@ -47,7 +41,7 @@ func TestExpect_DecodeVariants(t *testing.T) {
 			t.Fatal(err)
 		}
 		again, err := UnmarshalExpect(back)
-		if err != nil || again != got {
+		if err != nil || !sameExpect(again, c.want) {
 			t.Errorf("round trip of %s: %v %#v", back, err, again)
 		}
 	}
