@@ -16,13 +16,27 @@ import (
 type Access interface{ access() }
 
 // Reads changes nothing. Blocking means it waits for something to happen (a long poll).
-type Reads struct{ Blocking bool }
+type Reads struct {
+	Blocking bool `json:"blocking"`
+}
 
 // Writes may change state.
 type Writes struct{}
 
 func (Reads) access()  {}
 func (Writes) access() {}
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v Reads) MarshalJSON() ([]byte, error) {
+	type w Reads
+	return marshalEnvelope("reads", w(v))
+}
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v Writes) MarshalJSON() ([]byte, error) {
+	type w Writes
+	return marshalEnvelope("writes", w(v))
+}
 
 // Source says where an Access came from.
 type Source int

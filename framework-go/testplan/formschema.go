@@ -1,0 +1,695 @@
+package testplan
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+)
+
+// setupRefPattern admits a reference to a free setup call's result ("setup<i>.result<path>"). The setup
+// list is the engineer's, so those targets are known only once it is filled; Check resolves them
+// against the fill's own earlier setup calls.
+const setupRefPattern = `^setup[1-9][0-9]*\.result(\.[^.\[\]]+|\[[0-9]+\])*$`
+
+// FormSchema is the closed JSON Schema (2020-12) of a fill of form f: a TestPlanRecord with the form's
+// contract and digest, a principal per RunAs actor, and every top-level hole of the form answered by a
+// fill of a kind the hole accepts, each in the {"kind","model"} envelope. It is closed everywhere: every
+// object node has additionalProperties false (a map, such as the extra subjects or a contract's map
+// type, keeps its open keys through patternProperties), so a fill can be checked structurally by any
+// validator before it is written.
+func FormSchema(f PlanForm) json.RawMessage {
+	principals := map[string]any{}
+	var actors []string
+	for _, h := range f.Principals {
+		actor := strings.TrimPrefix(string(h.ID), "principal/")
+		principals[actor] = closeSchema(decodeOrEmpty(h.Schema))
+		actors = append(actors, actor)
+	}
+	holes := map[string]any{}
+	var ids []string
+	for _, sf := range f.Scenarios {
+		for _, h := range scenarioHoles(sf) {
+			holes[string(h.ID)] = fillSchema(h)
+			ids = append(ids, string(h.ID))
+		}
+	}
+	root := object(map[string]any{
+		"contract":   map[string]any{"const": f.Contract},
+		"formDigest": map[string]any{"const": f.Digest},
+		"principals": object(principals, actors),
+		"subjects":   mapOf(extraSubjectSchema()),
+		"holes":      object(holes, ids),
+		"authoredAt": map[string]any{"type": "string"},
+	}, []string{"contract", "formDigest", "principals", "subjects", "holes"})
+	root["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+	root["title"] = "testPlan[" + f.Contract + "]"
+	raw, err := json.Marshal(root)
+	if err != nil {
+		// Every node is a map, slice, string, number or bool decoded from JSON; it always marshals.
+		panic("testplan: marshal form schema: " + err.Error())
+	}
+	return raw
+}
+
+// scenarioHoles is every top-level hole of one scenario, in form order.
+func scenarioHoles(sf ScenarioForm) []Hole {
+	out := append([]Hole{sf.Setup, sf.Env}, sf.Pre...)
+	for _, st := range sf.Steps {
+		out = append(append(out, st.Inputs...), st.Expect)
+		if st.Effect != nil {
+			out = append(out, *st.Effect)
+		}
+		out = append(out, st.Replies...)
+	}
+	return out
+}
+
+// object is a closed object schema.
+func object(props map[string]any, required []string) map[string]any {
+	o := map[string]any{"type": "object", "additionalProperties": false, "properties": props}
+	if len(required) > 0 {
+		o["required"] = slices.Sorted(slices.Values(required))
+	}
+	return o
+}
+
+// mapOf is a map with any non-empty key and values of schema v, closed by patternProperties.
+func mapOf(v any) map[string]any {
+	return map[string]any{"type": "object", "additionalProperties": false, "patternProperties": map[string]any{"^.+$": v}}
+}
+
+// envelope is the {"kind","model"} envelope of one variant.
+func envelope(kind string, model any) map[string]any {
+	return object(map[string]any{"kind": map[string]any{"const": kind}, "model": model}, []string{"kind", "model"})
+}
+
+// nothing is a schema no value satisfies: a hole with nothing to accept, or a choice with no option.
+func nothing() map[string]any { return map[string]any{"not": map[string]any{}} }
+
+func oneOf(vs []any) any {
+	switch len(vs) {
+	case 0:
+		return nothing()
+	case 1:
+		return vs[0]
+	}
+	return map[string]any{"oneOf": vs}
+}
+
+// fillSchema is the schema of a fill of hole h: one envelope per accepted kind.
+func fillSchema(h Hole) any {
+	vs := make([]any, 0, len(h.Accepts))
+	for _, k := range h.Accepts {
+		vs = append(vs, envelope(string(k), modelSchema(k, h)))
+	}
+	return oneOf(vs)
+}
+
+// modelSchema is the model of a fill of kind k answering hole h. One exhaustive switch over FillKind.
+func modelSchema(k FillKind, h Hole) any {
+	switch k {
+	case FillLiteral, FillRef, FillOmit, FillReturns, FillFails, FillSucceeds:
+		return valueModelSchema(k, h)
+	case FillChoose, FillPrincipal, FillSubjects:
+		return choiceModelSchema(k, h)
+	case FillUIActions, FillUIObservations, FillSetup, FillEnv:
+		return listModelSchema(k, h)
+	}
+	return nothing()
+}
+
+// valueModelSchema is the model of a value or an outcome.
+func valueModelSchema(k FillKind, h Hole) any {
+	switch k {
+	case FillLiteral:
+		return object(map[string]any{"json": closeSchema(decodeOrEmpty(h.Schema))}, []string{"json"})
+	case FillRef:
+		return object(map[string]any{"target": refTargetSchema(h.RefTargets)}, []string{"target"})
+	case FillReturns:
+		return object(map[string]any{"value": closeSchema(stripRequired(decodeOrEmpty(h.Schema)))}, []string{"value"})
+	case FillFails:
+		return object(map[string]any{"code": map[string]any{"type": "string"}}, []string{"code"})
+	}
+	return object(map[string]any{}, nil) // Omit, Succeeds
+}
+
+// choiceModelSchema is the model of an option choice, a principal or the extra subjects.
+func choiceModelSchema(k FillKind, h Hole) any {
+	switch k {
+	case FillChoose:
+		vs := make([]any, 0, len(h.Options))
+		for _, o := range h.Options {
+			vs = append(vs, object(map[string]any{
+				"option": map[string]any{"const": string(o.ID)},
+				"holes":  holesObject(o.Holes),
+			}, []string{"option", "holes"}))
+		}
+		return oneOf(vs)
+	case FillPrincipal:
+		return closeSchema(decodeOrEmpty(h.Schema))
+	}
+	return object(map[string]any{"extra": mapOf(extraSubjectSchema())}, []string{"extra"}) // Subjects
+}
+
+// listModelSchema is the model of a list: UI actions or observations, setup calls or environment steps.
+func listModelSchema(k FillKind, h Hole) any {
+	switch k {
+	case FillUIActions:
+		return itemsObject(uiActionSchema())
+	case FillUIObservations:
+		return itemsObject(uiObservableSchema())
+	case FillSetup:
+		vs := make([]any, 0, len(h.Options))
+		for _, o := range h.Options {
+			vs = append(vs, setupCallSchema(o))
+		}
+		return object(map[string]any{"calls": map[string]any{"type": "array", "items": oneOf(vs)}}, []string{"calls"})
+	}
+	vs := make([]any, 0, len(h.Options)) // Env
+	for _, o := range h.Options {
+		vs = append(vs, envStepSchema(o.ID))
+	}
+	return object(map[string]any{"steps": map[string]any{"type": "array", "items": oneOf(vs)}}, []string{"steps"})
+}
+
+// holesObject is an option's own holes, every one required.
+func holesObject(hs []Hole) map[string]any {
+	props := map[string]any{}
+	ids := make([]string, 0, len(hs))
+	for _, h := range hs {
+		props[string(h.ID)] = fillSchema(h)
+		ids = append(ids, string(h.ID))
+	}
+	return object(props, ids)
+}
+
+// itemsObject is a non-empty list of items.
+func itemsObject(item any) map[string]any {
+	return object(map[string]any{"items": map[string]any{"type": "array", "minItems": 1, "items": item}}, []string{"items"})
+}
+
+// refTargetSchema admits one of the listed targets or a free setup call's result.
+func refTargetSchema(targets []RefTarget) any {
+	setup := map[string]any{"type": "string", "pattern": setupRefPattern}
+	if len(targets) == 0 {
+		return setup
+	}
+	ids := make([]any, 0, len(targets))
+	for _, t := range targets {
+		ids = append(ids, string(t.ID))
+	}
+	return map[string]any{"anyOf": []any{map[string]any{"enum": ids}, setup}}
+}
+
+// setupCallSchema is one SetupCall through option o: its op, an input per parameter hole, its expect,
+// and the principal key it runs as when the callee authorizes.
+func setupCallSchema(o Option) map[string]any {
+	inputs := map[string]any{}
+	var params []string
+	props := map[string]any{"op": map[string]any{"const": string(o.ID)}}
+	required := []string{"op", "inputs", "expect"}
+	for _, h := range o.Holes {
+		id := string(h.ID)
+		switch {
+		case strings.Contains(id, "/in/"):
+			param := id[strings.LastIndex(id, "/in/")+len("/in/"):]
+			inputs[param] = fillSchema(h)
+			params = append(params, param)
+		case strings.HasSuffix(id, "/expect"):
+			props["expect"] = fillSchema(h)
+		case strings.HasSuffix(id, "/as"):
+			keys := make([]any, 0, len(h.Options))
+			for _, po := range h.Options {
+				keys = append(keys, principalKey(po.ID))
+			}
+			// A principal key of the form, or an extra subject's key (known once the fill names it).
+			props["as"] = map[string]any{"type": "string", "minLength": 1}
+			if len(keys) > 0 {
+				props["as"] = map[string]any{"anyOf": []any{map[string]any{"enum": keys}, map[string]any{"type": "string", "minLength": 1}}}
+			}
+			required = append(required, "as")
+		}
+	}
+	props["inputs"] = object(inputs, params)
+	return object(props, required)
+}
+
+// envStepSchema is the EnvStep an env option admits.
+func envStepSchema(id OptionID) any {
+	if id == advanceClockOption {
+		return envelope("advanceClock", object(map[string]any{"duration": map[string]any{"type": "string", "minLength": 1}}, []string{"duration"}))
+	}
+	component, op, ok := failNextTarget(id)
+	if !ok {
+		return nothing()
+	}
+	return envelope("failNext", object(map[string]any{
+		"component": map[string]any{"const": component},
+		"op":        map[string]any{"const": op},
+		"code":      map[string]any{"type": "string"},
+	}, []string{"component", "op", "code"}))
+}
+
+func extraSubjectSchema() map[string]any {
+	str := map[string]any{"type": "string", "minLength": 1}
+	return object(map[string]any{
+		"actor":   str,
+		"subject": str,
+		"roles":   map[string]any{"type": "array", "items": str},
+	}, []string{"actor", "subject", "roles"})
+}
+
+// uiTargetSchema is a UI-design element and, for a repeating element, which instance.
+func uiTargetSchema() map[string]any {
+	return object(map[string]any{
+		"element": map[string]any{"type": "string", "minLength": 1},
+		"nth":     map[string]any{"type": "integer", "minimum": 0},
+	}, []string{"element"})
+}
+
+// uiModel is a UI dialect variant's model: a target or a route, plus its own string or integer fields.
+func uiModel(fields map[string]string) map[string]any {
+	props := map[string]any{}
+	var required []string
+	for name, ty := range fields {
+		switch ty {
+		case "target":
+			props[name] = uiTargetSchema()
+		case "integer":
+			props[name] = map[string]any{"type": "integer", "minimum": 0}
+		default:
+			props[name] = map[string]any{"type": "string"}
+		}
+		required = append(required, name)
+	}
+	return object(props, required)
+}
+
+var target = map[string]string{"target": "target"}
+
+// uiActionModels and uiObservableModels are the UI dialect's variants by wire kind (methodcheck
+// uidialect.go); TestFormSchema_UIDialectComplete holds them to the dialect's kind lists.
+var uiActionModels = map[methodcheck.UIActionKind]map[string]string{
+	methodcheck.UIActionNavigate: {"route": "string"},
+	methodcheck.UIActionClick:    target,
+	methodcheck.UIActionDblclick: target,
+	methodcheck.UIActionFill:     {"target": "target", "value": "string"},
+	methodcheck.UIActionPress:    {"target": "target", "key": "string"},
+	methodcheck.UIActionCheck:    target,
+	methodcheck.UIActionUncheck:  target,
+	methodcheck.UIActionHover:    target,
+	methodcheck.UIActionSelect:   {"target": "target", "option": "string"},
+}
+
+var uiObservableModels = map[methodcheck.UIObservableKind]map[string]string{
+	methodcheck.UIObservableVisible:   target,
+	methodcheck.UIObservableHidden:    target,
+	methodcheck.UIObservableAbsent:    target,
+	methodcheck.UIObservableText:      {"target": "target", "text": "string"},
+	methodcheck.UIObservableValue:     {"target": "target", "value": "string"},
+	methodcheck.UIObservableChecked:   target,
+	methodcheck.UIObservableUnchecked: target,
+	methodcheck.UIObservableEnabled:   target,
+	methodcheck.UIObservableDisabled:  target,
+	methodcheck.UIObservableFocused:   target,
+	methodcheck.UIObservableCount:     {"target": "target", "n": "integer"},
+	methodcheck.UIObservableURL:       {"route": "string"},
+}
+
+func uiActionSchema() any {
+	var vs []any
+	for _, k := range methodcheck.UIActionKinds() {
+		vs = append(vs, envelope(k, uiModel(uiActionModels[methodcheck.UIActionKind(k)])))
+	}
+	return oneOf(vs)
+}
+
+func uiObservableSchema() any {
+	var vs []any
+	for _, k := range methodcheck.UIObservableKinds() {
+		vs = append(vs, envelope(k, uiModel(uiObservableModels[methodcheck.UIObservableKind(k)])))
+	}
+	return oneOf(vs)
+}
+
+// decodeOrEmpty is a decoded schema, or the empty schema when there is none.
+func decodeOrEmpty(raw json.RawMessage) any {
+	if len(raw) == 0 {
+		return map[string]any{}
+	}
+	v, err := decodeJSON(raw)
+	if err != nil {
+		return nothing()
+	}
+	return v
+}
+
+// isObjectSchema: the node describes an object (it has properties, or its type is or includes object).
+func isObjectSchema(m map[string]any) bool {
+	if _, ok := m["properties"]; ok {
+		return true
+	}
+	return slices.Contains(schemaTypes(m), "object")
+}
+
+// closeSchema is v with every object node closed: absent or true additionalProperties becomes false,
+// and a map's additionalProperties schema moves to patternProperties (any key) so the node is closed and
+// its keys stay open. (A map node that also declares patternProperties then requires a key matching both
+// to satisfy both schemas; no contract the platform has seen combines the two.)
+func closeSchema(v any) any {
+	n, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	out, _ := mapChildren(n, pure(closeSchema))
+	if !isObjectSchema(n) {
+		return out
+	}
+	if ap, isMap := out["additionalProperties"].(map[string]any); isMap {
+		merged := map[string]any{"^.*$": ap}
+		if pp, ok := out["patternProperties"].(map[string]any); ok {
+			for k, x := range pp {
+				merged[k] = x
+			}
+		}
+		out["patternProperties"] = merged
+	}
+	out["additionalProperties"] = false
+	return out
+}
+
+// stripRequired is schema v with every "required" removed, at every schema node: Returns asserts a
+// subset of the result.
+func stripRequired(v any) any {
+	n, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	out, _ := mapChildren(n, pure(stripRequired))
+	delete(out, "required")
+	return out
+}
+
+// ---- hole schemas: inlining, sub-schemas and fit ----
+
+// ErrRecursiveSchema is a $def that reaches itself: its schema cannot be inlined into a hole.
+type ErrRecursiveSchema struct{ Def string }
+
+func (e ErrRecursiveSchema) Error() string {
+	return "testplan: $def " + strconv.Quote(e.Def) + " is recursive and cannot be inlined into a hole schema"
+}
+
+// inlineSchema is raw with every "#/$defs/<name>" reference of contract defs replaced by the def's own
+// (inlined) schema, a reference's sibling keywords overriding the def's, and its annotations removed
+// (inlineDecoded). nil stays nil.
+func inlineSchema(defs map[string]json.RawMessage, raw json.RawMessage) (json.RawMessage, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	v, err := inlineDecoded(defs, raw)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
+}
+
+// inlineDecoded is the decoded schema with its $defs inlined and its annotations removed: a hole's schema
+// constrains values and nothing else. The prose stays in the form's Context (the contract), so a
+// description edit never moves the Digest.
+func inlineDecoded(defs map[string]json.RawMessage, raw json.RawMessage) (any, error) {
+	v, err := decodeJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	inlined, err := inlineNode(defs, v, nil)
+	if err != nil {
+		return nil, err
+	}
+	return stripAnnotations(inlined), nil
+}
+
+func decodeJSON(raw json.RawMessage) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, fmt.Errorf("testplan: schema: %w", err)
+	}
+	return v, nil
+}
+
+// The JSON Schema keywords whose values are schemas: one schema, a list of schemas, or a map of name to
+// schema. Every other keyword holds a value (const, enum, required, a property's name, …) and is copied,
+// never walked, so a property named "title" or "required" is never taken for the keyword.
+var (
+	schemaKeywords = map[string]bool{
+		"items": true, "additionalProperties": true, "additionalItems": true, "not": true, "if": true,
+		"then": true, "else": true, "contains": true, "propertyNames": true, "unevaluatedProperties": true,
+		"unevaluatedItems": true,
+	}
+	schemaListKeywords = map[string]bool{"allOf": true, "anyOf": true, "oneOf": true, "prefixItems": true}
+	schemaMapKeywords  = map[string]bool{"properties": true, "patternProperties": true, "$defs": true, "definitions": true, "dependentSchemas": true}
+)
+
+// mapChildren is a copy of schema node m whose sub-schemas are replaced by f's answer.
+func mapChildren(m map[string]any, f func(any) (any, error)) (map[string]any, error) {
+	out := make(map[string]any, len(m))
+	for k, x := range m {
+		y, err := mapChild(k, x, f)
+		if err != nil {
+			return nil, err
+		}
+		out[k] = y
+	}
+	return out, nil
+}
+
+// mapChild is keyword k's value x with its sub-schemas replaced by f's answer.
+func mapChild(k string, x any, f func(any) (any, error)) (any, error) {
+	list, isList := x.([]any)
+	switch {
+	case schemaKeywords[k] && !isList:
+		return f(x)
+	case schemaKeywords[k], schemaListKeywords[k]: // a list of schemas (items has an array form too)
+		return mapList(list, f)
+	case schemaMapKeywords[k]:
+		named, _ := x.(map[string]any)
+		out := make(map[string]any, len(named))
+		for name, s := range named {
+			y, err := f(s)
+			if err != nil {
+				return nil, err
+			}
+			out[name] = y
+		}
+		return out, nil
+	}
+	return x, nil
+}
+
+func mapList(list []any, f func(any) (any, error)) ([]any, error) {
+	out := make([]any, 0, len(list))
+	for _, x := range list {
+		y, err := f(x)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, y)
+	}
+	return out, nil
+}
+
+// pure lifts a schema transform that cannot fail into mapChildren's shape.
+func pure(f func(any) any) func(any) (any, error) {
+	return func(v any) (any, error) { return f(v), nil }
+}
+
+func inlineNode(defs map[string]json.RawMessage, v any, stack []string) (any, error) {
+	n, ok := v.(map[string]any)
+	if !ok {
+		return v, nil
+	}
+	if ref, ok := n["$ref"].(string); ok {
+		if name, isDef := strings.CutPrefix(ref, "#/$defs/"); isDef {
+			return inlineRef(defs, n, name, stack)
+		}
+	}
+	return mapChildren(n, func(x any) (any, error) { return inlineNode(defs, x, stack) })
+}
+
+// inlineRef replaces a reference to def name by the def's inlined schema, overlaid with the
+// reference's (inlined) sibling keywords. A reference to a missing def is kept as written.
+func inlineRef(defs map[string]json.RawMessage, n map[string]any, name string, stack []string) (any, error) {
+	raw, ok := defs[name]
+	if !ok {
+		return n, nil
+	}
+	if slices.Contains(stack, name) {
+		return nil, ErrRecursiveSchema{Def: name}
+	}
+	d, err := decodeJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	inlined, err := inlineNode(defs, d, append(slices.Clone(stack), name))
+	if err != nil {
+		return nil, err
+	}
+	m, isObj := inlined.(map[string]any)
+	if !isObj {
+		return inlined, nil
+	}
+	return overlaySiblings(defs, m, n, stack)
+}
+
+// overlaySiblings is the inlined def m with the reference n's other keywords (inlined) laid over it.
+func overlaySiblings(defs map[string]json.RawMessage, m, n map[string]any, stack []string) (any, error) {
+	siblings := make(map[string]any, len(n))
+	for k, x := range n {
+		if k != "$ref" {
+			siblings[k] = x
+		}
+	}
+	siblings, err := mapChildren(siblings, func(x any) (any, error) { return inlineNode(defs, x, stack) })
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]any, len(m)+len(siblings))
+	for k, x := range m {
+		out[k] = x
+	}
+	for k, x := range siblings {
+		out[k] = x
+	}
+	return out, nil
+}
+
+// annotations are schema keywords that describe and never constrain.
+var annotations = map[string]bool{
+	"description": true, "title": true, "examples": true, "$comment": true, "default": true,
+	"deprecated": true, "readOnly": true, "writeOnly": true,
+}
+
+// stripAnnotations is schema v with every annotation keyword removed, at every schema node.
+func stripAnnotations(v any) any {
+	n, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	out, _ := mapChildren(n, pure(stripAnnotations))
+	for k := range annotations {
+		delete(out, k)
+	}
+	return out
+}
+
+type subSchema struct {
+	path   []PathSeg
+	schema any
+}
+
+// subSchemas is the schema and every schema nested in it by properties (Member, by name) or items
+// (Index{0}), depth first. The schema is inlined, so it has no $ref and the walk is finite.
+func subSchemas(schema any) []subSchema {
+	var out []subSchema
+	collectSubSchemas(schema, []PathSeg{}, &out)
+	return out
+}
+
+func collectSubSchemas(n any, path []PathSeg, out *[]subSchema) {
+	m, ok := n.(map[string]any)
+	if !ok {
+		return
+	}
+	*out = append(*out, subSchema{path: slices.Clone(path), schema: m})
+	props, _ := m["properties"].(map[string]any)
+	names := make([]string, 0, len(props))
+	for name := range props {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		collectSubSchemas(props[name], append(slices.Clone(path), Member{Name: name}), out)
+	}
+	collectSubSchemas(m["items"], append(slices.Clone(path), Index{N: 0}), out)
+}
+
+// schemaFits: a value of the target schema is always a valid value of the parameter schema, judged
+// structurally over inlined schemas. Equal schemas (up to annotations) fit. A scalar parameter with no
+// enum takes any scalar target of one of its types (an integer fits a number); a parameter with an enum
+// takes a target whose enum is a subset of it. Nothing else fits: an object or array parameter takes
+// only an equal schema. It is the one fit function of the form's ref targets.
+func schemaFits(param, target json.RawMessage) bool {
+	pv, perr := decodeJSON(param)
+	tv, terr := decodeJSON(target)
+	if perr != nil || terr != nil {
+		return false
+	}
+	p, t := stripAnnotations(pv), stripAnnotations(tv)
+	if jsonEqual(p, t) {
+		return true
+	}
+	pm, ok1 := p.(map[string]any)
+	tm, ok2 := t.(map[string]any)
+	return ok1 && ok2 && scalarTypesFit(schemaTypes(pm), schemaTypes(tm)) && enumFits(pm, tm)
+}
+
+// scalarTypesFit: both are scalar types and each target type is a parameter type (an integer fits a
+// number).
+func scalarTypesFit(ptypes, ttypes []string) bool {
+	if len(ptypes) == 0 || len(ttypes) == 0 || !allScalar(ptypes) || !allScalar(ttypes) {
+		return false
+	}
+	return !slices.ContainsFunc(ttypes, func(ty string) bool {
+		return !slices.Contains(ptypes, ty) && (ty != "integer" || !slices.Contains(ptypes, "number"))
+	})
+}
+
+// enumFits: the parameter has no enum, or the target's enum is a subset of it.
+func enumFits(pm, tm map[string]any) bool {
+	penum, hasPEnum := pm["enum"].([]any)
+	if !hasPEnum {
+		return true
+	}
+	tenum, hasTEnum := tm["enum"].([]any)
+	if !hasTEnum {
+		return false
+	}
+	return !slices.ContainsFunc(tenum, func(x any) bool {
+		return !slices.ContainsFunc(penum, func(y any) bool { return jsonEqual(x, y) })
+	})
+}
+
+func jsonEqual(a, b any) bool {
+	aj, errA := json.Marshal(a)
+	bj, errB := json.Marshal(b)
+	return errA == nil && errB == nil && bytes.Equal(aj, bj)
+}
+
+// schemaTypes is a schema node's "type", as a list.
+func schemaTypes(m map[string]any) []string {
+	switch ty := m["type"].(type) {
+	case string:
+		return []string{ty}
+	case []any:
+		var out []string
+		for _, x := range ty {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func allScalar(types []string) bool {
+	return !slices.ContainsFunc(types, func(ty string) bool {
+		return ty != "string" && ty != "integer" && ty != "number" && ty != "boolean" && ty != "null"
+	})
+}

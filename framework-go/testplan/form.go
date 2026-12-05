@@ -1,0 +1,818 @@
+package testplan
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+)
+
+// PlanForm is a contract's plan form (SPEC §5.8): the generated, typed document the test engineer fills.
+// It lays out one hole per required value or choice against the generated scenarios; the engineer never
+// writes structure. It is a pure function of committed state and is never stored.
+type PlanForm struct {
+	Contract string `json:"contract"`
+	// Digest is the hex sha256 of the form's structure (formStructure), which the fill stores.
+	Digest string `json:"digest"`
+	// Context is what the engineer reads values from. It is not structure: it never moves the Digest.
+	Context    FormContext    `json:"context"`
+	Principals []Hole         `json:"principals"` // one RunAs hole per originating actor
+	Subjects   Hole           `json:"subjects"`   // the extra-subjects map
+	Scenarios  []ScenarioForm `json:"scenarios"`  // one per projected scenario, in id order
+}
+
+// FormContext is what the engineer reads values from: the contract ($defs, op descriptions), the
+// component's SRS, the glossary and the use cases' names.
+type FormContext struct {
+	Contract json.RawMessage   `json:"contract"`
+	SRS      json.RawMessage   `json:"srs,omitempty"`
+	Glossary json.RawMessage   `json:"glossary,omitempty"`
+	UseCases map[string]string `json:"useCases"`
+}
+
+// ScenarioForm is one projected scenario of the form.
+type ScenarioForm struct {
+	ID     string           `json:"id"`
+	Title  string           `json:"title"`
+	Guards []scenario.Guard `json:"guards"`
+	// Path is the scenario's path rendered for reading: lanes, actions, decisions with the guard taken,
+	// replies and the step markers. It is not structure.
+	Path  []PathNodeView `json:"path"`
+	Setup Hole           `json:"setup"` // the free setup list
+	Env   Hole           `json:"env"`   // the environment list
+	Pre   []Hole         `json:"pre"`   // the Precondition choices
+	Steps []StepForm     `json:"steps"`
+	// Skip is set by the platform, never by the engineer (SPEC §8).
+	Skip *DerivedSkip `json:"skip,omitempty"`
+}
+
+// DerivedSkip is a scenario the platform skips until activity Blocking lands; Component is the
+// component that activity builds.
+type DerivedSkip struct {
+	Blocking  string `json:"blocking"`
+	Component string `json:"component"`
+}
+
+// PathNodeView is one node of a scenario's path, rendered.
+type PathNodeView struct {
+	Node  string          `json:"node"`
+	Kind  string          `json:"kind"`
+	Lane  string          `json:"lane,omitempty"`
+	Label string          `json:"label,omitempty"`
+	Guard string          `json:"guard,omitempty"`
+	Step  *int            `json:"step,omitempty"`
+	Reply *scenario.Reply `json:"reply,omitempty"`
+}
+
+// StepForm is one projected stimulus: its seq and op are given and fixed.
+type StepForm struct {
+	Seq    int    `json:"seq"`
+	Op     string `json:"op"`
+	Access Access `json:"access"`
+	// Inputs are one hole per parameter not fixed by a Precondition (a browser step: one act hole).
+	Inputs  []Hole `json:"inputs"`
+	Expect  Hole   `json:"expect"`
+	Effect  *Hole  `json:"effect,omitempty"` // present iff ObserveEffect
+	Replies []Hole `json:"replies"`          // one per ObserveReply on a Browser surface
+}
+
+// Form is the plan form of contract contractKey over the platform harness (DefaultCapabilities). The
+// error is an unknown contract, an underivable project or a recursive $def.
+func Form(p methodcheck.Project, contractKey string) (PlanForm, error) {
+	return formWith(p, contractKey, DefaultCapabilities(p))
+}
+
+// formWith builds the form over harness h: the discharge constructors (Discharges) and the
+// environment options consult it, so nothing the harness cannot execute is offered.
+func formWith(p methodcheck.Project, contractKey string, h HarnessCapabilities) (PlanForm, error) {
+	s, err := newSubject(p, contractKey)
+	if err != nil {
+		return PlanForm{}, err
+	}
+	obs, err := Obligations(p, contractKey)
+	if err != nil {
+		return PlanForm{}, err
+	}
+	b := newFormBuilder(s, contractKey, h, obs)
+	f := PlanForm{Contract: contractKey, Context: b.context(), Subjects: newHole(SubjectsHole, HoleKindSubjects, []FillKind{FillSubjects})}
+	for _, r := range b.runAs {
+		hole := newHole(PrincipalHole(r.Actor), HoleKindPrincipal, []FillKind{FillPrincipal})
+		hole.Schema = principalSchema(r.Agent)
+		f.Principals = append(f.Principals, hole)
+	}
+	scenarios := slices.Clone(s.scenarios)
+	slices.SortStableFunc(scenarios, func(a, b scenario.Scenario) int { return strings.Compare(a.ID, b.ID) })
+	for _, sn := range scenarios {
+		sf, err := b.scenarioForm(sn)
+		if err != nil {
+			return PlanForm{}, err
+		}
+		f.Scenarios = append(f.Scenarios, sf)
+	}
+	f.Digest = digestOf(f)
+	return f, nil
+}
+
+// formBuilder lays out one contract's form.
+type formBuilder struct {
+	s       subject
+	key     string
+	h       HarnessCapabilities
+	effect  map[StepRef]bool
+	replies map[StepRef][]ObserveReply
+	pre     map[string][]Precondition // by the locus that owes them (locusKey)
+	runAs   []RunAs
+}
+
+func newFormBuilder(s subject, key string, h HarnessCapabilities, obs []Obligation) formBuilder {
+	b := formBuilder{
+		s: s, key: key, h: h,
+		effect: map[StepRef]bool{}, replies: map[StepRef][]ObserveReply{}, pre: map[string][]Precondition{},
+	}
+	for _, o := range obs {
+		switch o := o.(type) {
+		case ObserveEffect:
+			b.effect[o.At] = true
+		case ObserveReply:
+			b.replies[o.At] = append(b.replies[o.At], o)
+		case Precondition:
+			k := locusKey(o.At, o.Nested)
+			b.pre[k] = append(b.pre[k], o)
+		case RunAs:
+			b.runAs = append(b.runAs, o)
+		case Kill, Separate:
+			// DISC is discharged by evaluating the plan's assertions, not by a hole (SPEC §5.5).
+		}
+	}
+	return b
+}
+
+// locusKey names the call that owes a Precondition: the step At, or the chain of mint setups under it.
+func locusKey(at StepRef, l *SetupRef) string {
+	if l == nil {
+		return at.Scenario + "#" + strconv.Itoa(at.Seq)
+	}
+	return locusKey(at, l.Parent) + "|" + l.Param + "@" + l.Via.Component + "." + l.Via.Op
+}
+
+// context attaches what the engineer reads values from.
+func (b formBuilder) context() FormContext {
+	c := FormContext{SRS: b.srs(), UseCases: b.useCaseNames()}
+	if raw, err := json.Marshal(b.s.contract); err == nil {
+		c.Contract = raw
+	}
+	if g, ok := b.s.p.GlossaryModel(); ok {
+		c.Glossary = g
+	}
+	return c
+}
+
+// srs is the component's SRS, stored under the contract key or the component's name.
+func (b formBuilder) srs() json.RawMessage {
+	pa := b.s.p.PhaseArtifacts
+	if pa == nil {
+		return nil
+	}
+	if srs, ok := pa.SRS[b.key]; ok {
+		return srs
+	}
+	return pa.SRS[b.s.component]
+}
+
+// useCaseNames is the name of every use case a projected scenario walks, by id.
+func (b formBuilder) useCaseNames() map[string]string {
+	names := map[string]string{}
+	for _, d := range b.s.in.Diagrams {
+		names[d.UseCaseID] = d.Title
+	}
+	out := map[string]string{}
+	for _, sn := range b.s.scenarios {
+		if name, ok := names[sn.UseCase]; ok {
+			out[sn.UseCase] = name
+		}
+	}
+	return out
+}
+
+// resultSource is an earlier result an input may reference: its source and its inlined schema.
+type resultSource struct {
+	from   RefSource
+	schema any
+}
+
+func (b formBuilder) scenarioForm(sn scenario.Scenario) (ScenarioForm, error) {
+	sf := ScenarioForm{ID: sn.ID, Title: sn.Title, Guards: sn.Guards, Path: b.pathView(sn), Pre: []Hole{}}
+	setup, err := b.setupHole(sn.ID)
+	if err != nil {
+		return ScenarioForm{}, err
+	}
+	sf.Setup, sf.Env = setup, b.envHole(sn.ID)
+	var earlier []resultSource
+	for _, st := range sn.Stimuli {
+		step, pre, results, err := b.stepForm(sn.ID, st, earlier)
+		if err != nil {
+			return ScenarioForm{}, err
+		}
+		sf.Steps = append(sf.Steps, step)
+		sf.Pre = append(sf.Pre, pre...)
+		earlier = append(earlier, results...)
+	}
+	return sf, nil
+}
+
+// stepForm lays out one step: its holes, the Precondition holes it owes, and the results it makes
+// available to later steps (its own, then its probe options', 1-based).
+func (b formBuilder) stepForm(scn string, st scenario.Stimulus, earlier []resultSource) (StepForm, []Hole, []resultSource, error) {
+	at := StepRef{Scenario: scn, Seq: st.Seq}
+	access, _ := AccessOf(b.s.p, b.s.component, st.Input.Op)
+	step := StepForm{Seq: st.Seq, Op: st.Input.Op, Access: access}
+	op, hasOp := contractOp(b.s.contract, st.Input.Op)
+
+	pres, fixed, err := b.stepPreconditions(at)
+	if err != nil {
+		return StepForm{}, nil, nil, err
+	}
+	if step.Inputs, err = b.stepInputs(at, op, hasOp, fixed, earlier); err != nil {
+		return StepForm{}, nil, nil, err
+	}
+	var responseIsReply bool
+	step.Replies, responseIsReply = b.stepReplies(at)
+	if step.Expect, err = expectHole(ExpectHole(scn, st.Seq), b.s.contract, op, hasOp, !responseIsReply); err != nil {
+		return StepForm{}, nil, nil, err
+	}
+
+	var results []resultSource
+	if hasOp && len(op.Result) > 0 {
+		schema, err := inlineDecoded(b.s.contract.Defs, op.Result)
+		if err != nil {
+			return StepForm{}, nil, nil, err
+		}
+		results = append(results, resultSource{from: StepResult{Seq: st.Seq}, schema: schema})
+	}
+	if b.effect[at] {
+		// A probe is read after the step: its inputs may reference the step's own result too.
+		e, probes, err := b.effectHole(EffectHole(scn, st.Seq), at, append(slices.Clone(earlier), results...))
+		if err != nil {
+			return StepForm{}, nil, nil, err
+		}
+		step.Effect = &e
+		results = append(results, probes...)
+	}
+	return step, pres, results, nil
+}
+
+// stepPreconditions is the pre hole of every Precondition the step owes, and the parameters they fix.
+func (b formBuilder) stepPreconditions(at StepRef) ([]Hole, map[string]bool, error) {
+	fixed := map[string]bool{}
+	var holes []Hole
+	for _, pr := range b.pre[locusKey(at, nil)] {
+		fixed[pr.Param] = true
+		h, err := b.preHole(PreHole(at.Scenario, at.Seq, pr.Param), pr, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		holes = append(holes, h)
+	}
+	return holes, fixed, nil
+}
+
+// stepInputs is one input hole per parameter not in fixed, in parameter order; a browser step has one
+// act hole instead.
+func (b formBuilder) stepInputs(at StepRef, op methodcheck.ContractOperation, hasOp bool, fixed map[string]bool, earlier []resultSource) ([]Hole, error) {
+	if b.s.browser {
+		return []Hole{newHole(ActHole(at.Scenario, at.Seq), HoleKindAct, []FillKind{FillUIActions})}, nil
+	}
+	out := []Hole{}
+	if !hasOp {
+		return out, nil
+	}
+	for _, prm := range op.Params {
+		if fixed[prm.Name] {
+			continue
+		}
+		h, err := inputHole(InputHole(at.Scenario, at.Seq, prm.Name), b.s.contract, prm, earlier)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, nil
+}
+
+// stepReplies is one reply hole per ObserveReply on a Browser surface (accepting UI observations when
+// the harness can observe them), and whether a Machine reply IS the response (ResponseIsReply), which
+// takes Succeeds away from the step's expect.
+func (b formBuilder) stepReplies(at StepRef) ([]Hole, bool) {
+	holes := []Hole{}
+	responseIsReply := false
+	for _, r := range b.replies[at] {
+		ds := Discharges(b.s.p, b.key, r, b.h)
+		responseIsReply = responseIsReply || slices.ContainsFunc(ds, isResponseIsReply)
+		if r.Surface != Browser {
+			continue
+		}
+		var accepts []FillKind
+		if len(ds) > 0 {
+			accepts = []FillKind{FillUIObservations}
+		}
+		holes = append(holes, newHole(ReplyHole(at.Scenario, at.Seq, r.Reply.Node), HoleKindReply, accepts))
+	}
+	return holes, responseIsReply
+}
+
+func isResponseIsReply(d Discharge) bool {
+	switch d.(type) {
+	case ResponseIsReply:
+		return true
+	case ProbeVia, UIObserve, MintBySetup, PrincipalFor:
+	}
+	return false
+}
+
+// effectHole is the ObserveEffect choice: one option per ProbeVia, each with the probe call's holes.
+// It also returns each option's result, as ProbeResult{Seq, N} with N the 1-based option index.
+func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (Hole, []resultSource, error) {
+	h := newHole(id, HoleKindEffect, []FillKind{FillChoose})
+	var results []resultSource
+	for _, d := range Discharges(b.s.p, b.key, ObserveEffect{At: at}, b.h) {
+		pv, ok := d.(ProbeVia)
+		if !ok {
+			continue
+		}
+		sc, op, _ := declaredContractOp(b.s.p, pv.Component, pv.Op)
+		holes, err := b.callHoles(id, pv.Component, sc, op, nil, targets, probeExpect)
+		if err != nil {
+			return Hole{}, nil, err
+		}
+		h.Options = append(h.Options, Option{ID: probeOption(pv.Component, pv.Op), Discharge: pv, Holes: holes})
+		if len(op.Result) > 0 {
+			schema, err := inlineDecoded(sc.Defs, op.Result)
+			if err != nil {
+				return Hole{}, nil, err
+			}
+			results = append(results, resultSource{from: ProbeResult{Seq: at.Seq, N: len(h.Options)}, schema: schema})
+		}
+	}
+	return h, results, nil
+}
+
+// preHole is a Precondition choice: one option per MintBySetup.
+func (b formBuilder) preHole(id HoleID, pr Precondition, parent *SetupRef) (Hole, error) {
+	h := newHole(id, HoleKindPre, []FillKind{FillChoose})
+	for _, d := range Discharges(b.s.p, b.key, pr, b.h) {
+		mb, ok := d.(MintBySetup)
+		if !ok {
+			continue
+		}
+		holes, err := b.mintHoles(id, pr, mb, parent)
+		if err != nil {
+			return Hole{}, err
+		}
+		h.Options = append(h.Options, Option{ID: mintOption(mb.Component, mb.Op, mb.Path), Discharge: mb, Holes: holes})
+	}
+	return h, nil
+}
+
+// mintHoles is a mint option's holes: the mint call's inputs not fixed by a nested Precondition, its
+// principal, and a nested pre hole per nested Precondition the option owes. A mint has no expect: it
+// must succeed and hand out the id.
+func (b formBuilder) mintHoles(id HoleID, pr Precondition, mb MintBySetup, parent *SetupRef) ([]Hole, error) {
+	locus := &SetupRef{Scenario: pr.At.Scenario, Param: pr.Param, Via: OpRef{Component: mb.Component, Op: mb.Op}, Parent: parent}
+	nested := b.pre[locusKey(pr.At, locus)]
+	fixed := map[string]bool{}
+	for _, n := range nested {
+		fixed[n.Param] = true
+	}
+	sc, op, _ := declaredContractOp(b.s.p, mb.Component, mb.Op)
+	holes, err := b.callHoles(id, mb.Component, sc, op, fixed, nil, noExpect)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range nested {
+		nh, err := b.preHole(id.pre(n.Param), n, locus)
+		if err != nil {
+			return nil, err
+		}
+		holes = append(holes, nh)
+	}
+	return holes, nil
+}
+
+// setupHole is the free setup list. Its options are the closed op catalog of Surface(c) (setupCallable).
+func (b formBuilder) setupHole(scn string) (Hole, error) {
+	id := SetupHole(scn)
+	h := newHole(id, HoleKindSetup, []FillKind{FillSetup})
+	for _, so := range b.s.surface {
+		sc, op, ok := declaredContractOp(b.s.p, so.Component, so.Op)
+		if !ok || !setupCallable(so) {
+			continue
+		}
+		holes, err := b.callHoles(id, so.Component, sc, op, nil, nil, setupExpect)
+		if err != nil {
+			return Hole{}, err
+		}
+		h.Options = append(h.Options, Option{ID: setupOption(so.Component, so.Op), Holes: holes})
+	}
+	return h, nil
+}
+
+// setupCallable: a declared Writes operation, or a declared non-blocking Reads operation (to fetch an
+// id). A blocking read would wait on an effect no setup has caused, and a drawn, uncontracted op cannot
+// be called.
+func setupCallable(so SurfaceOp) bool {
+	if !so.Declared {
+		return false
+	}
+	switch a := so.Access.(type) {
+	case Reads:
+		return !a.Blocking
+	case Writes:
+		return true
+	}
+	return false
+}
+
+// envHole is the environment list: a FailNext per failNextTargets entry, then AdvanceClock when the
+// harness controls the clock.
+func (b formBuilder) envHole(scn string) Hole {
+	h := newHole(EnvHole(scn), HoleKindEnv, []FillKind{FillEnv})
+	for _, c := range b.failNextTargets() {
+		h.Options = append(h.Options, Option{ID: failNextOption(c.Component, c.Op)})
+	}
+	if b.h.Clock {
+		h.Options = append(h.Options, Option{ID: advanceClockOption})
+	}
+	return h
+}
+
+// failNextTargets is every declared op with Error that the subject is drawn calling on another,
+// non-Engine component with a fault seam (HarnessCapabilities), by component id then declaration order.
+func (b formBuilder) failNextTargets() []OpRef {
+	callees, drawn := b.seamedCallees()
+	var out []OpRef
+	for _, c := range callees {
+		for _, op := range b.errorOps(c.ID) {
+			ref := OpRef{Component: c.ID, Op: op}
+			if drawn[c.ID][op] && !slices.Contains(out, ref) {
+				out = append(out, ref)
+			}
+		}
+	}
+	return out
+}
+
+// errorOps is the component's declared ops with Error, in contract-key then declaration order.
+func (b formBuilder) errorOps(component string) []string {
+	var out []string
+	for _, sc := range contractsOf(b.s.p, component) {
+		for _, op := range sc.Interface.Operations {
+			if op.Error {
+				out = append(out, op.Name)
+			}
+		}
+	}
+	return out
+}
+
+// drawnCalls is every call of every dynamic view, in view order.
+func drawnCalls(sys methodcheck.System) []methodcheck.TraceCall {
+	var out []methodcheck.TraceCall
+	for _, v := range sys.DynamicViews {
+		for _, st := range v.Steps {
+			out = append(out, st.Calls...)
+		}
+	}
+	return out
+}
+
+// seamedCallees is the components the subject is drawn calling, other than itself, that are not
+// Engines and have a fault seam, by id; and per callee the op names the drawn calls into it name.
+func (b formBuilder) seamedCallees() ([]methodcheck.Component, map[string]map[string]bool) {
+	drawn := map[string]map[string]bool{}
+	sys, committed, err := b.s.p.System()
+	if err != nil || !committed {
+		return nil, drawn
+	}
+	self, found := findComponent(sys, b.s.component)
+	if !found {
+		return nil, drawn
+	}
+	var callees []methodcheck.Component
+	for _, call := range drawnCalls(sys) {
+		to, ok := b.seamedCallee(sys, self, call)
+		if !ok {
+			continue
+		}
+		if drawn[to.ID] == nil {
+			drawn[to.ID] = map[string]bool{}
+			callees = append(callees, to)
+		}
+		for _, name := range scenario.LabelOpNames(call.Label) {
+			drawn[to.ID][name] = true
+		}
+	}
+	return byID(callees), drawn
+}
+
+// seamedCallee is the callee of a drawn call the subject makes, when FailNext may target it: never the
+// subject itself, never an Engine, only where the harness has a fault seam.
+func (b formBuilder) seamedCallee(sys methodcheck.System, self methodcheck.Component, call methodcheck.TraceCall) (methodcheck.Component, bool) {
+	from, okF := findComponent(sys, call.From)
+	to, okT := findComponent(sys, call.To)
+	if !okF || !okT || !sameComponent(from, self) || sameComponent(to, self) {
+		return methodcheck.Component{}, false
+	}
+	return to, !strings.EqualFold(to.Kind, "engine") && b.h.FaultSeam[to.ID]
+}
+
+// expectRule says which outcomes a call's expect hole accepts.
+type expectRule int
+
+const (
+	noExpect    expectRule = iota // a mint call: it must succeed and hand out the id; no expect hole
+	probeExpect                   // a probe: Returns on a result, Fails on an op with Error, Succeeds on a void op
+	setupExpect                   // a setup call: Returns on a result, always Succeeds, never Fails
+)
+
+// callHoles is the holes of one call an option makes, under parent: an input hole per parameter not in
+// fixed (parameter order), its expect (per rule), and the principal it runs as when the callee
+// authorizes (a Manager or a Client).
+func (b formBuilder) callHoles(parent HoleID, component string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, fixed map[string]bool, targets []resultSource, rule expectRule) ([]Hole, error) {
+	var out []Hole
+	for _, prm := range op.Params {
+		if fixed[prm.Name] {
+			continue
+		}
+		h, err := inputHole(parent.in(prm.Name), sc, prm, targets)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	expect, err := callExpect(parent.expect(), sc, op, rule)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, expect...)
+	if b.calleeAuthorizes(component, op.Name) {
+		out = append(out, b.asHole(parent.as()))
+	}
+	return out, nil
+}
+
+// callExpect is the expect hole a call has under rule, if any.
+func callExpect(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, rule expectRule) ([]Hole, error) {
+	var h Hole
+	var err error
+	switch rule {
+	case noExpect:
+		return nil, nil
+	case probeExpect:
+		h, err = expectHole(id, sc, op, true, true)
+	case setupExpect:
+		h, err = setupExpectHole(id, sc, op)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []Hole{h}, nil
+}
+
+// calleeAuthorizes: the Surface says the callee carries a principal.
+func (b formBuilder) calleeAuthorizes(component, op string) bool {
+	return slices.ContainsFunc(b.s.surface, func(so SurfaceOp) bool {
+		return so.Component == component && so.Op == op && so.Authorizes
+	})
+}
+
+// asHole is the principal a call runs as: one option per RunAs actor of the form.
+func (b formBuilder) asHole(id HoleID) Hole {
+	h := newHole(id, HoleKindPrincipal, []FillKind{FillChoose})
+	for _, r := range b.runAs {
+		h.Options = append(h.Options, Option{ID: principalOption(r.Actor), Discharge: PrincipalFor{}})
+	}
+	return h
+}
+
+// inputHole is one parameter's value: a Literal or a Ref (Omit too when the parameter is a pointer),
+// with the parameter's schema inlined and the closed catalog of earlier results that fit it.
+func inputHole(id HoleID, sc methodcheck.ServiceContract, prm methodcheck.ContractParam, earlier []resultSource) (Hole, error) {
+	accepts := []FillKind{FillLiteral, FillRef}
+	if prm.Pointer {
+		accepts = append(accepts, FillOmit)
+	}
+	h := newHole(id, HoleKindInput, accepts)
+	schema, err := inlineSchema(sc.Defs, prm.Schema)
+	if err != nil {
+		return Hole{}, err
+	}
+	h.Schema = schema
+	h.RefTargets, err = refTargets(schema, earlier)
+	return h, err
+}
+
+// expectHole is a call's own outcome: Returns on an op with a result, Fails on an op with Error, and
+// Succeeds on an op with no result when allowSucceeds (a machine reply IS the response, so it is never a
+// bare Succeeds). An unresolved op accepts nothing.
+func expectHole(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, hasOp, allowSucceeds bool) (Hole, error) {
+	if !hasOp {
+		return newHole(id, HoleKindExpect, nil), nil
+	}
+	var accepts []FillKind
+	if len(op.Result) > 0 {
+		accepts = append(accepts, FillReturns)
+	}
+	if op.Error {
+		accepts = append(accepts, FillFails)
+	}
+	if len(op.Result) == 0 && allowSucceeds {
+		accepts = append(accepts, FillSucceeds)
+	}
+	h := newHole(id, HoleKindExpect, accepts)
+	schema, err := inlineSchema(sc.Defs, op.Result)
+	h.Schema = schema
+	return h, err
+}
+
+// setupExpectHole is a setup call's outcome: Returns on an op with a result, and Succeeds; never Fails.
+func setupExpectHole(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) (Hole, error) {
+	accepts := []FillKind{FillSucceeds}
+	if len(op.Result) > 0 {
+		accepts = []FillKind{FillReturns, FillSucceeds}
+	}
+	h := newHole(id, HoleKindExpect, accepts)
+	schema, err := inlineSchema(sc.Defs, op.Result)
+	h.Schema = schema
+	return h, err
+}
+
+// refTargets is every part of an earlier result whose schema fits param, in source order and, within a
+// source, depth first (members by name, items at Index 0).
+func refTargets(param json.RawMessage, earlier []resultSource) ([]RefTarget, error) {
+	var out []RefTarget
+	for _, src := range earlier {
+		for _, sub := range subSchemas(src.schema) {
+			raw, err := json.Marshal(sub.schema)
+			if err != nil {
+				return nil, err
+			}
+			if schemaFits(param, raw) {
+				out = append(out, RefTarget{ID: refTargetID(src.from, sub.path), From: src.from, Path: sub.path, Schema: raw})
+			}
+		}
+	}
+	return out, nil
+}
+
+// pathView renders the scenario's path for reading.
+func (b formBuilder) pathView(sn scenario.Scenario) []PathNodeView {
+	out := make([]PathNodeView, 0, len(sn.Path))
+	for _, id := range sn.Path {
+		v := PathNodeView{Node: id, Step: stepAt(sn, id), Reply: replyAt(sn, id)}
+		if n, ok := b.s.node(sn.UseCase, id); ok {
+			v.Kind, v.Lane, v.Label = n.Kind, n.RoleName, n.Label
+		}
+		if i := slices.IndexFunc(sn.Guards, func(g scenario.Guard) bool { return g.At == id }); i >= 0 {
+			v.Guard = sn.Guards[i].Guard
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// stepAt is the seq of the first step made at path node id, or nil.
+func stepAt(sn scenario.Scenario, id string) *int {
+	i := slices.IndexFunc(sn.Stimuli, func(st scenario.Stimulus) bool { return st.Node == id })
+	if i < 0 {
+		return nil
+	}
+	seq := sn.Stimuli[i].Seq
+	return &seq
+}
+
+// replyAt is the first reply sent at path node id, or nil.
+func replyAt(sn scenario.Scenario, id string) *scenario.Reply {
+	for _, st := range sn.Stimuli {
+		if i := slices.IndexFunc(st.Replies, func(r scenario.Reply) bool { return r.Node == id }); i >= 0 {
+			r := st.Replies[i]
+			return &r
+		}
+	}
+	return nil
+}
+
+// principalSchema is the principal record's schema; an agent's must carry its delegator.
+func principalSchema(agent bool) json.RawMessage {
+	required := []string{"subject", "roles"}
+	if agent {
+		required = append(required, "onBehalfOf")
+	}
+	str := map[string]any{"type": "string", "minLength": 1}
+	s := map[string]any{
+		"type": "object", "additionalProperties": false, "required": required,
+		"properties": map[string]any{
+			"subject":    str,
+			"roles":      map[string]any{"type": "array", "items": str},
+			"onBehalfOf": str,
+			"intents":    map[string]any{"type": "array", "items": str},
+		},
+	}
+	raw, _ := json.Marshal(s)
+	return raw
+}
+
+// ---- the digest ----
+
+// formStructure is the structure of a form, the one input of its Digest [preflight F-09]: the contract;
+// each scenario's id; each step's seq and op; and every hole's id, kind, accepts, schema, options and
+// ref targets, in form order. Teach, Context (contract prose, SRS, glossary, use-case names) and the
+// rendered Path are left out, so regenerated teaching or an SRS or glossary edit never changes the
+// digest. A digest mismatch alone is not a finding: SPEC §5.8 phase 2 re-derives and diffs hole ids.
+type formStructure struct {
+	Contract   string              `json:"contract"`
+	Principals []holeStructure     `json:"principals"`
+	Subjects   holeStructure       `json:"subjects"`
+	Scenarios  []scenarioStructure `json:"scenarios"`
+}
+
+type scenarioStructure struct {
+	ID    string          `json:"id"`
+	Setup holeStructure   `json:"setup"`
+	Env   holeStructure   `json:"env"`
+	Pre   []holeStructure `json:"pre"`
+	Steps []stepStructure `json:"steps"`
+}
+
+type stepStructure struct {
+	Seq     int             `json:"seq"`
+	Op      string          `json:"op"`
+	Inputs  []holeStructure `json:"inputs"`
+	Expect  holeStructure   `json:"expect"`
+	Effect  *holeStructure  `json:"effect"`
+	Replies []holeStructure `json:"replies"`
+}
+
+type holeStructure struct {
+	ID         HoleID            `json:"id"`
+	Kind       HoleKind          `json:"kind"`
+	Accepts    []FillKind        `json:"accepts"`
+	Schema     json.RawMessage   `json:"schema"`
+	Options    []optionStructure `json:"options"`
+	RefTargets []RefTarget       `json:"refTargets"`
+}
+
+type optionStructure struct {
+	ID        OptionID        `json:"id"`
+	Discharge Discharge       `json:"discharge"`
+	Holes     []holeStructure `json:"holes"`
+}
+
+func structureOf(h Hole) holeStructure {
+	out := holeStructure{ID: h.ID, Kind: h.Kind, Accepts: h.Accepts, Schema: h.Schema, RefTargets: h.RefTargets}
+	for _, o := range h.Options {
+		out.Options = append(out.Options, optionStructure{ID: o.ID, Discharge: o.Discharge, Holes: structuresOf(o.Holes)})
+	}
+	return out
+}
+
+func structuresOf(hs []Hole) []holeStructure {
+	out := make([]holeStructure, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, structureOf(h))
+	}
+	return out
+}
+
+func formStructureOf(f PlanForm) formStructure {
+	out := formStructure{Contract: f.Contract, Principals: structuresOf(f.Principals), Subjects: structureOf(f.Subjects)}
+	for _, sf := range f.Scenarios {
+		ss := scenarioStructure{ID: sf.ID, Setup: structureOf(sf.Setup), Env: structureOf(sf.Env), Pre: structuresOf(sf.Pre)}
+		for _, st := range sf.Steps {
+			step := stepStructure{Seq: st.Seq, Op: st.Op, Inputs: structuresOf(st.Inputs), Expect: structureOf(st.Expect), Replies: structuresOf(st.Replies)}
+			if st.Effect != nil {
+				e := structureOf(*st.Effect)
+				step.Effect = &e
+			}
+			ss.Steps = append(ss.Steps, step)
+		}
+		out.Scenarios = append(out.Scenarios, ss)
+	}
+	return out
+}
+
+// digestOf is the hex sha256 of json.Marshal(formStructure(f)).
+func digestOf(f PlanForm) string {
+	raw, err := json.Marshal(formStructureOf(f))
+	if err != nil {
+		// Every value of the structure marshals; a failure here is a programming error.
+		panic(fmt.Sprintf("testplan: marshal form structure: %v", err))
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}

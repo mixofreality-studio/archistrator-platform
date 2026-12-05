@@ -17,7 +17,10 @@ type Discharge interface{ discharge() }
 // ProbeVia discharges an ObserveEffect: a non-blocking Reads operation of the Surface, read after the
 // step, whose answer the engineer states. The step's own op with the step's own inputs is refused on the
 // fill (the old TP-PROBE-SELF). Offered own contract first.
-type ProbeVia struct{ Component, Op string }
+type ProbeVia struct {
+	Component string `json:"component"`
+	Op        string `json:"op"`
+}
 
 // UIObserve discharges an ObserveReply on a Browser surface: UI observables over UI-design elements on
 // the asking screen.
@@ -30,8 +33,9 @@ type ResponseIsReply struct{}
 // MintBySetup discharges a Precondition: a Writes operation of the Surface whose result carries the Def at
 // Path. The setup call runs before the first step and the parameter takes the minted id.
 type MintBySetup struct {
-	Component, Op string
-	Path          []PathSeg
+	Component string    `json:"component"`
+	Op        string    `json:"op"`
+	Path      []PathSeg `json:"path"`
 }
 
 // PrincipalFor discharges a RunAs: a principal record for the actor.
@@ -43,6 +47,38 @@ func (ResponseIsReply) discharge() {}
 func (MintBySetup) discharge()     {}
 func (PrincipalFor) discharge()    {}
 
+// The wire form of every sum of the form is the house envelope {"kind": <variant>, "model": {...}}.
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v ProbeVia) MarshalJSON() ([]byte, error) {
+	type w ProbeVia
+	return marshalEnvelope("probeVia", w(v))
+}
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v UIObserve) MarshalJSON() ([]byte, error) {
+	type w UIObserve
+	return marshalEnvelope("uiObserve", w(v))
+}
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v ResponseIsReply) MarshalJSON() ([]byte, error) {
+	type w ResponseIsReply
+	return marshalEnvelope("responseIsReply", w(v))
+}
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v MintBySetup) MarshalJSON() ([]byte, error) {
+	type w MintBySetup
+	return marshalEnvelope("mintBySetup", w(v))
+}
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v PrincipalFor) MarshalJSON() ([]byte, error) {
+	type w PrincipalFor
+	return marshalEnvelope("principalFor", w(v))
+}
+
 // PathSeg is one step into a JSON value: a named member of an object or an explicit index of an array
 // (the "[] means first" convention ends). Every switch over it is exhaustive (gochecksumtype).
 //
@@ -50,13 +86,29 @@ func (PrincipalFor) discharge()    {}
 type PathSeg interface{ pathSeg() }
 
 // Member is the named member of an object.
-type Member struct{ Name string }
+type Member struct {
+	Name string `json:"name"`
+}
 
 // Index is the N-th element of an array.
-type Index struct{ N int }
+type Index struct {
+	N int `json:"n"`
+}
 
 func (Member) pathSeg() {}
 func (Index) pathSeg()  {}
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v Member) MarshalJSON() ([]byte, error) {
+	type w Member
+	return marshalEnvelope("member", w(v))
+}
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v Index) MarshalJSON() ([]byte, error) {
+	type w Index
+	return marshalEnvelope("index", w(v))
+}
 
 // Discharges is the closed, ordered set of legal discharges of obligation o of contract contractKey's
 // plan, among those harness h can execute. Exactly one constructor answers per obligation kind. Kill and

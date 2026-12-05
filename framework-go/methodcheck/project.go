@@ -787,6 +787,9 @@ type PhaseArtifacts struct {
 	// AcceptancePlan is the one residual use-case plan (Amendment C): it binds the acceptance
 	// variants no single client plan covers. It belongs to no component, so it is a singleton.
 	AcceptancePlan *AcceptancePlanRecord `json:"acceptancePlan,omitempty"`
+	// SRS is each component's requirements note (`.phaseArtifacts.srs[<component>]`), kept raw: the
+	// test-plan form attaches it as context for the engineer and never reads it.
+	SRS map[string]json.RawMessage `json:"srs,omitempty"`
 }
 
 // AcceptancePlanRecord is the acceptance plan: a binding per residual acceptance variant
@@ -1013,6 +1016,16 @@ func (p Project) mission() (MissionStatement, bool, error) {
 	}
 	var m MissionStatement
 	return m, true, decodeModel(s.Model, &m, "Mission")
+}
+
+// GlossaryModel is the committed glossary's raw model, as stored: ok=false when the slot is not
+// committed. The test-plan form attaches it as context for the engineer and never reads it.
+func (p Project) GlossaryModel() (json.RawMessage, bool) {
+	s, ok := p.slotByKind(kindGlossary)
+	if !ok {
+		return nil, false
+	}
+	return s.Model, true
 }
 
 func (p Project) glossary() (Glossary, bool, error) {
