@@ -553,3 +553,19 @@ func TestTP_Arrange_FailNextRefusesEngine(t *testing.T) {
 	b.Arrange = []ArrangeCall{FailNext{Component: "orderManager", Operation: "PlaceOrder", ErrorCode: "Boom"}}
 	wantRules(t, runTP(t, p), ruleTPArrange, 0)
 }
+
+// An arrange ContractCall may Succeeds on an operation that returns a result (it builds state and
+// asserts only that the call went through); a step or probe may not.
+func TestTP_Expect_ArrangeMaySucceedOnResultOp(t *testing.T) {
+	p := loadProject(t, "tp2_clean.json")
+	b := binding(t, p, "billingManager", "process-order-P2")
+	b.Arrange = []ArrangeCall{ContractCall{
+		Component: "billingManager", Operation: "GetInvoice", As: "customer",
+		Inputs: []TestArg{{Name: "invoiceId", Value: lit("inv-o-2")}},
+		Expect: Succeeds{},
+	}}
+	wantRules(t, runTP(t, p), ruleTPArrange, 0)
+	o := binding(t, p, "orderManager", "process-order-P2")
+	o.Steps[0].Expect = Succeeds{} // PlaceOrder returns an OrderID
+	wantRules(t, runTP(t, p), ruleTPExpect, 1)
+}

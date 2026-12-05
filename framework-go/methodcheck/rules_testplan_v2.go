@@ -505,7 +505,9 @@ func (sc tpScope) contractCallFindings(v ContractCall, i int, section string) []
 	out := sc.callPrincipalFindings(v, contract, section)
 	out = append(out, sc.arrangedStimulusFindings(v, cop, section)...)
 	out = append(out, argFindings(v.Inputs, cop, contract, ruleTPArrange, ruleTPArrange, section, sc.l)...)
-	out = append(out, expectFindings(v.Expect, cop, contract, ruleTPArrange, section, sc.l)...)
+	if _, bare := v.Expect.(Succeeds); !bare { // an arrange call may Succeeds on a result op: it builds state
+		out = append(out, expectFindings(v.Expect, cop, contract, ruleTPArrange, section, sc.l)...)
+	}
 	return append(out, sc.inputRefFindings(v.Inputs, 0, -1, i, section)...)
 }
 
