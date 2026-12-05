@@ -135,12 +135,18 @@ func layerOf(p methodcheck.Project, component string) (string, bool) {
 	if err != nil || !ok {
 		return "", false
 	}
+	c, found := findComponent(sys, component)
+	return c.Kind, found
+}
+
+// findComponent resolves a name, id or contract key to a component of the System.
+func findComponent(sys methodcheck.System, component string) (methodcheck.Component, bool) {
 	want := scenario.Normalize(component)
 	for _, c := range sys.Components {
 		if scenario.Normalize(c.ID) == want || scenario.Normalize(c.Name) == want ||
 			(c.ContractKey != "" && scenario.Normalize(c.ContractKey) == want) {
-			return c.Kind, true
+			return c, true
 		}
 	}
-	return "", false
+	return methodcheck.Component{}, false
 }

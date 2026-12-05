@@ -1,0 +1,106 @@
+{
+  "id": "browser-surface",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "Browser Surface",
+  "slots": {
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {"id": "web-app", "name": "WebApp", "kind": "client", "layer": "client", "encapsulates": "ui", "atomicBusinessVerbs": [], "surface": "web"},
+          {"id": "web-api", "name": "WebApi", "kind": "client", "layer": "client", "encapsulates": "rest", "atomicBusinessVerbs": [], "surface": "rest"},
+          {"id": "mcp-server", "name": "McpServer", "kind": "client", "layer": "client", "encapsulates": "mcp tools", "atomicBusinessVerbs": [], "surface": "mcpTools"},
+          {"id": "audit-api", "name": "AuditApi", "kind": "client", "layer": "client", "encapsulates": "audit rest", "atomicBusinessVerbs": [], "surface": "rest"},
+          {"id": "request-manager", "name": "RequestManager", "kind": "manager", "layer": "manager", "encapsulates": "request workflow", "atomicBusinessVerbs": ["request"]},
+          {"id": "audit-manager", "name": "AuditManager", "kind": "manager", "layer": "manager", "encapsulates": "audit workflow", "atomicBusinessVerbs": ["audit"]},
+          {"id": "policy-engine", "name": "PolicyEngine", "kind": "engine", "layer": "engine", "encapsulates": "policy", "atomicBusinessVerbs": ["decide"]}
+        ],
+        "relationships": [
+          {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "requests"},
+          {"from": "web-api", "to": "request-manager", "mode": "sync", "label": "requests"},
+          {"from": "mcp-server", "to": "request-manager", "mode": "sync", "label": "requests"},
+          {"from": "audit-api", "to": "audit-manager", "mode": "sync", "label": "audits"},
+          {"from": "request-manager", "to": "policy-engine", "mode": "sync", "label": "decides"}
+        ],
+        "dynamicViews": [
+          {"useCaseId": "request", "key": "request", "title": "Request", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "user", "to": "web-app", "mode": "sync", "label": "AddRequest | CancelRequest — performs one action", "alt": ""},
+              {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner)", "alt": ""},
+              {"from": "user", "to": "web-api", "mode": "sync", "label": "CreateRequest(owner) — over REST", "alt": ""},
+              {"from": "web-api", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner)", "alt": ""},
+              {"from": "mcp-server", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner)", "alt": ""}
+            ]}
+          ]}
+        ]
+      }
+    }
+  },
+  "serviceContracts": {
+    "webApp": {
+      "component": "webApp",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {
+        "name": "WebApp",
+        "layer": "Client",
+        "operations": [
+          {"name": "AddRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "CancelRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "webApi": {
+      "component": "webApi",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {
+        "name": "WebApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListRequests", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "mcpServer": {
+      "component": "mcpServer",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {
+        "name": "McpServer",
+        "layer": "Client",
+        "operations": [
+          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "auditApi": {
+      "component": "auditApi",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {
+        "name": "AuditApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "ListAudits", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "requestManager": {
+      "component": "requestManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "RequestManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    }
+  }
+}

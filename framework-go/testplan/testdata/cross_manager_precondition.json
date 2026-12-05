@@ -1,0 +1,109 @@
+{
+  "id": "cross-manager-precondition",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "Cross Manager Precondition",
+  "slots": {
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {"id": "web-app", "name": "WebApp", "kind": "client", "layer": "client", "encapsulates": "ui", "atomicBusinessVerbs": [], "surface": "web"},
+          {"id": "request-manager", "name": "RequestManager", "kind": "manager", "layer": "manager", "encapsulates": "request workflow", "atomicBusinessVerbs": ["request"]},
+          {"id": "approval-manager", "name": "ApprovalManager", "kind": "manager", "layer": "manager", "encapsulates": "approval workflow", "atomicBusinessVerbs": ["approve"]},
+          {"id": "report-manager", "name": "ReportManager", "kind": "manager", "layer": "manager", "encapsulates": "report workflow", "atomicBusinessVerbs": ["report"]},
+          {"id": "pricing-engine", "name": "PricingEngine", "kind": "engine", "layer": "engine", "encapsulates": "pricing rules", "atomicBusinessVerbs": ["price"]},
+          {"id": "request-access", "name": "RequestAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "request storage", "atomicBusinessVerbs": ["store"]},
+          {"id": "report-access", "name": "ReportAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "report storage", "atomicBusinessVerbs": ["store"]},
+          {"id": "request-store", "name": "RequestStore", "kind": "resource", "layer": "resource", "encapsulates": "request rows", "atomicBusinessVerbs": []},
+          {"id": "report-store", "name": "ReportStore", "kind": "resource", "layer": "resource", "encapsulates": "report rows", "atomicBusinessVerbs": []}
+        ],
+        "relationships": [
+          {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "requests"},
+          {"from": "request-manager", "to": "request-access", "mode": "sync", "label": "stores"},
+          {"from": "approval-manager", "to": "request-access", "mode": "sync", "label": "loads"},
+          {"from": "approval-manager", "to": "pricing-engine", "mode": "sync", "label": "prices"},
+          {"from": "request-access", "to": "request-store", "mode": "sync", "label": "persists"},
+          {"from": "report-manager", "to": "report-access", "mode": "sync", "label": "stores"},
+          {"from": "report-access", "to": "report-store", "mode": "sync", "label": "persists"}
+        ],
+        "dynamicViews": [
+          {"useCaseId": "approve", "key": "approve", "title": "Approve", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner) | PurgeRequest(owner)", "alt": ""},
+              {"from": "approval-manager", "to": "request-access", "mode": "sync", "label": "LoadRequest(id)", "alt": ""},
+              {"from": "request-access", "to": "request-store", "mode": "sync", "label": "reads the row", "alt": ""}
+            ]}
+          ]}
+        ]
+      }
+    }
+  },
+  "serviceContracts": {
+    "requestManager": {
+      "component": "requestManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "RequestManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "ListRequests", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "approvalManager": {
+      "component": "approvalManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "ApprovalManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "ApproveRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListApprovals", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "reportManager": {
+      "component": "reportManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "ReportManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "BuildReport", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "requestAccess": {
+      "component": "requestAccess",
+      "layer": "ResourceAccess",
+      "$defs": {},
+      "interface": {
+        "name": "RequestAccess",
+        "layer": "ResourceAccess",
+        "operations": [
+          {"name": "StoreRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "LoadRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "pricingEngine": {
+      "component": "pricingEngine",
+      "layer": "Engine",
+      "$defs": {},
+      "interface": {
+        "name": "PricingEngine",
+        "layer": "Engine",
+        "operations": [
+          {"name": "Price", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    }
+  }
+}
