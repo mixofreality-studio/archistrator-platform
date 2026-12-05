@@ -1,6 +1,7 @@
 package testplan
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -72,8 +73,8 @@ type ObserveReply struct {
 	Surface SurfaceKind
 }
 
-// Precondition (PRE): a step's parameter is a Def that some component of the system mints (so it is an
-// id), and no earlier step of the scenario mints it. The parameter's value is then the minted id; the
+// Precondition (PRE): a step's parameter is an id, an id-shaped Def (a string or integer, no enum:
+// isIDSchema) that some component of the system mints, and no earlier step of the scenario mints it. The parameter's value is then the minted id; the
 // engineer does not write it. Its mint options are MintOptions (the Surface ops that mint it); a
 // Precondition with none still stands, and PRE-E reports it. Recursive: each mint option's own
 // parameters can raise further Preconditions, located by Nested (nil for a step parameter).
@@ -188,6 +189,7 @@ type subject struct {
 	browser   bool
 	ids       map[Def]bool // every Def some component mints (systemMinted)
 	surface   []SurfaceOp
+	options   map[Def][]OpRef // mintOptions cache
 	in        scenario.Input
 	scenarios []scenario.Scenario
 }
@@ -206,7 +208,7 @@ func newSubject(p methodcheck.Project, contractKey string) (subject, error) {
 			s.kind, s.browser = c.Kind, isBrowserSurface(c)
 		}
 	}
-	s.ids, s.surface = systemMinted(p), Surface(p, contractKey)
+	s.ids, s.surface, s.options = systemMinted(p), Surface(p, contractKey), map[Def][]OpRef{}
 	in, err := methodcheck.ScenarioInput(p)
 	if err != nil {
 		return subject{}, fmt.Errorf("testplan: scenario input: %w", err)
@@ -290,7 +292,7 @@ func (s subject) stepPreconditions(sn scenario.Scenario, i int) ([]Precondition,
 	var out []Precondition
 	var cycles []ErrMintCycle
 	for _, prm := range op.Params {
-		d, isID := s.idParam(prm)
+		d, isID := s.idParam(s.contract, prm)
 		if !isID || s.mintedEarlier(sn.Stimuli[:i], d) {
 			continue
 		}
@@ -303,13 +305,28 @@ func (s subject) stepPreconditions(sn scenario.Scenario, i int) ([]Precondition,
 	return out, cycles
 }
 
-// idParam is the Def a parameter is (its schema is a $ref to it) when some component mints it.
-func (s subject) idParam(prm methodcheck.ContractParam) (Def, bool) {
+// idParam is the Def a parameter of contract sc is (its schema is a $ref to it) when that Def is an id:
+// some component mints it (systemMinted) and, in sc, it is an id-shaped scalar (isIDSchema).
+func (s subject) idParam(sc methodcheck.ServiceContract, prm methodcheck.ContractParam) (Def, bool) {
 	name, ok := methodcheck.SchemaRefTail(prm.Schema)
-	if !ok || !s.ids[Def(name)] {
+	if !ok || !s.ids[Def(name)] || !isIDSchema(sc.Defs[name]) {
 		return "", false
 	}
 	return Def(name), true
+}
+
+// isIDSchema is the one id-shape predicate: a Def whose own schema is a string or an integer with no
+// enum. The value of a Precondition's parameter is the minted id; an object (a value the engineer
+// authors) or an enum member (a choice, not a handle) is not one.
+func isIDSchema(schema json.RawMessage) bool {
+	var n struct {
+		Type any             `json:"type"`
+		Enum json.RawMessage `json:"enum"`
+	}
+	if json.Unmarshal(schema, &n) != nil || len(n.Enum) > 0 {
+		return false
+	}
+	return n.Type == "string" || n.Type == "integer"
 }
 
 // mintedEarlier: some earlier projected step mints d, so the step can take that step's result.
@@ -331,12 +348,17 @@ type mintWalk struct {
 // nested raises, for each mint option of stack's last Def (the setup that mints param, under parent),
 // a Precondition per id parameter of that option, located at the option, and recurses. A Def already
 // on the stack closes a cycle: it is recorded and not followed.
+//
+// The walk is not memoised per (Def, option): what a subtree yields depends on the Defs already on the
+// stack (where a cycle is cut), and every node it emits is its own hole (its locus chain differs), so
+// the output is the unfolded tree and a memo could not shrink it. The per-Def option lookup, the one
+// repeated scan, is cached (subject.options).
 func (w *mintWalk) nested(param string, parent *SetupRef, stack []Def) {
-	for _, via := range mintOptionsIn(w.s.p, w.s.surface, stack[len(stack)-1]) {
+	for _, via := range w.s.mintOptions(stack[len(stack)-1]) {
 		locus := &SetupRef{Scenario: w.at.Scenario, Param: param, Via: via, Parent: parent}
-		_, op, _ := declaredContractOp(w.s.p, via.Component, via.Op)
+		sc, op, _ := declaredContractOp(w.s.p, via.Component, via.Op)
 		for _, prm := range op.Params {
-			d, isID := w.s.idParam(prm)
+			d, isID := w.s.idParam(sc, prm)
 			if !isID {
 				continue
 			}
@@ -357,12 +379,21 @@ func MintOptions(p methodcheck.Project, contractKey string, d Def) []OpRef {
 	return mintOptionsIn(p, Surface(p, contractKey), d)
 }
 
+// mintOptions is MintOptions over the subject's Surface, cached per Def.
+func (s subject) mintOptions(d Def) []OpRef {
+	if o, ok := s.options[d]; ok {
+		return o
+	}
+	o := mintOptionsIn(s.p, s.surface, d)
+	s.options[d] = o
+	return o
+}
+
+// mintOptionsIn keeps the surface ops a contract declares and that mint d. A drawn, uncontracted op has
+// no declaring contract, so declaredContractOp already leaves it out.
 func mintOptionsIn(p methodcheck.Project, surface []SurfaceOp, d Def) []OpRef {
 	var out []OpRef
 	for _, so := range surface {
-		if !so.Declared {
-			continue
-		}
 		if sc, op, ok := declaredContractOp(p, so.Component, so.Op); ok && slices.Contains(mintedBy(sc, op), d) {
 			out = append(out, OpRef{Component: so.Component, Op: so.Op})
 		}
@@ -370,13 +401,16 @@ func mintOptionsIn(p methodcheck.Project, surface []SurfaceOp, d Def) []OpRef {
 	return out
 }
 
-// systemMinted is every Def some component's contract mints (an id of the system).
+// systemMinted is every Def some component's contract mints and declares id-shaped (isIDSchema): an id
+// of the system. Built as a set, so the map order of the contracts does not matter.
 func systemMinted(p methodcheck.Project) map[Def]bool {
 	out := map[Def]bool{}
 	for _, sc := range p.ServiceContracts {
 		for _, op := range sc.Interface.Operations {
 			for _, d := range mintedBy(sc, op) {
-				out[d] = true
+				if isIDSchema(sc.Defs[string(d)]) {
+					out[d] = true
+				}
 			}
 		}
 	}

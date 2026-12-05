@@ -127,10 +127,12 @@ func TestObligations_PreconditionNestedPerOption(t *testing.T) {
 	if got, want := MintOptions(p, "tagManager", "TagId"), []OpRef{{"tag-manager", "CreateTag"}, {"tag-manager", "CopyTag"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("MintOptions(TagId) = %v, want %v", got, want)
 	}
+	seen := map[string]int{}
 	for _, x := range only[Precondition](obligationsOf(t, p, "tagManager")) {
 		if x.Nested == nil {
 			continue
 		}
+		seen[x.Param]++
 		switch x.Param {
 		case "groupId":
 			if x.Nested.Via.Op != "CreateTag" {
@@ -141,6 +143,21 @@ func TestObligations_PreconditionNestedPerOption(t *testing.T) {
 				t.Fatalf("labelId is CopyTag's parameter, got via %v", x.Nested.Via)
 			}
 		}
+	}
+	if seen["groupId"] == 0 || seen["labelId"] == 0 {
+		t.Fatalf("want a nested groupId and a nested labelId Precondition, got %v", seen)
+	}
+}
+
+// Only an id is minted into a parameter. List is an object Def and Status an enum Def; both are minted
+// by a Writes op (RenameList, SetStatus), yet SaveList's list and status are values the engineer writes.
+func TestObligations_PreconditionNotOnValueDefs(t *testing.T) {
+	p := loadKit(t, "first_stimulus_minted.json")
+	if len(Mints(p, "listManager")["List"]) == 0 || len(Mints(p, "listManager")["Status"]) == 0 {
+		t.Fatal("kit: List and Status must be minted, or the case proves nothing")
+	}
+	if got := inScenario(only[Precondition](obligationsOf(t, p, "listManager")), "save-list-P1"); len(got) != 0 {
+		t.Fatalf("value Defs raised Preconditions: %+v", got)
 	}
 }
 

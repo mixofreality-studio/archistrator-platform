@@ -43,6 +43,22 @@
                 {"from": "b", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "save-list", "name": "Save a list",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Save the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
           }, "rejectionReason": ""}
         ]
       }
@@ -68,6 +84,11 @@
             {"activityNodeId": "b", "calls": [
               {"from": "owner", "to": "list-manager", "mode": "sync", "label": "RenameList(listId)", "alt": ""}
             ]}
+          ]},
+          {"useCaseId": "save-list", "key": "save-list", "title": "Save a list", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "SaveList(list, status)", "alt": ""}
+            ]}
           ]}
         ]
       }
@@ -80,6 +101,7 @@
       "$defs": {
         "OwnerId": {"type": "string"},
         "ListId": {"type": "string"},
+        "Status": {"type": "string", "enum": ["open", "closed"]},
         "List": {"type": "object", "properties": {"listId": {"$ref": "#/$defs/ListId"}, "title": {"type": "string"}}}
       },
       "interface": {
@@ -89,6 +111,8 @@
           {"name": "CreateOwner", "params": [{"name": "name", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/OwnerId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "CreateList", "params": [{"name": "ownerId", "schema": {"$ref": "#/$defs/OwnerId"}}, {"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/ListId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "RenameList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "SetStatus", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/Status"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "SaveList", "params": [{"name": "list", "schema": {"$ref": "#/$defs/List"}}, {"name": "status", "schema": {"$ref": "#/$defs/Status"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "GetList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
