@@ -718,14 +718,14 @@ func nonEmptyLiteral(raw json.RawMessage) bool {
 
 // paramDef is the $def a parameter's schema names, directly or as the items of an array; "" when none.
 func paramDef(schema json.RawMessage) string {
-	if tail, ok := schemaRefTail(schema); ok {
+	if tail, ok := SchemaRefTail(schema); ok {
 		return tail
 	}
 	var n schemaNode
 	if json.Unmarshal(schema, &n) != nil || n.Type != "array" {
 		return ""
 	}
-	tail, _ := schemaRefTail(n.Items)
+	tail, _ := SchemaRefTail(n.Items)
 	return tail
 }
 
@@ -780,7 +780,7 @@ func walkDefs(node json.RawMessage, defs map[string]json.RawMessage, into map[st
 	if len(node) == 0 {
 		return
 	}
-	if tail, ok := schemaRefTail(node); ok {
+	if tail, ok := SchemaRefTail(node); ok {
 		if into[tail] {
 			return
 		}

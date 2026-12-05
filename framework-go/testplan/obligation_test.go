@@ -1,0 +1,276 @@
+package testplan
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+)
+
+func obligationsOf(t *testing.T, p methodcheck.Project, contractKey string) []Obligation {
+	t.Helper()
+	obs, err := Obligations(p, contractKey)
+	if err != nil {
+		t.Fatalf("Obligations(%s): %v", contractKey, err)
+	}
+	return obs
+}
+
+// only keeps the obligations of one variant, in output order.
+func only[T Obligation](obs []Obligation) []T {
+	var out []T
+	for _, o := range obs {
+		if v, ok := o.(T); ok {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func TestObligations_ObserveEffectOnWritesNotEngine(t *testing.T) {
+	// A ResourceAccess is stateful: its Writes step is observed, its Reads steps are not.
+	ra := only[ObserveEffect](obligationsOf(t, loadKit(t, "ra_empty_list.json"), "todoListAccess"))
+	want := []ObserveEffect{{At: StepRef{Scenario: "add-todo-P1", Seq: 1}}}
+	if !reflect.DeepEqual(ra, want) {
+		t.Fatalf("RA ObserveEffect = %v, want %v", ra, want)
+	}
+	// A Manager's Writes step is observed too.
+	mgr := only[ObserveEffect](obligationsOf(t, loadKit(t, "ra_empty_list.json"), "listManager"))
+	if !reflect.DeepEqual(mgr, want) {
+		t.Fatalf("Manager ObserveEffect = %v, want %v", mgr, want)
+	}
+	// An Engine holds no state: its Writes op Evaluate owes no ObserveEffect.
+	eng := obligationsOf(t, loadKit(t, "engine_zero_refusal.json"), "policyEngine")
+	if got := only[ObserveEffect](eng); len(got) != 0 {
+		t.Fatalf("Engine ObserveEffect = %v, want none", got)
+	}
+	// A Client's obligation is ObserveReply, never ObserveEffect.
+	web := obligationsOf(t, loadKit(t, "browser_surface.json"), "webApp")
+	if got := only[ObserveEffect](web); len(got) != 0 {
+		t.Fatalf("Client ObserveEffect = %v, want none", got)
+	}
+}
+
+func TestObligations_ObserveReplyOnClientOnly(t *testing.T) {
+	p := loadKit(t, "browser_surface.json")
+	// The reply to the auditor (node n) is a LaterOutcome: it is not shown at the surface that asked.
+	asked := scenario.Reply{Node: "r", To: "user", Lane: "User", Immediate: false}
+	web := only[ObserveReply](obligationsOf(t, p, "webApp"))
+	want := []ObserveReply{
+		{At: StepRef{Scenario: "request-P1", Seq: 1}, Reply: asked, Surface: Browser},
+		{At: StepRef{Scenario: "request-P1", Seq: 2}, Reply: asked, Surface: Browser},
+	}
+	if !reflect.DeepEqual(web, want) {
+		t.Fatalf("webApp ObserveReply = %+v, want %+v", web, want)
+	}
+	rest := only[ObserveReply](obligationsOf(t, p, "webApi"))
+	want = []ObserveReply{{At: StepRef{Scenario: "request-P1", Seq: 1}, Reply: asked, Surface: Machine}}
+	if !reflect.DeepEqual(rest, want) {
+		t.Fatalf("webApi (REST) ObserveReply = %+v, want %+v", rest, want)
+	}
+	if got := only[ObserveReply](obligationsOf(t, p, "requestManager")); len(got) != 0 {
+		t.Fatalf("Manager projection ObserveReply = %v, want none", got)
+	}
+}
+
+func TestObligations_PreconditionOnUnmintedDef(t *testing.T) {
+	pre := only[Precondition](obligationsOf(t, loadKit(t, "first_stimulus_minted.json"), "listManager"))
+	want := Precondition{At: StepRef{Scenario: "rename-list-P1", Seq: 1}, Param: "listId", Def: "ListId"}
+	if first := inScenario(pre, "rename-list-P1"); len(first) == 0 || !reflect.DeepEqual(first[0], want) {
+		t.Fatalf("Precondition = %+v, want first %+v", pre, want)
+	}
+	// title is a plain string, not a Def: no Precondition names it.
+	for _, p := range pre {
+		if p.Param == "title" || p.Param == "name" {
+			t.Fatalf("a non-Def parameter raised %+v", p)
+		}
+	}
+	// create-and-rename: step 2 renames the list step 1 created, so only step 1's ownerId is owed.
+	got := inScenario(pre, "create-and-rename-P1")
+	want2 := []Precondition{{At: StepRef{Scenario: "create-and-rename-P1", Seq: 1}, Param: "ownerId", Def: "OwnerId"}}
+	if !reflect.DeepEqual(got, want2) {
+		t.Fatalf("create-and-rename Preconditions = %+v, want %+v", got, want2)
+	}
+}
+
+func inScenario(pre []Precondition, id string) []Precondition {
+	var out []Precondition
+	for _, p := range pre {
+		if p.At.Scenario == id {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func TestObligations_PreconditionNested(t *testing.T) {
+	pre := inScenario(only[Precondition](obligationsOf(t, loadKit(t, "first_stimulus_minted.json"), "listManager")), "rename-list-P1")
+	at := StepRef{Scenario: "rename-list-P1", Seq: 1}
+	want := []Precondition{
+		{At: at, Param: "listId", Def: "ListId"},
+		// CreateList, the mint of ListId, takes an OwnerId that CreateOwner mints.
+		{At: at, Nested: &SetupRef{Scenario: "rename-list-P1", Param: "listId"}, Param: "ownerId", Def: "OwnerId"},
+	}
+	if !reflect.DeepEqual(pre, want) {
+		t.Fatalf("Preconditions = %+v, want %+v", pre, want)
+	}
+}
+
+func TestObligations_CyclicMintTerminates(t *testing.T) {
+	p := loadKit(t, "mint_cycle.json")
+	pre := only[Precondition](obligationsOf(t, p, "tagManager"))
+	at := StepRef{Scenario: "apply-tag-P1", Seq: 1}
+	want := []Precondition{
+		{At: at, Param: "tagId", Def: "TagId"},
+		{At: at, Nested: &SetupRef{Scenario: "apply-tag-P1", Param: "tagId"}, Param: "groupId", Def: "GroupId"},
+	}
+	if !reflect.DeepEqual(pre, want) {
+		t.Fatalf("acyclic prefix = %+v, want %+v", pre, want)
+	}
+	// No Def repeats on one chain.
+	defAt := map[string]string{}
+	for _, x := range pre {
+		defAt[chainOf(x)] = x.Def
+	}
+	for _, x := range pre {
+		seen := map[string]bool{}
+		for chain := chainOf(x); chain != ""; chain = parentChain(chain) {
+			if seen[defAt[chain]] {
+				t.Fatalf("Def %s repeats on chain %s", defAt[chain], chainOf(x))
+			}
+			seen[defAt[chain]] = true
+		}
+	}
+	// The internal helper names the cycle; Task 5.2 (PRE-E) surfaces it.
+	_, err := preconditions(p, "tagManager")
+	var cyc ErrMintCycle
+	if !errors.As(err, &cyc) {
+		t.Fatalf("preconditions err = %v, want ErrMintCycle", err)
+	}
+	if wantDefs := []Def{"TagId", "GroupId", "TagId"}; !reflect.DeepEqual(cyc.Defs, wantDefs) {
+		t.Fatalf("cycle = %v, want %v", cyc.Defs, wantDefs)
+	}
+	// An acyclic chain has no error.
+	if _, err := preconditions(loadKit(t, "first_stimulus_minted.json"), "listManager"); err != nil {
+		t.Fatalf("acyclic chain err = %v", err)
+	}
+}
+
+// parentChain drops the last element of a chain.
+func parentChain(chain string) string {
+	i := strings.LastIndex(chain, "/")
+	if i < 0 {
+		return ""
+	}
+	return chain[:i]
+}
+
+// chainOf renders a Precondition's locus as param/param/… from the step down.
+func chainOf(x Precondition) string {
+	s := x.Param
+	for r := x.Nested; r != nil; r = r.Parent {
+		s = r.Param + "/" + s
+	}
+	return s
+}
+
+func TestObligations_RunAsAgent(t *testing.T) {
+	p := loadKit(t, "agent_actor.json")
+	got := only[RunAs](obligationsOf(t, p, "teamManager"))
+	want := []RunAs{{Actor: "lead", Agent: false}, {Actor: "team-agent", Agent: true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("RunAs = %+v, want %+v", got, want)
+	}
+	// A ResourceAccess reads no principal.
+	if got := only[RunAs](obligationsOf(t, p, "taskAccess")); len(got) != 0 {
+		t.Fatalf("RA RunAs = %+v, want none", got)
+	}
+}
+
+func TestObligations_KillPerStimulatedOp(t *testing.T) {
+	// RecallList is stimulated by three steps over three scenarios: one Kill.
+	got := only[Kill](obligationsOf(t, loadKit(t, "ra_empty_list.json"), "todoListAccess"))
+	want := []Kill{{Op: "RecallList"}, {Op: "RecordTodo"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Kill = %+v, want %+v", got, want)
+	}
+}
+
+func TestObligations_SeparatePairs(t *testing.T) {
+	p := loadKit(t, "engine_zero_refusal.json")
+	got := only[Separate](obligationsOf(t, p, "policyEngine"))
+	want := []Separate{{A: "request-access-P1", B: "request-access-P2", Decision: "d1", From: 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Separate = %+v, want %+v", got, want)
+	}
+	// An undecided decision separates too; scenarios of different use cases never pair.
+	ra := only[Separate](obligationsOf(t, loadKit(t, "ra_empty_list.json"), "todoListAccess"))
+	if want := []Separate{{A: "show-list-P1", B: "show-list-P2", Decision: "d1", From: 1}}; !reflect.DeepEqual(ra, want) {
+		t.Fatalf("RA Separate = %+v, want %+v", ra, want)
+	}
+	// A decision an actor takes (review-task d2, decidedBy lead) is the test's input, not the
+	// component's: its branches owe no separation.
+	if got := only[Separate](obligationsOf(t, loadKit(t, "agent_actor.json"), "teamManager")); len(got) != 0 {
+		t.Fatalf("actor-decided Separate = %+v, want none", got)
+	}
+}
+
+func TestObligations_Families(t *testing.T) {
+	cases := []struct {
+		o    Obligation
+		want Family
+	}{
+		{ObserveEffect{}, OBS}, {ObserveReply{}, OBS}, {Precondition{}, PRE},
+		{RunAs{}, RUNAS}, {Kill{}, DISC}, {Separate{}, DISC},
+	}
+	for _, c := range cases {
+		if got := c.o.Family(); got != c.want {
+			t.Fatalf("%T.Family() = %s, want %s", c.o, got, c.want)
+		}
+	}
+}
+
+func TestObligations_UnknownContract(t *testing.T) {
+	if _, err := Obligations(loadKit(t, "ra_empty_list.json"), "noSuchContract"); err == nil {
+		t.Fatal("an unknown contract must be an error")
+	}
+}
+
+// The full output is a pure function of the project: repeated derivations are identical.
+func TestObligations_Deterministic(t *testing.T) {
+	for _, kit := range []struct{ file, contract string }{
+		{"ra_empty_list.json", "todoListAccess"},
+		{"ra_empty_list.json", "listManager"},
+		{"browser_surface.json", "webApp"},
+		{"first_stimulus_minted.json", "listManager"},
+		{"agent_actor.json", "teamManager"},
+	} {
+		p := loadKit(t, kit.file)
+		first := obligationsOf(t, p, kit.contract)
+		if len(first) == 0 {
+			t.Fatalf("%s/%s: no obligations", kit.file, kit.contract)
+		}
+		for range 50 {
+			if got := obligationsOf(t, loadKit(t, kit.file), kit.contract); !reflect.DeepEqual(got, first) {
+				t.Fatalf("%s/%s: nondeterministic:\n%+v\n%+v", kit.file, kit.contract, got, first)
+			}
+		}
+	}
+}
+
+func TestObligations_FullOutputOrder(t *testing.T) {
+	got := obligationsOf(t, loadKit(t, "ra_empty_list.json"), "listManager")
+	want := []Obligation{
+		ObserveEffect{At: StepRef{Scenario: "add-todo-P1", Seq: 1}},
+		RunAs{Actor: "owner"},
+		Kill{Op: "AddTodo"},
+		Kill{Op: "ShowList"},
+		Separate{A: "show-list-P1", B: "show-list-P2", Decision: "d1", From: 1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Obligations = %+v, want %+v", got, want)
+	}
+}

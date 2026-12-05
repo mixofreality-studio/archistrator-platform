@@ -1,0 +1,69 @@
+{
+  "id": "mint-cycle",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "Mint Cycle",
+  "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {"useCase": {
+            "id": "apply-tag", "name": "Apply a tag",
+            "actors": [{"id": "editor", "role": "Editor"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Apply the tag", "roleName": "Editor", "linkedActorId": "editor"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""}
+        ]
+      }
+    },
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {"id": "tag-manager", "name": "TagManager", "kind": "manager", "layer": "manager", "encapsulates": "tag workflow", "atomicBusinessVerbs": ["tag"]}
+        ],
+        "relationships": [],
+        "dynamicViews": [
+          {"useCaseId": "apply-tag", "key": "apply-tag", "title": "Apply a tag", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "editor", "to": "tag-manager", "mode": "sync", "label": "ApplyTag(tagId)", "alt": ""}
+            ]}
+          ]}
+        ]
+      }
+    }
+  },
+  "serviceContracts": {
+    "tagManager": {
+      "component": "tagManager",
+      "layer": "Manager",
+      "$defs": {
+        "TagId": {"type": "string"},
+        "GroupId": {"type": "string"}
+      },
+      "interface": {
+        "name": "TagManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "CreateTag", "params": [{"name": "groupId", "schema": {"$ref": "#/$defs/GroupId"}}], "result": {"$ref": "#/$defs/TagId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "CreateGroup", "params": [{"name": "tagId", "schema": {"$ref": "#/$defs/TagId"}}], "result": {"$ref": "#/$defs/GroupId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ApplyTag", "params": [{"name": "tagId", "schema": {"$ref": "#/$defs/TagId"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    }
+  }
+}

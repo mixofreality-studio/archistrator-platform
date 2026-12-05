@@ -219,7 +219,7 @@ func laterOutcomes(v Scenario, ks clientSet) []LaterOutcome {
 	var out []LaterOutcome
 	for _, st := range v.Stimuli {
 		for _, rp := range st.Replies {
-			if ks.has(st.Input.To) && madeBy(st.Input, rp.To) {
+			if ks.has(st.Input.To) && st.Input.MadeBy(rp.To) {
 				continue
 			}
 			r := LaterOutcome{OutcomeNode: rp.Node, AfterStimulus: st.Node}
@@ -231,8 +231,8 @@ func laterOutcomes(v Scenario, ks clientSet) []LaterOutcome {
 	return out
 }
 
-// madeBy reports whether actor made the stimulus: its Actor, or one of its ViaActors.
-func madeBy(in InputEv, actor string) bool {
+// MadeBy reports whether actor made the stimulus: its Actor, or one of its ViaActors.
+func (in InputEv) MadeBy(actor string) bool {
 	key := Normalize(actor)
 	return Normalize(in.Actor) == key || slices.ContainsFunc(in.ViaActors, func(a string) bool { return Normalize(a) == key })
 }

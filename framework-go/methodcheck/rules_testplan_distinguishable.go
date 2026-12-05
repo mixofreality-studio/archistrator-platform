@@ -165,7 +165,7 @@ func zeroAdmitted(schema json.RawMessage, defs map[string]json.RawMessage, depth
 // openAdmitNode follows the $ref chain and decodes the node.
 func openAdmitNode(schema json.RawMessage, defs map[string]json.RawMessage) (admitNode, bool) {
 	for range 8 {
-		tail, isRef := schemaRefTail(schema)
+		tail, isRef := SchemaRefTail(schema)
 		if !isRef {
 			break
 		}

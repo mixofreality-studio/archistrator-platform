@@ -1,0 +1,89 @@
+{
+  "id": "engine-zero-refusal",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "Engine Zero Refusal",
+  "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {"useCase": {
+            "id": "request-access", "name": "Request access",
+            "actors": [{"id": "member", "role": "Member"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Ask for access", "roleName": "Member", "linkedActorId": "member"},
+                {"id": "d1", "kind": "decision", "label": "Permitted?", "roleName": "policy-engine", "linkedActorId": null, "decidedBy": "policy-engine"},
+                {"id": "granted", "kind": "sendSignal", "label": "Access granted", "roleName": "Member", "linkedActorId": "member"},
+                {"id": "refused", "kind": "sendSignal", "label": "Access refused", "roleName": "Member", "linkedActorId": "member"},
+                {"id": "m", "kind": "merge", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "d1", "kind": "controlFlow", "guard": ""},
+                {"from": "d1", "to": "granted", "kind": "guardedFlow", "guard": "[permitted]"},
+                {"from": "d1", "to": "refused", "kind": "guardedFlow", "guard": "[refused]"},
+                {"from": "granted", "to": "m", "kind": "controlFlow", "guard": ""},
+                {"from": "refused", "to": "m", "kind": "controlFlow", "guard": ""},
+                {"from": "m", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""}
+        ]
+      }
+    },
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {"id": "access-manager", "name": "AccessManager", "kind": "manager", "layer": "manager", "encapsulates": "access workflow", "atomicBusinessVerbs": ["request"]},
+          {"id": "policy-engine", "name": "PolicyEngine", "kind": "engine", "layer": "engine", "encapsulates": "access policy", "atomicBusinessVerbs": ["evaluate"]}
+        ],
+        "relationships": [
+          {"from": "access-manager", "to": "policy-engine", "mode": "sync", "label": "evaluates"}
+        ],
+        "dynamicViews": [
+          {"useCaseId": "request-access", "key": "request-access", "title": "Request access", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "member", "to": "access-manager", "mode": "sync", "label": "RequestAccess(resource)", "alt": ""},
+              {"from": "access-manager", "to": "policy-engine", "mode": "sync", "label": "Evaluate(resource)", "alt": ""}
+            ]}
+          ]}
+        ]
+      }
+    }
+  },
+  "serviceContracts": {
+    "accessManager": {
+      "component": "accessManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "AccessManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "RequestAccess", "params": [{"name": "resource", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"granted": {"type": "boolean"}}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "policyEngine": {
+      "component": "policyEngine",
+      "layer": "Engine",
+      "$defs": {},
+      "interface": {
+        "name": "PolicyEngine",
+        "layer": "Engine",
+        "operations": [
+          {"name": "Evaluate", "params": [{"name": "resource", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"permitted": {"type": "boolean"}}}, "error": false, "readOnly": false, "blocking": false}
+        ]
+      }
+    }
+  }
+}

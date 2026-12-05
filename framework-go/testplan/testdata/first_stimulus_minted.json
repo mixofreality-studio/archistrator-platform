@@ -5,6 +5,48 @@
   "owner": "owner@x",
   "name": "First Stimulus Minted",
   "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {"useCase": {
+            "id": "rename-list", "name": "Rename a list",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Rename the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "create-and-rename", "name": "Create then rename a list",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Create the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "b", "kind": "action", "label": "Rename it", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "b", "kind": "controlFlow", "guard": ""},
+                {"from": "b", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""}
+        ]
+      }
+    },
     "5": {
       "status": 2,
       "kind": 5,
@@ -13,7 +55,21 @@
           {"id": "list-manager", "name": "ListManager", "kind": "manager", "layer": "manager", "encapsulates": "list workflow", "atomicBusinessVerbs": ["create"]}
         ],
         "relationships": [],
-        "dynamicViews": []
+        "dynamicViews": [
+          {"useCaseId": "rename-list", "key": "rename-list", "title": "Rename a list", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "RenameList(listId)", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "create-and-rename", "key": "create-and-rename", "title": "Create then rename a list", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "CreateList(ownerId, title)", "alt": ""}
+            ]},
+            {"activityNodeId": "b", "calls": [
+              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "RenameList(listId)", "alt": ""}
+            ]}
+          ]}
+        ]
       }
     }
   },
@@ -22,6 +78,7 @@
       "component": "listManager",
       "layer": "Manager",
       "$defs": {
+        "OwnerId": {"type": "string"},
         "ListId": {"type": "string"},
         "List": {"type": "object", "properties": {"listId": {"$ref": "#/$defs/ListId"}, "title": {"type": "string"}}}
       },
@@ -29,7 +86,8 @@
         "name": "ListManager",
         "layer": "Manager",
         "operations": [
-          {"name": "CreateList", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/ListId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "CreateOwner", "params": [{"name": "name", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/OwnerId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "CreateList", "params": [{"name": "ownerId", "schema": {"$ref": "#/$defs/OwnerId"}}, {"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/ListId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "RenameList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "GetList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false}
         ]

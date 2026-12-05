@@ -1,0 +1,116 @@
+{
+  "id": "agent-actor",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "Agent Actor",
+  "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {"useCase": {
+            "id": "assign-task", "name": "Assign a task",
+            "actors": [{"id": "team-agent", "role": "Team assistant", "kind": "agent"}, {"id": "lead", "role": "Team lead"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Propose an assignment", "roleName": "Team assistant", "linkedActorId": "team-agent"},
+                {"id": "b", "kind": "action", "label": "Review the tasks", "roleName": "Team lead", "linkedActorId": "lead"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "b", "kind": "controlFlow", "guard": ""},
+                {"from": "b", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "review-task", "name": "Review a task",
+            "actors": [{"id": "lead", "role": "Team lead"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Open the tasks", "roleName": "Team lead", "linkedActorId": "lead"},
+                {"id": "d2", "kind": "decision", "label": "Accept?", "roleName": "Team lead", "linkedActorId": null, "decidedBy": "lead"},
+                {"id": "ok", "kind": "sendSignal", "label": "Accepted", "roleName": "Team lead", "linkedActorId": "lead"},
+                {"id": "no", "kind": "sendSignal", "label": "Sent back", "roleName": "Team lead", "linkedActorId": "lead"},
+                {"id": "m", "kind": "merge", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "d2", "kind": "controlFlow", "guard": ""},
+                {"from": "d2", "to": "ok", "kind": "guardedFlow", "guard": "[accept]"},
+                {"from": "d2", "to": "no", "kind": "guardedFlow", "guard": "[reject]"},
+                {"from": "ok", "to": "m", "kind": "controlFlow", "guard": ""},
+                {"from": "no", "to": "m", "kind": "controlFlow", "guard": ""},
+                {"from": "m", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""}
+        ]
+      }
+    },
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {"id": "team-manager", "name": "TeamManager", "kind": "manager", "layer": "manager", "encapsulates": "team workflow", "atomicBusinessVerbs": ["assign"]},
+          {"id": "task-access", "name": "TaskAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "task storage", "atomicBusinessVerbs": ["store"]}
+        ],
+        "relationships": [
+          {"from": "team-manager", "to": "task-access", "mode": "sync", "label": "stores"}
+        ],
+        "dynamicViews": [
+          {"useCaseId": "assign-task", "key": "assign-task", "title": "Assign a task", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "team-agent", "to": "team-manager", "mode": "sync", "label": "AssignTask(title)", "alt": ""},
+              {"from": "team-manager", "to": "task-access", "mode": "sync", "label": "StoreTask(title)", "alt": ""}
+            ]},
+            {"activityNodeId": "b", "calls": [
+              {"from": "lead", "to": "team-manager", "mode": "sync", "label": "ListTasks()", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "review-task", "key": "review-task", "title": "Review a task", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "lead", "to": "team-manager", "mode": "sync", "label": "ListTasks()", "alt": ""}
+            ]}
+          ]}
+        ]
+      }
+    }
+  },
+  "serviceContracts": {
+    "teamManager": {
+      "component": "teamManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "TeamManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "AssignTask", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListTasks", "params": [], "result": {"type": "array", "items": {"type": "string"}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "taskAccess": {
+      "component": "taskAccess",
+      "layer": "ResourceAccess",
+      "$defs": {},
+      "interface": {
+        "name": "TaskAccess",
+        "layer": "ResourceAccess",
+        "operations": [
+          {"name": "StoreTask", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    }
+  }
+}

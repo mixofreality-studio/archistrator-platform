@@ -57,15 +57,15 @@ func newTPEnv(p Project) tpEnv {
 	if in, err := ScenarioInput(p); err == nil {
 		env.actors = in.Actors
 	}
-	env.agents = agentActors(p)
+	env.agents = AgentActors(p)
 	if sys, ok, err := p.System(); err == nil && ok {
 		env.sys, env.sysOK = sys, true
 	}
 	return env
 }
 
-// agentActors is the set of actor ids the core use cases classify as agents (isAgentActor).
-func agentActors(p Project) map[string]bool {
+// AgentActors is the set of actor ids the core use cases classify as agents (isAgentActor).
+func AgentActors(p Project) map[string]bool {
 	agents := map[string]bool{}
 	cu, ok, err := p.coreUseCases()
 	if err != nil || !ok {
@@ -408,7 +408,7 @@ type schemaNode struct {
 // shape cannot be determined.
 func openSchemaNode(node json.RawMessage, defs map[string]json.RawMessage) (schemaNode, bool) {
 	for range 8 {
-		tail, isRef := schemaRefTail(node)
+		tail, isRef := SchemaRefTail(node)
 		if !isRef {
 			break
 		}
@@ -422,7 +422,7 @@ func openSchemaNode(node json.RawMessage, defs map[string]json.RawMessage) (sche
 	if len(node) == 0 || json.Unmarshal(node, &n) != nil {
 		return schemaNode{}, false
 	}
-	if _, isRef := schemaRefTail(node); isRef {
+	if _, isRef := SchemaRefTail(node); isRef {
 		return schemaNode{}, false
 	}
 	if len(n.OneOf)+len(n.AnyOf)+len(n.AllOf) > 0 {

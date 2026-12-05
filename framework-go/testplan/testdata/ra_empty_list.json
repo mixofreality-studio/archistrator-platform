@@ -1,0 +1,116 @@
+{
+  "id": "ra-empty-list",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "RA Empty List",
+  "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {"useCase": {
+            "id": "add-todo", "name": "Add a todo",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Add a todo", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "show-list", "name": "Show the list",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Open the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "d1", "kind": "decision", "label": "Any items?", "roleName": "list-manager", "linkedActorId": null, "decidedBy": ""},
+                {"id": "empty", "kind": "sendSignal", "label": "Nothing to do", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "items", "kind": "sendSignal", "label": "The items", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "m", "kind": "merge", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "d1", "kind": "controlFlow", "guard": ""},
+                {"from": "d1", "to": "empty", "kind": "guardedFlow", "guard": "[empty]"},
+                {"from": "d1", "to": "items", "kind": "guardedFlow", "guard": "[has items]"},
+                {"from": "empty", "to": "m", "kind": "controlFlow", "guard": ""},
+                {"from": "items", "to": "m", "kind": "controlFlow", "guard": ""},
+                {"from": "m", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""}
+        ]
+      }
+    },
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {"id": "list-manager", "name": "ListManager", "kind": "manager", "layer": "manager", "encapsulates": "list workflow", "atomicBusinessVerbs": ["add"]},
+          {"id": "todo-list-access", "name": "TodoListAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "todo storage", "atomicBusinessVerbs": ["record"]},
+          {"id": "todo-store", "name": "TodoStore", "kind": "resource", "layer": "resource", "encapsulates": "todo rows", "atomicBusinessVerbs": []}
+        ],
+        "relationships": [
+          {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "stores"},
+          {"from": "todo-list-access", "to": "todo-store", "mode": "sync", "label": "persists"}
+        ],
+        "dynamicViews": [
+          {"useCaseId": "add-todo", "key": "add-todo", "title": "Add a todo", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""},
+              {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecordTodo(title)", "alt": ""},
+              {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecallList()", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "show-list", "key": "show-list", "title": "Show the list", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "ShowList()", "alt": ""},
+              {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecallList()", "alt": ""}
+            ]}
+          ]}
+        ]
+      }
+    }
+  },
+  "serviceContracts": {
+    "listManager": {
+      "component": "listManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "ListManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "AddTodo", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ShowList", "params": [], "result": {"type": "object", "properties": {"active": {"type": "integer"}, "total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "todoListAccess": {
+      "component": "todoListAccess",
+      "layer": "ResourceAccess",
+      "$defs": {},
+      "interface": {
+        "name": "TodoListAccess",
+        "layer": "ResourceAccess",
+        "operations": [
+          {"name": "RecordTodo", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RecallList", "params": [], "result": {"type": "object", "properties": {"active": {"type": "integer"}, "total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    }
+  }
+}

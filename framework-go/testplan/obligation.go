@@ -1,0 +1,503 @@
+package testplan
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+)
+
+// Family is the rule family a finding belongs to. The plan families (∀) are OBS, PRE, RUNAS and DISC;
+// VALUE and STALE judge a fill; the design twins (∃) carry the -E suffix.
+type Family string
+
+const (
+	OBS    Family = "OBS"
+	PRE    Family = "PRE"
+	RUNAS  Family = "RUNAS"
+	DISC   Family = "DISC"
+	VALUE  Family = "VALUE"
+	STALE  Family = "STALE"
+	OBSE   Family = "OBS-E"
+	PREE   Family = "PRE-E"
+	RUNASE Family = "RUNAS-E"
+	DISCE  Family = "DISC-E"
+)
+
+// SurfaceKind is where an actor is shown a reply: a browser surface (web, mcpApp) shows it in its UI; a
+// machine client answers with its response.
+type SurfaceKind int
+
+const (
+	Browser SurfaceKind = iota + 1
+	Machine
+)
+
+// Obligation is one thing a component's plan must prove, derived from the projected scenarios and the
+// contracts alone. Every switch over it is exhaustive (gochecksumtype).
+//
+//sumtype:decl
+type Obligation interface {
+	obligation()
+	Family() Family
+}
+
+// StepRef names one projected step: its scenario and its projected seq.
+type StepRef struct {
+	Scenario string
+	Seq      int
+}
+
+// SetupRef is a nested mint's locus: the setup call that mints Param (for the step a Precondition is At,
+// or for the setup Parent names), in scenario Scenario.
+type SetupRef struct {
+	Scenario, Param string
+	Parent          *SetupRef
+}
+
+// ObserveEffect (OBS): a stimulus on a Writes operation of a stateful component (anything but an Engine)
+// is followed by a non-blocking Reads operation of the surface, whose answer the engineer states and which
+// must differ from its answer before the step (the generated differential).
+type ObserveEffect struct{ At StepRef }
+
+// ObserveReply (OBS): on a Client projection, an actor-originated stimulus whose Replies are non-empty.
+// What the actor is shown is asserted at the surface that asked.
+type ObserveReply struct {
+	At      StepRef
+	Reply   scenario.Reply
+	Surface SurfaceKind
+}
+
+// Precondition (PRE): a step's parameter is a Def that the component mints (Mints), and no earlier step of
+// the scenario mints it. The parameter's value is then the minted id; the engineer does not write it.
+// Recursive: the minting call's own parameters can raise further Preconditions, located by Nested (nil
+// for a step parameter).
+type Precondition struct {
+	At     StepRef
+	Nested *SetupRef
+	Param  string
+	Def    string
+}
+
+// RunAs (RUNAS): an originating actor of a projected stimulus on a component that authorizes its caller
+// needs a principal. Agent is true when the actor is an agent, which then needs a delegator.
+type RunAs struct {
+	Actor string
+	Agent bool
+}
+
+// Kill (DISC): every operation the plan stimulates is killed by some assertion in the plan.
+type Kill struct{ Op string }
+
+// Separate (DISC): two projected scenarios of one use case that a component-decided decision separates,
+// and whose projected op sequences are equal, assert differently at or after the separating step.
+type Separate struct {
+	A, B     string
+	Decision string
+	From     int // the separating step's seq
+}
+
+func (ObserveEffect) obligation() {}
+func (ObserveReply) obligation()  {}
+func (Precondition) obligation()  {}
+func (RunAs) obligation()         {}
+func (Kill) obligation()          {}
+func (Separate) obligation()      {}
+
+func (ObserveEffect) Family() Family { return OBS }
+func (ObserveReply) Family() Family  { return OBS }
+func (Precondition) Family() Family  { return PRE }
+func (RunAs) Family() Family         { return RUNAS }
+func (Kill) Family() Family          { return DISC }
+func (Separate) Family() Family      { return DISC }
+
+// ErrMintCycle is a mint chain that returns to a Def already being minted: minting Defs[0] needs
+// Defs[1], …, which needs Defs[0] again (the last element closes the cycle).
+type ErrMintCycle struct{ Defs []Def }
+
+func (e ErrMintCycle) Error() string {
+	names := make([]string, 0, len(e.Defs))
+	for _, d := range e.Defs {
+		names = append(names, string(d))
+	}
+	return "testplan: cyclic mint chain " + strings.Join(names, " → ")
+}
+
+// Obligations is everything the plan of contract contractKey must prove, derived from its projected
+// scenarios (scenario.DeriveReport, ForComponentAs) and the contracts. The order is fixed: per scenario
+// (id order) and step (seq order) its ObserveEffect, ObserveReplies and Preconditions; then RunAs by
+// actor; then Kill by op; then Separate by pair. A cyclic mint chain contributes its acyclic prefix and
+// no error (PRE-E reports the cycle). The error is an unknown contract or an underivable project.
+func Obligations(p methodcheck.Project, contractKey string) ([]Obligation, error) {
+	s, err := newSubject(p, contractKey)
+	if err != nil {
+		return nil, err
+	}
+	var out []Obligation
+	for _, sn := range s.scenarios {
+		for i := range sn.Stimuli {
+			out = append(out, s.stepObligations(sn, i)...)
+		}
+	}
+	for _, r := range s.runAs() {
+		out = append(out, r)
+	}
+	for _, k := range s.kills() {
+		out = append(out, k)
+	}
+	for _, sp := range s.separates() {
+		out = append(out, sp)
+	}
+	return out, nil
+}
+
+// preconditions is every Precondition of the plan, in Obligations order, and the first cyclic mint chain
+// met while deriving them (an ErrMintCycle), or nil.
+func preconditions(p methodcheck.Project, contractKey string) ([]Precondition, error) {
+	s, err := newSubject(p, contractKey)
+	if err != nil {
+		return nil, err
+	}
+	var out []Precondition
+	var cycles []ErrMintCycle
+	for _, sn := range s.scenarios {
+		for i := range sn.Stimuli {
+			pre, cyc := s.stepPreconditions(sn, i)
+			out = append(out, pre...)
+			cycles = append(cycles, cyc...)
+		}
+	}
+	if len(cycles) > 0 {
+		return out, cycles[0]
+	}
+	return out, nil
+}
+
+// subject is a contract under derivation: its component, the component's layer and surface, what it
+// mints, and its projected scenarios.
+type subject struct {
+	p         methodcheck.Project
+	contract  methodcheck.ServiceContract
+	component string // the component the contract answers for (its `component`, else its key)
+	kind      string // the System component's kind, else the contract's layer
+	browser   bool
+	mints     map[Def][]OpRef
+	in        scenario.Input
+	scenarios []scenario.Scenario
+}
+
+func newSubject(p methodcheck.Project, contractKey string) (subject, error) {
+	sc, ok := p.ServiceContracts[contractKey]
+	if !ok {
+		return subject{}, fmt.Errorf("testplan: no service contract %q", contractKey)
+	}
+	s := subject{p: p, contract: sc, component: sc.Component, kind: sc.Layer}
+	if s.component == "" {
+		s.component = contractKey
+	}
+	if sys, committed, err := p.System(); err == nil && committed {
+		if c, found := findComponent(sys, s.component); found {
+			s.kind, s.browser = c.Kind, isBrowserSurface(c)
+		}
+	}
+	s.mints = Mints(p, s.component)
+	in, err := methodcheck.ScenarioInput(p)
+	if err != nil {
+		return subject{}, fmt.Errorf("testplan: scenario input: %w", err)
+	}
+	r, err := scenario.DeriveReport(in)
+	if err != nil {
+		return subject{}, fmt.Errorf("testplan: derive scenarios: %w", err)
+	}
+	s.in = in
+	s.scenarios = scenario.ForComponentAs(r.Scenarios, contractKey, s.isKind("client"))
+	return s, nil
+}
+
+func (s subject) isKind(kind string) bool { return strings.EqualFold(s.kind, kind) }
+
+// stepObligations is step i's ObserveEffect, its ObserveReplies and its Preconditions (acyclic prefix).
+func (s subject) stepObligations(sn scenario.Scenario, i int) []Obligation {
+	st := sn.Stimuli[i]
+	at := StepRef{Scenario: sn.ID, Seq: st.Seq}
+	var out []Obligation
+	if s.observesEffect(st) {
+		out = append(out, ObserveEffect{At: at})
+	}
+	for _, r := range s.observedReplies(st) {
+		out = append(out, ObserveReply{At: at, Reply: r, Surface: s.surfaceKind()})
+	}
+	pre, _ := s.stepPreconditions(sn, i)
+	for _, x := range pre {
+		out = append(out, x)
+	}
+	return out
+}
+
+// observesEffect: a resolved Writes stimulus of a stateful component. A Client's obligation is
+// ObserveReply instead, and an Engine holds no state.
+func (s subject) observesEffect(st scenario.Stimulus) bool {
+	if st.Input.Op == "" || s.isKind("engine") || s.isKind("client") {
+		return false
+	}
+	a, _ := AccessOf(s.p, s.component, st.Input.Op)
+	switch a.(type) {
+	case Writes:
+		return true
+	case Reads:
+	}
+	return false
+}
+
+// observedReplies is, on a Client projection, the replies of an actor-originated stimulus that are
+// addressed to an actor who made it. A reply to anyone else is not shown at the surface that asked
+// (scenario.LaterOutcome); no Client projection asserts it.
+func (s subject) observedReplies(st scenario.Stimulus) []scenario.Reply {
+	if !s.isKind("client") || st.Input.Kind == "call" {
+		return nil
+	}
+	var out []scenario.Reply
+	for _, r := range st.Replies {
+		if st.Input.MadeBy(r.To) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (s subject) surfaceKind() SurfaceKind {
+	if s.browser {
+		return Browser
+	}
+	return Machine
+}
+
+// stepPreconditions is the Preconditions step i of sn raises, each followed depth-first by those its
+// mint raises, and the cycles cut short on the way.
+func (s subject) stepPreconditions(sn scenario.Scenario, i int) ([]Precondition, []ErrMintCycle) {
+	st := sn.Stimuli[i]
+	op, ok := contractOp(s.contract, st.Input.Op)
+	if !ok {
+		return nil, nil
+	}
+	at := StepRef{Scenario: sn.ID, Seq: st.Seq}
+	var out []Precondition
+	var cycles []ErrMintCycle
+	for _, prm := range op.Params {
+		d, minted := s.mintedParam(prm)
+		if !minted || s.mintedEarlier(sn.Stimuli[:i], d) {
+			continue
+		}
+		out = append(out, Precondition{At: at, Param: prm.Name, Def: string(d)})
+		w := mintWalk{s: s, at: at}
+		w.nested(&SetupRef{Scenario: sn.ID, Param: prm.Name}, []Def{d})
+		out = append(out, w.out...)
+		cycles = append(cycles, w.cycles...)
+	}
+	return out, cycles
+}
+
+// mintedParam is the Def a parameter is (its schema is a $ref to it) when the component mints it.
+func (s subject) mintedParam(prm methodcheck.ContractParam) (Def, bool) {
+	name, ok := methodcheck.SchemaRefTail(prm.Schema)
+	if !ok || len(s.mints[Def(name)]) == 0 {
+		return "", false
+	}
+	return Def(name), true
+}
+
+// mintedEarlier: some earlier projected step mints d, so the step can take that step's result.
+func (s subject) mintedEarlier(earlier []scenario.Stimulus, d Def) bool {
+	return slices.ContainsFunc(earlier, func(st scenario.Stimulus) bool {
+		return slices.ContainsFunc(s.mints[d], func(o OpRef) bool { return o.Op == st.Input.Op })
+	})
+}
+
+// mintWalk raises the nested Preconditions of one step parameter's mint.
+type mintWalk struct {
+	s      subject
+	at     StepRef
+	out    []Precondition
+	cycles []ErrMintCycle
+}
+
+// nested raises a Precondition for each minted parameter of the calls that mint stack's last Def (every
+// minter's, without repeats, in minter then parameter order), located at locus, and recurses. A Def
+// already on the stack closes a cycle: it is recorded and not followed.
+func (w *mintWalk) nested(locus *SetupRef, stack []Def) {
+	for _, prm := range w.s.minterParams(stack[len(stack)-1]) {
+		d, minted := w.s.mintedParam(prm)
+		if !minted {
+			continue
+		}
+		if i := slices.Index(stack, d); i >= 0 {
+			w.cycles = append(w.cycles, ErrMintCycle{Defs: append(slices.Clone(stack[i:]), d)})
+			continue
+		}
+		w.out = append(w.out, Precondition{At: w.at, Nested: locus, Param: prm.Name, Def: string(d)})
+		w.nested(&SetupRef{Scenario: locus.Scenario, Param: prm.Name, Parent: locus}, append(slices.Clone(stack), d))
+	}
+}
+
+// minterParams is the parameters of every operation that mints d, without repeats by name.
+func (s subject) minterParams(d Def) []methodcheck.ContractParam {
+	var out []methodcheck.ContractParam
+	for _, m := range s.mints[d] {
+		op, ok := declaredOp(s.p, m.Component, m.Op)
+		if !ok {
+			continue
+		}
+		for _, prm := range op.Params {
+			if !slices.ContainsFunc(out, func(x methodcheck.ContractParam) bool { return x.Name == prm.Name }) {
+				out = append(out, prm)
+			}
+		}
+	}
+	return out
+}
+
+// contractOp is the operation named op in the contract.
+func contractOp(sc methodcheck.ServiceContract, op string) (methodcheck.ContractOperation, bool) {
+	for _, o := range sc.Interface.Operations {
+		if o.Name == op {
+			return o, true
+		}
+	}
+	return methodcheck.ContractOperation{}, false
+}
+
+// runAs is one RunAs per actor originating a projected stimulus (its Actor or ViaActors), by actor, when
+// the component authorizes its caller.
+func (s subject) runAs() []RunAs {
+	if !authorizes(s.kind) {
+		return nil
+	}
+	actors := s.originatingActors()
+	agents := methodcheck.AgentActors(s.p)
+	out := make([]RunAs, 0, len(actors))
+	for _, a := range actors {
+		out = append(out, RunAs{Actor: a, Agent: agents[a]})
+	}
+	return out
+}
+
+// originatingActors is the use-case actors behind the projected stimuli (Actor and ViaActors), sorted.
+func (s subject) originatingActors() []string {
+	var actors []string
+	for _, sn := range s.scenarios {
+		for _, st := range sn.Stimuli {
+			actors = append(append(actors, st.Input.Actor), st.Input.ViaActors...)
+		}
+	}
+	actors = slices.DeleteFunc(actors, func(a string) bool { return !s.in.Actors[a] })
+	slices.Sort(actors)
+	return slices.Compact(actors)
+}
+
+// kills is one Kill per distinct resolved operation the plan stimulates, by op name.
+func (s subject) kills() []Kill {
+	var ops []string
+	for _, sn := range s.scenarios {
+		for _, st := range sn.Stimuli {
+			if st.Input.Op != "" && !slices.Contains(ops, st.Input.Op) {
+				ops = append(ops, st.Input.Op)
+			}
+		}
+	}
+	slices.Sort(ops)
+	out := make([]Kill, 0, len(ops))
+	for _, op := range ops {
+		out = append(out, Kill{Op: op})
+	}
+	return out
+}
+
+// separates is every Separate pair, in scenario id order: two projected scenarios of one use case with
+// equal projected op sequences whose paths agree up to a decision (or switch) that a component decides
+// or nobody is recorded as deciding, and then part.
+func (s subject) separates() []Separate {
+	var out []Separate
+	for i, a := range s.scenarios {
+		for _, b := range s.scenarios[i+1:] {
+			if a.UseCase != b.UseCase || !slices.Equal(opSequence(a), opSequence(b)) {
+				continue
+			}
+			if d, k, ok := s.separatingDecision(a, b); ok {
+				out = append(out, Separate{A: a.ID, B: b.ID, Decision: d, From: fromSeq(a, k)})
+			}
+		}
+	}
+	return out
+}
+
+// separatingDecision is the last node a's and b's paths share before they part, and its path index,
+// when it is a decision or switch no actor decides.
+func (s subject) separatingDecision(a, b scenario.Scenario) (string, int, bool) {
+	k := commonPrefix(a.Path, b.Path)
+	if k == 0 || k == len(a.Path) || k == len(b.Path) {
+		return "", 0, false
+	}
+	n, ok := s.node(a.UseCase, a.Path[k-1])
+	if !ok || !s.componentDecided(n) {
+		return "", 0, false
+	}
+	return n.ID, k - 1, true
+}
+
+// componentDecided: a decision or switch that a component decides, or nobody is recorded as deciding.
+func (s subject) componentDecided(n scenario.Node) bool {
+	return (n.Kind == "decision" || n.Kind == "switch") && !s.in.Actors[n.DecidedBy]
+}
+
+// commonPrefix is the length of the longest common prefix of a and b.
+func commonPrefix(a, b []string) int {
+	k := 0
+	for k < len(a) && k < len(b) && a[k] == b[k] {
+		k++
+	}
+	return k
+}
+
+// node is the activity node id of use case uc.
+func (s subject) node(uc, id string) (scenario.Node, bool) {
+	for _, d := range s.in.Diagrams {
+		if d.UseCaseID != uc {
+			continue
+		}
+		for _, n := range d.Nodes {
+			if n.ID == id {
+				return n, true
+			}
+		}
+	}
+	return scenario.Node{}, false
+}
+
+// fromSeq is the seq of the last projected step at or before path index k (the step whose answer the
+// decision read), or of the first step after it when there is none.
+func fromSeq(sn scenario.Scenario, k int) int {
+	pos, from := 0, 0
+	for _, st := range sn.Stimuli {
+		for pos < len(sn.Path) && sn.Path[pos] != st.Node {
+			pos++
+		}
+		if pos > k {
+			if from == 0 {
+				return st.Seq
+			}
+			return from
+		}
+		from = st.Seq
+	}
+	return from
+}
+
+func opSequence(sn scenario.Scenario) []string {
+	out := make([]string, 0, len(sn.Stimuli))
+	for _, st := range sn.Stimuli {
+		out = append(out, st.Input.Op)
+	}
+	return out
+}

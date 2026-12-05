@@ -961,7 +961,7 @@ func argFindings(inputs []TestArg, op ContractOperation, contract ServiceContrac
 // schemaRef must resolve to the SAME $defs entry as the param schema (or the param
 // must be a named type at all); an empty schemaRef falls back to a value-kind check.
 func argTypeFinding(in TestArg, p ContractParam, contract ServiceContract, op ContractOperation, rule RuleID, section string, l *Location) *Finding {
-	paramRef, paramHasRef := schemaRefTail(p.Schema)
+	paramRef, paramHasRef := SchemaRefTail(p.Schema)
 	if in.SchemaRef != "" {
 		argRef := refTail(in.SchemaRef)
 		switch {
@@ -1068,9 +1068,9 @@ func refTail(ref string) string {
 	return ref
 }
 
-// schemaRefTail returns the $def name a schema node references via "$ref", and whether
+// SchemaRefTail returns the $def name a schema node references via "$ref", and whether
 // the node is a $ref at all.
-func schemaRefTail(schema json.RawMessage) (string, bool) {
+func SchemaRefTail(schema json.RawMessage) (string, bool) {
 	if len(schema) == 0 {
 		return "", false
 	}
@@ -1101,7 +1101,7 @@ func schemaKind(schema json.RawMessage, defs map[string]json.RawMessage) kindCla
 	if len(schema) == 0 {
 		return kindClassUnknown
 	}
-	if tail, ok := schemaRefTail(schema); ok {
+	if tail, ok := SchemaRefTail(schema); ok {
 		def, defOK := defs[tail]
 		if !defOK {
 			return kindClassUnknown
@@ -1277,7 +1277,7 @@ const webActionParam = "action"
 func refParams(op ContractOperation, def string) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range op.Params {
-		if tail, ok := schemaRefTail(p.Schema); ok && tail == def {
+		if tail, ok := SchemaRefTail(p.Schema); ok && tail == def {
 			out[p.Name] = true
 		}
 	}
@@ -1286,7 +1286,7 @@ func refParams(op ContractOperation, def string) map[string]bool {
 
 // observesUI reports whether the step asserts a UIObservation result.
 func observesUI(op ContractOperation, e Expect) bool {
-	tail, ok := schemaRefTail(op.Result)
+	tail, ok := SchemaRefTail(op.Result)
 	return ok && tail == "UIObservation" && resultText(e) != ""
 }
 

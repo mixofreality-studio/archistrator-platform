@@ -5,6 +5,34 @@
   "owner": "owner@x",
   "name": "Browser Surface",
   "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {"useCase": {
+            "id": "request", "name": "Request",
+            "actors": [{"id": "user", "role": "User"}, {"id": "auditor", "role": "Auditor"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Make a request", "roleName": "User", "linkedActorId": "user"},
+                {"id": "r", "kind": "sendSignal", "label": "Request received", "roleName": "User", "linkedActorId": "user"},
+                {"id": "n", "kind": "sendSignal", "label": "Request noted", "roleName": "Auditor", "linkedActorId": "auditor"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "r", "kind": "controlFlow", "guard": ""},
+                {"from": "r", "to": "n", "kind": "controlFlow", "guard": ""},
+                {"from": "n", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""}
+        ]
+      }
+    },
     "5": {
       "status": 2,
       "kind": 5,

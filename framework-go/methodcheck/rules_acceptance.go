@@ -343,8 +343,8 @@ func paramSchema(p Project, comp, op, param string) (json.RawMessage, bool) {
 
 // schemasAgree compares two parameter schemas: two $refs by their $def name, anything else as JSON.
 func schemasAgree(a, b json.RawMessage) bool {
-	ta, aRef := schemaRefTail(a)
-	tb, bRef := schemaRefTail(b)
+	ta, aRef := SchemaRefTail(a)
+	tb, bRef := SchemaRefTail(b)
 	if aRef || bRef {
 		return aRef && bRef && ta == tb
 	}
