@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -32,8 +33,9 @@ func fillKindList() string {
 	return strings.Join(names, "|")
 }
 
-// strictDecode decodes raw into v refusing any field v does not declare, any object key written twice
-// (at any depth: a repeated key would silently keep the last), and trailing data of any kind.
+// strictDecode decodes raw into v refusing any field v does not declare (matched by exact case: Go's
+// decoder alone would take "Kind" for "kind"), any object key written twice (at any depth: a repeated
+// key would silently keep the last), and trailing data of any kind.
 func strictDecode(raw []byte, v any) error {
 	if err := refuseDuplicateKeys(raw); err != nil {
 		return err
@@ -45,6 +47,88 @@ func strictDecode(raw []byte, v any) error {
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return fmt.Errorf("trailing data after the value")
+	}
+	var generic any
+	if err := json.Unmarshal(raw, &generic); err != nil {
+		return err
+	}
+	return exactKeys(generic, reflect.TypeOf(v))
+}
+
+var unmarshalerType = reflect.TypeFor[json.Unmarshaler]()
+
+// exactKeys refuses, in every object that decodes into a struct of type t, a key that is not exactly
+// the case of one of the struct's json tags. Open values (a json.RawMessage, an interface, a type with
+// its own UnmarshalJSON) are not walked: they are the caller's to decode, and stay case-sensitive.
+func exactKeys(val any, t reflect.Type) error {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if reflect.PointerTo(t).Implements(unmarshalerType) || t.Kind() == reflect.Interface {
+		return nil
+	}
+	switch v := val.(type) {
+	case map[string]any:
+		return exactObjectKeys(v, t)
+	case []any:
+		return exactElements(v, t)
+	}
+	return nil
+}
+
+func exactElements(elems []any, t reflect.Type) error {
+	if t.Kind() != reflect.Slice && t.Kind() != reflect.Array {
+		return nil
+	}
+	for _, e := range elems {
+		if err := exactKeys(e, t.Elem()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func exactObjectKeys(obj map[string]any, t reflect.Type) error {
+	switch t.Kind() {
+	case reflect.Map:
+		for _, e := range obj {
+			if err := exactKeys(e, t.Elem()); err != nil {
+				return err
+			}
+		}
+	case reflect.Struct:
+		return exactStructKeys(obj, jsonFields(t))
+	default:
+	}
+	return nil
+}
+
+// jsonFields is the struct's fields by exact json name.
+func jsonFields(t reflect.Type) map[string]reflect.Type {
+	fields := map[string]reflect.Type{}
+	for i := range t.NumField() {
+		f := t.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "-" {
+			continue
+		}
+		if name == "" {
+			name = f.Name
+		}
+		fields[name] = f.Type
+	}
+	return fields
+}
+
+func exactStructKeys(obj map[string]any, fields map[string]reflect.Type) error {
+	for k, e := range obj {
+		ft, ok := fields[k]
+		if !ok {
+			return fmt.Errorf("json: unknown field %q (keys are case-sensitive)", k)
+		}
+		if err := exactKeys(e, ft); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -333,11 +417,42 @@ func (v Subjects) wire() ([]byte, error) {
 	}{extra})
 }
 
-// MarshalJSON writes the envelope, so a plain json.Marshal of a container never drops one.
+// MarshalJSON writes the variant's envelope, so a plain json.Marshal of a Fill (alone, in a map or in a
+// container) never drops it. Principal alone has none: it is also the plain record shape of a RunAs.
+func (v Literal) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
+func (v Ref) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
+func (v Omit) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
+func (v Returns) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
+func (v Fails) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
+func (v Succeeds) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
 func (v Choose) MarshalJSON() ([]byte, error) { return v.wire() }
 
-// MarshalJSON writes the envelope, so a plain json.Marshal of a container never drops one.
+// MarshalJSON writes the variant's envelope.
+func (v UIActions) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
+func (v UIObservations) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
 func (v Setup) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
+func (v Env) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the variant's envelope.
+func (v Subjects) MarshalJSON() ([]byte, error) { return v.wire() }
 
 // MarshalJSON writes the call with its inputs and expect enveloped.
 func (c SetupCall) MarshalJSON() ([]byte, error) { return marshalSetupCall(c) }
@@ -604,6 +719,8 @@ func decodeSubjects(model json.RawMessage) (Fill, error) {
 	return Subjects{Extra: extra}, nil
 }
 
+// decodeList decodes {"<field>": [item, ...]} with each item through decode; the field is required and
+// no other field is allowed.
 func decodeList[T any](model json.RawMessage, field string, decode func([]byte) (T, error)) ([]T, error) {
 	var m map[string]json.RawMessage
 	if err := strictDecode(model, &m); err != nil {
