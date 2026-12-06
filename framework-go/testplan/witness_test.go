@@ -120,7 +120,10 @@ func checkWitness(t *testing.T, p methodcheck.Project, key string) {
 		}
 		checkFilled(t, f, h, fill)
 	}
-	raw := wireRecord(t, r)
+	raw := mustJSON(t, r)
+	if back, err := DecodePlan(raw); err != nil || !reflect.DeepEqual(back, r) {
+		t.Fatalf("witness record does not round-trip through DecodePlan: err=%v", err)
+	}
 	if errs := validateSchema(FormSchema(f), raw); len(errs) > 0 {
 		t.Fatalf("witness does not validate against FormSchema (%d errors), first: %s", len(errs), strings.Join(errs[:min(5, len(errs))], "; "))
 	}
@@ -236,7 +239,7 @@ func assertionsFrom(t *testing.T, f PlanForm, r TestPlanRecord, scn string, from
 func relativeFill(fill Fill, scn string) any {
 	c, ok := fill.(Choose)
 	if !ok {
-		return wireFill(fill)
+		return json.RawMessage(mustWire(fill))
 	}
 	holes := map[string]any{}
 	for id, x := range c.Holes {
@@ -624,92 +627,6 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return raw
-}
-
-// ---- the wire form of a record (test-only; the codec is Task 6.1's fillwire.go) ----
-
-func fillKindOf(f Fill) FillKind {
-	switch f.(type) {
-	case Literal:
-		return FillLiteral
-	case Ref:
-		return FillRef
-	case Omit:
-		return FillOmit
-	case Returns:
-		return FillReturns
-	case Fails:
-		return FillFails
-	case Succeeds:
-		return FillSucceeds
-	case Choose:
-		return FillChoose
-	case Principal:
-		return FillPrincipal
-	case UIActions:
-		return FillUIActions
-	case UIObservations:
-		return FillUIObservations
-	case Setup:
-		return FillSetup
-	case Env:
-		return FillEnv
-	case Subjects:
-		return FillSubjects
-	}
-	return ""
-}
-
-// wireFill is a fill in its {"kind","model"} envelope, nested fills enveloped too.
-func wireFill(f Fill) any {
-	var model any = f
-	switch x := f.(type) {
-	case Choose:
-		holes := map[string]any{}
-		for id, h := range x.Holes {
-			holes[string(id)] = wireFill(h)
-		}
-		model = map[string]any{"option": x.Option, "holes": holes}
-	case Setup:
-		calls := []any{}
-		for _, c := range x.Calls {
-			inputs := map[string]any{}
-			for k, in := range c.Inputs {
-				inputs[k] = wireFill(in)
-			}
-			call := map[string]any{"op": c.Op, "inputs": inputs, "expect": wireFill(c.Expect)}
-			if c.As != "" {
-				call["as"] = c.As
-			}
-			calls = append(calls, call)
-		}
-		model = map[string]any{"calls": calls}
-	case Env:
-		steps := []any{}
-		for _, s := range x.Steps {
-			switch e := s.(type) {
-			case AdvanceClock:
-				steps = append(steps, map[string]any{"kind": "advanceClock", "model": e})
-			case FailNext:
-				steps = append(steps, map[string]any{"kind": "failNext", "model": e})
-			}
-		}
-		model = map[string]any{"steps": steps}
-	case Literal, Ref, Omit, Returns, Fails, Succeeds, Principal, UIActions, UIObservations, Subjects:
-	}
-	return map[string]any{"kind": string(fillKindOf(f)), "model": model}
-}
-
-func wireRecord(t *testing.T, r TestPlanRecord) []byte {
-	t.Helper()
-	holes := map[string]any{}
-	for id, f := range r.Holes {
-		holes[string(id)] = wireFill(f)
-	}
-	return mustJSON(t, map[string]any{
-		"contract": r.Contract, "formDigest": r.FormDigest, "principals": r.Principals,
-		"subjects": r.Subjects, "holes": holes,
-	})
 }
 
 // ---- a JSON Schema (2020-12) validator for the keywords FormSchema and the fixtures' contracts use ----

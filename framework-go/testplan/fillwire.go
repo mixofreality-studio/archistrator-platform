@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -31,15 +32,84 @@ func fillKindList() string {
 	return strings.Join(names, "|")
 }
 
-// strictDecode decodes raw into v refusing any field v does not declare, and trailing data.
+// strictDecode decodes raw into v refusing any field v does not declare, any object key written twice
+// (at any depth: a repeated key would silently keep the last), and trailing data of any kind.
 func strictDecode(raw []byte, v any) error {
+	if err := refuseDuplicateKeys(raw); err != nil {
+		return err
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		return err
 	}
-	if dec.More() {
+	if _, err := dec.Token(); err != io.EOF {
 		return fmt.Errorf("trailing data after the value")
+	}
+	return nil
+}
+
+// refuseDuplicateKeys walks the tokens of raw and refuses an object that writes a key twice.
+func refuseDuplicateKeys(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := scanValue(dec); err != nil {
+		if _, ok := err.(duplicateKeyError); ok {
+			return err
+		}
+		return nil // malformed JSON is the real decoder's error to report
+	}
+	return nil
+}
+
+type duplicateKeyError string
+
+func (e duplicateKeyError) Error() string { return fmt.Sprintf("json: duplicate key %q", string(e)) }
+
+func scanValue(dec *json.Decoder) error {
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	d, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	if d == '{' {
+		err = scanObject(dec)
+	} else {
+		err = scanArray(dec)
+	}
+	if err != nil {
+		return err
+	}
+	_, err = dec.Token() // the closing delimiter
+	return err
+}
+
+func scanObject(dec *json.Decoder) error {
+	seen := map[string]bool{}
+	for dec.More() {
+		kt, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key, _ := kt.(string)
+		if seen[key] {
+			return duplicateKeyError(key)
+		}
+		seen[key] = true
+		if err := scanValue(dec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func scanArray(dec *json.Decoder) error {
+	for dec.More() {
+		if err := scanValue(dec); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -64,6 +134,81 @@ func openEnvelope(raw []byte) (kind string, model json.RawMessage, err error) {
 
 // present reports whether a required field was written (a null counts as absent).
 func present(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
+
+// ---- what a value must carry, for decode and marshal alike ----
+
+func checkPrincipal(v Principal) error {
+	if v.Subject == "" {
+		return fmt.Errorf("missing subject")
+	}
+	if v.Roles == nil {
+		return fmt.Errorf("missing roles")
+	}
+	return nil
+}
+
+func checkExtraSubject(v ExtraSubject) error {
+	if v.Actor == "" || v.Subject == "" || v.Roles == nil {
+		return fmt.Errorf("actor, subject and roles are required")
+	}
+	return nil
+}
+
+func checkAdvanceClock(v AdvanceClock) error {
+	if v.Duration == "" {
+		return fmt.Errorf("missing duration")
+	}
+	return nil
+}
+
+func checkFailNext(v FailNext) error {
+	if v.Component == "" || v.Op == "" {
+		return fmt.Errorf("component, op and code are required")
+	}
+	return nil
+}
+
+// decodePrincipalValue decodes a Principal model (a fill's, or a record's principals entry).
+func decodePrincipalValue(model json.RawMessage) (Principal, error) {
+	var v struct {
+		Subject    string   `json:"subject"`
+		Roles      []string `json:"roles"`
+		OnBehalfOf string   `json:"onBehalfOf"`
+		Intents    []string `json:"intents"`
+	}
+	if err := strictDecode(model, &v); err != nil {
+		return Principal{}, err
+	}
+	p := Principal{Subject: v.Subject, Roles: v.Roles, OnBehalfOf: v.OnBehalfOf, Intents: v.Intents}
+	return p, checkPrincipal(p)
+}
+
+// decodeExtraSubject decodes one extra subject.
+func decodeExtraSubject(raw json.RawMessage) (ExtraSubject, error) {
+	var v ExtraSubject
+	if err := strictDecode(raw, &v); err != nil {
+		return ExtraSubject{}, err
+	}
+	return v, checkExtraSubject(v)
+}
+
+// decodeMapOf decodes a map whose values each go through decode, naming the key that fails.
+func decodeMapOf[T any](raws map[string]json.RawMessage, decode func(json.RawMessage) (T, error)) (map[string]T, error) {
+	keys := make([]string, 0, len(raws))
+	for k := range raws {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	out := make(map[string]T, len(raws))
+	for _, k := range keys {
+		v, err := decode(raws[k])
+		if err != nil {
+			return nil, fmt.Errorf("%q: %w", k, err)
+		}
+		out[k] = v
+	}
+	return out, nil
+}
 
 // ---- marshal: one exhaustive switch writes the envelope ----
 
@@ -97,6 +242,9 @@ func (v Literal) wire() ([]byte, error) {
 }
 
 func (v Ref) wire() ([]byte, error) {
+	if v.Target == "" {
+		return nil, fmt.Errorf("testplan: ref fill has no target")
+	}
 	return marshalModel(FillRef, struct {
 		Target RefTargetID `json:"target"`
 	}{v.Target})
@@ -122,6 +270,9 @@ func (v Fails) wire() ([]byte, error) {
 func (Succeeds) wire() ([]byte, error) { return marshalModel(FillSucceeds, struct{}{}) }
 
 func (v Choose) wire() ([]byte, error) {
+	if v.Option == "" {
+		return nil, fmt.Errorf("testplan: choose fill has no option")
+	}
 	holes, err := marshalFillMap(v.Holes)
 	if err != nil {
 		return nil, err
@@ -134,6 +285,9 @@ func (v Choose) wire() ([]byte, error) {
 
 func (v Principal) wire() ([]byte, error) {
 	v.Roles = nonNil(v.Roles)
+	if err := checkPrincipal(v); err != nil {
+		return nil, fmt.Errorf("testplan: principal fill: %w", err)
+	}
 	return marshalModel(FillPrincipal, v)
 }
 
@@ -170,14 +324,23 @@ func (v Env) wire() ([]byte, error) {
 }
 
 func (v Subjects) wire() ([]byte, error) {
-	extra := v.Extra
-	if extra == nil {
-		extra = map[string]ExtraSubject{}
+	extra, err := normalizedSubjects(v.Extra)
+	if err != nil {
+		return nil, fmt.Errorf("testplan: subjects fill: %w", err)
 	}
 	return marshalModel(FillSubjects, struct {
 		Extra map[string]ExtraSubject `json:"extra"`
 	}{extra})
 }
+
+// MarshalJSON writes the envelope, so a plain json.Marshal of a container never drops one.
+func (v Choose) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the envelope, so a plain json.Marshal of a container never drops one.
+func (v Setup) MarshalJSON() ([]byte, error) { return v.wire() }
+
+// MarshalJSON writes the call with its inputs and expect enveloped.
+func (c SetupCall) MarshalJSON() ([]byte, error) { return marshalSetupCall(c) }
 
 func marshalFillMap[K ~string](fills map[K]Fill) (map[K]json.RawMessage, error) {
 	out := make(map[K]json.RawMessage, len(fills))
@@ -192,6 +355,12 @@ func marshalFillMap[K ~string](fills map[K]Fill) (map[K]json.RawMessage, error) 
 }
 
 func marshalSetupCall(c SetupCall) (json.RawMessage, error) {
+	if c.Op == "" {
+		return nil, fmt.Errorf("setup call has no op")
+	}
+	if c.Expect == nil {
+		return nil, fmt.Errorf("setup call %s has no expect", c.Op)
+	}
 	inputs, err := marshalFillMap(c.Inputs)
 	if err != nil {
 		return nil, fmt.Errorf("inputs: %w", err)
@@ -210,12 +379,18 @@ func marshalSetupCall(c SetupCall) (json.RawMessage, error) {
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v AdvanceClock) MarshalJSON() ([]byte, error) {
+	if err := checkAdvanceClock(v); err != nil {
+		return nil, fmt.Errorf("testplan: advanceClock: %w", err)
+	}
 	type w AdvanceClock
 	return marshalEnvelope("advanceClock", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v FailNext) MarshalJSON() ([]byte, error) {
+	if err := checkFailNext(v); err != nil {
+		return nil, fmt.Errorf("testplan: failNext: %w", err)
+	}
 	type w FailNext
 	return marshalEnvelope("failNext", w(v))
 }
@@ -226,12 +401,17 @@ func (r TestPlanRecord) MarshalJSON() ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("testplan: record holes: %w", err)
 	}
-	principals, subjects := r.Principals, r.Subjects
-	if principals == nil {
-		principals = map[string]Principal{}
+	principals := map[string]Principal{}
+	for k, p := range r.Principals {
+		p.Roles = nonNil(p.Roles)
+		if err := checkPrincipal(p); err != nil {
+			return nil, fmt.Errorf("testplan: record principals: %q: %w", k, err)
+		}
+		principals[k] = p
 	}
-	if subjects == nil {
-		subjects = map[string]ExtraSubject{}
+	subjects, err := normalizedSubjects(r.Subjects)
+	if err != nil {
+		return nil, fmt.Errorf("testplan: record subjects: %w", err)
 	}
 	return json.Marshal(struct {
 		Contract   string                     `json:"contract"`
@@ -241,6 +421,19 @@ func (r TestPlanRecord) MarshalJSON() ([]byte, error) {
 		Holes      map[HoleID]json.RawMessage `json:"holes"`
 		AuthoredAt string                     `json:"authoredAt,omitempty"`
 	}{r.Contract, r.FormDigest, principals, subjects, holes, r.AuthoredAt})
+}
+
+// normalizedSubjects is the extra subjects with nil roles written as [], each checked as decode checks it.
+func normalizedSubjects(in map[string]ExtraSubject) (map[string]ExtraSubject, error) {
+	out := make(map[string]ExtraSubject, len(in))
+	for k, e := range in {
+		e.Roles = nonNil(e.Roles)
+		if err := checkExtraSubject(e); err != nil {
+			return nil, fmt.Errorf("%q: %w", k, err)
+		}
+		out[k] = e
+	}
+	return out, nil
 }
 
 // ---- unmarshal ----
@@ -387,27 +580,16 @@ func decodeFails(model json.RawMessage) (Fill, error) {
 }
 
 func decodePrincipal(model json.RawMessage) (Fill, error) {
-	var v struct {
-		Subject    *string  `json:"subject"`
-		Roles      []string `json:"roles"`
-		OnBehalfOf string   `json:"onBehalfOf"`
-		Intents    []string `json:"intents"`
-	}
-	if err := strictDecode(model, &v); err != nil {
+	p, err := decodePrincipalValue(model)
+	if err != nil {
 		return nil, err
 	}
-	if v.Subject == nil {
-		return nil, fmt.Errorf("missing subject")
-	}
-	if v.Roles == nil {
-		return nil, fmt.Errorf("missing roles")
-	}
-	return Principal{Subject: *v.Subject, Roles: v.Roles, OnBehalfOf: v.OnBehalfOf, Intents: v.Intents}, nil
+	return p, nil
 }
 
 func decodeSubjects(model json.RawMessage) (Fill, error) {
 	var v struct {
-		Extra map[string]ExtraSubject `json:"extra"`
+		Extra map[string]json.RawMessage `json:"extra"`
 	}
 	if err := strictDecode(model, &v); err != nil {
 		return nil, err
@@ -415,11 +597,13 @@ func decodeSubjects(model json.RawMessage) (Fill, error) {
 	if v.Extra == nil {
 		return nil, fmt.Errorf("missing extra")
 	}
-	return Subjects{Extra: v.Extra}, nil
+	extra, err := decodeMapOf(v.Extra, decodeExtraSubject)
+	if err != nil {
+		return nil, fmt.Errorf("extra: %w", err)
+	}
+	return Subjects{Extra: extra}, nil
 }
 
-// decodeList decodes {"<field>": [item, ...]} with each item through decode; the field is required and
-// no other field is allowed.
 func decodeList[T any](model json.RawMessage, field string, decode func([]byte) (T, error)) ([]T, error) {
 	var m map[string]json.RawMessage
 	if err := strictDecode(model, &m); err != nil {
@@ -546,10 +730,11 @@ func decodeAdvanceClock(model json.RawMessage) (EnvStep, error) {
 	if err := strictDecode(model, &v); err != nil {
 		return nil, err
 	}
-	if v.Duration == "" {
-		return nil, fmt.Errorf("missing duration")
+	step := AdvanceClock{Duration: v.Duration}
+	if err := checkAdvanceClock(step); err != nil {
+		return nil, err
 	}
-	return AdvanceClock{Duration: v.Duration}, nil
+	return step, nil
 }
 
 func decodeFailNext(model json.RawMessage) (EnvStep, error) {
@@ -561,10 +746,14 @@ func decodeFailNext(model json.RawMessage) (EnvStep, error) {
 	if err := strictDecode(model, &v); err != nil {
 		return nil, err
 	}
-	if v.Component == "" || v.Op == "" || v.Code == nil {
+	if v.Code == nil {
 		return nil, fmt.Errorf("component, op and code are required")
 	}
-	return FailNext{Component: v.Component, Op: v.Op, Code: *v.Code}, nil
+	step := FailNext{Component: v.Component, Op: v.Op, Code: *v.Code}
+	if err := checkFailNext(step); err != nil {
+		return nil, err
+	}
+	return step, nil
 }
 
 // ---- the stored record ----
@@ -588,12 +777,22 @@ func DecodeAcceptancePlan(raw json.RawMessage) (TestPlanRecord, error) {
 	return r, nil
 }
 
+// UnmarshalJSON decodes the record strictly, as DecodePlan does.
+func (r *TestPlanRecord) UnmarshalJSON(raw []byte) error {
+	rec, err := decodeRecord(raw)
+	if err != nil {
+		return fmt.Errorf("testplan: record: %w", err)
+	}
+	*r = rec
+	return nil
+}
+
 func decodeRecord(raw json.RawMessage) (TestPlanRecord, error) {
 	var v struct {
 		Contract   string                     `json:"contract"`
 		FormDigest string                     `json:"formDigest"`
-		Principals map[string]Principal       `json:"principals"`
-		Subjects   map[string]ExtraSubject    `json:"subjects"`
+		Principals map[string]json.RawMessage `json:"principals"`
+		Subjects   map[string]json.RawMessage `json:"subjects"`
 		Holes      map[HoleID]json.RawMessage `json:"holes"`
 		AuthoredAt string                     `json:"authoredAt"`
 	}
@@ -609,9 +808,17 @@ func decodeRecord(raw json.RawMessage) (TestPlanRecord, error) {
 	if v.Principals == nil || v.Subjects == nil || v.Holes == nil {
 		return TestPlanRecord{}, fmt.Errorf("principals, subjects and holes are required (an empty object when there are none)")
 	}
+	principals, err := decodeMapOf(v.Principals, decodePrincipalValue)
+	if err != nil {
+		return TestPlanRecord{}, fmt.Errorf("principals: %w", err)
+	}
+	subjects, err := decodeMapOf(v.Subjects, decodeExtraSubject)
+	if err != nil {
+		return TestPlanRecord{}, fmt.Errorf("subjects: %w", err)
+	}
 	holes, err := decodeFillMap(v.Holes)
 	if err != nil {
 		return TestPlanRecord{}, fmt.Errorf("holes: %w", err)
 	}
-	return TestPlanRecord{Contract: v.Contract, FormDigest: v.FormDigest, Principals: v.Principals, Subjects: v.Subjects, Holes: holes, AuthoredAt: v.AuthoredAt}, nil
+	return TestPlanRecord{Contract: v.Contract, FormDigest: v.FormDigest, Principals: principals, Subjects: subjects, Holes: holes, AuthoredAt: v.AuthoredAt}, nil
 }
