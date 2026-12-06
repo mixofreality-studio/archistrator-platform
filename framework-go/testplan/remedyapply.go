@@ -86,7 +86,11 @@ import (
 //   - AmendUseCase LinkActor{Actor}: the use case's activity node Node gets linkedActorId Actor. An empty
 //     Actor (the use case has no actor to link) is an error. When no call drawn at the node touches the
 //     actor (CC-ACTOR-LANE), each call drawn there from a caller that is neither a component nor an actor
-//     is redrawn from the actor.
+//     is redrawn from the actor; with none, the actor's call is drawn into the Client whose call the node
+//     draws first (actorDrawsAct). AmendView DrawActorAct{Actor} draws the act the same way, linking
+//     nothing (an error when there is nothing to draw).
+//   - AmendUseCase DeclareActor{Actor, Role}: Actor is added to the use case's actors (kind "system", an
+//     external party: a lane by its role, never linked), and the node's act drawn from it as LinkActor's.
 //
 // Adding an op or a call that is already there, exactly, changes nothing; one of the same name that
 // differs is an error. A plan remedy (FillHole, PickOption) or a PlatformGap is not a design change and is
@@ -548,16 +552,49 @@ func drawState(p methodcheck.Project, uc, node, into string, d drawSpec) (method
 
 // applyUseCaseChange is r applied to a copy of the committed core use cases.
 func applyUseCaseChange(p methodcheck.Project, r AmendUseCase) (methodcheck.Project, error) {
+	var (
+		actor string
+		edit  func(map[string]any) error
+	)
 	switch c := r.Change.(type) {
 	case LinkActor:
-		q, err := editSlot(p, coreUseCasesKind, func(model map[string]any) error { return linkActor(model, r.UseCase, r.Node, c.Actor) })
-		if err != nil {
-			return p, err
-		}
-		q, _, err = actorDrawsAct(q, r.UseCase, r.Node, c.Actor)
-		return q, err
+		actor = c.Actor
+		edit = func(model map[string]any) error { return linkActor(model, r.UseCase, r.Node, c.Actor) }
+	case DeclareActor:
+		actor = c.Actor
+		// a system actor is a lane by its role, never linked (CC-ACTOR-LANE, UC-ACTOR-UNSERVED): the event's
+		// calls drawn from it make it the chain's actor
+		edit = func(model map[string]any) error { return declareActor(model, r.UseCase, c.Actor, c.Role) }
 	}
-	return p, fmt.Errorf("unknown use-case change %T", r.Change)
+	if edit == nil {
+		return p, fmt.Errorf("unknown use-case change %T", r.Change)
+	}
+	q, err := editSlot(p, coreUseCasesKind, edit)
+	if err != nil {
+		return p, err
+	}
+	q, _, err = actorDrawsAct(q, r.UseCase, r.Node, actor)
+	return q, err
+}
+
+// declareActor adds actor (role, kind "system") to use case uc's actors; one already declared is no change.
+func declareActor(model map[string]any, uc, actor, role string) error {
+	if actor == "" {
+		return fmt.Errorf("use case %s: no actor to declare", uc)
+	}
+	for _, d := range objects(model["decisions"]) {
+		u, _ := d["useCase"].(map[string]any)
+		if u == nil || u["id"] != uc {
+			continue
+		}
+		actors, _ := u["actors"].([]any)
+		if slices.ContainsFunc(objects(actors), func(a map[string]any) bool { return a["id"] == actor }) {
+			return nil
+		}
+		u["actors"] = append(actors, map[string]any{"id": actor, "role": role, "kind": "system"})
+		return nil
+	}
+	return fmt.Errorf("no use case %s", uc)
 }
 
 // applyDrawActorAct draws the node's act from the actor (actorDrawsAct); a node whose act it cannot draw

@@ -142,4 +142,10 @@ type UseCaseChange interface{ useCaseChange() }
 // call at the node touches it.
 type LinkActor struct{ Actor string }
 
-func (LinkActor) useCaseChange() {}
+// DeclareActor declares Actor (with Role) as an actor of the use case, of kind "system" (an external party,
+// owed no door and no outcome of its own: UC-ACTOR-UNSERVED), and links it to the node as LinkActor does:
+// the sender of an event whose lane names no actor of the use case (a webhook's caller).
+type DeclareActor struct{ Actor, Role string }
+
+func (LinkActor) useCaseChange()    {}
+func (DeclareActor) useCaseChange() {}

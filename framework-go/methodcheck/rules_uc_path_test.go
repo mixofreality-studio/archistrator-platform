@@ -165,6 +165,22 @@ func TestUC_OutcomeAtAskingSurface_FiresWhenOnlyOtherSurfaces(t *testing.T) {
 	}
 }
 
+// An external party (an actor of kind "system", a webhook's sender) is told nothing through a surface,
+// as UC-ACTOR-UNSERVED holds: its input owes no outcome on the Client it entered by.
+func TestUC_OutcomeAtAskingSurface_SystemActorOwesNone(t *testing.T) {
+	s, c := ucPathFixture(t)
+	uc := &c.Decisions[0].UseCase
+	uc.Actors = append(uc.Actors, Actor{ID: "observer", Role: "Observer"})
+	endWith(&c, ActivityNode{ID: "sig", Kind: kindSendSignal, Label: "told someone else", LinkedActorID: "observer"})
+	if m := messagesFor(pathRules(c, s), ruleUCOutcomeAtAskingSurface); len(m) == 0 {
+		t.Fatal("vacuous: a human asker told nothing on its surface must fire")
+	}
+	uc.Actors[0].Kind = actorKindSystem
+	if m := messagesFor(pathRules(c, s), ruleUCOutcomeAtAskingSurface); len(m) != 0 {
+		t.Fatalf("a system actor is told nothing through a surface: %v", m)
+	}
+}
+
 func TestUC_PathOutcome_NamesTheActorStimulusNotTheStart(t *testing.T) {
 	_, c := ucPathFixture(t)
 	msgs := messagesFor(ucSlotPathFindings(c), ruleUCPathOutcome)

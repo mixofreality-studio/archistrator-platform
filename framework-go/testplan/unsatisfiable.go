@@ -224,8 +224,11 @@ func (u unsat) findings() []Finding {
 	return Merge(fs)
 }
 
-// runAsFindings is the contract's RUNAS-E (runAsFindings over the full derived scenarios) and the ops of
-// the actorless stimuli it reports.
+// runAsFindings is the contract's RUNAS-E (runAsFindings over the full derived scenarios) and the ops whose
+// Kill waits for it: an op every stimulus of which (in the contract's scenarios) is one it reports. A Kill
+// is one obligation per op, so an op that also has a stimulus with an actor is judged now, on what that
+// stimulus can observe (a kill only its actorless stimuli could give is then reported as DISC-E: the bound
+// of judging per op).
 func (u unsat) runAsFindings() ([]Finding, map[string]bool) {
 	if !authorizes(u.s.kind) {
 		return nil, nil
@@ -239,7 +242,23 @@ func (u unsat) runAsFindings() ([]Finding, map[string]bool) {
 	for _, h := range actorless(sys, r.Scenarios, u.key) {
 		ops[h.st.Input.Op] = true
 	}
+	for op := range actorBearingOps(u.s.scenarios) {
+		delete(ops, op) // an actor-bearing stimulus on it: its Kill is judged now
+	}
 	return runAsFindings(u.s.p, sys, u.s.in, r.Scenarios, u.key, true), ops
+}
+
+// actorBearingOps is the ops of the stimuli of scns that resolve an actor (Actor or ViaActors).
+func actorBearingOps(scns []scenario.Scenario) map[string]bool {
+	out := map[string]bool{}
+	for _, sn := range scns {
+		for _, st := range sn.Stimuli {
+			if st.Input.Actor != "" || len(st.Input.ViaActors) > 0 {
+				out[st.Input.Op] = true
+			}
+		}
+	}
+	return out
 }
 
 // obligationFindings is o's findings (a Precondition is preFinding's). One exhaustive switch: a new

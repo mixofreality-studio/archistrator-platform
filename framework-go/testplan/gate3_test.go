@@ -138,19 +138,39 @@ const (
 	runAsStray        = "no-actor"      // unlinked, its acts drawn from "someone", a caller nobody is
 	runAsClientRooted = "client-rooted" // unlinked, its acts not drawn: its chains open at the Clients' calls
 	runAsNoLane       = "no-lane"       // as runAsStray, in a lane that names no actor of the use case
+	runAsAcceptEvent  = "accept-event"  // an acceptEvent in lane "Partner", drawn from "partner": a webhook
+	runAsTimer        = "time-event"    // a timeEvent, drawn from "clock": a chain no actor opens
 )
+
+// runAsVariant is how runAsKit makes act a actorless: its kind and lane (when changed), and what its
+// actor calls are drawn from ("" drops them).
+var runAsVariant = map[string]struct{ kind, lane, from string }{
+	runAsStray:        {from: "someone"},
+	runAsClientRooted: {},
+	runAsNoLane:       {lane: "Front desk", from: "someone"},
+	runAsAcceptEvent:  {kind: "acceptEvent", lane: "Partner", from: "partner"},
+	runAsTimer:        {kind: "timeEvent", lane: "Clock", from: "clock"},
+}
 
 // runAsKit is browser_surface with act a of use case request made actorless as variant says.
 func runAsKit(t *testing.T, variant string) methodcheck.Project {
 	t.Helper()
+	v, ok := runAsVariant[variant]
+	if !ok {
+		t.Fatalf("no runAs variant %q", variant)
+	}
 	return loadKitJSON(t, "browser_surface.json", func(doc map[string]any) {
 		for _, d := range objects(doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"]) {
 			for _, n := range objects(d["useCase"].(map[string]any)["activity"].(map[string]any)["nodes"]) {
-				if n["id"] == "a" {
-					n["linkedActorId"] = nil
-					if variant == runAsNoLane {
-						n["roleName"] = "Front desk"
-					}
+				if n["id"] != "a" {
+					continue
+				}
+				n["linkedActorId"] = nil
+				if v.lane != "" {
+					n["roleName"] = v.lane
+				}
+				if v.kind != "" {
+					n["kind"] = v.kind
 				}
 			}
 		}
@@ -158,10 +178,10 @@ func runAsKit(t *testing.T, variant string) methodcheck.Project {
 			var kept []any
 			for _, c := range objects(st["calls"]) {
 				if c["from"] == "user" {
-					if variant == runAsClientRooted {
+					if v.from == "" {
 						continue
 					}
-					c["from"] = "someone"
+					c["from"] = v.from
 				}
 				kept = append(kept, c)
 			}
@@ -182,10 +202,11 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 		return append(ops, methodcheck.ContractOperation{Name: "ListTags", Result: json.RawMessage(`{"type":"object","properties":{"total":{"type":"integer"}}}`), Error: true, ReadOnly: true})
 	})
 	out["mint_cycle.json~cycle"] = p
-	// RUNAS-E (LinkActor, DrawActorAct): actorless acts on a kit whose actor enters through Clients and is
-	// told an outcome, so drawing the actor back raises none of the rules an actor's act owes
-	// (SCN-ACTOR-PATH-CLIENT, UC-PATH-OUTCOME). TestUnsatisfiable_RunAsE_* judge the same designs.
-	for _, v := range []string{runAsStray, runAsClientRooted, runAsNoLane} {
+	// RUNAS-E (LinkActor, DrawActorAct, DeclareActor): actorless acts on a kit whose actor enters through
+	// Clients and is told an outcome, so drawing the actor back raises none of the rules an actor's act owes
+	// (SCN-ACTOR-PATH-CLIENT, UC-PATH-OUTCOME). TestUnsatisfiable_RunAsE_* judge the same designs. The timer
+	// variant is no corner: a chain no actor opens is RUNAS-E/platform, which no design remedy cures.
+	for _, v := range []string{runAsStray, runAsClientRooted, runAsNoLane, runAsAcceptEvent} {
 		out["browser_surface.json~"+v] = runAsKit(t, v)
 	}
 	// DISC-E/prose-label (Relabel into a contracted callee): TestUnsatisfiable_ProseLabel.
@@ -346,7 +367,7 @@ func designVariant(r Remedy) string {
 var designVariants = []any{
 	AddReadOp{}, MarkNonBlocking{}, AddMintOp{}, AddWriterOp{}, WidenResult{}, WidenParam{}, AddEntryRoute{}, MarkReadOnly{},
 	DrawRead{}, Relabel{}, DrawWriter{}, DrawActorAct{},
-	LinkActor{},
+	LinkActor{}, DeclareActor{},
 }
 
 // neverFirst is the variants no finding can offer first, by construction: OBS-E no-reader always offers

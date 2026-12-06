@@ -72,6 +72,74 @@ func TestUnsatisfiable_RunAsE_NoLaneIsTheArchitectures(t *testing.T) {
 		AmendView{UseCase: "request", Node: "a", Change: DrawActorAct{Actor: "auditor"}})
 }
 
+// noPlatform: no finding of fs is the platform's.
+func noPlatform(t *testing.T, fs []Finding) {
+	t.Helper()
+	for _, f := range fs {
+		if _, ok := f.Owner().(Platform); ok {
+			t.Fatalf("a platform finding: %s", renderFindings([]Finding{f}))
+		}
+	}
+}
+
+// TestUnsatisfiable_RunAsE_EventSender: a webhook (an acceptEvent in lane "Partner", drawn from "partner",
+// linked to no actor) is RUNAS-E at the event, the use case's: declare the partner, an external party, as
+// an actor of the use case. Never a platform finding for the calls behind it, and never DrawActorAct over
+// the use case's human actors. The remedy converges: no RUNAS-E is left, and the design gains no Error.
+func TestUnsatisfiable_RunAsE_EventSender(t *testing.T) {
+	p := runAsKit(t, runAsAcceptEvent)
+	want := AmendUseCase{UseCase: "request", Node: "a", Change: DeclareActor{Actor: "partner", Role: "Partner"}}
+	for _, scope := range []Scope{ContractScope{Contract: "requestManager"}, ContractScope{Contract: "webApi"}, ArchitectureScope{}} {
+		fs := Unsatisfiable(p, scope)
+		noMisownedRunAs(t, fs)
+		noPlatform(t, fs)
+		assertFinding(t, runAsAt(t, fs), RUNASE, CodeRunAsNoActor, UseCaseLocus{UseCase: "request", Node: "a"}, UseCases{}, want)
+	}
+	q := applyOrFatal(t, p, UseCaseLocus{UseCase: "request", Node: "a"}, want)
+	if fs := withCode(designFindings(q), CodeRunAsNoActor); len(fs) != 0 {
+		t.Fatalf("RUNAS-E after DeclareActor = %s", renderFindings(fs))
+	}
+	assertNoNewErrors(t, p, q, "DeclareActor")
+}
+
+// TestUnsatisfiable_RunAsE_TimerIsThePlatforms: a chain a timer opens (a timeEvent drawn from "clock")
+// runs as no actor by design, so no RUNAS-E names the use case; the calls behind it need a principal the
+// harness gives, RUNAS-E/platform, never an underivable witness.
+func TestUnsatisfiable_RunAsE_TimerIsThePlatforms(t *testing.T) {
+	p := runAsKit(t, runAsTimer)
+	fs := Unsatisfiable(p, ContractScope{Contract: "requestManager"})
+	noMisownedRunAs(t, fs)
+	if got := withCode(fs, CodeRunAsNoActor); len(got) != 0 {
+		t.Fatalf("RUNAS-E/no-actor on a timer's chain: %s", renderFindings(got))
+	}
+	got := withCode(fs, CodeRunAsPlatform)
+	if len(got) != 1 || got[0].Owner() != Owner(Platform{Capability: "principal"}) {
+		t.Fatalf("requestManager = %s, want one RUNAS-E/platform (principal)", renderFindings(fs))
+	}
+}
+
+// TestUnsatisfiable_RunAsE_KillWaitsOnlyWhenEveryStimulusIsActorless: with work-the-list's act actorless,
+// todoMcpApp's RewordTodo is reached only through it, so its Kill waits for the actor; todoWebApp's AddTodo
+// is also reached by add-a-todo's act, which has its actor, so its Kill is judged now.
+func TestUnsatisfiable_RunAsE_KillWaitsOnlyWhenEveryStimulusIsActorless(t *testing.T) {
+	p := newDesign(todomvcActorless(t, "work-the-list"))
+	deferred := func(key, op string) bool {
+		t.Helper()
+		u, err := newUnsat(p, key, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, ops := u.runAsFindings()
+		return ops[op]
+	}
+	if !deferred("todoMcpApp", "RewordTodo") {
+		t.Error("todoMcpApp.RewordTodo, reached only actorless, must wait for RUNAS-E")
+	}
+	if deferred("todoWebApp", "AddTodo") {
+		t.Error("todoWebApp.AddTodo has an actor-bearing stimulus (add-a-todo): its Kill is judged now")
+	}
+}
+
 // todomvcActorless is todomvc with use case uc's act n1a unlinked and drawn from "someone".
 func todomvcActorless(t *testing.T, uc string) methodcheck.Project {
 	t.Helper()

@@ -307,8 +307,8 @@ type actorlessHit struct {
 }
 
 // actorless is every stimulus into component key (by Normalize, as ForComponentAs projects) that resolves
-// no actor in a chain an actor's act or a Client's call opened (openerOf). A chain a timer or an event
-// opens runs as no actor by design.
+// no actor in a chain an actor's act (an event's sender's too) or a Client's call opened (openerOf). A
+// chain a timer opens runs as no actor by design.
 func actorless(sys methodcheck.System, all []scenario.Scenario, key string) []actorlessHit {
 	k := scenario.Normalize(key)
 	var out []actorlessHit
@@ -325,17 +325,15 @@ func actorless(sys methodcheck.System, all []scenario.Scenario, key string) []ac
 	return out
 }
 
-// openerOf is the stimulus that opened the chain stimulus i is on: stimulus i itself when an actor's act
-// (actorOriginated: an acceptEvent's too) opens it, else the nearest act before it, else the first call
-// from a Client (a Client-rooted chain). False for a call on a chain a timer or an event opened (it runs as
-// no actor by design), or on one neither an act nor a Client opened.
+// openerOf is the stimulus that opened the chain stimulus i is on: the nearest act at or before it
+// (actorOriginated: an acceptEvent too, whose sender is an originating party, SPEC §5.4), else the first
+// call from a Client (a Client-rooted chain). False for a stimulus on a chain a timer opened (it runs as no
+// actor by design: a principal of the harness's own, RUNAS-E/platform), or on one neither an act nor a
+// Client opened.
 func openerOf(sys methodcheck.System, stims []scenario.Stimulus, i int) (int, bool) {
-	if actorOriginated(stims[i].Input) {
-		return i, true
-	}
 	for j := i; j >= 0; j-- {
 		switch ev := stims[j].Input; {
-		case ev.Kind == "timeEvent" || ev.Kind == "acceptEvent":
+		case ev.Kind == "timeEvent":
 			return 0, false
 		case actorOriginated(ev):
 			return j, true
@@ -353,11 +351,16 @@ func openerOf(sys methodcheck.System, stims []scenario.Stimulus, i int) (int, bo
 // node's lane names an actor (laneActor), the use case owns it and links that actor. Otherwise the
 // drawing owns it: the view draws the act from no actor the use case names, and the remedy draws it from
 // one of the use case's actors (one alternative per actor). A use case with no actor at all is the use
-// case's to cure (LinkActor names none, which no tool can apply).
+// case's to cure (LinkActor names none, which no tool can apply). An event's sender is never one of the
+// use case's other actors: an acceptEvent whose lane names none is the use case's, declaring the external
+// party that sends it (eventSenderFinding).
 func runAsFinding(p design, in scenario.Input, h actorlessHit) Finding {
 	node := h.opener.Node
 	msg := fmt.Sprintf("node %s of %s opens a chain that reaches %s, but no actor is linked to it or draws it: its test would run as nobody", node, h.uc, h.st.Input.To)
 	actors := useCaseActors(p)[h.uc]
+	if h.opener.Input.Kind == "acceptEvent" {
+		return eventSenderFinding(p, in, h, actors, msg)
+	}
 	actor := laneActor(in, actors, h.uc, node)
 	if actor != "" || len(actors) == 0 {
 		return useCaseFinding(RUNASE, CodeRunAsNoActor, UseCaseLocus{UseCase: h.uc, Node: node}, msg,
@@ -368,6 +371,35 @@ func runAsFinding(p design, in scenario.Input, h actorlessHit) Finding {
 		rs = append(rs, AmendView{UseCase: h.uc, Node: node, Change: DrawActorAct{Actor: a.ID}})
 	}
 	return viewFinding(RUNASE, CodeRunAsNoActor, ViewLocus{UseCase: h.uc, Node: node}, msg, rs[0], rs[1:]...)
+}
+
+// eventSenderFinding is the RUNAS-E of a chain an actorless acceptEvent opened: the use case's. It links the
+// actor the event's lane names; when the lane names none, it declares the external party that sends the
+// event as an actor of the use case and links it (DeclareActor), named by the event's caller when the view
+// draws one nobody is (a component or an actor already named is no sender to declare), else by its lane.
+func eventSenderFinding(p design, in scenario.Input, h actorlessHit, actors []methodcheck.Actor, msg string) Finding {
+	node := h.opener.Node
+	at := UseCaseLocus{UseCase: h.uc, Node: node}
+	lane := laneOf(in, h.uc, node)
+	for _, a := range actors {
+		if lane != "" && (scenario.Normalize(a.Role) == scenario.Normalize(lane) || scenario.Normalize(a.ID) == scenario.Normalize(lane)) {
+			return useCaseFinding(RUNASE, CodeRunAsNoActor, at, msg, AmendUseCase{UseCase: h.uc, Node: node, Change: LinkActor{Actor: a.ID}})
+		}
+	}
+	id := methodcheck.Slug(lane)
+	sys, _, _ := p.System()
+	if from := h.opener.Input.From; from != "" && strayCaller(p, sys)(from) {
+		id = from
+	}
+	if id == "" {
+		id = methodcheck.Slug(node + " sender")
+	}
+	role := lane
+	if role == "" {
+		role = id
+	}
+	return useCaseFinding(RUNASE, CodeRunAsNoActor, at, msg+"; the event's sender is no actor of the use case",
+		AmendUseCase{UseCase: h.uc, Node: node, Change: DeclareActor{Actor: id, Role: role}})
 }
 
 // actorOriginated: an actor's act opens the stimulus. A component's call, a timer, and a decision (or

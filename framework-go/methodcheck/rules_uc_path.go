@@ -259,13 +259,20 @@ func (p pathWalk) addressee(n ActivityNode) string {
 	return ""
 }
 
+// systemActor: id is a declared actor of the use case of kind "system".
+func (p pathWalk) systemActor(id string) bool {
+	return slices.ContainsFunc(p.uc.Actors, func(a Actor) bool { return a.ID == id && a.Kind == actorKindSystem })
+}
+
 // outcomeAtAskingSurface is UC-OUTCOME-AT-ASKING-SURFACE: for each Client the first
-// actor input of the path enters, the outcome must show on that Client.
+// actor input of the path enters, the outcome must show on that Client. An actor of kind
+// "system" (an external party, such as a webhook's sender) is told nothing through a
+// surface (actorServedFindings), so its input owes none.
 func (p pathWalk) outcomeAtAskingSurface() []Finding {
 	var node string
 	var out []Finding
 	for _, st := range p.sc.Stimuli {
-		if st.Input.Kind == "call" || !p.actors[st.Input.From] || !p.clients[scenario.Normalize(st.Input.To)] {
+		if st.Input.Kind == "call" || !p.actors[st.Input.From] || p.systemActor(st.Input.From) || !p.clients[scenario.Normalize(st.Input.To)] {
 			continue
 		}
 		if node == "" {
