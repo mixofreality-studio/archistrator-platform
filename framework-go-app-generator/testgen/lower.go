@@ -60,6 +60,10 @@ type LoweredStep struct {
 	Expect testplan.Fill
 	Probes []LoweredProbe
 	UI     *LoweredUI // a browser step's gesture and observations; nil for any other step
+	// Asserts are the holes of the form whose answers assert this step: its expect hole when it takes
+	// an answer, its effect hole and its reply holes, in that order. Discrimination names them when no
+	// scenario kills the step's operation.
+	Asserts []testplan.HoleID
 }
 
 // LoweredCall is one setup call: a free one of the fill's setup list, or a Precondition's mint.
@@ -361,7 +365,7 @@ func (l lowering) mintHole(oh testplan.Hole, ch testplan.Choose, lc *LoweredCall
 }
 
 func (l lowering) step(sf testplan.ScenarioForm, st testplan.StepForm, fixed []LoweredArg) (LoweredStep, error) {
-	ls := LoweredStep{Seq: st.Seq, Op: st.Op, Principal: st.Principal}
+	ls := LoweredStep{Seq: st.Seq, Op: st.Op, Principal: st.Principal, Asserts: assertHoles(st)}
 	if err := l.stepInputs(st, &ls); err != nil {
 		return ls, err
 	}
@@ -726,4 +730,19 @@ func preHoleStep(scn string, id testplan.HoleID) (int, string, bool) {
 		return 0, "", false
 	}
 	return seq, param, true
+}
+
+// assertHoles are the holes of st that assert it: expect (when it takes an answer), effect, replies.
+func assertHoles(st testplan.StepForm) []testplan.HoleID {
+	var ids []testplan.HoleID
+	if len(st.Expect.Accepts) > 0 {
+		ids = append(ids, st.Expect.ID)
+	}
+	if st.Effect != nil {
+		ids = append(ids, st.Effect.ID)
+	}
+	for _, r := range st.Replies {
+		ids = append(ids, r.ID)
+	}
+	return ids
 }

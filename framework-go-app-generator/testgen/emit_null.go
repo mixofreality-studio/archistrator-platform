@@ -52,6 +52,10 @@ type Discrimination struct {
 	Package   string // the module-relative Go package holding the test ("" for a web scenario)
 	Test      string // the Go test function (the scenario id for a web scenario)
 	NullOp    string // the AIARCH_NULL_OPS value
+	// Holes are the form's holes (comma-joined, in step order) whose answers assert the scenario's steps
+	// on Op: the ones expected to kill the operation. Discrimination judges an operation across all its
+	// scenarios and names these when it survives them all.
+	Holes string
 	// Batch is the Go package the run batches into: every run of one package is made as a subtest of the
 	// package's generated TestDiscriminate in one `go test` process (D13). "" for a web scenario, which
 	// is run through the scenario host one run per process.
@@ -130,7 +134,7 @@ func (o *Output) webScenarioRuns(web webEnv, plan componentPlan, bs boundScenari
 		}
 		o.Discriminate = append(o.Discriminate, Discrimination{
 			Component: plan.Key, Scenario: bs.Scenario.ID, Op: st.Op.Name,
-			Test: bs.Scenario.ID, NullOp: route.Manager + "." + route.Op,
+			Test: bs.Scenario.ID, NullOp: route.Manager + "." + route.Op, Holes: assertingHoles(bs, st.Op.Name),
 			UIDir: uiDir, UIConfig: uiConfig, UIGrep: webScenarioGrep(bs.Scenario.ID),
 		})
 	}
@@ -223,10 +227,26 @@ func (g *goEmit) scenarioRuns(plan componentPlan, bs boundScenario) []Discrimina
 		out = append(out, Discrimination{
 			Component: plan.Key, Scenario: bs.Scenario.ID, Op: st.Op.Name,
 			Package: g.goPkg, Batch: g.goPkg, Test: g.testName(plan, bs.Scenario.ID),
-			NullOp: ifaceName(plan) + "." + st.Op.Name,
+			NullOp: ifaceName(plan) + "." + st.Op.Name, Holes: assertingHoles(bs, st.Op.Name),
 		})
 	}
 	return out
+}
+
+// assertingHoles joins the assert holes of the steps of bs that drive op, in step order, once each.
+func assertingHoles(bs boundScenario, op string) string {
+	var ids []string
+	for _, st := range bs.Steps {
+		if st.Op.Name != op {
+			continue
+		}
+		for _, h := range st.Low.Asserts {
+			if !slices.Contains(ids, string(h)) {
+				ids = append(ids, string(h))
+			}
+		}
+	}
+	return strings.Join(ids, ",")
 }
 
 // nullFile renders null.gen_test.go: the package's TestMain, the parsed AIARCH_NULL_OPS, and one

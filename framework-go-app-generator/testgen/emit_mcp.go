@@ -165,7 +165,7 @@ func (g *goEmit) clientScenarioRuns(out *Output, plan componentPlan, bs boundSce
 		out.Discriminate = append(out.Discriminate, Discrimination{
 			Component: plan.Key, Scenario: bs.Scenario.ID, Op: st.Op.Name,
 			Package: g.goPkg, Batch: g.goPkg, Test: g.testName(plan, bs.Scenario.ID),
-			NullOp: route.Manager + "." + route.Op,
+			NullOp: route.Manager + "." + route.Op, Holes: assertingHoles(bs, st.Op.Name),
 		})
 	}
 }

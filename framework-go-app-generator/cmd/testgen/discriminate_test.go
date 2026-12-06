@@ -165,7 +165,7 @@ func TestDiscriminate_SurvivorIsAnError(t *testing.T) {
 	if errors.Is(err, errBroken) {
 		t.Errorf("every scenario passes against its real subject; none is broken: %v", err)
 	}
-	if want := "TP-DISCRIMINATE billingManager process-order-P2 RecordPayment"; !strings.Contains(out.String(), want) {
+	if want := "TP-DISCRIMINATE billingManager RecordPayment: no scenario kills it (stimulated by process-order-P2)"; !strings.Contains(out.String(), want) {
 		t.Errorf("missing %q in %q", want, out.String())
 	}
 	if strings.Count(out.String(), "TP-DISCRIMINATE") != 1 {
@@ -539,7 +539,7 @@ func TestDiscriminate_WebVerdicts(t *testing.T) {
 		want       string
 		wantErr    error
 	}{
-		"survivor": {real: "  1 passed (1s)\n", null: "  1 passed (1s)\n", want: "TP-DISCRIMINATE shopClient browse-orders-P1", wantErr: errSurvivors},
+		"survivor": {real: "  1 passed (1s)\n", null: "  1 passed (1s)\n", want: "TP-DISCRIMINATE shopClient GetOrder: no scenario kills it (stimulated by browse-orders-P1)", wantErr: errSurvivors},
 		"broken":   {real: "  1 failed\n", realErr: errors.New("exit status 1"), want: "TP-BROKEN shopClient browse-orders-P1", wantErr: errBroken},
 	}
 	for name, c := range cases {
@@ -670,7 +670,7 @@ func TestDiscriminate_OneProcessPerPackagePhase(t *testing.T) {
 	if !errors.Is(err, errSurvivors) {
 		t.Fatalf("err = %v, want errSurvivors\n%s", err, out.String())
 	}
-	if want := "TP-DISCRIMINATE billingManager process-order-P2 RecordPayment"; !strings.Contains(out.String(), want) || strings.Count(out.String(), "TP-DISCRIMINATE") != 1 {
+	if want := "TP-DISCRIMINATE billingManager RecordPayment: no scenario kills it (stimulated by process-order-P2)"; !strings.Contains(out.String(), want) || strings.Count(out.String(), "TP-DISCRIMINATE") != 1 {
 		t.Errorf("verdicts differ from the per-run driver's: %q", out.String())
 	}
 	pkgs := map[string]bool{}
@@ -791,5 +791,85 @@ func TestDiscriminate_WebStaysPerRun(t *testing.T) {
 		if strings.Contains(c, "browse-orders") {
 			t.Errorf("a web scenario went through the Go driver: %q", c)
 		}
+	}
+}
+
+// A survivor is named by its operation, with the scenarios that stimulate it and the expect/effect holes
+// whose assertions were expected to kill it.
+func TestDiscriminate_SurvivorNamesOpAndHoles(t *testing.T) {
+	args := discriminateArgs(t)
+	r := &recorder{answer: func(nullOps, test string) (string, error) {
+		if nullOps == "" || nullOps == "OrderManager.PlaceOrder" {
+			return passedRun(test) // PlaceOrder nulled survives in both of its scenarios
+		}
+		return failedRun(test)
+	}}
+	var out, errOut bytes.Buffer
+	err := runWith(args, &out, &errOut, r.run)
+	if !errors.Is(err, errSurvivors) {
+		t.Fatalf("err = %v, want errSurvivors\n%s", err, out.String())
+	}
+	if n := strings.Count(out.String(), "TP-DISCRIMINATE"); n != 1 {
+		t.Fatalf("one operation survives, one line expected, got %d: %q", n, out.String())
+	}
+	for _, want := range []string{
+		"TP-DISCRIMINATE orderManager PlaceOrder",
+		"process-order-P1", "process-order-P2",
+		"process-order-P1/s1/expect", "process-order-P1/s1/effect",
+		"process-order-P2/s1/expect", "process-order-P2/s1/effect",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in %q", want, out.String())
+		}
+	}
+}
+
+// TP-BROKEN is unchanged: a scenario that fails against its real subject is reported, is not nulled, and
+// does not make its operation a survivor.
+func TestDiscriminate_BrokenUnchanged(t *testing.T) {
+	args := discriminateArgs(t)
+	r := &recorder{answer: func(nullOps, test string) (string, error) {
+		if nullOps == "" && test == "TestScenario_process_order_P2" {
+			return failedRun(test)
+		}
+		if nullOps == "" {
+			return passedRun(test)
+		}
+		return failedRun(test)
+	}}
+	var out, errOut bytes.Buffer
+	err := runWith(args, &out, &errOut, r.run)
+	if !errors.Is(err, errBroken) || errors.Is(err, errSurvivors) {
+		t.Fatalf("err = %v, want errBroken only\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "TP-BROKEN billingManager process-order-P2") {
+		t.Errorf("missing TP-BROKEN: %q", out.String())
+	}
+}
+
+// An operation is judged across every scenario that stimulates it: orderManager.PlaceOrder is driven by
+// process-order-P1 and process-order-P2, and it survives only when the null leaves both passing. One
+// scenario that kills it is enough, whichever of the two it is (the order of the runs decides nothing).
+func TestDiscriminate_UnitIsOp(t *testing.T) {
+	for _, killer := range []string{"TestScenario_process_order_P1", "TestScenario_process_order_P2"} {
+		t.Run(killer, func(t *testing.T) {
+			args := discriminateArgs(t)
+			r := &recorder{answer: func(nullOps, test string) (string, error) {
+				if nullOps == "OrderManager.PlaceOrder" && test == killer {
+					return failedRun(test) // the one scenario that kills PlaceOrder
+				}
+				if nullOps == "" || nullOps == "OrderManager.PlaceOrder" {
+					return passedRun(test)
+				}
+				return failedRun(test)
+			}}
+			var out, errOut bytes.Buffer
+			if err := runWith(args, &out, &errOut, r.run); err != nil {
+				t.Fatalf("PlaceOrder is killed by %s, so no operation survives: %v\n%s", killer, err, out.String())
+			}
+			if strings.Contains(out.String(), "TP-DISCRIMINATE") {
+				t.Errorf("a survivor was named for an operation one scenario kills: %q", out.String())
+			}
+		})
 	}
 }

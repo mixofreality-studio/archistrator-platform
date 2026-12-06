@@ -64,6 +64,7 @@ func TestNull_ListsDiscriminationRuns(t *testing.T) {
 	want := Discrimination{
 		Component: "billingManager", Scenario: "process-order-P2", Op: "RecordPayment",
 		Package: "internal/manager/billing", Batch: "internal/manager/billing", Test: "TestScenario_process_order_P2", NullOp: "BillingManager.RecordPayment",
+		Holes: "process-order-P2/s1/expect,process-order-P2/s1/effect",
 	}
 	if !slices.Contains(out.Discriminate, want) {
 		t.Errorf("missing %+v in %+v", want, out.Discriminate)

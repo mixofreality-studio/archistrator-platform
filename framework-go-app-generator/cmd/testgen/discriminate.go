@@ -8,13 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/devstack"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/testgen"
 )
 
-// errSurvivors is the -discriminate verdict when a scenario still passed with its stimulus nulled;
+// errSurvivors is the -discriminate verdict when an operation still passed every scenario that stimulates it with it nulled;
 // main maps it to exit 1.
 var errSurvivors = errors.New("testgen: scenarios survived the null subject (TP-DISCRIMINATE): they would pass without the behavior they claim to test")
 
@@ -367,8 +368,70 @@ func announceSkipped(out io.Writer, skipped []testgen.DiscriminationSkip) error 
 	return nil
 }
 
-// tally counts what a -discriminate run found.
-type tally struct{ scenarios, runs, survivors, broken int }
+// tally counts what a -discriminate run found: scenarios run, null runs made, operations that survived
+// every scenario stimulating them, and scenarios broken against their real subject.
+type tally struct {
+	scenarios, runs, survivors, broken int
+	ops                                opLedger
+}
+
+// opKey is the unit of discrimination: one operation of one component's plan.
+type opKey struct{ component, nullOp string }
+
+// opVerdict is what the null runs of one operation say, over every scenario that stimulates it.
+type opVerdict struct {
+	op        string   // the operation, as the plan names it
+	scenarios []string // the scenarios whose null run was made, in run order
+	holes     []string // the expect/effect/reply holes expected to kill it, once each, in run order
+	killed    bool     // some scenario failed with the operation nulled
+}
+
+// opLedger accumulates the null runs by operation (TP-DISCRIMINATE's unit): an operation survives only
+// when NO scenario that stimulates it fails with it nulled.
+type opLedger struct {
+	order []opKey
+	by    map[opKey]*opVerdict
+}
+
+// record notes one null run of d: survived is whether the scenario still passed with the operation nulled.
+func (l *opLedger) record(d testgen.Discrimination, survived bool) {
+	if l.by == nil {
+		l.by = map[opKey]*opVerdict{}
+	}
+	k := opKey{d.Component, d.NullOp}
+	v, ok := l.by[k]
+	if !ok {
+		v = &opVerdict{op: d.Op}
+		l.by[k] = v
+		l.order = append(l.order, k)
+	}
+	v.scenarios = append(v.scenarios, d.Scenario)
+	for h := range strings.SplitSeq(d.Holes, ",") {
+		if h != "" && !slices.Contains(v.holes, h) {
+			v.holes = append(v.holes, h)
+		}
+	}
+	v.killed = v.killed || !survived
+}
+
+// report names every operation no scenario killed, and counts them as survivors.
+func (l *opLedger) report(out io.Writer, t *tally) error {
+	for _, k := range l.order {
+		v := l.by[k]
+		if v.killed {
+			continue
+		}
+		t.survivors++
+		msg := fmt.Sprintf("TP-DISCRIMINATE %s %s: no scenario kills it (stimulated by %s)", k.component, v.op, strings.Join(v.scenarios, ", "))
+		if len(v.holes) > 0 {
+			msg += "; the assertions expected to kill it are " + strings.Join(v.holes, ", ")
+		}
+		if err := say(out, msg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // baseline runs sc against its real subject and reports whether it passes there. A scenario that
 // fails is TP-BROKEN; a run that proved nothing is the tool's error.
@@ -418,13 +481,7 @@ func discriminateScenario(o options, sc scenarioRuns, out io.Writer, run goTestR
 		if err != nil {
 			return err
 		}
-		if !survived {
-			continue
-		}
-		t.survivors++
-		if err := say(out, fmt.Sprintf("TP-DISCRIMINATE %s %s %s", d.Component, d.Scenario, d.Op)); err != nil {
-			return err
-		}
+		t.ops.record(d, survived)
 	}
 	return nil
 }
@@ -476,7 +533,7 @@ func discriminatePackage(o options, pkg string, scenarios []scenarioRuns, out io
 	nulled, output := runBatch(o, pkg, mutants, run)
 	for _, d := range mutants {
 		t.runs++
-		if err := mutantVerdict(d, nulled[entryID(d, d.NullOp)], output, out, t); err != nil {
+		if err := mutantVerdict(d, nulled[entryID(d, d.NullOp)], output, t); err != nil {
 			return err
 		}
 	}
@@ -497,13 +554,15 @@ func baselineVerdict(sc scenarioRuns, outcome runOutcome, output string, out io.
 	return false, nil
 }
 
-// mutantVerdict judges one nulled run: a pass is a survivor.
-func mutantVerdict(d testgen.Discrimination, outcome runOutcome, output string, out io.Writer, t *tally) error {
+// mutantVerdict records one nulled run against its operation: a pass leaves the operation standing, a
+// failure kills it.
+func mutantVerdict(d testgen.Discrimination, outcome runOutcome, output string, t *tally) error {
 	switch v := outcome.(type) {
 	case ranPassed:
-		t.survivors++
-		return say(out, fmt.Sprintf("TP-DISCRIMINATE %s %s %s", d.Component, d.Scenario, d.Op))
+		t.ops.record(d, true)
+		return nil
 	case ranFailed:
+		t.ops.record(d, false)
 		return nil // killed
 	case ranInconclusive:
 		return inconclusive(d, d.NullOp, v.why, output)
@@ -535,7 +594,7 @@ func runAll(o options, runs []testgen.Discrimination, out io.Writer, run goTestR
 // discriminate runs every scenario (Go, and web through the scenario host) once against its real
 // subject and, when that passes, once per stimulus operation with that operation nulled
 // (AIARCH_NULL_OPS). It prints
-// `TP-DISCRIMINATE <component> <scenario> <op>` for each pair that still passes, and
+// `TP-DISCRIMINATE <component> <op>: ...` for each operation that no scenario stimulating it kills (it names the scenarios and the expect/effect holes expected to kill it), and
 // `TP-BROKEN <component> <scenario>` for each scenario that does not pass against the real subject
 // (its null runs would prove nothing). Scenarios the run cannot execute, because a step reaches no
 // generated Manager operation to null, are announced, not silently dropped. Web scenarios run only once
@@ -553,6 +612,9 @@ func discriminate(o options, gen testgen.Output, out io.Writer, run goTestRunner
 	}
 	var t tally
 	if err := runAll(o, gen.Discriminate, out, run, &t); err != nil {
+		return err
+	}
+	if err := t.ops.report(out, &t); err != nil {
 		return err
 	}
 	summary := fmt.Sprintf("discriminate: %d scenario(s), %d null run(s), %d survivor(s), %d broken", t.scenarios, t.runs, t.survivors, t.broken)
