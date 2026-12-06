@@ -20,6 +20,7 @@ tools:
   - mcp__aiarch-state__listComponentScenarios
   - mcp__aiarch-state__listAcceptanceScenarios
   - mcp__aiarch-state__checkTestPlan
+  - mcp__aiarch-state__reportPlanBlocker
   - mcp__aiarch-state__recordTestingState
   - mcp__aiarch-state__recordPhaseArtifact
   - mcp__aiarch-state__publishDraft

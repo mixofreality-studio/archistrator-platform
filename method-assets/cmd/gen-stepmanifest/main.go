@@ -104,7 +104,8 @@ var composedVerbModes = map[string][]string{
 	"recordPhaseArtifact":    {modeConstruct},
 	"recordTestingState":     {modeConstruct},
 	"reportPlanDefect":       {modeConstruct},
-	"reportUpstreamDefect":   {modeDraft},
+	"reportPlanBlocker":      {modeConstruct},
+	"reportUpstreamDefect":   {modeDraft, modeConstruct},
 	// the read of the operator's steer for this attempt: every mode that runs a
 	// lifecycle task (draft, critique, construct) — not answer
 	"getOperatorNotes": {modeDraft, modeCritique, modeConstruct},

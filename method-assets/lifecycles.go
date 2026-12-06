@@ -452,10 +452,12 @@ func (v *lifecycleValidator) checkReviews() {
 // pass standing behind it. "Consumes" covers both the review and the dispatch it judges. A
 // WaitsOn edge is ordering only and makes nothing stale.
 //
-// Engine contract (task 5.7 implements it in APP): re-opening a review restages every task that
-// is input-downstream of it and has passed. That is why chained send-backs are accepted here,
-// e.g. integration -> stpReview and then stp -> designReview: the second re-open restages the
-// plan, its review and everything that consumes them, so no stale pass survives either route.
+// Engine contract (task 5.7 implements it in APP): re-opening a review restages the dispatch it
+// judges and every task that has passed and is input-downstream of the reopened review or of that
+// dispatch. That is why chained send-backs are accepted here, e.g. integration -> stpReview and then
+// stp -> designReview: the second re-open restages the detailed design, its review and every passed
+// task that consumes either (construction and codeReview among them), so no stale pass survives
+// either route.
 func (v *lifecycleValidator) checkSendBackRoutes() {
 	for _, t := range v.l.Tasks {
 		if t.SendsBackTo != "" {
