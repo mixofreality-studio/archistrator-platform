@@ -824,26 +824,61 @@ func TestDiscriminate_SurvivorNamesOpAndHoles(t *testing.T) {
 	}
 }
 
-// TP-BROKEN is unchanged: a scenario that fails against its real subject is reported, is not nulled, and
-// does not make its operation a survivor.
+// brokenP2 answers the fixture with process-order-P2 broken against its real subject and every
+// operation's null run passing, except that no other scenario is killed either way: PlaceOrder and
+// RecordPayment both survive wherever they are judged.
+func brokenP2(nullOps, test string) (string, error) {
+	if nullOps == "" && test == "TestScenario_process_order_P2" {
+		return failedRun(test)
+	}
+	if nullOps == "" || nullOps == "OrderManager.PlaceOrder" || nullOps == "BillingManager.RecordPayment" {
+		return passedRun(test)
+	}
+	return failedRun(test)
+}
+
+// TP-BROKEN is unchanged: a scenario that fails against its real subject is reported and is never
+// nulled. The operations it stimulates are judged by the scenarios that did run: PlaceOrder, driven by
+// P1 (passes with the null) and the broken P2, is a survivor, and says it was not judged in P2.
 func TestDiscriminate_BrokenUnchanged(t *testing.T) {
 	args := discriminateArgs(t)
-	r := &recorder{answer: func(nullOps, test string) (string, error) {
-		if nullOps == "" && test == "TestScenario_process_order_P2" {
-			return failedRun(test)
-		}
-		if nullOps == "" {
-			return passedRun(test)
-		}
-		return failedRun(test)
-	}}
+	r := &recorder{answer: brokenP2}
 	var out, errOut bytes.Buffer
 	err := runWith(args, &out, &errOut, r.run)
-	if !errors.Is(err, errBroken) || errors.Is(err, errSurvivors) {
-		t.Fatalf("err = %v, want errBroken only\n%s", err, out.String())
+	if !errors.Is(err, errBroken) || !errors.Is(err, errSurvivors) {
+		t.Fatalf("err = %v, want errBroken and errSurvivors\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "TP-BROKEN billingManager process-order-P2") {
-		t.Errorf("missing TP-BROKEN: %q", out.String())
+	for _, want := range []string{
+		"TP-BROKEN orderManager process-order-P2",
+		"TP-DISCRIMINATE orderManager PlaceOrder: no scenario kills it (stimulated by process-order-P1)",
+		"(not judged in broken scenario(s): process-order-P2)",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in %q", want, out.String())
+		}
+	}
+	for i, c := range r.calls {
+		if !strings.HasPrefix(c, " ") && strings.Contains(c, "-run ^TestScenario_process_order_P2$") && strings.Contains(c, "/order/") {
+			t.Errorf("a nulled run was made for the broken scenario: %q (%v)", c, r.envs[i])
+		}
+	}
+}
+
+// An operation whose only scenarios are broken has nothing to judge it by: it is named unjudged, not
+// silently absent. billingManager's RecordPayment is stimulated only by the broken process-order-P2.
+func TestDiscriminate_OpOfOnlyBrokenScenariosIsUnjudged(t *testing.T) {
+	args := discriminateArgs(t)
+	r := &recorder{answer: brokenP2}
+	var out, errOut bytes.Buffer
+	if err := runWith(args, &out, &errOut, r.run); !errors.Is(err, errBroken) {
+		t.Fatalf("err = %v, want errBroken\n%s", err, out.String())
+	}
+	want := "TP-DISCRIMINATE billingManager RecordPayment: unjudged — every scenario stimulating it is broken (process-order-P2)"
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("missing %q in %q", want, out.String())
+	}
+	if strings.Contains(out.String(), "billingManager RecordPayment: no scenario kills it") {
+		t.Errorf("an unjudged op was reported as a survivor: %q", out.String())
 	}
 }
 

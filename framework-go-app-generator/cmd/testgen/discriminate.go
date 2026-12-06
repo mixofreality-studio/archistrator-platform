@@ -384,6 +384,7 @@ type opVerdict struct {
 	scenarios []string // the scenarios whose null run was made, in run order
 	holes     []string // the expect/effect/reply holes expected to kill it, once each, in run order
 	killed    bool     // some scenario failed with the operation nulled
+	broken    []string // scenarios stimulating it that are TP-BROKEN, so were never nulled
 }
 
 // opLedger accumulates the null runs by operation (TP-DISCRIMINATE's unit): an operation survives only
@@ -393,8 +394,8 @@ type opLedger struct {
 	by    map[opKey]*opVerdict
 }
 
-// record notes one null run of d: survived is whether the scenario still passed with the operation nulled.
-func (l *opLedger) record(d testgen.Discrimination, survived bool) {
+// entry is the verdict of d's operation, created on first sight.
+func (l *opLedger) entry(d testgen.Discrimination) *opVerdict {
 	if l.by == nil {
 		l.by = map[opKey]*opVerdict{}
 	}
@@ -405,6 +406,20 @@ func (l *opLedger) record(d testgen.Discrimination, survived bool) {
 		l.by[k] = v
 		l.order = append(l.order, k)
 	}
+	return v
+}
+
+// markBroken notes that the scenario of runs is TP-BROKEN: its operations were not nulled in it.
+func (l *opLedger) markBroken(runs []testgen.Discrimination) {
+	for _, d := range runs {
+		v := l.entry(d)
+		v.broken = append(v.broken, d.Scenario)
+	}
+}
+
+// record notes one null run of d: survived is whether the scenario still passed with the operation nulled.
+func (l *opLedger) record(d testgen.Discrimination, survived bool) {
+	v := l.entry(d)
 	v.scenarios = append(v.scenarios, d.Scenario)
 	for h := range strings.SplitSeq(d.Holes, ",") {
 		if h != "" && !slices.Contains(v.holes, h) {
@@ -414,17 +429,36 @@ func (l *opLedger) record(d testgen.Discrimination, survived bool) {
 	v.killed = v.killed || !survived
 }
 
-// report names every operation no scenario killed, and counts them as survivors.
+// line is the report of one operation: its survivor line, its unjudged line, or "" when a scenario
+// killed it.
+func (v *opVerdict) line(k opKey) string {
+	if len(v.scenarios) == 0 {
+		return fmt.Sprintf("TP-DISCRIMINATE %s %s: unjudged \u2014 every scenario stimulating it is broken (%s)", k.component, v.op, strings.Join(v.broken, ", "))
+	}
+	if v.killed {
+		return ""
+	}
+	msg := fmt.Sprintf("TP-DISCRIMINATE %s %s: no scenario kills it (stimulated by %s)", k.component, v.op, strings.Join(v.scenarios, ", "))
+	if len(v.holes) > 0 {
+		msg += "; the assertions expected to kill it are " + strings.Join(v.holes, ", ")
+	}
+	if len(v.broken) > 0 {
+		msg += " (not judged in broken scenario(s): " + strings.Join(v.broken, ", ") + ")"
+	}
+	return msg
+}
+
+// report names every operation no scenario killed (a survivor, counted) and every operation none of
+// whose scenarios could be run (unjudged).
 func (l *opLedger) report(out io.Writer, t *tally) error {
 	for _, k := range l.order {
 		v := l.by[k]
-		if v.killed {
+		msg := v.line(k)
+		if msg == "" {
 			continue
 		}
-		t.survivors++
-		msg := fmt.Sprintf("TP-DISCRIMINATE %s %s: no scenario kills it (stimulated by %s)", k.component, v.op, strings.Join(v.scenarios, ", "))
-		if len(v.holes) > 0 {
-			msg += "; the assertions expected to kill it are " + strings.Join(v.holes, ", ")
+		if len(v.scenarios) > 0 {
+			t.survivors++
 		}
 		if err := say(out, msg); err != nil {
 			return err
@@ -473,6 +507,7 @@ func discriminateScenario(o options, sc scenarioRuns, out io.Writer, run goTestR
 	}
 	if !passes {
 		t.broken++
+		t.ops.markBroken(sc.runs)
 		return nil
 	}
 	for _, d := range sc.runs {
@@ -547,6 +582,7 @@ func baselineVerdict(sc scenarioRuns, outcome runOutcome, output string, out io.
 		return true, nil
 	case ranFailed:
 		t.broken++
+		t.ops.markBroken(sc.runs)
 		return false, say(out, fmt.Sprintf("TP-BROKEN %s %s", sc.test.Component, sc.test.Scenario))
 	case ranInconclusive:
 		return false, inconclusive(sc.test, "", v.why, output)
