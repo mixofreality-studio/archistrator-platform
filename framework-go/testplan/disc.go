@@ -108,7 +108,7 @@ func separated(f PlanForm, r TestPlanRecord, s Separate) bool {
 		if sa.Seq < s.From {
 			continue
 		}
-		if sb, ok := stepFormAt(b, sa.Seq); ok && assertionsConflict(r, sa, sb) {
+		if sb, ok := stepFormAt(b, sa.Seq); ok && assertionsConflict(r, a, b, sa, sb) {
 			return true
 		}
 	}
@@ -131,8 +131,9 @@ func stepFormAt(sf ScenarioForm, seq int) (StepForm, bool) {
 	return sf.Steps[i], true
 }
 
-// assertionsConflict: steps a and b (one seq of a Separate pair) assert in conflict.
-func assertionsConflict(r TestPlanRecord, a, b StepForm) bool {
+// assertionsConflict: steps a and b (one seq of a Separate pair, of scenarios sfA and sfB) assert in
+// conflict.
+func assertionsConflict(r TestPlanRecord, sfA, sfB ScenarioForm, a, b StepForm) bool {
 	if fillsConflict(r.Holes[a.Expect.ID], r.Holes[b.Expect.ID]) {
 		return true
 	}
@@ -141,21 +142,42 @@ func assertionsConflict(r TestPlanRecord, a, b StepForm) bool {
 	if okA && okB && pa.ID == pb.ID && fillsConflict(chosenProbeExpect(r, a, pa), chosenProbeExpect(r, b, pb)) {
 		return true
 	}
-	// What the user is shown at the step is every reply's observations at once (one page), whichever reply
-	// node each scenario reaches: the steps conflict when the two pages cannot be one.
-	oa, ob := shownAt(r, a), shownAt(r, b)
-	return len(oa) > 0 && len(ob) > 0 && observationsConflict(oa, ob)
+	return repliesConflict(r, sfA, sfB, a, b)
 }
 
-// shownAt is every observation the replies of step st state.
-func shownAt(r TestPlanRecord, st StepForm) []methodcheck.UIObservable {
+// repliesConflict: the replies of steps a and b cannot both be shown. What the user is shown at a step in
+// one timing class (the Immediate answer to the asker, or the settled page) is every reply's observations
+// of that class at once, one page, whichever node shows them: the steps conflict when the two pages of
+// one class cannot be one. Its base case is the same reply node both scenarios reach in one class (both
+// unions hold its observations). An Immediate observation is never compared with a settled one
+// ("Saving" then "Saved" is one run), not even at one node a path makes Immediate in one scenario only.
+func repliesConflict(r TestPlanRecord, sfA, sfB ScenarioForm, a, b StepForm) bool {
+	for _, immediate := range []bool{true, false} {
+		oa, ob := shownAt(r, sfA, a, immediate), shownAt(r, sfB, b, immediate)
+		if len(oa) > 0 && len(ob) > 0 && observationsConflict(oa, ob) {
+			return true
+		}
+	}
+	return false
+}
+
+// shownAt is every observation the replies of step st (of scenario sf) of one timing class state.
+func shownAt(r TestPlanRecord, sf ScenarioForm, st StepForm, immediate bool) []methodcheck.UIObservable {
 	var out []methodcheck.UIObservable
 	for _, h := range st.Replies {
-		if obs, ok := r.Holes[h.ID].(UIObservations); ok {
+		if obs, ok := r.Holes[h.ID].(UIObservations); ok && replyIsImmediate(sf, h.ID) == immediate {
 			out = append(out, obs.Items...)
 		}
 	}
 	return out
+}
+
+// replyIsImmediate: the reply hole's node is a reply the scenario marks Immediate (no component call lies
+// between the asking stimulus and it).
+func replyIsImmediate(sf ScenarioForm, id HoleID) bool {
+	node := lastSegment(id)
+	i := slices.IndexFunc(sf.Path, func(v PathNodeView) bool { return v.Reply != nil && v.Reply.Node == node })
+	return i >= 0 && sf.Path[i].Reply.Immediate
 }
 
 // chosenProbeExpect is the fill of probe option o's expect, chosen at step st's effect.

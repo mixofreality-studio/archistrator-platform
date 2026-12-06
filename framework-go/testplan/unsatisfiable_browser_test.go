@@ -3,7 +3,10 @@ package testplan
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
 // At design, too, a browser op is killed and a browser pair separated only through what the page shows:
@@ -38,5 +41,21 @@ func TestDiscE_BrowserOpOnlyThroughThePage(t *testing.T) {
 	var u ErrUnsatisfiable
 	if !errors.As(err, &u) || len(withCode(u.Findings, CodeDiscSeparate)) == 0 {
 		t.Errorf("a browser pair with errors but no observable reply: Witness = %v, want DISC-E/separate", err)
+	}
+
+	// The remedy gives the design a status element named and described as the outcome of the last
+	// operation (the server's answer), which makes the op killable.
+	r := AmendContract{Contract: "webApp", Op: "AddRequest", Change: AddEntryRoute{}}
+	fixed, err := ApplyRemedy(p, ContractLocus{Contract: "webApp", Op: "AddRequest"}, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := fixed.PhaseArtifacts.UIDesign["webApp"]
+	el, _, ok := d.Element(methodcheck.Slug("webApp") + "-status")
+	if !ok || el.Name != outcomeStatusName || el.Role != methodcheck.UIRoleStatus || !strings.Contains(d.Content, outcomeStatusMeaning) {
+		t.Errorf("AddEntryRoute's element = %+v (found %v), content %q; want the status element of the last operation's outcome", el, ok, d.Content)
+	}
+	if gaps := withCode(Unsatisfiable(fixed, ContractScope{Contract: "webApp"}), CodeDiscNoKill); len(gaps) != 0 {
+		t.Errorf("after AddEntryRoute: %s, want the op killable", renderFindings(gaps))
 	}
 }

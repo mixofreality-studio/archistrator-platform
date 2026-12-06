@@ -46,9 +46,19 @@ const (
 // RESTClient); the components the test builds in-process afterwards read the launch's database
 // (PostgresDSN). The host's Stop is
 // registered on t and a Stop that leaves anything behind fails the test.
+//
+// Like LaunchWeb, the launch is told of the host's arrange server (ServeArrange), so the app mounts
+// its arrange endpoint: /__scenariohost/contractCall, the generated routes over the real components
+// outside the null-operation middleware, where a machine client's setup call goes (testgen); and the
+// forwarder through which its Managers take the faults the test arms with FailNext.
 func (h *Host) LaunchDevstack(t *testing.T, moduleDir string, principals ...Principal) *App {
 	t.Helper()
-	app := h.launchApp(t, moduleDir, principals, "")
+	arrange, err := h.ServeArrange(t.Context())
+	if err != nil {
+		t.Fatalf("scenariohost: LaunchDevstack: %v", err)
+	}
+	t.Cleanup(arrange.Close)
+	app := h.launchApp(t, moduleDir, principals, arrange.URL)
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("scenariohost: devstack output for %s:\n%s", app.BaseURL, app.Log())

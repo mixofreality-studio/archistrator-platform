@@ -177,7 +177,7 @@ func (w witness) scenario(sf ScenarioForm, holes map[HoleID]Fill) error {
 		holes[h.ID] = f
 	}
 	for _, st := range sf.Steps {
-		if err := w.step(sf.ID, st, holes); err != nil {
+		if err := w.step(sf, st, holes); err != nil {
 			return err
 		}
 	}
@@ -206,8 +206,8 @@ func (w witness) paramDef(sc methodcheck.ServiceContract, op, param string, id H
 }
 
 // step fills one step's holes with the scenario's variant there.
-func (w witness) step(scn string, st StepForm, holes map[HoleID]Fill) error {
-	v := w.variant(scn, st.Seq)
+func (w witness) step(sf ScenarioForm, st StepForm, holes map[HoleID]Fill) error {
+	v := w.variant(sf.ID, st.Seq)
 	op, _ := contractOp(w.u.s.contract, st.Op)
 	if err := w.inputs(st.Inputs, v, holes); err != nil {
 		return err
@@ -228,7 +228,7 @@ func (w witness) step(scn string, st StepForm, holes map[HoleID]Fill) error {
 		return err
 	}
 	for _, h := range st.Replies {
-		f, err := w.observations(h, v)
+		f, err := w.observations(h, v, replyIsImmediate(sf, h.ID))
 		if err != nil {
 			return err
 		}
@@ -487,8 +487,9 @@ func (w witness) actions() (Fill, error) {
 
 // observations is the text (variant v) of the killing gesture's observed element (killGesture); else,
 // killing nothing, of the surface's first design element, or the entry route when the design has no
-// element.
-func (w witness) observations(h Hole, v int) (Fill, error) {
+// element. The text is one per timing class (replyText) and variant: a step's replies of one class show
+// one page, so they agree, and a Separate pair's variants differ within each class.
+func (w witness) observations(h Hole, v int, immediate bool) (Fill, error) {
 	if len(h.Accepts) == 0 {
 		return nil, fmt.Errorf("hole %s accepts no fill", h.ID)
 	}
@@ -498,13 +499,21 @@ func (w witness) observations(h Hole, v int) (Fill, error) {
 	}
 	if ok {
 		return UIObservations{Items: []methodcheck.UIObservable{
-			methodcheck.UIText{Target: methodcheck.UITarget{Element: el}, Text: variantString("w-"+string(h.ID), v)},
+			methodcheck.UIText{Target: methodcheck.UITarget{Element: el}, Text: variantString(replyText(immediate), v)},
 		}}, nil
 	}
 	if w.entry == "" {
 		return nil, fmt.Errorf("hole %s: the surface has no UI-design element or entry route to observe", h.ID)
 	}
 	return UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIURL{Route: w.entry}}}, nil
+}
+
+// replyText is the witness's text of a reply observation of one timing class (Immediate, or settled).
+func replyText(immediate bool) string {
+	if immediate {
+		return "w-reply-immediate"
+	}
+	return "w-reply"
 }
 
 // firstElement is the id of the first element of the surface's first design that has one.

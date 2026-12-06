@@ -2,6 +2,8 @@ package scenariohost
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -184,5 +186,36 @@ func TestLaunchDevstack_DefaultPrincipalIsScenario(t *testing.T) {
 	app := h.LaunchDevstack(t, fakeApp(t))
 	if got := envOf(app.Log(), "FAKE_DEV_PRINCIPAL"); got != "scenario" {
 		t.Errorf("FAKE_DEV_PRINCIPAL = %q, want scenario", got)
+	}
+}
+
+// A launched app is told of the host's arrange server (<PREFIX>_SCENARIOHOST_URL), as LaunchWeb's is: the
+// composed main mounts its arrange endpoint only then (composegen's
+// TestComposegen_ArrangeRouteServesTheRealManagers pins that /__scenariohost/contractCall serves the real
+// Managers inside that guard), so a machine client's setup call has a route to reach. A fault the test
+// arms with FailNext is taken through it, as the app's generated fault wrapper takes it
+// (GET <url>/faults/take), so failNext reaches a machine client's stimulus too.
+func TestLaunchDevstack_ServesTheArrangeEndpoint(t *testing.T) {
+	h := Start(t)
+	app := h.LaunchDevstack(t, fakeApp(t))
+	arrangeURL := envOf(app.Log(), "FAKE_SCENARIOHOST_URL")
+	if arrangeURL == "" {
+		t.Fatalf("the launch names no arrange server:\n%s", app.Log())
+	}
+	h.FailNext(t, "listManager", "Ping", "Down")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, arrangeURL+"/faults/take?component=listManager&op=Ping", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("the arrange server does not answer: %v", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), `"Down"`) {
+		t.Fatalf("taking the armed fault through the launch's arrange server = %d %s, want 200 Down", res.StatusCode, body)
 	}
 }

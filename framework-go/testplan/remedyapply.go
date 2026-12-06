@@ -484,6 +484,14 @@ func browserContract(p methodcheck.Project, key string) bool {
 }
 
 // addEntryRoute gives the UI design of browser surface key a route (see ApplyRemedy).
+// outcomeStatusName and outcomeStatusMeaning are the accessible name and the stated meaning of the status
+// element AddEntryRoute gives a design with none: the frontend binds it to the server's answer to the
+// user's last operation, which is what a test observes past the gesture.
+const (
+	outcomeStatusName    = "Outcome of the last operation"
+	outcomeStatusMeaning = "shows the outcome of the last operation the user made: the server's answer, once it has answered"
+)
+
 func addEntryRoute(p methodcheck.Project, key string) methodcheck.Project {
 	pa := methodcheck.PhaseArtifacts{}
 	if p.PhaseArtifacts != nil {
@@ -514,8 +522,9 @@ func addEntryRoute(p methodcheck.Project, key string) methodcheck.Project {
 		i = len(d.Screens) - 1
 	}
 	if !slices.ContainsFunc(d.Screens, func(s methodcheck.UIScreen) bool { return len(s.Elements) > 0 }) {
-		el := methodcheck.UIElement{ID: methodcheck.Slug(key) + "-status", Role: methodcheck.UIRoleStatus, Name: "Status"}
+		el := methodcheck.UIElement{ID: methodcheck.Slug(key) + "-status", Role: methodcheck.UIRoleStatus, Name: outcomeStatusName}
 		d.Screens[i].Elements = []methodcheck.UIElement{el}
+		d.Content = strings.TrimSpace(d.Content + "\n\n" + el.ID + " (" + string(el.Role) + " \"" + el.Name + "\"): " + outcomeStatusMeaning)
 	}
 	pa.UIDesign[designKey] = d
 	p.PhaseArtifacts = &pa

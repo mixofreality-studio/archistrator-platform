@@ -84,8 +84,12 @@ type WidenParam struct{ Param string }
 
 // AddEntryRoute gives a browser surface's UI design (its frontend's detailed design) a screen with a route
 // a test can enter at and observe replies on: a route, and an element the page shows when the design has
-// none. A browser step states no outcome of its own, so this is also how a browser op becomes killable
-// (a navigate to the route, then that element's text: killGesture).
+// none: a status element named "Outcome of the last operation", whose stated meaning (in the design's
+// content) is the server's answer to the user's last operation, so the frontend binds it to that answer.
+// A browser step states no outcome of its own, so this is also how a browser op becomes killable (a
+// navigate to the route, then that element's text: killGesture). Whether such an observation of an
+// element the gesture does not touch can hold under the null too stays ESCALATED to the founder (6.3
+// review, ownState in disc_ui.go).
 type AddEntryRoute struct{}
 
 // MarkReadOnly flags Op readOnly: it is a read the contract declares as a write (a SPEC §5.10 erratum:
