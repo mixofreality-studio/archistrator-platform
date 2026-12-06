@@ -1,0 +1,646 @@
+package testgen
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
+)
+
+// lower.go is the one lowering (SPEC §8): a contract's plan form and the engineer's fill of it become the
+// plan every emitter walks. testgen never decodes a fill itself (testplan.DecodePlan does) and never reads
+// a hand-written binding: every call, argument, expectation and principal below is an answer to a hole of
+// the form, or is generated from the form (a mint's place in the setup, a Precondition's argument, the
+// browser entry, the step's principal, a derived skip).
+
+// LoweredPlan is a contract's form and fill lowered to what the emitters walk (SPEC §8).
+type LoweredPlan struct {
+	Contract string
+	// Principals are the identities the plan's calls run as, by key: the fill's principals (one per RunAs
+	// actor of the form) and its extra subjects.
+	Principals map[string]methodcheck.TestPrincipal
+	Scenarios  []LoweredScenario // in the form's order (scenario id)
+}
+
+// LoweredScenario is one scenario of the form, lowered.
+type LoweredScenario struct {
+	ID string
+	// Entry is the route a browser scenario opens before its first step (ScenarioForm.Entry, the form's
+	// generated precondition), "" for any other contract.
+	Entry string
+	// Env is the environment list, taken after the setup and before the first step.
+	Env []testplan.EnvStep
+	// Setup is the free setup calls in the fill's order, then one mint per Precondition in the form's
+	// order, each nested mint before the mint it feeds. SetupResult{Index: i} is Setup[i-1]'s result.
+	Setup []LoweredCall
+	Steps []LoweredStep
+	// Skip is set when a setup call or a probe calls a component whose building activity has not
+	// integrated (PlanForm.Blocking): the scenario waits on it. The engineer never writes a skip.
+	Skip *testplan.DerivedSkip
+}
+
+// LoweredStep is one step, lowered.
+type LoweredStep struct {
+	Seq int
+	Op  string
+	// Principal is the principal key the step runs as (StepForm.Principal: testplan.PrincipalKey, the
+	// actor behind the stimulus, the one function RUNAS keys on), "" for none.
+	Principal string
+	// Inputs are the step's arguments: an answer per input hole, then a generated ref to the mint for
+	// each parameter a Precondition fixes. An omitted parameter has none.
+	Inputs []LoweredArg
+	Expect testplan.Fill // Returns | Fails | Succeeds; nil when the form's expect hole accepts nothing
+	Probes []LoweredProbe
+	UI     *LoweredUI // a browser step's gesture and observations; nil for any other step
+}
+
+// LoweredCall is one setup call: a free one of the fill's setup list, or a Precondition's mint.
+type LoweredCall struct {
+	Component, Op string // the System component id, as the form's options name it
+	As            string // a principal or extra-subject key; "" when the callee carries no principal
+	Inputs        []LoweredArg
+	Expect        testplan.Fill // Returns | Succeeds; a mint's is Succeeds
+}
+
+// LoweredArg is one argument of a call: a literal or a reference to an earlier result.
+//
+//sumtype:decl
+type LoweredArg interface{ loweredArg() }
+
+// ArgLiteral is an argument written out.
+type ArgLiteral struct {
+	Name string
+	JSON json.RawMessage
+}
+
+// ArgRef is an argument read from an earlier result at Path (explicit member and index steps).
+type ArgRef struct {
+	Name string
+	From testplan.RefSource
+	Path []testplan.PathSeg
+}
+
+func (ArgLiteral) loweredArg() {}
+func (ArgRef) loweredArg()     {}
+
+// argName is the parameter an argument fills.
+func argName(a LoweredArg) string {
+	switch v := a.(type) {
+	case ArgLiteral:
+		return v.Name
+	case ArgRef:
+		return v.Name
+	}
+	return ""
+}
+
+// LoweredProbe is the probe a step's effect chooses, read after the step.
+type LoweredProbe struct {
+	Component, Op string
+	// As is the principal key the probe runs as (the probe option's "as" hole), "" when the probed
+	// component carries no principal.
+	As     string
+	Inputs []LoweredArg
+	Expect testplan.Fill
+	// Differential: the probe is also read before the step, and the step fails as vacuous when its
+	// expectation already held then. Always on, except for a probe that reads this step's own result
+	// (it cannot be read before the step) and a probe after a step expected to fail (a refusal leaves
+	// the state unchanged, which is what the probe asserts).
+	Differential bool
+}
+
+// LoweredUI is a browser step's gesture and what the user is shown.
+type LoweredUI struct {
+	Actions []methodcheck.UIAction
+	// Observations are the step's replies' observables, in reply order.
+	Observations []methodcheck.UIObservable
+	// Immediate[i] is whether observation i belongs to a reply the scenario marks Immediate: the step's
+	// own answer to the asker, asserted right after the gesture.
+	Immediate []bool
+}
+
+// Lower turns contract form's fill rec into the plan the emitters walk. It reads every hole of the form
+// and refuses a fill that does not answer one the emitters need (Check refuses such a fill long before:
+// Tier 1 runs Lower on a checked fill), an answer of a kind the hole does not take, and an option the
+// hole does not offer.
+func Lower(form testplan.PlanForm, rec testplan.TestPlanRecord) (LoweredPlan, error) {
+	if rec.Contract != form.Contract {
+		return LoweredPlan{}, fmt.Errorf("testgen: lower: the fill is %q's, the form %q's", rec.Contract, form.Contract)
+	}
+	principals, err := lowerPrincipals(form, rec)
+	if err != nil {
+		return LoweredPlan{}, err
+	}
+	l := lowering{form: form, rec: rec, catalog: map[testplan.OptionID]testplan.Option{}}
+	for _, o := range form.Catalog {
+		l.catalog[o.ID] = o
+	}
+	lp := LoweredPlan{Contract: form.Contract, Principals: principals}
+	for _, sf := range form.Scenarios {
+		ls, err := l.scenario(sf)
+		if err != nil {
+			return LoweredPlan{}, fmt.Errorf("testgen: lower %s %s: %w", form.Contract, sf.ID, err)
+		}
+		lp.Scenarios = append(lp.Scenarios, ls)
+	}
+	return lp, nil
+}
+
+// lowerPrincipals is the fill's principals, one per RunAs hole of the form, and its extra subjects, by key.
+func lowerPrincipals(form testplan.PlanForm, rec testplan.TestPlanRecord) (map[string]methodcheck.TestPrincipal, error) {
+	out := map[string]methodcheck.TestPrincipal{}
+	for _, h := range form.Principals {
+		actor := strings.TrimPrefix(string(h.ID), "principal/")
+		p, ok := rec.Principals[actor]
+		if !ok {
+			return nil, fmt.Errorf("testgen: lower %s: no principal for actor %q (%s)", form.Contract, actor, h.ID)
+		}
+		out[actor] = methodcheck.TestPrincipal{Subject: p.Subject, Roles: p.Roles, OnBehalfOf: p.OnBehalfOf, Intents: p.Intents}
+	}
+	for key, s := range rec.Subjects {
+		if _, taken := out[key]; taken {
+			return nil, fmt.Errorf("testgen: lower %s: extra subject %q has a principal's key", form.Contract, key)
+		}
+		out[key] = methodcheck.TestPrincipal{Subject: s.Subject, Roles: s.Roles}
+	}
+	return out, nil
+}
+
+// lowering is one Lower call's state.
+type lowering struct {
+	form    testplan.PlanForm
+	rec     testplan.TestPlanRecord
+	catalog map[testplan.OptionID]testplan.Option
+}
+
+func (l lowering) scenario(sf testplan.ScenarioForm) (LoweredScenario, error) {
+	ls := LoweredScenario{ID: sf.ID, Entry: sf.Entry}
+	if err := l.setup(sf, &ls); err != nil {
+		return ls, err
+	}
+	env, err := fillAs[testplan.Env](l.rec.Holes, sf.Env.ID)
+	if err != nil {
+		return ls, err
+	}
+	ls.Env = env.Steps
+	fixed, err := l.mints(sf, &ls)
+	if err != nil {
+		return ls, err
+	}
+	for _, st := range sf.Steps {
+		step, err := l.step(sf, st, fixed[st.Seq])
+		if err != nil {
+			return ls, fmt.Errorf("step %d: %w", st.Seq, err)
+		}
+		ls.Steps = append(ls.Steps, step)
+	}
+	ls.Skip = l.derivedSkip(ls)
+	return ls, nil
+}
+
+// mints lowers the scenario's Precondition choices after its free setup, in Precondition order, and
+// returns, by step seq, the generated argument each fixes.
+func (l lowering) mints(sf testplan.ScenarioForm, ls *LoweredScenario) (map[int][]LoweredArg, error) {
+	fixed := map[int][]LoweredArg{}
+	for _, h := range sf.Pre {
+		seq, param, ok := preHoleStep(sf.ID, h.ID)
+		if !ok {
+			return nil, fmt.Errorf("%s names no step parameter", h.ID)
+		}
+		ch, err := fillAs[testplan.Choose](l.rec.Holes, h.ID)
+		if err != nil {
+			return nil, err
+		}
+		arg, err := l.mint(h, ch, param, ls)
+		if err != nil {
+			return nil, err
+		}
+		fixed[seq] = append(fixed[seq], arg)
+	}
+	return fixed, nil
+}
+
+// setup lowers the free setup list, each call through its catalog option's holes.
+func (l lowering) setup(sf testplan.ScenarioForm, ls *LoweredScenario) error {
+	s, err := fillAs[testplan.Setup](l.rec.Holes, sf.Setup.ID)
+	if err != nil {
+		return err
+	}
+	for i, call := range s.Calls {
+		lc, err := l.setupCall(sf.Setup, i+1, call)
+		if err != nil {
+			return fmt.Errorf("setup call %d (%s): %w", i+1, call.Op, err)
+		}
+		ls.Setup = append(ls.Setup, lc)
+	}
+	return nil
+}
+
+// setupCall lowers free setup call n (1-based): an option the setup hole offers, every input of its
+// catalog option answered, and an expect.
+func (l lowering) setupCall(h testplan.Hole, n int, call testplan.SetupCall) (LoweredCall, error) {
+	if !slices.Contains(h.Catalog, call.Op) {
+		return LoweredCall{}, fmt.Errorf("%s is not one of the setup options", call.Op)
+	}
+	component, op, ok := optionTarget(call.Op, "setup:")
+	if !ok {
+		return LoweredCall{}, fmt.Errorf("%s names no operation", call.Op)
+	}
+	if call.Expect == nil {
+		return LoweredCall{}, fmt.Errorf("no expect")
+	}
+	lc := LoweredCall{Component: component, Op: op, As: call.As, Expect: call.Expect}
+	for _, ih := range l.catalog[call.Op].Holes {
+		if ih.Kind != testplan.HoleKindInput {
+			continue
+		}
+		param := lastSegment(ih.ID)
+		f, ok := call.Inputs[param]
+		if !ok {
+			return lc, fmt.Errorf("no input %s", param)
+		}
+		var err error
+		if lc.Inputs, err = appendArg(lc.Inputs, param, f, setupOnly(n)); err != nil {
+			return lc, err
+		}
+	}
+	return lc, nil
+}
+
+// mint lowers a Precondition choice: its nested mints first, then the mint call, appended to the setup.
+// It returns the generated argument that takes the minted id: a ref to the mint's result at the option's
+// path.
+func (l lowering) mint(h testplan.Hole, ch testplan.Choose, param string, ls *LoweredScenario) (LoweredArg, error) {
+	o, ok := optionOf(h.Options, ch.Option)
+	if !ok {
+		return nil, fmt.Errorf("%s: %s is not one of its options", h.ID, ch.Option)
+	}
+	mb, ok := o.Discharge.(testplan.MintBySetup)
+	if !ok {
+		return nil, fmt.Errorf("%s: option %s mints nothing", h.ID, o.ID)
+	}
+	lc := LoweredCall{Component: mb.Component, Op: mb.Op, Expect: testplan.Succeeds{}}
+	var nested []LoweredArg
+	for _, oh := range o.Holes {
+		arg, err := l.mintHole(oh, ch, &lc, ls)
+		if err != nil {
+			return nil, err
+		}
+		if arg != nil {
+			nested = append(nested, arg)
+		}
+	}
+	lc.Inputs = append(lc.Inputs, nested...)
+	ls.Setup = append(ls.Setup, lc)
+	return ArgRef{Name: param, From: testplan.SetupResult{Index: len(ls.Setup)}, Path: mb.Path}, nil
+}
+
+// mintHole lowers one hole of a chosen mint option into its call lc: an input, the principal, or a
+// nested Precondition, whose mint it lowers first and whose generated argument it returns.
+func (l lowering) mintHole(oh testplan.Hole, ch testplan.Choose, lc *LoweredCall, ls *LoweredScenario) (LoweredArg, error) {
+	switch oh.Kind {
+	case testplan.HoleKindPre:
+		nch, err := fillAs[testplan.Choose](ch.Holes, oh.ID)
+		if err != nil {
+			return nil, err
+		}
+		return l.mint(oh, nch, lastSegment(oh.ID), ls)
+	case testplan.HoleKindPrincipal:
+		var err error
+		lc.As, err = l.as(ch.Holes, oh)
+		return nil, err
+	case testplan.HoleKindInput:
+		f, ok := ch.Holes[oh.ID]
+		if !ok {
+			return nil, fmt.Errorf("%s: no answer", oh.ID)
+		}
+		var err error
+		lc.Inputs, err = appendArg(lc.Inputs, lastSegment(oh.ID), f, setupOnly(len(ls.Setup)+1))
+		return nil, err
+	case testplan.HoleKindExpect, testplan.HoleKindEffect, testplan.HoleKindReply, testplan.HoleKindAct,
+		testplan.HoleKindSetup, testplan.HoleKindEnv, testplan.HoleKindSubjects:
+	}
+	return nil, fmt.Errorf("%s: a mint has no %s hole", oh.ID, oh.Kind)
+}
+
+func (l lowering) step(sf testplan.ScenarioForm, st testplan.StepForm, fixed []LoweredArg) (LoweredStep, error) {
+	ls := LoweredStep{Seq: st.Seq, Op: st.Op, Principal: st.Principal}
+	if err := l.stepInputs(st, &ls); err != nil {
+		return ls, err
+	}
+	ls.Inputs = append(ls.Inputs, fixed...)
+	if len(st.Expect.Accepts) > 0 {
+		f, ok := l.rec.Holes[st.Expect.ID]
+		if !ok {
+			return ls, fmt.Errorf("%s: no answer", st.Expect.ID)
+		}
+		ls.Expect = f
+	}
+	if err := l.replies(sf, st, &ls); err != nil {
+		return ls, err
+	}
+	return ls, l.stepProbe(st, &ls)
+}
+
+// stepInputs lowers a step's input holes: an argument per parameter, or a browser step's gesture.
+func (l lowering) stepInputs(st testplan.StepForm, ls *LoweredStep) error {
+	for _, h := range st.Inputs {
+		f, ok := l.rec.Holes[h.ID]
+		if !ok {
+			return fmt.Errorf("%s: no answer", h.ID)
+		}
+		var err error
+		if h.Kind == testplan.HoleKindAct {
+			ls.UI, err = gesture(f)
+		} else {
+			ls.Inputs, err = appendArg(ls.Inputs, lastSegment(h.ID), f, beforeStep(st.Seq))
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", h.ID, err)
+		}
+	}
+	return nil
+}
+
+// gesture is a browser step's act answer: at least one UI action.
+func gesture(f testplan.Fill) (*LoweredUI, error) {
+	acts, ok := f.(testplan.UIActions)
+	if !ok || len(acts.Items) == 0 {
+		return nil, fmt.Errorf("the gesture has no action")
+	}
+	return &LoweredUI{Actions: acts.Items}, nil
+}
+
+// stepProbe lowers the probe the step's effect chooses, its differential on unless the probe reads the
+// step's own result or the step is expected to fail.
+func (l lowering) stepProbe(st testplan.StepForm, ls *LoweredStep) error {
+	if st.Effect == nil || len(st.Effect.Options) == 0 {
+		return nil
+	}
+	ch, err := fillAs[testplan.Choose](l.rec.Holes, st.Effect.ID)
+	if err != nil {
+		return err
+	}
+	pr, err := l.probe(*st.Effect, ch, st.Seq)
+	if err != nil {
+		return err
+	}
+	_, refused := ls.Expect.(testplan.Fails)
+	pr.Differential = !refused && !readsStep(pr.Inputs, st.Seq)
+	ls.Probes = []LoweredProbe{pr}
+	return nil
+}
+
+// replies lowers a browser step's observed replies, each observation marked Immediate when its reply is.
+func (l lowering) replies(sf testplan.ScenarioForm, st testplan.StepForm, ls *LoweredStep) error {
+	for _, h := range st.Replies {
+		if len(h.Accepts) == 0 {
+			continue // a reply the harness cannot observe takes no answer
+		}
+		obs, err := fillAs[testplan.UIObservations](l.rec.Holes, h.ID)
+		if err != nil {
+			return err
+		}
+		if len(obs.Items) == 0 {
+			return fmt.Errorf("%s: the reply asserts nothing: a reply states at least one thing the user sees", h.ID)
+		}
+		ls.UI = observed(ls.UI, obs.Items, replyImmediate(sf, lastSegment(h.ID)))
+	}
+	return nil
+}
+
+// observed is ui with observations appended, each marked immediate or not.
+func observed(ui *LoweredUI, obs []methodcheck.UIObservable, immediate bool) *LoweredUI {
+	if ui == nil {
+		ui = &LoweredUI{}
+	}
+	for _, o := range obs {
+		ui.Observations = append(ui.Observations, o)
+		ui.Immediate = append(ui.Immediate, immediate)
+	}
+	return ui
+}
+
+// replyImmediate is whether the scenario marks reply node Immediate (its rendered path carries the reply).
+func replyImmediate(sf testplan.ScenarioForm, node string) bool {
+	for _, v := range sf.Path {
+		if v.Reply != nil && v.Reply.Node == node {
+			return v.Reply.Immediate
+		}
+	}
+	return false
+}
+
+// probe lowers the probe option an effect hole chooses.
+func (l lowering) probe(h testplan.Hole, ch testplan.Choose, seq int) (LoweredProbe, error) {
+	o, ok := optionOf(h.Options, ch.Option)
+	if !ok {
+		return LoweredProbe{}, fmt.Errorf("%s: %s is not one of its options", h.ID, ch.Option)
+	}
+	pv, ok := o.Discharge.(testplan.ProbeVia)
+	if !ok {
+		return LoweredProbe{}, fmt.Errorf("%s: option %s is no probe", h.ID, o.ID)
+	}
+	pr := LoweredProbe{Component: pv.Component, Op: pv.Op}
+	for _, oh := range o.Holes {
+		if err := l.probeHole(oh, ch, seq, &pr); err != nil {
+			return pr, err
+		}
+	}
+	return pr, nil
+}
+
+// probeHole lowers one hole of a chosen probe option into pr: an input, its expect, or its principal.
+func (l lowering) probeHole(oh testplan.Hole, ch testplan.Choose, seq int, pr *LoweredProbe) error {
+	var err error
+	switch oh.Kind {
+	case testplan.HoleKindInput, testplan.HoleKindExpect:
+		f, ok := ch.Holes[oh.ID]
+		if !ok {
+			return fmt.Errorf("%s: no answer", oh.ID)
+		}
+		if oh.Kind == testplan.HoleKindExpect {
+			pr.Expect = f
+			return nil
+		}
+		pr.Inputs, err = appendArg(pr.Inputs, lastSegment(oh.ID), f, afterStep(seq))
+		return err
+	case testplan.HoleKindPrincipal:
+		pr.As, err = l.as(ch.Holes, oh)
+		return err
+	case testplan.HoleKindEffect, testplan.HoleKindReply, testplan.HoleKindAct, testplan.HoleKindPre,
+		testplan.HoleKindSetup, testplan.HoleKindEnv, testplan.HoleKindSubjects:
+	}
+	return fmt.Errorf("%s: a probe has no %s hole", oh.ID, oh.Kind)
+}
+
+// as is the principal or extra-subject key a call's "as" hole chooses.
+func (l lowering) as(holes map[testplan.HoleID]testplan.Fill, h testplan.Hole) (string, error) {
+	ch, err := fillAs[testplan.Choose](holes, h.ID)
+	if err != nil {
+		return "", err
+	}
+	if key, ok := strings.CutPrefix(string(ch.Option), "principal:"); ok && slices.Contains(h.Catalog, ch.Option) {
+		return key, nil
+	}
+	if key, ok := strings.CutPrefix(string(ch.Option), "subject:"); ok {
+		if _, declared := l.rec.Subjects[key]; declared {
+			return key, nil
+		}
+	}
+	return "", fmt.Errorf("%s: %s is neither one of its principals nor a declared extra subject", h.ID, ch.Option)
+}
+
+// derivedSkip is the scenario's skip: the first setup call, then probe, that calls a component whose
+// building activity has not integrated.
+func (l lowering) derivedSkip(ls LoweredScenario) *testplan.DerivedSkip {
+	var calls []string
+	for _, c := range ls.Setup {
+		calls = append(calls, c.Component)
+	}
+	for _, st := range ls.Steps {
+		for _, pr := range st.Probes {
+			calls = append(calls, pr.Component)
+		}
+	}
+	for _, c := range calls {
+		for id, act := range l.form.Blocking {
+			if scenario.Normalize(id) == scenario.Normalize(c) {
+				return &testplan.DerivedSkip{Blocking: act, Component: id}
+			}
+		}
+	}
+	return nil
+}
+
+// refScope is which earlier results an argument may read where it is used.
+type refScope func(from testplan.RefSource) bool
+
+// setupOnly: a setup call (or mint) numbered n reads only an earlier setup call's result.
+func setupOnly(n int) refScope {
+	return func(from testplan.RefSource) bool {
+		s, ok := from.(testplan.SetupResult)
+		return ok && s.Index < n
+	}
+}
+
+// beforeStep: step seq reads any setup result and the results of earlier steps and their probes.
+func beforeStep(seq int) refScope {
+	return func(from testplan.RefSource) bool {
+		switch f := from.(type) {
+		case testplan.SetupResult:
+			return true
+		case testplan.StepResult:
+			return f.Seq < seq
+		case testplan.ProbeResult:
+			return f.Seq < seq
+		case testplan.PlanLiteral:
+		}
+		return false
+	}
+}
+
+// afterStep: a probe of step seq also reads the step's own result (it runs after the step).
+func afterStep(seq int) refScope {
+	return func(from testplan.RefSource) bool {
+		if f, ok := from.(testplan.StepResult); ok && f.Seq == seq {
+			return true
+		}
+		return beforeStep(seq)(from)
+	}
+}
+
+// appendArg appends the argument a parameter's fill lowers to: a Literal or a Ref; an Omit adds none.
+func appendArg(args []LoweredArg, param string, f testplan.Fill, scope refScope) ([]LoweredArg, error) {
+	switch v := f.(type) {
+	case testplan.Literal:
+		return append(args, ArgLiteral{Name: param, JSON: v.JSON}), nil
+	case testplan.Ref:
+		from, path, err := testplan.ParseRefTargetID(v.Target)
+		if err != nil {
+			return nil, err
+		}
+		if !scope(from) {
+			return nil, fmt.Errorf("input %s reads %s, which has not run where it is used", param, v.Target)
+		}
+		return append(args, ArgRef{Name: param, From: from, Path: path}), nil
+	case testplan.Omit:
+		return args, nil
+	case testplan.Returns, testplan.Fails, testplan.Succeeds, testplan.Choose, testplan.Principal,
+		testplan.UIActions, testplan.UIObservations, testplan.Setup, testplan.Env, testplan.Subjects:
+	}
+	return nil, fmt.Errorf("input %s: a %T is no argument", param, f)
+}
+
+// readsStep reports whether arguments read a result of step seq: its own, or one of its probes'.
+func readsStep(args []LoweredArg, seq int) bool {
+	return slices.ContainsFunc(args, func(a LoweredArg) bool {
+		ref, ok := a.(ArgRef)
+		if !ok {
+			return false
+		}
+		switch f := ref.From.(type) {
+		case testplan.StepResult:
+			return f.Seq == seq
+		case testplan.ProbeResult:
+			return f.Seq == seq
+		case testplan.SetupResult, testplan.PlanLiteral:
+		}
+		return false
+	})
+}
+
+// fillAs is hole id's answer as a T.
+func fillAs[T testplan.Fill](holes map[testplan.HoleID]testplan.Fill, id testplan.HoleID) (T, error) {
+	var zero T
+	f, ok := holes[id]
+	if !ok {
+		return zero, fmt.Errorf("%s: no answer", id)
+	}
+	v, ok := f.(T)
+	if !ok {
+		return zero, fmt.Errorf("%s: a %T, want a %T", id, f, zero)
+	}
+	return v, nil
+}
+
+func optionOf(os []testplan.Option, id testplan.OptionID) (testplan.Option, bool) {
+	i := slices.IndexFunc(os, func(o testplan.Option) bool { return o.ID == id })
+	if i < 0 {
+		return testplan.Option{}, false
+	}
+	return os[i], true
+}
+
+// optionTarget is the component and op an option id "<prefix><component>.<Op>" names.
+func optionTarget(id testplan.OptionID, prefix string) (string, string, bool) {
+	rest, ok := strings.CutPrefix(string(id), prefix)
+	i := strings.LastIndex(rest, ".")
+	if !ok || i <= 0 || i == len(rest)-1 {
+		return "", "", false
+	}
+	return rest[:i], rest[i+1:], true
+}
+
+// lastSegment is a hole id's last segment: the parameter of an input or Precondition hole, the node of a
+// reply hole.
+func lastSegment(id testplan.HoleID) string { return string(id[strings.LastIndex(string(id), "/")+1:]) }
+
+// preHoleStep is the step seq and parameter of a step Precondition hole <scn>/pre/s<seq>/<param>.
+func preHoleStep(scn string, id testplan.HoleID) (int, string, bool) {
+	rest, ok := strings.CutPrefix(string(id), scn+"/pre/s")
+	if !ok {
+		return 0, "", false
+	}
+	seqText, param, found := strings.Cut(rest, "/")
+	seq, err := strconv.Atoi(seqText)
+	if !found || err != nil || param == "" || strings.Contains(param, "/") {
+		return 0, "", false
+	}
+	return seq, param, true
+}

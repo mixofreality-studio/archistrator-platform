@@ -9,6 +9,7 @@ import (
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-http-generator/httpgen"
 	projectmodel "github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
@@ -108,7 +109,7 @@ func transportHelpers(plan componentPlan, rest bool, routes map[string]restRoute
 // errorHasCodeHelper is the transport's code match.
 func errorHasCodeHelper(rest bool) string {
 	if rest {
-		return restErrorHasCode
+		return restErrorHasCode()
 	}
 	return toolsErrorHasCode
 }
@@ -142,25 +143,26 @@ func restRouteTableNamed(key string, sc methodcheck.ServiceContract, routes map[
 
 // restErrorHasCode is the REST dialect's code match. A response carries the wire code of the
 // Manager's error kind (not_found for NotFound), and a plan names the refusal as the contract's
-// error model does, the same on both transports. The table mirrors httpgen's codeForKind; a
-// scenario in archistrator's fresh-project tests holds the two together.
-const restErrorHasCode = `// restWireCodes is the code a generated handler answers each Manager error kind with.
-var restWireCodes = map[string]string{
-	"ContractMisuse":     "contract_misuse",
-	"NotFound":           "not_found",
-	"Unauthorized":       "forbidden",
-	"FailedPrecondition": "failed_precondition",
-	"Infrastructure":     "infrastructure",
-}
-
-// errorHasCode matches the code, or the wire code of that error kind, in the error text.
+// error model does, the same on both transports. restWireCodes is rendered from errorcode, the one
+// table httpgen's codeForKind is rendered from too.
+func restErrorHasCode() string {
+	var b strings.Builder
+	b.WriteString("// restWireCodes is the code a generated handler answers each Manager error kind with.\n")
+	b.WriteString("var restWireCodes = map[string]string{\n")
+	for _, k := range errorcode.Kinds() {
+		fmt.Fprintf(&b, "\t%q: %q,\n", k.Name, k.Wire)
+	}
+	b.WriteString("}\n\n")
+	b.WriteString(`// errorHasCode matches the code, or the wire code of that error kind, in the error text.
 func errorHasCode(err error, code string) bool {
 	text := err.Error()
 	wire, known := restWireCodes[code]
 	return strings.Contains(text, code) || (known && strings.Contains(text, wire))
 }
 
-`
+`)
+	return b.String()
+}
 
 // componentsWithoutLocalSubject is the components the generated test subject does not build: those
 // whose deployment binding is not required and names no local-profile arm (composegen's localArm

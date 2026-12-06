@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/internal/testfixtures"
 )
 
 // ---- an mcpApp surface's specs run inside a harness MCP host (FPC plan 5, Task 5.4) ----
@@ -24,13 +22,7 @@ func shopSurfaceDoc(t *testing.T, surface string, actions []string, observation 
 			comp["surface"] = surface
 		}
 	}
-	step := shopStepOf(doc)
-	inputs := make([]any, 0, len(actions))
-	for _, a := range actions {
-		inputs = append(inputs, map[string]any{"name": "action", "value": lit(json.RawMessage(a))})
-	}
-	step["inputs"] = inputs
-	step["expect"] = returnsExp(observation)
+	setShopStep(t, doc, actions, observation)
 	return doc
 }
 
@@ -96,12 +88,9 @@ func mcpAppAcceptanceDoc(t *testing.T, skip bool) []byte {
 			comp["surface"] = "mcpApp"
 		}
 	}
-	// The component's own plan observes URLs, which an mcpApp refuses; skip it so the acceptance
-	// refusal is what the test reaches.
-	clientPlan := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)["todoWebApp"].(map[string]any)
-	for _, b := range clientPlan["bindings"].([]any) {
-		b.(map[string]any)["skip"] = map[string]any{"reason": "the client plan is not under test here", "until": "2026-12-31"}
-	}
+	// The component's own plan is not under test here: drop it so the acceptance refusal is what the
+	// test reaches.
+	delete(doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any), "todoWebApp")
 	if skip {
 		plan := doc["phaseArtifacts"].(map[string]any)["acceptancePlan"].(map[string]any)
 		for _, b := range plan["bindings"].([]any) {
@@ -134,7 +123,7 @@ func TestAcceptance_McpAppTargetRefusedUntilHosted(t *testing.T) {
 		t.Errorf("the skipped variant is not recorded as a skip naming its reason:\n%s", goFile)
 	}
 	// An unrelated plan is untouched.
-	if _, err := Generate(testfixtures.Fixture(t, "todomvc"), Config{ModulePath: accModulePath}); err != nil {
+	if _, err := Generate(todomvcFills(t), Config{ModulePath: accModulePath}); err != nil {
 		t.Fatalf("the todomvc fixture: %v", err)
 	}
 }

@@ -307,6 +307,13 @@
                     "linkedActorId": "customer"
                   },
                   {
+                    "id": "show-orders",
+                    "kind": "sendSignal",
+                    "label": "Show the orders",
+                    "roleName": "shop-client",
+                    "linkedActorId": "customer"
+                  },
+                  {
                     "id": "end",
                     "kind": "end",
                     "label": "",
@@ -323,6 +330,12 @@
                   },
                   {
                     "from": "open",
+                    "to": "show-orders",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "show-orders",
                     "to": "end",
                     "kind": "controlFlow",
                     "guard": ""
@@ -346,7 +359,8 @@
             "kind": "client",
             "layer": "client",
             "encapsulates": "",
-            "atomicBusinessVerbs": null
+            "atomicBusinessVerbs": null,
+            "surface": "web"
           },
           {
             "id": "order-manager",
@@ -468,6 +482,13 @@
                     "mode": "sync",
                     "label": "OpenOrders",
                     "alt": null
+                  },
+                  {
+                    "from": "shop-client",
+                    "to": "order-manager",
+                    "mode": "sync",
+                    "label": "GetOrder",
+                    "alt": null
                   }
                 ]
               }
@@ -522,7 +543,8 @@
             "result": {
               "$ref": "#/$defs/Order"
             },
-            "error": true
+            "error": true,
+            "readOnly": true
           }
         ]
       },
@@ -572,7 +594,8 @@
             "result": {
               "$ref": "#/$defs/Invoice"
             },
-            "error": true
+            "error": true,
+            "readOnly": true
           }
         ]
       },
@@ -620,119 +643,111 @@
   "phaseArtifacts": {
     "testPlan": {
       "orderManager": {
-        "component": "orderManager",
-        "bindings": [
-          {
-            "scenario": "process-order-P1",
-            "steps": [
-              {
-                "seq": 1,
-                "operation": "PlaceOrder",
-                "inputs": [
-                  {
-                    "name": "order",
-                    "value": {
-                      "kind": "literal",
-                      "model": {
-                        "json": {
-                          "id": "o-1",
-                          "total": -1
-                        }
-                      }
-                    },
-                    "schemaRef": "#/$defs/Order"
+        "contract": "orderManager",
+        "formDigest": "2c12b3867eb3648c1b6b56b8f6e9eedfc87f55ada461477ff540ce1859a3334d",
+        "principals": {
+          "customer": {
+            "subject": "user-customer",
+            "roles": [
+              "customer"
+            ]
+          }
+        },
+        "subjects": {},
+        "holes": {
+          "process-order-P1/setup": {
+            "kind": "setup",
+            "model": {
+              "calls": []
+            }
+          },
+          "process-order-P1/env": {
+            "kind": "env",
+            "model": {
+              "steps": []
+            }
+          },
+          "process-order-P1/s1/in/order": {
+            "kind": "literal",
+            "model": {
+              "json": {
+                "id": "o-1",
+                "total": -1
+              }
+            }
+          },
+          "process-order-P1/s1/expect": {
+            "kind": "fails",
+            "model": {
+              "code": "OrderRejected"
+            }
+          },
+          "process-order-P1/s1/effect": {
+            "kind": "choose",
+            "model": {
+              "option": "probe:order-manager.GetOrder",
+              "holes": {
+                "process-order-P1/s1/effect/in/orderId": {
+                  "kind": "literal",
+                  "model": {
+                    "json": "o-1"
                   }
-                ],
-                "expect": {
+                },
+                "process-order-P1/s1/effect/expect": {
                   "kind": "fails",
                   "model": {
-                    "code": "OrderRejected"
+                    "code": "NotFound"
                   }
                 },
-                "probes": []
-              }
-            ],
-            "skip": null,
-            "arrange": []
-          },
-          {
-            "scenario": "process-order-P2",
-            "steps": [
-              {
-                "seq": 1,
-                "operation": "PlaceOrder",
-                "inputs": [
-                  {
-                    "name": "order",
-                    "value": {
-                      "kind": "literal",
-                      "model": {
-                        "json": {
-                          "id": "o-2",
-                          "total": 1200
-                        }
-                      }
-                    },
-                    "schemaRef": "#/$defs/Order"
-                  }
-                ],
-                "expect": {
-                  "kind": "returns",
+                "process-order-P1/s1/effect/as": {
+                  "kind": "choose",
                   "model": {
-                    "value": "o-2"
+                    "option": "principal:customer",
+                    "holes": {}
+                  }
+                }
+              }
+            }
+          },
+          "process-order-P2/setup": {
+            "kind": "setup",
+            "model": {
+              "calls": []
+            }
+          },
+          "process-order-P2/env": {
+            "kind": "env",
+            "model": {
+              "steps": []
+            }
+          },
+          "process-order-P2/s1/in/order": {
+            "kind": "literal",
+            "model": {
+              "json": {
+                "id": "o-2",
+                "total": 1200
+              }
+            }
+          },
+          "process-order-P2/s1/expect": {
+            "kind": "returns",
+            "model": {
+              "value": "o-2"
+            }
+          },
+          "process-order-P2/s1/effect": {
+            "kind": "choose",
+            "model": {
+              "option": "probe:order-manager.GetOrder",
+              "holes": {
+                "process-order-P2/s1/effect/in/orderId": {
+                  "kind": "literal",
+                  "model": {
+                    "json": "o-2"
                   }
                 },
-                "probes": [
-                  {
-                    "for": "inv-req",
-                    "component": "billingManager",
-                    "operation": "GetInvoice",
-                    "inputs": [
-                      {
-                        "name": "invoiceId",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "inv-o-2"
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "kind": "returns",
-                      "model": {
-                        "value": {
-                          "id": "inv-o-2",
-                          "state": "requested"
-                        }
-                      }
-                    }
-                  }
-                ]
-              }
-            ],
-            "skip": null,
-            "arrange": []
-          },
-          {
-            "scenario": "track-order-P1",
-            "steps": [
-              {
-                "seq": 1,
-                "operation": "GetOrder",
-                "inputs": [
-                  {
-                    "name": "orderId",
-                    "value": {
-                      "kind": "literal",
-                      "model": {
-                        "json": "o-2"
-                      }
-                    },
-                    "schemaRef": "#/$defs/OrderID"
-                  }
-                ],
-                "expect": {
+                "process-order-P2/s1/effect/expect": {
                   "kind": "returns",
                   "model": {
                     "value": {
@@ -741,13 +756,111 @@
                     }
                   }
                 },
-                "probes": []
+                "process-order-P2/s1/effect/as": {
+                  "kind": "choose",
+                  "model": {
+                    "option": "principal:customer",
+                    "holes": {}
+                  }
+                }
               }
-            ],
-            "skip": null,
-            "arrange": []
+            }
+          },
+          "track-order-P1/setup": {
+            "kind": "setup",
+            "model": {
+              "calls": []
+            }
+          },
+          "track-order-P1/env": {
+            "kind": "env",
+            "model": {
+              "steps": []
+            }
+          },
+          "track-order-P1/pre/s1/orderId": {
+            "kind": "choose",
+            "model": {
+              "option": "mint:order-manager.PlaceOrder#/",
+              "holes": {
+                "track-order-P1/pre/s1/orderId/in/order": {
+                  "kind": "literal",
+                  "model": {
+                    "json": {
+                      "id": "o-2",
+                      "total": 1200
+                    }
+                  }
+                },
+                "track-order-P1/pre/s1/orderId/as": {
+                  "kind": "choose",
+                  "model": {
+                    "option": "principal:customer",
+                    "holes": {}
+                  }
+                }
+              }
+            }
+          },
+          "track-order-P1/s1/expect": {
+            "kind": "returns",
+            "model": {
+              "value": {
+                "id": "o-2",
+                "status": "accepted"
+              }
+            }
+          },
+          "browse-orders-P1/setup": {
+            "kind": "setup",
+            "model": {
+              "calls": []
+            }
+          },
+          "browse-orders-P1/env": {
+            "kind": "env",
+            "model": {
+              "steps": []
+            }
+          },
+          "browse-orders-P1/pre/s1/orderId": {
+            "kind": "choose",
+            "model": {
+              "option": "mint:order-manager.PlaceOrder#/",
+              "holes": {
+                "browse-orders-P1/pre/s1/orderId/in/order": {
+                  "kind": "literal",
+                  "model": {
+                    "json": {
+                      "id": "o-3",
+                      "total": 300
+                    }
+                  }
+                },
+                "browse-orders-P1/pre/s1/orderId/as": {
+                  "kind": "choose",
+                  "model": {
+                    "option": "principal:customer",
+                    "holes": {}
+                  }
+                }
+              }
+            }
+          },
+          "browse-orders-P1/s1/expect": {
+            "kind": "returns",
+            "model": {
+              "value": {
+                "id": "o-3",
+                "status": "accepted"
+              }
+            }
           }
-        ],
+        }
+      },
+      "billingManager": {
+        "contract": "billingManager",
+        "formDigest": "0013ed1acd96d6be1f654b9bb31d51c401bc18c3af22b11728e70e572eb8724b",
         "principals": {
           "customer": {
             "subject": "user-customer",
@@ -755,91 +868,49 @@
               "customer"
             ]
           }
-        }
-      },
-      "billingManager": {
-        "component": "billingManager",
-        "bindings": [
-          {
-            "scenario": "process-order-P2",
-            "steps": [
-              {
-                "seq": 1,
-                "operation": "RecordPayment",
-                "inputs": [
-                  {
-                    "name": "invoiceId",
-                    "value": {
-                      "kind": "literal",
-                      "model": {
-                        "json": "inv-o-2"
-                      }
-                    }
-                  },
-                  {
-                    "name": "amount",
-                    "value": {
-                      "kind": "literal",
-                      "model": {
-                        "json": 1200
-                      }
-                    }
-                  }
-                ],
-                "expect": {
-                  "kind": "succeeds",
-                  "model": {}
-                },
-                "probes": [
-                  {
-                    "for": "pay-paid",
-                    "component": "billingManager",
-                    "operation": "GetInvoice",
-                    "inputs": [
-                      {
-                        "name": "invoiceId",
-                        "value": {
-                          "kind": "literal",
-                          "model": {
-                            "json": "inv-o-2"
-                          }
-                        }
-                      }
-                    ],
-                    "expect": {
-                      "kind": "returns",
-                      "model": {
-                        "value": {
-                          "id": "inv-o-2",
-                          "state": "paid"
-                        }
-                      }
-                    }
-                  }
-                ]
-              }
-            ],
-            "skip": null,
-            "arrange": []
+        },
+        "subjects": {},
+        "holes": {
+          "process-order-P2/setup": {
+            "kind": "setup",
+            "model": {
+              "calls": []
+            }
           },
-          {
-            "scenario": "track-order-P1",
-            "steps": [
-              {
-                "seq": 1,
-                "operation": "GetInvoice",
-                "inputs": [
-                  {
-                    "name": "invoiceId",
-                    "value": {
-                      "kind": "literal",
-                      "model": {
-                        "json": "inv-o-2"
-                      }
-                    }
+          "process-order-P2/env": {
+            "kind": "env",
+            "model": {
+              "steps": []
+            }
+          },
+          "process-order-P2/s1/in/invoiceId": {
+            "kind": "literal",
+            "model": {
+              "json": "inv-o-2"
+            }
+          },
+          "process-order-P2/s1/in/amount": {
+            "kind": "literal",
+            "model": {
+              "json": 1200
+            }
+          },
+          "process-order-P2/s1/expect": {
+            "kind": "succeeds",
+            "model": {}
+          },
+          "process-order-P2/s1/effect": {
+            "kind": "choose",
+            "model": {
+              "option": "probe:billing-manager.GetInvoice",
+              "holes": {
+                "process-order-P2/s1/effect/in/invoiceId": {
+                  "kind": "literal",
+                  "model": {
+                    "json": "inv-o-2"
                   }
-                ],
-                "expect": {
+                },
+                "process-order-P2/s1/effect/expect": {
                   "kind": "returns",
                   "model": {
                     "value": {
@@ -848,91 +919,103 @@
                     }
                   }
                 },
-                "probes": []
+                "process-order-P2/s1/effect/as": {
+                  "kind": "choose",
+                  "model": {
+                    "option": "principal:customer",
+                    "holes": {}
+                  }
+                }
               }
-            ],
-            "skip": null,
-            "arrange": []
-          }
-        ],
-        "principals": {
-          "customer": {
-            "subject": "user-customer",
-            "roles": [
-              "customer"
-            ]
+            }
+          },
+          "track-order-P1/setup": {
+            "kind": "setup",
+            "model": {
+              "calls": []
+            }
+          },
+          "track-order-P1/env": {
+            "kind": "env",
+            "model": {
+              "steps": []
+            }
+          },
+          "track-order-P1/s1/in/invoiceId": {
+            "kind": "literal",
+            "model": {
+              "json": "inv-o-2"
+            }
+          },
+          "track-order-P1/s1/expect": {
+            "kind": "returns",
+            "model": {
+              "value": {
+                "id": "inv-o-2",
+                "state": "paid"
+              }
+            }
           }
         }
       },
       "shopClient": {
-        "component": "shopClient",
-        "bindings": [
-          {
-            "scenario": "browse-orders-P1",
-            "steps": [
-              {
-                "seq": 1,
-                "operation": "OpenOrders",
-                "inputs": [
-                  {
-                    "name": "action",
-                    "value": {
-                      "kind": "literal",
-                      "model": {
-                        "json": {
-                          "kind": "navigate",
-                          "model": {
-                            "route": "/orders"
-                          }
-                        }
-                      }
-                    }
-                  },
-                  {
-                    "name": "action",
-                    "value": {
-                      "kind": "literal",
-                      "model": {
-                        "json": {
-                          "kind": "click",
-                          "model": {
-                            "target": {
-                              "element": "orders-tab"
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                ],
-                "expect": {
-                  "kind": "returns",
-                  "model": {
-                    "value": [
-                      {
-                        "kind": "visible",
-                        "model": {
-                          "target": {
-                            "element": "orders-list"
-                          }
-                        }
-                      }
-                    ]
-                  }
-                },
-                "probes": []
-              }
-            ],
-            "skip": null,
-            "arrange": []
-          }
-        ],
+        "contract": "shopClient",
+        "formDigest": "d0a9b0d96122e1ce8476216f2dc810f81bc45cb7a973aa7eb0fcee53e550e808",
         "principals": {
           "customer": {
             "subject": "user-customer",
             "roles": [
               "customer"
             ]
+          }
+        },
+        "subjects": {},
+        "holes": {
+          "browse-orders-P1/setup": {
+            "kind": "setup",
+            "model": {
+              "calls": []
+            }
+          },
+          "browse-orders-P1/env": {
+            "kind": "env",
+            "model": {
+              "steps": []
+            }
+          },
+          "browse-orders-P1/s1/act": {
+            "kind": "uiActions",
+            "model": {
+              "items": [
+                {
+                  "kind": "click",
+                  "model": {
+                    "target": {
+                      "element": "orders-tab"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "browse-orders-P1/s1/expect": {
+            "kind": "succeeds",
+            "model": {}
+          },
+          "browse-orders-P1/s1/reply/show-orders": {
+            "kind": "uiObservations",
+            "model": {
+              "items": [
+                {
+                  "kind": "visible",
+                  "model": {
+                    "target": {
+                      "element": "orders-list"
+                    }
+                  }
+                }
+              ]
+            }
           }
         }
       }

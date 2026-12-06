@@ -5,19 +5,20 @@ import (
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
-// A planRef is resolved only by the acceptance emitter (FPC plan 4, Tasks 4.3/4.4). A client plan
-// never carries one (ATP-REF), so each client-plan emitter refuses one with a generation error that
-// names ATP-REF, never dropping the input and never panicking.
-func TestPlanRefInput_IsAGenerationErrorInClientPlanEmitters(t *testing.T) {
-	in := methodcheck.TestArg{Name: "title", Value: methodcheck.PlanRef{Component: "todoApi", Scenario: "work-the-list-P1", Seq: 1, Input: "title"}}
-
-	op := methodcheck.ContractOperation{Name: "AddTodo", Params: []methodcheck.ContractParam{{Name: "title", Schema: []byte(`{"type":"string"}`)}}}
-	if _, _, err := inputsJSON(methodcheck.ServiceContract{}, op, []methodcheck.TestArg{in}); err == nil || !strings.Contains(err.Error(), "ATP-REF") {
-		t.Errorf("inputsJSON must refuse a planRef naming ATP-REF, got %v", err)
+// A plan literal (a ref into another component's plan) is the acceptance plan's alone, resolved to a
+// literal before emission. A client plan's fill cannot reach an emitter with one: Lower refuses it at
+// every call, and a generated call never reads one at run time.
+func TestPlanLiteralRef_IsAGenerationErrorInClientPlanEmitters(t *testing.T) {
+	ref := testplan.Ref{Target: "plan:todoApi:work-the-list-P1/s1/in/title.result"}
+	if _, err := appendArg(nil, "title", ref, beforeStep(2)); err == nil || !strings.Contains(err.Error(), "has not run") {
+		t.Errorf("Lower must refuse a plan literal in a client plan, got %v", err)
 	}
-	if _, err := literalInput(in); err == nil || !strings.Contains(err.Error(), "ATP-REF") {
-		t.Errorf("literalInput must refuse a planRef naming ATP-REF, got %v", err)
+	op := methodcheck.ContractOperation{Name: "AddTodo", Params: []methodcheck.ContractParam{{Name: "title", Schema: []byte(`{"type":"string"}`)}}}
+	arg := ArgRef{Name: "title", From: testplan.PlanLiteral{Component: "todoApi", Scenario: "work-the-list-P1", Hole: "work-the-list-P1/s1/in/title"}}
+	if _, _, err := inputsJSON(methodcheck.ServiceContract{}, op, []LoweredArg{arg}); err == nil || !strings.Contains(err.Error(), "resolved before emission") {
+		t.Errorf("inputsJSON must refuse a plan literal, got %v", err)
 	}
 }

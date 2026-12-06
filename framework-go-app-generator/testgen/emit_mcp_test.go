@@ -2,14 +2,21 @@ package testgen
 
 import (
 	"encoding/json"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/internal/testfixtures"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 const (
@@ -42,11 +49,11 @@ func generateDoc(t *testing.T, doc map[string]any) (Output, error) {
 
 // withShopTools adds an MCP client to the fixture (DCT §12 B1): component
 // shop-tools, contract shopTools in internal/client/mcp with one op per
-// generated tool (OrderGetOrder → tool orderGetOrder, OrderCancelOrder →
-// orderCancelOrder), drawn into track-order's ask-order step ahead of the
-// customer's own call, and a plan binding track-order-P1's one stimulus into
-// shopTools — a direct tool call, a same-contract probe (a tool call) and a probe
-// on orderManager (a direct call on the generated component).
+// generated tool (OrderCancelOrder → tool orderCancelOrder, a write; OrderGetOrder
+// → orderGetOrder, a read), drawn into track-order's ask-order step ahead of the
+// customer's own call, and a fill of track-order-P1's one stimulus into shopTools: a direct
+// tool call, as the customer. (A Client has no effect hole: what it changes is asserted through its
+// own answer and through the components it calls, whose plans probe it.)
 func withShopTools(t *testing.T, doc map[string]any) {
 	t.Helper()
 	design := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)
@@ -59,32 +66,26 @@ func withShopTools(t *testing.T, doc map[string]any) {
 			continue
 		}
 		step := view["steps"].([]any)[0].(map[string]any)
-		step["calls"] = append([]any{map[string]any{"from": "customer", "to": "shop-tools", "mode": "sync", "label": "OrderGetOrder", "alt": nil}}, step["calls"].([]any)...)
+		step["calls"] = append([]any{map[string]any{"from": "customer", "to": "shop-tools", "mode": "sync", "label": "OrderCancelOrder", "alt": nil}}, step["calls"].([]any)...)
 	}
 	orderID := map[string]any{"type": "string"}
 	doc["serviceContracts"].(map[string]any)["shopTools"] = map[string]any{
 		"component": "shopTools", "layer": "Client", "title": "shop MCP tools", "goPackage": "internal/client/mcp",
 		"$defs": map[string]any{},
 		"interface": map[string]any{"name": "ShopTools", "layer": "client", "operations": []any{
-			map[string]any{"name": "OrderGetOrder", "params": []any{map[string]any{"name": "orderId", "schema": orderID}}, "result": map[string]any{"type": "object"}, "error": true},
+			map[string]any{"name": "OrderGetOrder", "params": []any{map[string]any{"name": "orderId", "schema": orderID}}, "result": map[string]any{"type": "object"}, "error": true, "readOnly": true},
 			map[string]any{"name": "OrderCancelOrder", "params": []any{map[string]any{"name": "orderId", "schema": orderID}}, "error": true},
 		}},
 	}
 	doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)["shopTools"] = map[string]any{
-		"component": "shopTools", "principals": map[string]any{"customer": map[string]any{"subject": "user-customer", "roles": []any{"customer"}}},
-		"bindings": []any{map[string]any{"scenario": "track-order-P1", "skip": nil, "arrange": []any{}, "steps": []any{map[string]any{
-			"seq": 1, "operation": "OrderGetOrder",
-			"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-1")}},
-			"expect": returnsExp(`{"result":{"state":"open"}}`),
-			"probes": []any{
-				map[string]any{"for": "Order[open]", "component": "shopTools", "operation": "OrderGetOrder",
-					"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-1")}},
-					"expect": returnsExp(`{"result":{"id":"o-1"}}`)},
-				map[string]any{"for": "Order[open]", "component": "orderManager", "operation": "GetOrder",
-					"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-1")}},
-					"expect": returnsExp(`{"id":"o-1"}`)},
-			},
-		}}}},
+		"contract": "shopTools", "formDigest": "test", "subjects": map[string]any{},
+		"principals": map[string]any{"customer": map[string]any{"subject": "user-customer", "roles": []any{"customer"}}},
+		"holes": map[string]any{
+			"track-order-P1/setup":         setupFill(),
+			"track-order-P1/env":           envFill(),
+			"track-order-P1/s1/in/orderId": litFill("o-1"),
+			"track-order-P1/s1/expect":     succeedsFill(),
+		},
 	}
 }
 
@@ -117,14 +118,10 @@ func TestGenerate_MCPClientCallsToolsOverTheWire(t *testing.T) {
 		"h.RunScenario(t, \"shopTools\", \"track-order-P1\", func(t *testing.T) {",
 		"app := h.LaunchDevstack(t, \"\", principal(\"customer\"))",
 		"subjectAsCustomer := scenariohost.MCPSession(t, app, principal(\"customer\"))",
-		"// step 1: OrderGetOrder → tool orderGetOrder (node ask-order)",
+		"// step 1: OrderCancelOrder → tool orderCancelOrder (node ask-order)",
 		"args1 := `{\"orderId\":\"o-1\"}`",
-		"out1, err1 = subjectAsCustomer.Call(h.Context(t), \"orderGetOrder\", args1)",
-		"expect(t, \"track-order-P1\", 1, out1, err1, `{\"kind\":\"returns\",\"model\":{\"value\":{\"result\":{\"state\":\"open\"}}}}`)",
-		// the same-contract probe is a tool call inline
-		"return subjectAsCustomer.Call(pc.Context(t), \"orderGetOrder\", args)",
-		// a probe on another component is a direct call on the generated component
-		"return scenariocompose.NewOrderManager(t, h).GetOrder(pc.ManagerContextAs(t, principal(\"customer\")), in.OrderId)",
+		"out1, err1 = subjectAsCustomer.Call(h.Context(t), \"orderCancelOrder\", args1)",
+		"expect(t, \"track-order-P1\", 1, out1, err1, `{\"kind\":\"succeeds\",\"model\":{}}`)",
 		"\"github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost\"",
 		// FIX-047: the calls are authorized by the launched app's own policy (the composition root's,
 		// generated), never by one the test file spells.
@@ -272,35 +269,46 @@ func TestClientDialect(t *testing.T) {
 	}
 }
 
-// TestGenerate_MCPClientSkippedBindingNeedsNoHooks: a package whose MCP
-// bindings are all skipped still gets its generated file (TestMain + the
-// skipped test, so the gap stays visible) but no hooks file, and imports
-// nothing a runnable binding would need.
-func TestGenerate_MCPClientSkippedBindingNeedsNoHooks(t *testing.T) {
-	doc := fixtureDoc(t)
-	withShopTools(t, doc)
-	binding := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)["shopTools"].(map[string]any)["bindings"].([]any)[0].(map[string]any)
-	binding["skip"] = map[string]any{"reason": "orderManager not integrated", "until": "orderManager"}
-	binding["steps"] = []any{}
+// TestGenerate_MCPClientSkippedScenarioNeedsNoHooks: a package whose MCP scenarios are all skipped (each
+// sets up through a peer whose activity has not integrated) still gets its generated file (TestMain + the
+// skipped tests, so the gap stays visible) but no hooks file, and imports nothing a runnable scenario
+// would need.
+func TestGenerate_MCPClientSkippedScenarioNeedsNoHooks(t *testing.T) {
+	const key = "todoMcpServer"
+	raw := witnessPlans(t, testfixtures.Fixture(t, "todomvc"), key)
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	form, err := testplan.Form(designOfDoc(t, raw), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt, call := setupCallOn(t, form, "todo-api")
+	blocked := form.Blocking["todo-api"]
+	for _, sf := range form.Scenarios {
+		setHole(t, doc, key, string(sf.Setup.ID), setupFill(setupCallFill(string(opt), call.As, map[string]any{"owner": litFill("x"), "wording": litFill("x"), "requestId": litFill("x")}, succeedsFill())))
+	}
+	pkg := doc["serviceContracts"].(map[string]any)[key].(map[string]any)["goPackage"].(string)
 	out, err := generateDoc(t, doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := string(out.Generated[toolsGen])
+	src := string(out.Generated[pkg+"/client_scenarios.gen_test.go"])
 	for _, want := range []string{
-		"func TestMain(m *testing.M) { scenariohost.Main(m, \"shopTools\") }",
-		"t.Skip(\"orderManager not integrated (until orderManager)\")",
+		"func TestMain(m *testing.M) { scenariohost.Main(m, \"todoMcpServer\") }",
+		"t.Skip(\"waits on activity " + blocked + ", which builds todo-api and has not integrated\")",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("missing %q in\n%s", want, src)
 		}
 	}
-	for _, bad := range []string{"modelcontextprotocol", "serveTools", "newSubject"} {
+	for _, bad := range []string{"modelcontextprotocol", "serveTools", "newSubject", "LaunchDevstack"} {
 		if strings.Contains(src, bad) {
 			t.Errorf("an all-skipped MCP file must not carry %q:\n%s", bad, src)
 		}
 	}
-	if _, ok := out.Generated[toolsHooks]; ok {
+	if _, ok := out.Generated[pkg+"/client_hooks_test.go"]; ok {
 		t.Errorf("an all-skipped MCP package must not get a hooks file")
 	}
 }
@@ -315,7 +323,7 @@ func TestGenerate_MCPPackageServesOneSurface(t *testing.T) {
 	twin["component"] = "shopToolsTwin"
 	contracts["shopToolsTwin"] = twin
 	plans := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)
-	plans["shopToolsTwin"] = map[string]any{"component": "shopToolsTwin", "principals": map[string]any{}, "bindings": []any{}}
+	plans["shopToolsTwin"] = map[string]any{"contract": "shopToolsTwin", "formDigest": "test", "principals": map[string]any{}, "subjects": map[string]any{}, "holes": map[string]any{}}
 	_, err := generateDoc(t, doc)
 	if err == nil || !strings.Contains(err.Error(), "internal/client/mcp hosts several MCP client contracts (shopTools, shopToolsTwin)") {
 		t.Fatalf("want a one-surface error, got %v", err)
@@ -343,7 +351,7 @@ func TestGenerate_RESTClientRequestsItsRoutes(t *testing.T) {
 	  "interface":{"name":"ListManager","layer":"manager","operations":[{"name":"AddTodo","params":[{"name":"owner","schema":{"$ref":"#/$defs/Owner"}}],"result":{"$ref":"#/$defs/Owner"},"error":true}]}},
 	"webApi":{"component":"webApi","layer":"Client","goPackage":"internal/client/web/list","$defs":{"Owner":{"type":"string"}},
 	  "interface":{"name":"WebApi","layer":"client","operations":[{"name":"ListAddTodo","params":[{"name":"owner","schema":{"$ref":"#/$defs/Owner"}}],"result":{"$ref":"#/$defs/Owner"},"error":true}]}}},
-	"phaseArtifacts":{"testPlan":{"webApi":{"component":"webApi","principals":{},"bindings":[]}}}}`
+	"phaseArtifacts":{"testPlan":{"webApi":{"contract":"webApi","formDigest":"test","principals":{},"subjects":{},"holes":{}}}}}`
 	out, err := Generate([]byte(project), Config{ModulePath: "example/app"})
 	if err != nil {
 		t.Fatal(err)
@@ -380,7 +388,7 @@ func TestRESTTransportHelpers(t *testing.T) {
 	if mcpHelpers, err := transportHelpers(plan, false, routes); err != nil || mcpHelpers != "" {
 		t.Errorf("an MCP client carries no transport code: %q, %v", mcpHelpers, err)
 	}
-	if got := errorHasCodeHelper(true); !strings.Contains(got, `"NotFound":           "not_found"`) {
+	if got := errorHasCodeHelper(true); !strings.Contains(got, `"NotFound": "not_found"`) {
 		t.Errorf("the REST dialect must match a Manager's error kind by its wire code:\n%s", got)
 	}
 	plan.Contract.Interface.Operations = []methodcheck.ContractOperation{{Name: "ListGone"}}
@@ -389,7 +397,33 @@ func TestRESTTransportHelpers(t *testing.T) {
 	}
 }
 
-// lit is a v2 literal argument value: {"kind":"literal","model":{"json":v}}.
-func lit(v any) map[string]any {
-	return map[string]any{"kind": "literal", "model": map[string]any{"json": v}}
+// The REST dialect's restWireCodes is rendered from the one error-code table (errorcode), the table
+// httpgen's codeForKind is rendered from too: the generated literal holds exactly its entries.
+func TestRESTWireCodes_RenderTheOneTable(t *testing.T) {
+	src := "package p\n\nimport \"strings\"\n\n" + errorHasCodeHelper(true)
+	f, err := parser.ParseFile(token.NewFileSet(), "rest.go", src, 0)
+	if err != nil {
+		t.Fatalf("the rendered helper does not parse: %v\n%s", err, src)
+	}
+	got := map[string]string{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		vs, ok := n.(*ast.ValueSpec)
+		if !ok || len(vs.Names) != 1 || vs.Names[0].Name != "restWireCodes" {
+			return true
+		}
+		for _, e := range vs.Values[0].(*ast.CompositeLit).Elts {
+			kv := e.(*ast.KeyValueExpr)
+			k, _ := strconv.Unquote(kv.Key.(*ast.BasicLit).Value)
+			v, _ := strconv.Unquote(kv.Value.(*ast.BasicLit).Value)
+			got[k] = v
+		}
+		return false
+	})
+	want := map[string]string{}
+	for _, k := range errorcode.Kinds() {
+		want[k.Name] = k.Wire
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("restWireCodes = %v, want the errorcode table %v", got, want)
+	}
 }

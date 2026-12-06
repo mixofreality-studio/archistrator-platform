@@ -16,6 +16,7 @@ import (
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/modelgen"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // scenarioHostImport is the scenario host every generated Go test boots
@@ -59,8 +60,8 @@ type goEmit struct {
 	manager bool // a manager package: its TestMain hands the host workflows to replay
 	body    bytes.Buffer
 	imports map[string]bool   // extra import paths (x-go-import bindings, other components' packages)
-	subject bool              // ≥1 contract has a runnable binding
-	owners  map[string]string // declared Go name → the binding that declares it (claim)
+	subject bool              // ≥1 contract has a runnable scenario
+	owners  map[string]string // declared Go name → the scenario that declares it (claim)
 	err     error             // first generation error; emit helpers record it, the file emitters return it
 
 	contracts  map[string]methodcheck.ServiceContract // every contract of the project, by key
@@ -159,7 +160,7 @@ func plansLabel(plans []componentPlan) string {
 
 // ---- naming ----
 
-// tag is the infix every per-binding name carries in a package several
+// tag is the infix every per-scenario name carries in a package several
 // contracts share (two contracts there can bind the SAME scenario id).
 func (g *goEmit) tag(plan componentPlan) string {
 	if !g.multi {
@@ -204,7 +205,7 @@ func (g *goEmit) inputName(plan componentPlan, id string, seq int) string {
 	return hookName(inputPrefix, g.tag(plan), id, seq)
 }
 
-// claimPlan claims every name one contract's bindings declare in the package:
+// claimPlan claims every name one contract's scenarios declare in the package:
 // each scenario test and each step's input type.
 func (g *goEmit) claimPlan(plan componentPlan) error {
 	for _, bs := range plan.Scenarios {
@@ -214,7 +215,7 @@ func (g *goEmit) claimPlan(plan componentPlan) error {
 			return err
 		}
 		for _, st := range bs.Steps {
-			if err := g.claim(g.inputName(plan, id, st.Bind.Seq), fmt.Sprintf("%s step %d", owner, st.Bind.Seq)); err != nil {
+			if err := g.claim(g.inputName(plan, id, st.Low.Seq), fmt.Sprintf("%s step %d", owner, st.Low.Seq)); err != nil {
 				return err
 			}
 		}
@@ -225,7 +226,7 @@ func (g *goEmit) claimPlan(plan componentPlan) error {
 // ---- components other than the subject ----
 
 // target is a component a generated test calls: the subject itself, a probe's
-// component, an arrange call's component. It is built by scenariocompose.
+// component, a setup call's component. It is built by scenariocompose.
 type target struct {
 	key, iface, alias, layer string
 	sc                       methodcheck.ServiceContract
@@ -242,7 +243,7 @@ func (t target) constructReal() string {
 	return scenarioComposeName + ".NewReal" + t.iface + "(t, h)"
 }
 
-// targetFor resolves a probe's or an arrange call's component to its contract, importing its package.
+// targetFor resolves a probe's or a setup call's component to its contract, importing its package.
 func (g *goEmit) targetFor(component string) (target, error) {
 	key, sc, ok := g.findContract(component)
 	if !ok {
@@ -290,22 +291,9 @@ func (g *goEmit) ownTarget(plan componentPlan) target {
 	return target{key: plan.Key, iface: ifaceName(plan), alias: g.pkg, layer: layerKey(plan.Contract), sc: plan.Contract}
 }
 
-// sameComponent reports a probe or arrange component that names the plan's own.
+// sameComponent reports a probe or setup component that names the plan's own.
 func sameComponent(plan componentPlan, component string) bool {
 	return scenario.Normalize(component) == scenario.Normalize(plan.Key)
-}
-
-// stepPrincipal is the plan's principal for the actor that originates the step: the actor whose
-// act reaches the stimulus (Input.Actor), or one of the actors an alt group folded into it
-// (Input.ViaActors). Never the stimulus's From or Via: for a call into a Manager those are the
-// calling components. "" for a chain no actor opens or when the plan records no identity for it.
-func stepPrincipal(plan componentPlan, st boundStep) string {
-	for _, actor := range append([]string{st.Stim.Input.Actor}, st.Stim.Input.ViaActors...) {
-		if _, ok := plan.Principals[actor]; ok && actor != "" {
-			return actor
-		}
-	}
-	return ""
 }
 
 // hostRecv and probeRecv are the receivers of the generated call-context methods: the scenario host,
@@ -357,7 +345,7 @@ func ctxCall(recv, name, as, key string) string {
 
 func (g *goEmit) emitPlan(plan componentPlan) {
 	for _, bs := range plan.Scenarios {
-		if bs.Binding.Skip == nil {
+		if !bs.skipped() {
 			g.subject = true
 			for _, st := range bs.Steps {
 				g.emitInputType(plan, bs, st)
@@ -370,8 +358,8 @@ func (g *goEmit) emitPlan(plan componentPlan) {
 // emitInputType declares the named struct a step's inputs decode into: one
 // exported field per contract parameter, typed as modelgen types it.
 func (g *goEmit) emitInputType(plan componentPlan, bs boundScenario, st boundStep) {
-	name := g.inputName(plan, bs.Scenario.ID, st.Bind.Seq)
-	fmt.Fprintf(&g.body, "// %s is step %d's parameters of %s, decoded from the binding's inputs.\n", name, st.Bind.Seq, st.Op.Name)
+	name := g.inputName(plan, bs.Scenario.ID, st.Low.Seq)
+	fmt.Fprintf(&g.body, "// %s is step %d's parameters of %s, decoded from the plan's inputs.\n", name, st.Low.Seq, st.Op.Name)
 	fmt.Fprintf(&g.body, "type %s %s\n\n", name, g.paramsStruct(g.pkg, st.Op))
 }
 
@@ -423,8 +411,8 @@ func (g *goEmit) emitScenario(plan componentPlan, bs boundScenario) {
 	// package can bind the same scenario id, each into its own results.json.
 	fmt.Fprintf(&g.body, "\th.RunScenario(t, %q, %q, func(t *testing.T) {\n", plan.Key, bs.Scenario.ID)
 	switch {
-	case bs.Binding.Skip != nil:
-		fmt.Fprintf(&g.body, "\t\tt.Skip(%q)\n", bs.Binding.Skip.Reason+" (until "+bs.Binding.Skip.Until+")")
+	case bs.skipped():
+		fmt.Fprintf(&g.body, "\t\tt.Skip(%q)\n", bs.skip)
 	default:
 		g.imports[g.cfg.ModulePath+"/"+scenarioComposeDir] = true
 		if g.arrangesOwn(plan, bs) {
@@ -433,7 +421,7 @@ func (g *goEmit) emitScenario(plan componentPlan, bs boundScenario) {
 		fmt.Fprintf(&g.body, "\t\tvar subject %s = %s\n", g.subjectType(plan), g.ownTarget(plan).construct())
 		fmt.Fprintf(&g.body, "\t\tsubject = %s(subject) // the null-subject run (AIARCH_NULL_OPS) swaps the stimulus subject here\n", nullSubjectFunc(plan))
 		if len(bs.Steps) == 0 {
-			g.body.WriteString("\t\t_ = subject // the binding carries no steps\n")
+			g.body.WriteString("\t\t_ = subject // the scenario has no step\n")
 		}
 		g.emitArrange(plan, bs)
 		d := goDialect{g: g}
@@ -448,17 +436,17 @@ func (g *goEmit) emitScenario(plan componentPlan, bs boundScenario) {
 type goDialect struct{ g *goEmit }
 
 func (goDialect) stepComment(st boundStep, bs boundScenario) string {
-	return fmt.Sprintf("step %d: %s (node %s%s)", st.Bind.Seq, st.Op.Name, st.Stim.Node, guardNote(bs.Scenario))
+	return fmt.Sprintf("step %d: %s (node %s%s)", st.Low.Seq, st.Op.Name, st.Stim.Node, guardNote(bs.Scenario))
 }
 
 // stepCall decodes the step's inputs into its named input type, threads its refs and calls the subject as
 // the step's principal.
 func (d goDialect) stepCall(plan componentPlan, bs boundScenario, st boundStep, out, errVar string) []string {
 	g := d.g
-	seq := st.Bind.Seq
+	seq := st.Low.Seq
 	call := directCall{
-		recv: "subject", alias: g.pkg, sc: plan.Contract, op: st.Op, inputs: st.Bind.Inputs,
-		ctx:   g.ctxExpr(hostRecv, layerKey(plan.Contract), stepPrincipal(plan, st), strconv.Itoa(seq)),
+		recv: "subject", alias: g.pkg, sc: plan.Contract, op: st.Op, inputs: st.Low.Inputs,
+		ctx:   g.ctxExpr(hostRecv, layerKey(plan.Contract), st.Low.Principal, strconv.Itoa(seq)),
 		inVar: fmt.Sprintf("in%d", seq), inType: g.inputName(plan, bs.Scenario.ID, seq),
 		scenario: bs.Scenario.ID, seq: seq,
 	}
@@ -466,34 +454,34 @@ func (d goDialect) stepCall(plan componentPlan, bs boundScenario, st boundStep, 
 }
 
 // probeBody is the body of the closure running one probe: a direct call on the subject when the probe
-// reads its own contract, on the probe's component otherwise, as the step's principal.
-func (d goDialect) probeBody(plan componentPlan, bs boundScenario, st boundStep, n int, pr methodcheck.Probe) []string {
+// reads its own contract, on the probe's component otherwise, as the principal the probe names.
+func (d goDialect) probeBody(plan componentPlan, bs boundScenario, st boundStep, n int, pr LoweredProbe) []string {
 	g := d.g
-	tgt, recv, err := g.probeTarget(plan, pr)
+	tgt, recv, err := g.probeTarget(plan, pr.Component)
 	if err != nil {
 		g.fail(err)
 		return nil
 	}
-	op, ok := operationNamed(tgt.sc, pr.Operation)
+	op, ok := operationNamed(tgt.sc, pr.Op)
 	if !ok {
-		g.fail(fmt.Errorf("testgen: %s scenario %q step %d probe %d: operation %q is not on %s", plan.Key, bs.Scenario.ID, st.Bind.Seq, n, pr.Operation, tgt.key))
+		g.fail(fmt.Errorf("testgen: %s scenario %q step %d probe %d: operation %q is not on %s", plan.Key, bs.Scenario.ID, st.Low.Seq, n, pr.Op, tgt.key))
 		return nil
 	}
 	call := directCall{
 		recv: recv, alias: tgt.alias, sc: tgt.sc, op: op, inputs: pr.Inputs,
-		ctx:   g.ctxExpr(probeRecv, tgt.layer, stepPrincipal(plan, st), fmt.Sprintf("%d.%d", st.Bind.Seq, n)),
-		inVar: "in", scenario: bs.Scenario.ID, seq: st.Bind.Seq,
+		ctx:   g.ctxExpr(probeRecv, tgt.layer, pr.As, fmt.Sprintf("%d.%d", st.Low.Seq, n)),
+		inVar: "in", scenario: bs.Scenario.ID, seq: st.Low.Seq,
 	}
 	return append([]string{probeOpen}, g.directLines(call, func(c string) string { return returnStmt(op, c) })...)
 }
 
 // probeTarget is the component a probe reads and the expression calling it: the subject when it is the
 // plan's own contract, the generated compose package's constructor otherwise.
-func (g *goEmit) probeTarget(plan componentPlan, pr methodcheck.Probe) (target, string, error) {
-	if sameComponent(plan, pr.Component) {
+func (g *goEmit) probeTarget(plan componentPlan, component string) (target, string, error) {
+	if sameComponent(plan, component) {
 		return g.ownTarget(plan), "subject", nil
 	}
-	tgt, err := g.targetFor(pr.Component)
+	tgt, err := g.targetFor(component)
 	return tgt, tgt.construct(), err
 }
 
@@ -503,7 +491,7 @@ type directCall struct {
 	alias    string // the qualifier of the operation's parameter types
 	sc       methodcheck.ServiceContract
 	op       methodcheck.ContractOperation
-	inputs   []methodcheck.TestArg
+	inputs   []LoweredArg
 	ctx      string // the call context expression
 	inVar    string // the variable the inputs decode into
 	inType   string // its type; empty declares an anonymous struct of the operation's parameters
@@ -512,8 +500,7 @@ type directCall struct {
 }
 
 // directLines are the statements declaring a call's inputs, decoding the literal ones, threading the refs from
-// earlier results, and finishing with finish(call expression). Ref arguments are threaded; an arrange call runs
-// before every step, so its step refs are refused where it is emitted, and only its arrangeRefs are threaded.
+// earlier results, and finishing with finish(call expression).
 func (g *goEmit) directLines(c directCall, finish func(call string) string) []string {
 	args, refs, err := inputsJSON(c.sc, c.op, c.inputs)
 	if err != nil {
@@ -530,7 +517,7 @@ func (g *goEmit) directLines(c directCall, finish func(call string) string) []st
 		fmt.Sprintf("mustUnmarshal(t, %s, &%s)", rawString(args), c.inVar),
 	}
 	for _, r := range refs {
-		lines = append(lines, fmt.Sprintf("refInto(t, %q, %d, %s, %q, &%s.%s)", c.scenario, c.seq, r.from, r.path, c.inVar, exportName(r.param)))
+		lines = append(lines, fmt.Sprintf("refInto(t, %q, %d, %s, %s, &%s.%s)", c.scenario, c.seq, r.from, r.path, c.inVar, exportName(r.param)))
 	}
 	return append(lines, finish(callExpr(c.recv, c.op, c.ctx, c.inVar)))
 }
@@ -547,17 +534,54 @@ func (g *goEmit) importIfQualified(alias, typ string) {
 	}
 }
 
-// refSource is the variable a ref reads: a step's result, or a probe's.
-func refSource(r methodcheck.RefValue) string {
-	if r.Probe != nil {
-		return fmt.Sprintf("pout%d_%d", r.Step, *r.Probe+1)
+// refVar is the generated variable a ref reads: a step's result, a probe's, or a setup call's. A plan
+// literal is the acceptance plan's alone and is resolved to a literal before emission.
+func refVar(from testplan.RefSource) (string, error) {
+	switch f := from.(type) {
+	case testplan.StepResult:
+		return fmt.Sprintf("out%d", f.Seq), nil
+	case testplan.ProbeResult:
+		return fmt.Sprintf("pout%d_%d", f.Seq, f.N), nil
+	case testplan.SetupResult:
+		return setupVar(f.Index), nil
+	case testplan.PlanLiteral:
 	}
-	return fmt.Sprintf("out%d", r.Step)
+	return "", fmt.Errorf("a reference to %T is resolved before emission, never read at run time", from)
 }
 
-// arrangeVar is the variable holding the result of arrange call i (0-based), numbered from 1 as
-// the generated arrange comments are.
-func arrangeVar(i int) string { return fmt.Sprintf("arrange%d", i+1) }
+// setupVar is the variable holding the result of setup call n (1-based), as the generated setup comments
+// number it.
+func setupVar(n int) string { return fmt.Sprintf("setup%d", n) }
+
+// refReads names what a ref reads, for an error.
+func refReads(from testplan.RefSource) string {
+	switch f := from.(type) {
+	case testplan.StepResult:
+		return fmt.Sprintf("step %d", f.Seq)
+	case testplan.ProbeResult:
+		return fmt.Sprintf("probe %d.%d", f.Seq, f.N)
+	case testplan.SetupResult:
+		return fmt.Sprintf("setup %d", f.Index)
+	case testplan.PlanLiteral:
+		return "plan literal " + string(f.Hole)
+	}
+	return ""
+}
+
+// pathLiteral spells a ref's path as the []any the generated pathValue walks: a member name as a
+// string, an index as an int.
+func pathLiteral(path []testplan.PathSeg) string {
+	parts := make([]string, 0, len(path))
+	for _, seg := range path {
+		switch s := seg.(type) {
+		case testplan.Member:
+			parts = append(parts, strconv.Quote(s.Name))
+		case testplan.Index:
+			parts = append(parts, strconv.Itoa(s.N))
+		}
+	}
+	return "[]any{" + strings.Join(parts, ", ") + "}"
+}
 
 // callExpr spells a direct call of op on recv with the decoded inputs in inVar.
 func callExpr(recv string, op methodcheck.ContractOperation, ctx, inVar string) string {
@@ -611,23 +635,20 @@ func guardNote(s scenario.Scenario) string {
 	return "; guards " + strings.Join(gs, ", ")
 }
 
-// refArg is a ref-valued argument: the parameter it fills and the earlier result it reads, a step's
-// or probe's (a RefValue) or an arrange call's (an ArrangeRef).
+// refArg is a ref-valued argument: the parameter it fills and the earlier result it reads.
 type refArg struct {
-	param    string
-	from     string // the generated variable holding the result
-	path     string
-	reads    string // what is read, for an error: "step 2", "arrange 0"
-	arranged bool   // the result is an arrange call's, which exists before the first step
+	param string
+	from  string // the generated variable holding the result
+	path  string // the path as a generated []any literal (pathLiteral)
+	reads string // what is read, for an error: "step 2", "setup 1"
 }
 
-// inputsJSON builds the JSON object a call's literal inputs decode from: one
-// key per contract parameter, in contract order, carrying the binding's value —
-// raw when it parses as JSON and the parameter is not string-typed, quoted
-// otherwise. A parameter the binding leaves unnamed is omitted (zero value); a
-// ref- or arrangeRef-valued one is omitted too and returned in refs, to be
-// threaded in at run time from the result it names.
-func inputsJSON(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, inputs []methodcheck.TestArg) (string, []refArg, error) {
+// inputsJSON builds the JSON object a call's literal inputs decode from: one key per contract
+// parameter, in contract order, carrying the plan's value — raw when it parses as JSON and the
+// parameter is not string-typed, quoted otherwise. A parameter the plan omits has no key (its zero
+// value); a ref-valued one has none either and is returned in refs, to be threaded in at run time from
+// the result it names.
+func inputsJSON(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, inputs []LoweredArg) (string, []refArg, error) {
 	var parts []string
 	var refs []refArg
 	for _, p := range op.Params {
@@ -635,43 +656,34 @@ func inputsJSON(sc methodcheck.ServiceContract, op methodcheck.ContractOperation
 		if !ok {
 			continue
 		}
-		switch v := arg.Value.(type) {
-		case methodcheck.LiteralValue:
+		switch v := arg.(type) {
+		case ArgLiteral:
 			parts = append(parts, strconv.Quote(p.Name)+":"+jsonValue(string(v.JSON), isStringSchema(sc, p.Schema)))
-		case methodcheck.RefValue:
-			refs = append(refs, refArg{param: p.Name, from: refSource(v), path: v.Path, reads: fmt.Sprintf("step %d", v.Step)})
-		case methodcheck.ArrangeRef:
-			refs = append(refs, refArg{param: p.Name, from: arrangeVar(v.Arrange), path: v.Path, reads: fmt.Sprintf("arrange %d", v.Arrange), arranged: true})
-		case methodcheck.PlanRef:
-			return "", nil, planRefError(arg)
+		case ArgRef:
+			from, err := refVar(v.From)
+			if err != nil {
+				return "", nil, fmt.Errorf("input %s: %w", p.Name, err)
+			}
+			refs = append(refs, refArg{param: p.Name, from: from, path: pathLiteral(v.Path), reads: refReads(v.From)})
 		}
 	}
 	return "{" + strings.Join(parts, ",") + "}", refs, nil
 }
 
-func argNamed(inputs []methodcheck.TestArg, name string) (methodcheck.TestArg, bool) {
-	for _, a := range inputs {
-		if a.Name == name {
-			return a, true
-		}
+// argNamed is the argument of parameter name.
+func argNamed(inputs []LoweredArg, name string) (LoweredArg, bool) {
+	i := slices.IndexFunc(inputs, func(a LoweredArg) bool { return argName(a) == name })
+	if i < 0 {
+		return nil, false
 	}
-	return methodcheck.TestArg{}, false
+	return inputs[i], true
 }
 
-// readsStep reports whether an input list reads a result of step seq.
-func readsStep(inputs []methodcheck.TestArg, seq int) bool {
-	return slices.ContainsFunc(inputs, func(a methodcheck.TestArg) bool {
-		v, ok := a.Value.(methodcheck.RefValue)
-		return ok && v.Step == seq
-	})
-}
-
-// jsonValue is one binding value as the JSON the generated step unmarshals. A
-// value that is valid JSON is embedded as-is — for a string-typed parameter only
-// when it is already a JSON string literal ("\"abc\""), which is how methodcheck's
-// TP-ARG-TYPE reads it (the single source of truth for a binding value's type);
-// any other value of a string-typed parameter is the string's raw text and is
-// quoted.
+// jsonValue is one literal as the JSON the generated step unmarshals. A value
+// that is valid JSON is embedded as-is — for a string-typed parameter only when it
+// is already a JSON string literal ("\"abc\""), as the fill's schema validation
+// reads it; any other value of a string-typed parameter is the string's raw text
+// and is quoted.
 func jsonValue(value string, stringTyped bool) string {
 	if json.Valid([]byte(value)) && (!stringTyped || isJSONStringLiteral(value)) {
 		return value
@@ -705,18 +717,18 @@ func isStringSchema(sc methodcheck.ServiceContract, raw json.RawMessage) bool {
 	return s.Type == "string" || slices.Contains(s.Types, "string")
 }
 
-// expectSpec is the binding expectation as the generated expect helper reads it: the Expect envelope
-// {"kind", "model"}. A nil Expect is spelled null, which the helper fails with "no expectation" (the
-// plan's TP-EXPECT-REQUIRED refuses it long before generation).
-func expectSpec(e methodcheck.Expect) string {
-	raw, _ := json.Marshal(e)
+// expectSpec is the plan's expectation as the generated expect helper reads it: the fill's envelope
+// {"kind", "model"} (testplan.MarshalFill). A nil expectation is spelled null, which the helper fails
+// with "no expectation" (the form gives every call that can be stated an expect hole).
+func expectSpec(e testplan.Fill) string {
+	if e == nil {
+		return "null"
+	}
+	raw, err := testplan.MarshalFill(e)
+	if err != nil {
+		return "null"
+	}
 	return string(raw)
-}
-
-// expectsFailure reports an Expect that asserts the operation fails.
-func expectsFailure(e methodcheck.Expect) bool {
-	_, ok := e.(methodcheck.Fails)
-	return ok
 }
 
 // rawString spells s as a Go string literal: a raw literal when it carries no
@@ -751,12 +763,12 @@ func (g *goEmit) generatedFile(plans []componentPlan) ([]byte, error) {
 }
 
 // replays reports whether the package's scenarios are replay-gated: a
-// manager package with a runnable binding (with none, no scenario runs a workflow).
+// manager package with a runnable scenario (with none, no scenario runs a workflow).
 func (g *goEmit) replays() bool { return g.manager && g.subject }
 
 // generatedImports is the import set of the generated file: the test
 // essentials always; the helpers', the layer's, the contract package's and the
-// compose package's when any binding runs.
+// compose package's when any scenario runs.
 func (g *goEmit) generatedImports() map[string]string {
 	imps := map[string]string{}
 	if g.body.Len() == 0 {
@@ -981,17 +993,16 @@ func differential(t *testing.T, scenario string, seq int, pre ...bool) {
 		}
 	}
 	if len(pre) > 0 {
-		t.Fatalf("%%s step %%d: vacuous: every probe expectation already held before the step ran, so the step proves nothing; probe an observation this step changes, or, where this outcome leaves the state unchanged, give the step a ` + "`before`" + ` equal to the probe's expectation", scenario, seq)
+		t.Fatalf("%%s step %%d: vacuous: every probe expectation already held before the step ran, so the step proves nothing; probe an observation this step changes", scenario, seq)
 	}
 }
 
 `
 
 // refHelpers thread an earlier result into a later argument.
-const refHelpers = `// pathValue reads path from the JSON form of from: dot-separated member
-// names, each optionally followed by [] (the first element of an array); ""
-// is the value itself.
-func pathValue(from any, path string) (any, error) {
+const refHelpers = `// pathValue reads path from the JSON form of from: each step a member name
+// (a string) or an array index (an int); an empty path is the value itself.
+func pathValue(from any, path []any) (any, error) {
 	raw, err := json.Marshal(from)
 	if err != nil {
 		return nil, err
@@ -1000,37 +1011,31 @@ func pathValue(from any, path string) (any, error) {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return nil, err
 	}
-	if path == "" {
-		return v, nil
-	}
-	for _, seg := range strings.Split(path, ".") {
-		name, arrays := seg, 0
-		for strings.HasSuffix(name, "[]") {
-			name = strings.TrimSuffix(name, "[]")
-			arrays++
-		}
-		if name != "" {
+	for _, seg := range path {
+		switch s := seg.(type) {
+		case string:
 			obj, ok := v.(map[string]any)
 			if !ok {
-				return nil, fmt.Errorf("path %q: no object to read member %q from", path, name)
+				return nil, fmt.Errorf("path %v: no object to read member %q from", path, s)
 			}
-			if v, ok = obj[name]; !ok {
-				return nil, fmt.Errorf("path %q: no member %q", path, name)
+			if v, ok = obj[s]; !ok {
+				return nil, fmt.Errorf("path %v: no member %q", path, s)
 			}
-		}
-		for ; arrays > 0; arrays-- {
+		case int:
 			arr, ok := v.([]any)
-			if !ok || len(arr) == 0 {
-				return nil, fmt.Errorf("path %q: %q is not a non-empty array", path, seg)
+			if !ok || s < 0 || s >= len(arr) {
+				return nil, fmt.Errorf("path %v: no element %d", path, s)
 			}
-			v = arr[0]
+			v = arr[s]
+		default:
+			return nil, fmt.Errorf("path %v: step %v is neither a member nor an index", path, seg)
 		}
 	}
 	return v, nil
 }
 
 // refInto sets into (a pointer to an argument) to the value at path of an earlier result.
-func refInto(t *testing.T, scenario string, seq int, from any, path string, into any) {
+func refInto(t *testing.T, scenario string, seq int, from any, path []any, into any) {
 	t.Helper()
 	v, err := pathValue(from, path)
 	if err != nil {
@@ -1038,15 +1043,15 @@ func refInto(t *testing.T, scenario string, seq int, from any, path string, into
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {
-		t.Fatalf("%s step %d: ref %q: %v", scenario, seq, path, err)
+		t.Fatalf("%s step %d: ref %v: %v", scenario, seq, path, err)
 	}
 	if err := json.Unmarshal(raw, into); err != nil {
-		t.Fatalf("%s step %d: ref %q does not fit its argument: %v", scenario, seq, path, err)
+		t.Fatalf("%s step %d: ref %v does not fit its argument: %v", scenario, seq, path, err)
 	}
 }
 
 // threadRef returns the JSON object args with member name set to the value at path of an earlier result.
-func threadRef(t *testing.T, scenario string, seq int, args, name string, from any, path string) string {
+func threadRef(t *testing.T, scenario string, seq int, args, name string, from any, path []any) string {
 	t.Helper()
 	v, err := pathValue(from, path)
 	if err != nil {
@@ -1080,13 +1085,14 @@ func errorHasCode(err error, code string) bool {
 
 `
 
-// matchHelpers is the JSON-subset comparison expect uses; no format verbs.
-const matchHelpers = `// resultMatches decodes the expectation (a JSON document, or a bare string)
-// and the marshalled outcome, and compares them as a subset.
+// matchHelpers is the JSON-subset comparison expect uses; no format verbs. It is the generated twin of
+// testplan.Satisfies, the one subset comparator: an expectation that does not decode satisfies nothing.
+const matchHelpers = `// resultMatches decodes the expectation (a JSON document) and the marshalled
+// outcome, and compares them as a subset.
 func resultMatches(wantRaw string, got any) bool {
 	var want any
 	if json.Unmarshal([]byte(wantRaw), &want) != nil {
-		want = wantRaw
+		return false
 	}
 	raw, err := json.Marshal(got)
 	if err != nil {

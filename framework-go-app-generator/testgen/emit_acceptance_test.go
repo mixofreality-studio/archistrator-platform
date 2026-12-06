@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/internal/testfixtures"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // The runtime every generated Playwright spec runs on typechecks under strict compiler options, and
@@ -60,9 +61,10 @@ export async function usage(testInfo: TestInfo): Promise<unknown> {
 
 // ---- the acceptance emitters (FPC plan 4, Task 4.4) ----
 //
-// The fixture is the todomvc conformance project with an acceptance plan added in the test: a
-// web-bearing variant (a REST step from the client plan by planRef, a probe of what the member
-// sees in the browser) and a machine-only one (a REST step, a probe of the Manager as the member).
+// The fixture is the todomvc conformance project, its client plans the witness fills of their forms
+// (todomvcFills), with an acceptance plan added in the test: a web-bearing variant (a REST step from the
+// client plan by planRef, a probe of what the member sees in the browser) and a machine-only one (a REST
+// step, a probe of the Manager as the member).
 
 const (
 	accWebVariant  = "work-the-list-P1@todoApi"
@@ -81,11 +83,18 @@ func accPlanRef(component, scenarioID string, seq int, input string) map[string]
 	return map[string]any{"kind": "planRef", "model": map[string]any{"component": component, "scenario": scenarioID, "seq": seq, "input": input}}
 }
 
+// todomvcFills is the todomvc fixture with every client plan the witness fill of its form (the
+// fixture's own plans are the binding model's until Task 6.10 converts them).
+func todomvcFills(t *testing.T) []byte {
+	t.Helper()
+	return witnessPlans(t, testfixtures.Fixture(t, "todomvc"))
+}
+
 // acceptanceDoc is the todomvc fixture plus the two bound variants above; mutate edits the plan.
 func acceptanceDoc(t *testing.T, mutate func(plan map[string]any)) []byte {
 	t.Helper()
 	var doc map[string]any
-	if err := json.Unmarshal(testfixtures.Fixture(t, "todomvc"), &doc); err != nil {
+	if err := json.Unmarshal(todomvcFills(t), &doc); err != nil {
 		t.Fatal(err)
 	}
 	webProbe := map[string]any{
@@ -197,7 +206,7 @@ func TestAcceptance_WebProbeNavigationIsAFreshLoad(t *testing.T) {
 // the surface's entry screen: the page the spec gets is blank, so there is nothing to act on until the
 // member opens the app. The fixture records such a variant (reword-a-todo-P2@todoMcpServer).
 func TestAcceptance_FirstBrowserActOpensTheEntryScreen(t *testing.T) {
-	out, err := Generate(testfixtures.Fixture(t, "todomvc"), Config{ModulePath: accModulePath})
+	out, err := Generate(todomvcFills(t), Config{ModulePath: accModulePath})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,13 +252,20 @@ func TestAcceptance_MachineOnlyVariantIsGo(t *testing.T) {
 	}
 }
 
-// A planRef is resolved at generation to the literal it names in the client plan: nothing generated
-// carries a reference.
+// A planRef is resolved at generation to the literal it names in the client plan's fill (the answer of
+// the input hole it names): nothing generated carries a reference.
 func TestAcceptance_PlanRefInlinesTheLiteral(t *testing.T) {
 	out := acceptanceOutput(t)
 	spec := string(out.Generated[accWebSpec])
-	if !strings.Contains(spec, `"wording":"Buy milk"`) || !strings.Contains(spec, `"requestId":"work-the-list-P1-req-1"`) {
-		t.Errorf("the REST step's args must carry the client plan's literals:\n%s", spec)
+	todoAPI := witnessOf(t, testfixtures.Fixture(t, "todomvc"), "todoApi")
+	for _, in := range []string{"wording", "requestId"} {
+		lit, ok := todoAPI.Holes[testplan.InputHole("work-the-list-P1", 1, in)].(testplan.Literal)
+		if !ok {
+			t.Fatalf("todoApi's fill answers work-the-list-P1 step 1 %s with no literal", in)
+		}
+		if want := `"` + in + `":` + string(lit.JSON); !strings.Contains(spec, want) {
+			t.Errorf("the REST step's args must carry the client plan's literal %s:\n%s", want, spec)
+		}
 	}
 	for path, src := range out.Generated {
 		if strings.Contains(path, "acceptance") && strings.Contains(strings.ToLower(string(src)), "planref") {
@@ -288,7 +304,7 @@ func TestAcceptance_UnboundResidualIsAWarning(t *testing.T) {
 // A project with no acceptance plan emits no acceptance file.
 func TestAcceptance_NoPlanEmitsNothing(t *testing.T) {
 	var doc map[string]any
-	if err := json.Unmarshal(testfixtures.Fixture(t, "todomvc"), &doc); err != nil {
+	if err := json.Unmarshal(todomvcFills(t), &doc); err != nil {
 		t.Fatal(err)
 	}
 	delete(doc["phaseArtifacts"].(map[string]any), "acceptancePlan") // the fixture records one
@@ -353,7 +369,7 @@ func TestAcceptance_GeneratedGoCompiles(t *testing.T) {
 // is opened once before the first, and what the user sees is asserted once after the last.
 func TestAcceptance_MultiActionBrowserStepIsOneOrderedGesture(t *testing.T) {
 	var doc map[string]any
-	if err := json.Unmarshal(testfixtures.Fixture(t, "todomvc"), &doc); err != nil {
+	if err := json.Unmarshal(todomvcFills(t), &doc); err != nil {
 		t.Fatal(err)
 	}
 	plan := doc["phaseArtifacts"].(map[string]any)["acceptancePlan"].(map[string]any)

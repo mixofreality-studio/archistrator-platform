@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
-	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // tsRuntimeSource is the runtime every generated spec of a surface imports (installLatency, immediate,
@@ -25,7 +25,7 @@ var tsRuntimeSource string
 //   - elements.gen.ts: the UI design's inventory and `locate`, the role/name locator of every element;
 //   - runtime.gen.ts: the shared runtime (latency, immediacy, arrange, probe);
 //   - surface.spec.gen.ts: every element the design names is on its screen, checked before any scenario;
-//   - <scenario>.spec.gen.ts: one spec per binding;
+//   - <scenario>.spec.gen.ts: one spec per scenario;
 //   - the generated config and results reporter.
 func emitPlaywright(out *Output, cfg Config, web webEnv, plan componentPlan) error {
 	dir := path.Join(cfg.UITestsDir, plan.Key)
@@ -52,9 +52,9 @@ func emitPlaywright(out *Output, cfg Config, web webEnv, plan componentPlan) err
 	return nil
 }
 
-// emitScenarioSpec emits one binding's spec under dir.
+// emitScenarioSpec emits one scenario's spec under dir.
 func emitScenarioSpec(out *Output, dir string, web webEnv, plan componentPlan, design methodcheck.UIDesignRecord, bs boundScenario) error {
-	if plan.Design == nil && bs.Binding.Skip == nil && len(bs.Steps) > 0 {
+	if plan.Design == nil && !bs.skipped() && len(bs.Steps) > 0 {
 		return fmt.Errorf("testgen: %s %s: no uiDesign is recorded for the surface, so no element can be located: record its UI design (screens and elements) first", plan.Key, bs.Scenario.ID)
 	}
 	if err := refuseAdvanceClock(plan.Key, bs); err != nil {
@@ -69,14 +69,14 @@ func emitScenarioSpec(out *Output, dir string, web webEnv, plan componentPlan, d
 	return nil
 }
 
-// refuseAdvanceClock refuses a web binding that arranges advanceClock. The clock moves only on the
-// scenario host; the booted server's components read real time, so the arrange would do nothing to
-// the app under test and the scenario would assert against a world it did not set up. Never skipped,
+// refuseAdvanceClock refuses a browser scenario whose environment advances the clock. The clock moves
+// only on the scenario host; the booted server's components read real time, so the step would do nothing
+// to the app under test and the scenario would assert against a world it did not set up. Never skipped,
 // never emitted: earmark E17 is a model-declared clock for the composition root.
 func refuseAdvanceClock(key string, bs boundScenario) error {
-	for _, a := range bs.Binding.Arrange {
-		if _, ok := a.(methodcheck.AdvanceClock); ok {
-			return fmt.Errorf("testgen: %s scenario %q arranges advanceClock, which a booted server cannot honour yet (E17); arrange state through a contract call instead", key, bs.Scenario.ID)
+	for _, e := range bs.Low.Env {
+		if _, ok := e.(testplan.AdvanceClock); ok {
+			return fmt.Errorf("testgen: %s scenario %q takes advanceClock, which a booted server cannot honour yet (E17); set state up through a setup call instead", key, bs.Scenario.ID)
 		}
 	}
 	return nil
@@ -106,7 +106,7 @@ type specWriter struct {
 	// A spec that declares the principals' subjects (an acceptance spec) supplies its own; the default
 	// is the principal's subject as a literal.
 	asProp func(principal string) string
-	// warnings are conditions the emitter tolerates but names (see immediateWarnings).
+	// warnings are conditions the emitter tolerates but names.
 	warnings []string
 	// pageOpen: an action has already loaded the app in the spec's page.
 	pageOpen bool
@@ -118,9 +118,10 @@ func (w *specWriter) line(format string, args ...any) {
 	fmt.Fprintf(&w.b, "  "+format+"\n", args...)
 }
 
-// playwrightSpec is one scenario's spec: the latency, the typed arrange, then per step the bound
-// actions each followed by what a user sees the instant it lands (Layer A, asserted immediately),
-// the expected observables, and the probes. The warnings it returns name what it tolerated.
+// playwrightSpec is one scenario's spec: the latency, the setup and environment, the entry screen (the
+// form's generated precondition), then per step its actions each followed by what a user sees the instant
+// it lands (Layer A, asserted immediately), the replies it observes (an Immediate reply's under the
+// immediate timeout), and the probes. The warnings it returns name what it tolerated.
 //
 // Both arms carry the 'scenario' annotation, because reporter.gen.ts keys
 // results.json by it and would otherwise fall back to the display title: the
@@ -131,10 +132,10 @@ func playwrightSpec(plan componentPlan, bs boundScenario, design methodcheck.UID
 	id := bs.Scenario.ID
 	title := tsStr(id + " — " + bs.Scenario.Title)
 	annotation := fmt.Sprintf("{ type: 'scenario', description: %s }", tsStr(id))
-	if sk := bs.Binding.Skip; sk != nil {
+	if bs.skipped() {
 		return genHeader + "\n" + fmt.Sprintf("// Source: project.json .phaseArtifacts.testPlan.%s × scenario.ForComponentAs(%s, client)\n", plan.Key, tsStr(plan.Key)) +
 			"import { test } from '@playwright/test';\n\n" +
-			fmt.Sprintf("// skipped: %s (until %s)\ntest.skip(%s, { annotation: %s }, async () => {});\n", sk.Reason, sk.Until, title, annotation), nil, nil
+			fmt.Sprintf("// skipped: %s\ntest.skip(%s, { annotation: %s }, async () => {});\n", bs.skip, title, annotation), nil, nil
 	}
 	w := &specWriter{plan: plan, design: design, web: web, uses: map[string]bool{}, byID: map[string]methodcheck.UIElement{}}
 	for _, e := range designElements(design) {
@@ -147,11 +148,11 @@ func playwrightSpec(plan componentPlan, bs boundScenario, design methodcheck.UID
 	if err := w.arrange(bs); err != nil {
 		return "", nil, err
 	}
+	w.openEntry(bs.Low.Entry)
 	for _, st := range bs.Steps {
 		if err := w.step(st); err != nil {
-			return "", nil, fmt.Errorf("step %d: %w", st.Bind.Seq, err)
+			return "", nil, fmt.Errorf("step %d: %w", st.Low.Seq, err)
 		}
-		w.warnings = append(w.warnings, immediateWarnings(plan.Key, bs.Scenario.ID, st)...)
 	}
 	w.b.WriteString("});\n")
 	return w.file(), w.warnings, nil
@@ -184,45 +185,67 @@ func (w *specWriter) file() string {
 	return b.String()
 }
 
-// arrange emits the binding's typed setup, in the plan's order, ahead of the first action. The switch is
-// exhaustive over the sealed ArrangeCall and has no default, so gochecksumtype fails the build of a
-// fourth kind nobody emits. A contract call goes to the component's generated REST route on the real
-// component (tsruntime's arrange, through /__scenariohost/contractCall); failNext is the scenario
-// host's, performed through the local profile's /__scenariohost endpoint. advanceClock never reaches here: refuseAdvanceClock refused it.
+// arrange emits the scenario's setup calls, then its environment, ahead of the first action. A setup
+// call goes to the component's generated REST route on the real component (tsruntime's arrange, through
+// /__scenariohost/contractCall); failNext is the scenario host's, performed through the local profile's
+// /__scenariohost endpoint. advanceClock never reaches here: refuseAdvanceClock refused it.
 func (w *specWriter) arrange(bs boundScenario) error {
-	for i, a := range bs.Binding.Arrange {
-		w.line("// arrange %d: %s", i+1, a.Kind())
-		w.use("arrange")
-		literal, err := w.arrangeLiteral(a)
+	for i, c := range bs.Low.Setup {
+		w.line("// setup %d: %s.%s", i+1, c.Component, c.Op)
+		call, err := w.contractCall(c.Component, c.Op, c.Inputs, c.Expect)
 		if err != nil {
-			return fmt.Errorf("arrange %d: %w", i+1, err)
+			return fmt.Errorf("setup %d: %w", i+1, err)
 		}
+		w.use("arrange")
+		w.line("await arrange(testInfo, { kind: 'contractCall', %s%s });", call, w.callAs(c.As))
+	}
+	for _, e := range bs.Low.Env {
+		literal, err := w.envLiteral(e)
+		if err != nil {
+			return err
+		}
+		w.use("arrange")
+		w.line("// env")
 		w.line("await arrange(testInfo, %s);", literal)
 	}
 	return nil
 }
 
-// arrangeLiteral is one ArrangeCall as the runtime's ArrangeCall literal.
-func (w *specWriter) arrangeLiteral(a methodcheck.ArrangeCall) (string, error) {
-	switch v := a.(type) {
-	case methodcheck.ContractCall:
-		call, err := w.contractCall(v.Component, v.Operation, v.Inputs, v.Expect)
-		if err != nil {
-			return "", err
+// envLiteral is one environment step as the runtime's ArrangeCall literal. The switch is exhaustive over
+// the sealed EnvStep and has no default, so gochecksumtype fails the build of a step nobody emits. A
+// failNext names the System component; the server's fault seam takes the fault by its contract key.
+func (w *specWriter) envLiteral(e testplan.EnvStep) (string, error) {
+	switch v := e.(type) {
+	case testplan.AdvanceClock:
+		return "", fmt.Errorf("advanceClock (%s) is refused for a browser scenario (E17)", v.Duration)
+	case testplan.FailNext:
+		key, _, ok := findContractIn(w.web.contracts, v.Component)
+		if !ok {
+			return "", fmt.Errorf("failNext %s.%s: the component has no service contract, so no fault seam takes it", v.Component, v.Op)
 		}
-		return "{ kind: 'contractCall', " + call + w.callAs(v.As) + " }", nil
-	case methodcheck.AdvanceClock:
-		return "", fmt.Errorf("advanceClock (%s) is refused for a web scenario (E17)", v.Duration)
-	case methodcheck.FailNext:
-		return "{ kind: 'failNext', component: " + tsStr(v.Component) + ", operation: " + tsStr(v.Operation) + ", errorCode: " + tsStr(v.ErrorCode) + " }", nil
+		return "{ kind: 'failNext', component: " + tsStr(key) + ", operation: " + tsStr(v.Op) + ", errorCode: " + tsStr(v.Code) + " }", nil
 	}
-	panic("unreachable: sealed ArrangeCall")
+	return "", fmt.Errorf("unknown environment step %T", e)
 }
 
-// contractCall spells a call on a Manager operation's generated route: `verb, path, args, expect`.
-// Arguments are the literal inputs the route reads (a ref or arrangeRef reads an earlier result,
-// which this emitter does not resolve).
-func (w *specWriter) contractCall(component, operation string, inputs []methodcheck.TestArg, want methodcheck.Expect) (string, error) {
+// openEntry opens the surface's entry screen (the form's generated precondition, from
+// HarnessCapabilities.BrowserEntry) before the first step: the page a spec gets is blank.
+func (w *specWriter) openEntry(route string) {
+	if route == "" {
+		return
+	}
+	if inHost(w.plan.Surface) {
+		w.use("openApp")
+	}
+	w.line("// the entry screen")
+	w.line("await %s;", openScreen(w.plan.Surface, route))
+	w.pageOpen = true
+}
+
+// contractCall spells a call on a Manager operation's generated route, or on the route a REST client's
+// operation requests: `verb, path, args, expect`. Arguments are the literal inputs the route reads (a ref
+// reads an earlier result, which a call a browser spec makes beside the page cannot see).
+func (w *specWriter) contractCall(component, operation string, inputs []LoweredArg, want testplan.Fill) (string, error) {
 	key, sc, ok := findContractIn(w.web.contracts, component)
 	if !ok {
 		return "", fmt.Errorf("component %q has no service contract to call", component)
@@ -231,7 +254,7 @@ func (w *specWriter) contractCall(component, operation string, inputs []methodch
 	if !ok {
 		return "", fmt.Errorf("operation %q is not on %s", operation, key)
 	}
-	route, ok := w.web.routes[key][op.Name]
+	route, ok := w.web.routeOf(key, sc, op)
 	if !ok {
 		return "", fmt.Errorf("%s.%s is no Manager's generated route, so a browser test cannot call it", component, operation)
 	}
@@ -261,50 +284,84 @@ func (w *specWriter) callAs(principal string) string {
 	return ", as: " + tsStr(w.plan.Principals[principal].Subject)
 }
 
-// tsExpect is a call's expectation as the runtime's Expectation literal: the Expect envelope flattened
-// to {kind, value|code}, which the runtime switches over exhaustively. A returns value is JSON, and so
-// already a TypeScript literal. A nil Expect is an error: a call that asserts nothing proves nothing.
-func tsExpect(e methodcheck.Expect) (string, error) {
+// tsExpect is a call's expectation as the runtime's Expectation literal: the fill flattened to
+// {kind, value|code}, which the runtime switches over exhaustively. A returns value is JSON, and so
+// already a TypeScript literal. A nil expectation is an error: a call that asserts nothing proves nothing.
+func tsExpect(e testplan.Fill) (string, error) {
 	switch v := e.(type) {
-	case methodcheck.Returns:
+	case testplan.Returns:
 		if len(v.Value) == 0 {
 			return "", fmt.Errorf("a returns expectation carries no value")
 		}
 		return "{ kind: 'returns', value: " + string(v.Value) + " }", nil
-	case methodcheck.Fails:
+	case testplan.Fails:
 		return "{ kind: 'fails', code: " + tsStr(v.Code) + " }", nil
-	case methodcheck.Succeeds:
+	case testplan.Succeeds:
 		return "{ kind: 'succeeds' }", nil
+	case nil:
+	case testplan.Literal, testplan.Ref, testplan.Omit, testplan.Choose, testplan.Principal, testplan.UIActions,
+		testplan.UIObservations, testplan.Setup, testplan.Env, testplan.Subjects:
+		return "", fmt.Errorf("a %T is no call outcome", e)
 	}
 	return "", fmt.Errorf("the call has no expectation: a test with no assertion proves nothing")
 }
 
+// step emits one browser step: its actions, each followed by what the user sees the instant it lands
+// (Layer A), the replies it observes, the call's own outcome where the page cannot show it, and its
+// probes.
 func (w *specWriter) step(st boundStep) error {
-	w.line("// step %d: %s (node %s)", st.Bind.Seq, st.Op.Name, st.Stim.Node)
-	for _, in := range st.Bind.Inputs {
-		if err := w.preparePage(in, false); err != nil {
-			return err
-		}
-		if err := w.action(in); err != nil {
-			return err
-		}
-	}
-	if err := w.observe(st); err != nil {
+	w.line("// step %d: %s (node %s)", st.Low.Seq, st.Op.Name, st.Stim.Node)
+	if err := w.ui(st.Low.UI); err != nil {
 		return err
 	}
-	for _, pr := range st.Bind.Probes {
-		call, err := w.contractCall(pr.Component, pr.Operation, pr.Inputs, pr.Expect)
+	w.outcomeNote(st.Low.Expect)
+	for _, pr := range st.Low.Probes {
+		call, err := w.contractCall(pr.Component, pr.Op, pr.Inputs, pr.Expect)
 		if err != nil {
-			return fmt.Errorf("probe for %s: %w", pr.For, err)
+			return fmt.Errorf("probe %s.%s: %w", pr.Component, pr.Op, err)
 		}
 		w.use("probe")
-		w.line("// probe for %s: %s.%s", pr.For, pr.Component, pr.Operation)
-		w.line("await probe(testInfo, { %s });", call)
+		w.line("// probe: %s.%s", pr.Component, pr.Op)
+		w.line("await probe(testInfo, { %s%s });", call, w.callAs(pr.As))
 	}
 	return nil
 }
 
-// preparePage readies the page for one browser act, before the act is emitted.
+// ui emits a browser step's gesture, each action followed by its Layer A, then its replies' observables.
+func (w *specWriter) ui(ui *LoweredUI) error {
+	if ui == nil {
+		return nil
+	}
+	for _, a := range ui.Actions {
+		if err := w.action(a); err != nil {
+			return err
+		}
+	}
+	for i, o := range ui.Observations {
+		if err := w.observable(o, ui.Immediate[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// outcomeNote names a browser step's own expected outcome: the page shows what the user sees, not the
+// operation's result or error, so the outcome is asserted through the replies and probes, and stated
+// here for the reader.
+func (w *specWriter) outcomeNote(e testplan.Fill) {
+	switch v := e.(type) {
+	case testplan.Fails:
+		w.line("// expected error: %s", v.Code)
+	case testplan.Returns:
+		w.line("// expected result: %s", v.Value)
+	case testplan.Succeeds, nil:
+	case testplan.Literal, testplan.Ref, testplan.Omit, testplan.Choose, testplan.Principal, testplan.UIActions,
+		testplan.UIObservations, testplan.Setup, testplan.Env, testplan.Subjects:
+	}
+}
+
+// preparePage readies the page for one browser act of an acceptance spec, before the act is emitted
+// (a component spec opens its entry screen first: openEntry).
 //
 //   - A navigation by a probe is a fresh load of the app: navigating to the route the page is already
 //     on is a same-document no-op, so a probe after an earlier one would show the page the steps left
@@ -312,24 +369,13 @@ func (w *specWriter) step(st boundStep) error {
 //     probe leaves the page first.
 //   - An act that is not a navigation, with no page open yet, begins at the surface's entry screen:
 //     the page a spec gets is blank, so there is nothing to act on until the member opens the app.
-func (w *specWriter) preparePage(in methodcheck.TestArg, probe bool) error {
-	if in.Name != webActionParam {
-		return nil
-	}
-	lit, err := literalInput(in)
-	if err != nil {
-		return err
-	}
-	act, err := methodcheck.ParseUIAction(lit)
-	if err != nil {
-		return fmt.Errorf("input %s %s: %w", in.Name, lit, err)
-	}
+func (w *specWriter) preparePage(act methodcheck.UIAction, probe bool) {
 	if _, ok := act.(methodcheck.UINavigate); ok {
 		if probe {
 			w.line("await page.goto('about:blank');")
 		}
 		w.pageOpen = true
-		return nil
+		return
 	}
 	if !w.pageOpen && len(w.design.Screens) > 0 {
 		if inHost(w.plan.Surface) {
@@ -338,32 +384,16 @@ func (w *specWriter) preparePage(in methodcheck.TestArg, probe bool) error {
 		w.line("await %s;", openScreen(w.plan.Surface, w.design.Screens[0].Route))
 	}
 	w.pageOpen = true
-	return nil
 }
 
-// action emits one bound input as a page action followed by Layer A: what the user sees the instant
-// the action lands, asserted under the immediate timeout, with the server's answers held back by the
-// latency the spec installed. An input that is not the web operation's action parameter stays visible
-// as a comment; an action outside the dialect is a generation error, never a silent comment.
-func (w *specWriter) action(in methodcheck.TestArg) error {
-	lit, err := literalInput(in)
-	if err != nil {
-		return err
-	}
-	if in.Name != webActionParam {
-		w.line("// input %s: %s", in.Name, lit)
-		return nil
-	}
-	a, err := methodcheck.ParseUIAction(lit)
-	if err != nil {
-		return fmt.Errorf("input %s %s: %w", in.Name, lit, err)
-	}
+// action emits one page action followed by Layer A: what the user sees the instant the action lands,
+// asserted under the immediate timeout, with the server's answers held back by the latency the spec
+// installed.
+func (w *specWriter) action(a methodcheck.UIAction) error {
 	if t, ok := methodcheck.ActionTarget(a); ok {
 		if err := w.known(t); err != nil {
 			return err
 		}
-	}
-	if _, ok := methodcheck.ActionTarget(a); ok {
 		w.useLocate()
 	}
 	if _, ok := a.(methodcheck.UINavigate); ok && inHost(w.plan.Surface) {
@@ -378,37 +408,9 @@ func (w *specWriter) action(in methodcheck.TestArg) error {
 	return nil
 }
 
-// observe emits the expectation's observables as assertions: one object, or an array of them; an
-// expected error is a comment (a UI step observes, it does not return). A step that asserts nothing is
-// a generation error: a test with no assertion proves nothing. Every observable is asserted under the
-// default timeout: the only immediate assertions are Layer A's, which the action itself determines.
-func (w *specWriter) observe(st boundStep) error {
-	var result string
-	switch e := st.Bind.Expect.(type) {
-	case methodcheck.Fails:
-		w.line("// expected error: %s", e.Code)
-		return nil
-	case methodcheck.Returns:
-		result = string(e.Value)
-	case methodcheck.Succeeds:
-		return fmt.Errorf("the step asserts nothing: a browser step expects at least one thing the user sees")
-	case nil:
-		return fmt.Errorf("the step asserts nothing: a browser step expects at least one thing the user sees")
-	}
-	many, err := methodcheck.ParseUIObservation(result)
-	if err != nil {
-		return fmt.Errorf("expected result %s: %w", result, err)
-	}
-	for _, o := range many {
-		if err := w.observable(o); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// observable emits one assertion under the default timeout.
-func (w *specWriter) observable(o methodcheck.UIObservable) error {
+// observable emits one assertion: an Immediate reply's under the immediate timeout (the step's own
+// answer to the asker, right after the gesture), any other under the default timeout.
+func (w *specWriter) observable(o methodcheck.UIObservable, immediate bool) error {
 	if t, ok := methodcheck.ObservableTarget(o); ok {
 		if err := w.known(t); err != nil {
 			return err
@@ -418,7 +420,10 @@ func (w *specWriter) observable(o methodcheck.UIObservable) error {
 		return fmt.Errorf("surface %s is an MCP App, which has no address bar: a url observable cannot be asserted; observe what the user sees on the screen instead", w.plan.Key)
 	}
 	w.useObservable(o)
-	w.line("await %s;", observableLine(o, false, w.plan.Surface))
+	if immediate {
+		w.use("immediate")
+	}
+	w.line("await %s;", observableLine(o, immediate, w.plan.Surface))
 	return nil
 }
 
@@ -466,31 +471,6 @@ func (w *specWriter) known(t methodcheck.UITarget) error {
 		return fmt.Errorf("element %q is not in the uiDesign of surface %s", t.Element, w.plan.Key)
 	}
 	return nil
-}
-
-// immediateWarnings names every reply of the step's stimulus that the derivation marks Immediate and
-// that is addressed to the actor who made the stimulus (the actor sees it without waiting on a
-// component). A reply to another actor is that actor's, not this browser's (the residual LaterOutcome
-// reasons carry it). Nothing asserts a reply immediately: a reply is a sequencing fact with no label or
-// payload, and tying an observable to it needs a typed join (an explicit field of the binding's
-// observable that a methodcheck rule validates against the derived reply), which does not exist. Until
-// it does the only immediate assertions are Layer A's, which the action determines, and each Immediate
-// reply is reported here instead of guessed at.
-func immediateWarnings(surface, scenarioID string, st boundStep) []string {
-	var out []string
-	for _, r := range st.Stim.Replies {
-		if r.Immediate && madeBy(st.Stim.Input, r.To) {
-			out = append(out, fmt.Sprintf("testgen: %s %s step %d: reply %s to %q is marked Immediate but no typed observable is joined to it, so nothing asserts it immediately",
-				surface, scenarioID, st.Bind.Seq, r.Node, r.Lane))
-		}
-	}
-	return out
-}
-
-// madeBy reports whether actor made the stimulus: its Actor, or one of its ViaActors.
-func madeBy(in scenario.InputEv, actor string) bool {
-	key := scenario.Normalize(actor)
-	return scenario.Normalize(in.Actor) == key || slices.ContainsFunc(in.ViaActors, func(a string) bool { return scenario.Normalize(a) == key })
 }
 
 // playwrightActionLine spells one UIAction as a page action on the located element. check/uncheck use
@@ -590,30 +570,6 @@ func byElement(root string, t methodcheck.UITarget) string {
 		loc += fmt.Sprintf(", %d", *t.Nth)
 	}
 	return loc + ")"
-}
-
-// literalInput is a bound input's literal JSON text. A ref or arrangeRef input
-// names an earlier result; this emitter does not resolve one, so it is a
-// generation error, never a stub.
-func literalInput(in methodcheck.TestArg) (string, error) {
-	switch v := in.Value.(type) {
-	case methodcheck.LiteralValue:
-		return string(v.JSON), nil
-	case methodcheck.RefValue:
-		return "", fmt.Errorf("input %s is a ref to step %d (%s): ref arguments are not resolved by this emitter", in.Name, v.Step, v.Path)
-	case methodcheck.PlanRef:
-		return "", planRefError(in)
-	case methodcheck.ArrangeRef:
-		return "", fmt.Errorf("input %s is an arrangeRef to arrange %d (%s): ref arguments are not resolved by this emitter", in.Name, v.Arrange, v.Path)
-	}
-	panic("unreachable: sealed TestArgValue")
-}
-
-// planRefError is the generation error for a planRef input reaching a client-plan emitter. A
-// planRef is resolved (methodcheck.ResolvePlanRef) only by the acceptance emitter; a client plan
-// never carries one (ATP-REF), so one arriving here is a plan the gate should have refused.
-func planRefError(in methodcheck.TestArg) error {
-	return fmt.Errorf("input %s is a planRef: only the acceptance plan carries one and a client plan never does (ATP-REF)", in.Name)
 }
 
 // urlMatcher is the toHaveURL argument for a `url` observable. The observable

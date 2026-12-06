@@ -2,6 +2,7 @@ package testgen
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"go/format"
 	"path"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // emit_acceptance.go emits the use-case acceptance tests (FPC plan 4, Amendment C) from
@@ -29,8 +31,12 @@ import (
 //     with every principal of the plan allowlisted, and each (client, actor) the variant uses is a
 //     session on it, over MCP (emit_acceptance_mcpwire.go) or REST (emit_acceptance_http.go).
 //
-// Nothing an agent writes is code: a planRef input is inlined here, from the client plan it names,
-// as the literal it resolves to. Acceptance variants are not null-discriminated (earmark E22).
+// Nothing an agent writes is code: a planRef input is inlined here, from the client plan's fill it
+// names, as the literal it resolves to. Acceptance variants are not null-discriminated (earmark E22).
+//
+// TRANSITIONAL (Task 6.8 moves the acceptance plan onto a form and Lower): this file and
+// emit_acceptance_playwright.go are the last readers of methodcheck's binding model. A binding is
+// adapted here into the lowered shape (lowerBinding) the shared emitters walk, so nothing else reads it.
 
 // acceptanceKey names the acceptance plan wherever a component's key would appear: the scenario
 // host's verdict key, the results directory, the Playwright directory and the Go package's TestMain.
@@ -68,9 +74,9 @@ func (t accTarget) isWeb() bool { return t.client && t.dialect == dialectWeb }
 
 // emitAcceptance emits the acceptance tests of the recorded plan: the Go file of the machine-only
 // variants and one Playwright spec per browser-bearing variant.
-func emitAcceptance(out *Output, cfg Config, web webEnv, routes map[string]restRoute, p methodcheck.Project, all []scenario.Scenario) error {
+func emitAcceptance(out *Output, cfg Config, web webEnv, routes map[string]restRoute, p methodcheck.Project, all []scenario.Scenario, plans map[string]testplan.TestPlanRecord) error {
 	rec := *p.PhaseArtifacts.AcceptancePlan
-	bound, err := acceptanceBound(out, p, rec, all)
+	bound, err := acceptanceBound(out, p, rec, all, plans)
 	if err != nil {
 		return err
 	}
@@ -108,7 +114,7 @@ func clientKeys(contracts map[string]methodcheck.ServiceContract) []string {
 // acceptanceBound pairs every binding of the plan with its acceptance variant and resolves each step.
 // A binding naming no variant of this design is an error (a stale plan); a residual variant with no
 // binding is a warning, ATP-BOUND's domain.
-func acceptanceBound(out *Output, p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, all []scenario.Scenario) ([]accBound, error) {
+func acceptanceBound(out *Output, p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, all []scenario.Scenario, plans map[string]testplan.TestPlanRecord) ([]accBound, error) {
 	clients := clientKeys(p.ServiceContracts)
 	variants := map[string]scenario.Scenario{}
 	for _, v := range scenario.ForAcceptance(all, clients) {
@@ -122,7 +128,7 @@ func acceptanceBound(out *Output, p methodcheck.Project, rec methodcheck.Accepta
 			return nil, fmt.Errorf("testgen: acceptance binds %q, which is no acceptance variant of this design (ATP-BOUND)", b.Scenario)
 		}
 		seen[b.Scenario] = true
-		ab, err := bindAcceptance(out, p, rec, v, b)
+		ab, err := bindAcceptance(out, p, rec, v, b, plans)
 		if err != nil {
 			return nil, err
 		}
@@ -139,35 +145,43 @@ func acceptanceBound(out *Output, p methodcheck.Project, rec methodcheck.Accepta
 }
 
 // bindAcceptance resolves one binding: every step on the contract its stimulus lands on, every
-// planRef input to the literal it names, and the browser surface the variant needs.
-func bindAcceptance(out *Output, p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, v scenario.Scenario, b methodcheck.ScenarioBinding) (accBound, error) {
-	ab := accBound{boundScenario: boundScenario{Scenario: v, Binding: b}, targets: map[int]accTarget{}}
+// planRef input to the literal it names, and the browser surface the variant needs; the binding is
+// adapted into the lowered shape the shared emitters walk.
+func bindAcceptance(out *Output, p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, v scenario.Scenario, b methodcheck.ScenarioBinding, plans map[string]testplan.TestPlanRecord) (accBound, error) {
+	ab := accBound{boundScenario: boundScenario{Scenario: v, Low: LoweredScenario{ID: v.ID}}, targets: map[int]accTarget{}}
 	if b.Skip != nil {
+		ab.skip = b.Skip.Reason + " (until " + b.Skip.Until + ")"
 		return ab, nil
 	}
-	arrange, err := resolveArrange(p, b.Arrange)
+	arrange, err := resolveArrange(plans, b.Arrange)
 	if err != nil {
 		return ab, fmt.Errorf("testgen: acceptance %s: %w", v.ID, err)
 	}
-	ab.Binding.Arrange = arrange
-	plan := componentPlan{Key: acceptanceKey, Principals: rec.Principals}
+	setupIndex := map[int]int{}
+	if ab.Low.Setup, ab.Low.Env, err = lowerArrange(arrange, setupIndex); err != nil {
+		return ab, fmt.Errorf("testgen: acceptance %s: %w", v.ID, err)
+	}
 	for _, step := range b.Steps {
-		bs, ok, err := bindAcceptanceStep(out, p, v, step)
-		if err != nil {
-			return ab, err
-		}
-		if !ok {
-			continue
-		}
-		target := bs.target
-		ab.Steps = append(ab.Steps, bs.boundStep)
-		ab.targets[step.Seq] = target
-		if err := ab.noteBrowser(p, plan, rec, bs.boundStep, target); err != nil {
+		if err := ab.bindStep(out, p, rec, step, plans, setupIndex); err != nil {
 			return ab, err
 		}
 	}
-	sort.SliceStable(ab.Steps, func(i, j int) bool { return ab.Steps[i].Bind.Seq < ab.Steps[j].Bind.Seq })
+	sort.SliceStable(ab.Steps, func(i, j int) bool { return ab.Steps[i].Low.Seq < ab.Steps[j].Low.Seq })
+	for _, st := range ab.Steps {
+		ab.Low.Steps = append(ab.Low.Steps, st.Low)
+	}
 	return ab, nil
+}
+
+// bindStep binds one step binding of the variant, unless the projection lacks its seq.
+func (ab *accBound) bindStep(out *Output, p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, step methodcheck.StepBinding, plans map[string]testplan.TestPlanRecord, setupIndex map[int]int) error {
+	bs, ok, err := bindAcceptanceStep(out, p, rec, ab.Scenario, step, plans, setupIndex)
+	if err != nil || !ok {
+		return err
+	}
+	ab.Steps = append(ab.Steps, bs.boundStep)
+	ab.targets[step.Seq] = bs.target
+	return ab.noteBrowser(p, rec, bs.boundStep, bs.target)
 }
 
 type accStep struct {
@@ -177,7 +191,7 @@ type accStep struct {
 
 // bindAcceptanceStep resolves one step on the contract of the component its stimulus lands on. A seq
 // the variant's projection lacks is dropped with a warning (TP-STEP's domain, as in a client plan).
-func bindAcceptanceStep(out *Output, p methodcheck.Project, v scenario.Scenario, step methodcheck.StepBinding) (accStep, bool, error) {
+func bindAcceptanceStep(out *Output, p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, v scenario.Scenario, step methodcheck.StepBinding, plans map[string]testplan.TestPlanRecord, setupIndex map[int]int) (accStep, bool, error) {
 	stim, ok := stimulusAt(v, step.Seq)
 	if !ok {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("testgen: acceptance variant %q binds seq %d, which the projection lacks", v.ID, step.Seq))
@@ -199,38 +213,218 @@ func bindAcceptanceStep(out *Output, p methodcheck.Project, v scenario.Scenario,
 		}
 		t.dialect = d
 	}
-	var err error
-	if step.Inputs, err = resolvePlanRefs(p, step.Inputs); err != nil {
+	low, err := lowerBindingStep(p, rec, stim, step, op, t, plans, setupIndex)
+	if err != nil {
 		return accStep{}, false, fmt.Errorf("testgen: acceptance %s step %d: %w", v.ID, step.Seq, err)
 	}
-	probes := make([]methodcheck.Probe, len(step.Probes))
-	for i, pr := range step.Probes {
-		if pr.Inputs, err = resolvePlanRefs(p, pr.Inputs); err != nil {
-			return accStep{}, false, fmt.Errorf("testgen: acceptance %s step %d probe %d: %w", v.ID, step.Seq, i+1, err)
-		}
-		probes[i] = pr
+	return accStep{boundStep: boundStep{Stim: stim, Low: low, Op: op}, target: t}, true, nil
+}
+
+// lowerBindingStep adapts one acceptance step binding into a lowered step: the principal of its actor,
+// its inputs (planRefs resolved), its expectation and its probes. A browser step's action inputs and its
+// observation list become its UI; its expectation is then the observations', so it succeeds.
+func lowerBindingStep(p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, stim scenario.Stimulus, step methodcheck.StepBinding, op methodcheck.ContractOperation, t accTarget, plans map[string]testplan.TestPlanRecord, setupIndex map[int]int) (LoweredStep, error) {
+	low := LoweredStep{Seq: step.Seq, Op: op.Name, Principal: bindingPrincipal(stim, rec.Principals)}
+	inputs, err := resolvePlanRefs(plans, step.Inputs)
+	if err != nil {
+		return low, err
 	}
-	step.Probes = probes
-	return accStep{boundStep: boundStep{Stim: stim, Bind: step, Op: op}, target: t}, true, nil
+	if low.Inputs, err = lowerTestArgs(inputs, setupIndex); err != nil {
+		return low, err
+	}
+	low.Expect = lowerExpect(step.Expect)
+	if t.isWeb() {
+		ui, expect, err := bindingUI(low.Inputs, step.Expect)
+		if err != nil {
+			return low, err
+		}
+		low.UI, low.Inputs, low.Expect = ui, nil, expect
+	}
+	_, refused := low.Expect.(testplan.Fails)
+	for i, pr := range step.Probes {
+		lp, err := lowerBindingProbe(pr, low.Principal, plans, setupIndex)
+		if err != nil {
+			return low, fmt.Errorf("probe %d: %w", i+1, err)
+		}
+		lp.Differential = !refused && !op.ReadOnly && !readsStep(lp.Inputs, step.Seq)
+		low.Probes = append(low.Probes, lp)
+	}
+	return low, nil
+}
+
+// lowerBindingProbe adapts one acceptance probe: its planRefs resolved, run as the actor it names, else
+// as the step's principal.
+func lowerBindingProbe(pr methodcheck.Probe, stepPrincipal string, plans map[string]testplan.TestPlanRecord, setupIndex map[int]int) (LoweredProbe, error) {
+	in, err := resolvePlanRefs(plans, pr.Inputs)
+	if err != nil {
+		return LoweredProbe{}, err
+	}
+	lp := LoweredProbe{Component: pr.Component, Op: pr.Operation, As: cmp.Or(pr.As, stepPrincipal), Expect: lowerExpect(pr.Expect)}
+	lp.Inputs, err = lowerTestArgs(in, setupIndex)
+	return lp, err
+}
+
+// bindingPrincipal is the recorded principal for the actor that originates the stimulus: the actor
+// whose act reaches it (Input.Actor), or one of the actors an alt group folded into it (ViaActors); ""
+// when the plan records none for them.
+func bindingPrincipal(stim scenario.Stimulus, principals map[string]methodcheck.TestPrincipal) string {
+	for _, actor := range append([]string{stim.Input.Actor}, stim.Input.ViaActors...) {
+		if _, ok := principals[actor]; ok && actor != "" {
+			return actor
+		}
+	}
+	return ""
+}
+
+// bindingUI is a browser step's UI: its action inputs, in order, and the observation list its returns
+// expectation carries. An expected failure stays the step's expectation (a UI step observes; it does
+// not return); an observation list makes the step's expectation Succeeds.
+func bindingUI(inputs []LoweredArg, expect methodcheck.Expect) (*LoweredUI, testplan.Fill, error) {
+	ui := &LoweredUI{}
+	acts, err := bindingActions(inputs)
+	if err != nil {
+		return nil, nil, err
+	}
+	ui.Actions = acts
+	switch e := expect.(type) {
+	case methodcheck.Fails:
+		return ui, testplan.Fails{Code: e.Code}, nil
+	case methodcheck.Returns:
+		obs, err := methodcheck.ParseUIObservation(string(e.Value))
+		if err != nil {
+			return nil, nil, fmt.Errorf("expected result %s: %w", e.Value, err)
+		}
+		ui.Observations = obs
+		ui.Immediate = make([]bool, len(obs))
+		return ui, testplan.Succeeds{}, nil
+	}
+	return nil, nil, fmt.Errorf("the step asserts nothing: a browser step expects at least one thing the user sees")
+}
+
+// bindingActions is the UI actions of a browser step's or probe's action inputs, in order.
+func bindingActions(inputs []LoweredArg) ([]methodcheck.UIAction, error) {
+	var acts []methodcheck.UIAction
+	for _, in := range inputs {
+		lit, ok := in.(ArgLiteral)
+		if !ok {
+			return nil, fmt.Errorf("input %s is a ref: a browser action is written out", argName(in))
+		}
+		if lit.Name != webActionParam {
+			continue
+		}
+		a, err := methodcheck.ParseUIAction(string(lit.JSON))
+		if err != nil {
+			return nil, fmt.Errorf("input %s %s: %w", lit.Name, lit.JSON, err)
+		}
+		acts = append(acts, a)
+	}
+	return acts, nil
+}
+
+// lowerExpect is a binding expectation as the fill variant of the same wire kind.
+func lowerExpect(e methodcheck.Expect) testplan.Fill {
+	switch v := e.(type) {
+	case methodcheck.Returns:
+		return testplan.Returns{Value: v.Value}
+	case methodcheck.Fails:
+		return testplan.Fails{Code: v.Code}
+	case methodcheck.Succeeds:
+		return testplan.Succeeds{}
+	}
+	return nil
+}
+
+// lowerArrange adapts the binding's arrange list: its contract calls become the setup (in order), its
+// clock and fault steps the environment. setupIndex is filled with each contract call's arrange index
+// (0-based) to its setup index (1-based), for the arrangeRefs that name it.
+func lowerArrange(arrange []methodcheck.ArrangeCall, setupIndex map[int]int) ([]LoweredCall, []testplan.EnvStep, error) {
+	var setup []LoweredCall
+	var env []testplan.EnvStep
+	for i, a := range arrange {
+		switch v := a.(type) {
+		case methodcheck.ContractCall:
+			inputs, err := lowerTestArgs(v.Inputs, setupIndex)
+			if err != nil {
+				return nil, nil, fmt.Errorf("arrange %d: %w", i+1, err)
+			}
+			setup = append(setup, LoweredCall{Component: v.Component, Op: v.Operation, As: v.As, Inputs: inputs, Expect: lowerExpect(v.Expect)})
+			setupIndex[i] = len(setup)
+		case methodcheck.AdvanceClock:
+			env = append(env, testplan.AdvanceClock{Duration: v.Duration})
+		case methodcheck.FailNext:
+			env = append(env, testplan.FailNext{Component: v.Component, Op: v.Operation, Code: v.ErrorCode})
+		}
+	}
+	return setup, env, nil
+}
+
+// lowerTestArgs adapts binding inputs into lowered arguments: a literal as written, a ref to a step's or
+// probe's result, an arrangeRef to the setup call it names (setupIndex). A planRef is resolved first
+// (resolvePlanRefs); one reaching here is an error.
+func lowerTestArgs(inputs []methodcheck.TestArg, setupIndex map[int]int) ([]LoweredArg, error) {
+	out := make([]LoweredArg, 0, len(inputs))
+	for _, in := range inputs {
+		switch v := in.Value.(type) {
+		case methodcheck.LiteralValue:
+			out = append(out, ArgLiteral{Name: in.Name, JSON: v.JSON})
+		case methodcheck.RefValue:
+			var from testplan.RefSource = testplan.StepResult{Seq: v.Step}
+			if v.Probe != nil {
+				from = testplan.ProbeResult{Seq: v.Step, N: *v.Probe + 1}
+			}
+			out = append(out, ArgRef{Name: in.Name, From: from, Path: legacyPath(v.Path)})
+		case methodcheck.ArrangeRef:
+			n, ok := setupIndex[v.Arrange]
+			if !ok {
+				return nil, fmt.Errorf("input %s is an arrangeRef to arrange %d, which is no earlier contract call (TP-ARG-REF)", in.Name, v.Arrange)
+			}
+			out = append(out, ArgRef{Name: in.Name, From: testplan.SetupResult{Index: n}, Path: legacyPath(v.Path)})
+		case methodcheck.PlanRef:
+			return nil, fmt.Errorf("input %s is an unresolved planRef", in.Name)
+		}
+	}
+	return out, nil
+}
+
+// legacyPath reads a binding ref path ("todos[].id": dot-separated member names, each "[]" the first
+// element of an array) as explicit path steps.
+func legacyPath(path string) []testplan.PathSeg {
+	var out []testplan.PathSeg
+	if path == "" {
+		return out
+	}
+	for _, seg := range strings.Split(path, ".") {
+		name, arrays := seg, 0
+		for strings.HasSuffix(name, "[]") {
+			name, arrays = strings.TrimSuffix(name, "[]"), arrays+1
+		}
+		if name != "" {
+			out = append(out, testplan.Member{Name: name})
+		}
+		for ; arrays > 0; arrays-- {
+			out = append(out, testplan.Index{N: 0})
+		}
+	}
+	return out
 }
 
 // noteBrowser records that the variant needs a browser and holds every browser step and probe to the
 // plan's one browser actor (ATP-BROWSER) and to one surface.
-func (ab *accBound) noteBrowser(p methodcheck.Project, plan componentPlan, rec methodcheck.AcceptancePlanRecord, st boundStep, t accTarget) error {
+func (ab *accBound) noteBrowser(p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, st boundStep, t accTarget) error {
 	if t.isWeb() {
 		if err := refuseMCPAppTarget(p, ab.Scenario.ID, t); err != nil {
 			return err
 		}
-		if err := ab.useBrowser(rec, stepPrincipal(plan, st), t, fmt.Sprintf("step %d", st.Bind.Seq)); err != nil {
+		if err := ab.useBrowser(rec, st.Low.Principal, t, fmt.Sprintf("step %d", st.Low.Seq)); err != nil {
 			return err
 		}
 	}
-	return ab.noteBrowserProbes(p, plan, rec, st)
+	return ab.noteBrowserProbes(p, rec, st)
 }
 
 // noteBrowserProbes is noteBrowser over a step's probes of a browser surface.
-func (ab *accBound) noteBrowserProbes(p methodcheck.Project, plan componentPlan, rec methodcheck.AcceptancePlanRecord, st boundStep) error {
-	for i, pr := range st.Bind.Probes {
+func (ab *accBound) noteBrowserProbes(p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, st boundStep) error {
+	for i, pr := range st.Low.Probes {
 		pt, ok, err := probeTarget(p.ServiceContracts, pr.Component)
 		if err != nil {
 			return err
@@ -241,7 +435,7 @@ func (ab *accBound) noteBrowserProbes(p methodcheck.Project, plan componentPlan,
 		if err := refuseMCPAppTarget(p, ab.Scenario.ID, pt); err != nil {
 			return err
 		}
-		if err := ab.useBrowser(rec, probeActor(plan, st, pr), pt, fmt.Sprintf("step %d probe %d", st.Bind.Seq, i+1)); err != nil {
+		if err := ab.useBrowser(rec, pr.As, pt, fmt.Sprintf("step %d probe %d", st.Low.Seq, i+1)); err != nil {
 			return err
 		}
 	}
@@ -283,16 +477,17 @@ func (ab *accBound) useBrowser(rec methodcheck.AcceptancePlanRecord, actor strin
 	return nil
 }
 
-// resolvePlanRefs is inputs with every planRef replaced by the literal it names in its client plan.
-func resolvePlanRefs(p methodcheck.Project, inputs []methodcheck.TestArg) ([]methodcheck.TestArg, error) {
+// resolvePlanRefs is inputs with every planRef replaced by the literal it names: the answer of input
+// hole <scenario>/s<seq>/in/<input> of the client plan's fill.
+func resolvePlanRefs(plans map[string]testplan.TestPlanRecord, inputs []methodcheck.TestArg) ([]methodcheck.TestArg, error) {
 	out := make([]methodcheck.TestArg, len(inputs))
 	for i, in := range inputs {
 		if ref, ok := in.Value.(methodcheck.PlanRef); ok {
-			lit, ok := methodcheck.ResolvePlanRef(p, ref)
+			lit, ok := plans[ref.Component].Holes[testplan.InputHole(ref.Scenario, ref.Seq, ref.Input)].(testplan.Literal)
 			if !ok {
 				return nil, fmt.Errorf("input %s: planRef %s/%s step %d input %q names no literal of a client plan (ATP-REF)", in.Name, ref.Component, ref.Scenario, ref.Seq, ref.Input)
 			}
-			in.Value = lit
+			in.Value = methodcheck.LiteralValue{JSON: lit.JSON}
 		}
 		out[i] = in
 	}
@@ -300,11 +495,11 @@ func resolvePlanRefs(p methodcheck.Project, inputs []methodcheck.TestArg) ([]met
 }
 
 // resolveArrange is the arrange list with the planRef inputs of its contract calls resolved.
-func resolveArrange(p methodcheck.Project, arrange []methodcheck.ArrangeCall) ([]methodcheck.ArrangeCall, error) {
+func resolveArrange(plans map[string]testplan.TestPlanRecord, arrange []methodcheck.ArrangeCall) ([]methodcheck.ArrangeCall, error) {
 	out := make([]methodcheck.ArrangeCall, len(arrange))
 	for i, a := range arrange {
 		if cc, ok := a.(methodcheck.ContractCall); ok {
-			inputs, err := resolvePlanRefs(p, cc.Inputs)
+			inputs, err := resolvePlanRefs(plans, cc.Inputs)
 			if err != nil {
 				return nil, fmt.Errorf("arrange %d: %w", i+1, err)
 			}
@@ -345,7 +540,7 @@ func emitAcceptanceGo(out *Output, cfg Config, p methodcheck.Project, rec method
 	}
 	a := &accGoEmit{goEmit: g, plan: plan, rest: map[string]bool{}, mcp: map[string]bool{}}
 	for _, ab := range variants {
-		if ab.Binding.Skip == nil {
+		if !ab.skipped() {
 			g.subject = true
 		}
 		a.emitScenario(ab)
@@ -362,8 +557,8 @@ func emitAcceptanceGo(out *Output, cfg Config, p methodcheck.Project, rec method
 }
 
 // emitScenario emits one variant as a test: launch the app with every principal of the plan
-// allowlisted, open one session per (client, actor) the variant uses, run the arrange calls, then
-// each step and its probes.
+// allowlisted, open one session per (client, actor) the variant uses, run the setup and environment,
+// then each step and its probes.
 func (a *accGoEmit) emitScenario(ab accBound) {
 	g, bs := a.goEmit, ab.boundScenario
 	name := g.testName(a.plan, bs.Scenario.ID)
@@ -371,8 +566,8 @@ func (a *accGoEmit) emitScenario(ab accBound) {
 	fmt.Fprintf(&g.body, "func %s(t *testing.T) {\n", name)
 	g.body.WriteString("\th := scenariohost.Start(t)\n")
 	fmt.Fprintf(&g.body, "\th.RunScenario(t, %q, %q, func(t *testing.T) {\n", acceptanceKey, bs.Scenario.ID)
-	if bs.Binding.Skip != nil {
-		fmt.Fprintf(&g.body, "\t\tt.Skip(%q)\n", bs.Binding.Skip.Reason+" (until "+bs.Binding.Skip.Until+")")
+	if bs.skipped() {
+		fmt.Fprintf(&g.body, "\t\tt.Skip(%q)\n", bs.skip)
 		g.body.WriteString("\t})\n}\n\n")
 		return
 	}
@@ -420,11 +615,11 @@ func (a *accGoEmit) sessionsOf(ab accBound) []accSession {
 		}
 	}
 	for _, st := range ab.Steps {
-		if t := ab.targets[st.Bind.Seq]; t.client {
-			add(accSession{client: t.key, sc: t.sc, dialect: t.dialect, actor: stepPrincipal(a.plan, st)})
+		if t := ab.targets[st.Low.Seq]; t.client {
+			add(accSession{client: t.key, sc: t.sc, dialect: t.dialect, actor: st.Low.Principal})
 		}
-		for _, pr := range st.Bind.Probes {
-			if s, ok := a.probeSession(st, pr); ok {
+		for _, pr := range st.Low.Probes {
+			if s, ok := a.probeSession(pr); ok {
 				add(s)
 			}
 		}
@@ -432,8 +627,8 @@ func (a *accGoEmit) sessionsOf(ab accBound) []accSession {
 	return out
 }
 
-// probeSession is the session a probe of a client calls through, as the actor it names.
-func (a *accGoEmit) probeSession(st boundStep, pr methodcheck.Probe) (accSession, bool) {
+// probeSession is the session a probe of a client calls through, as the actor it runs as.
+func (a *accGoEmit) probeSession(pr LoweredProbe) (accSession, bool) {
 	t, ok, err := probeTarget(a.contracts, pr.Component)
 	if err != nil {
 		a.fail(err)
@@ -441,15 +636,7 @@ func (a *accGoEmit) probeSession(st boundStep, pr methodcheck.Probe) (accSession
 	if !ok {
 		return accSession{}, false
 	}
-	return accSession{client: t.key, sc: t.sc, dialect: t.dialect, actor: probeActor(a.plan, st, pr)}, true
-}
-
-// probeActor is the actor a probe runs as: the one it names, else the step's own.
-func probeActor(plan componentPlan, st boundStep, pr methodcheck.Probe) string {
-	if pr.As != "" {
-		return pr.As
-	}
-	return stepPrincipal(plan, st)
+	return accSession{client: t.key, sc: t.sc, dialect: t.dialect, actor: pr.As}, true
 }
 
 // who is the Principal expression a session is opened as.
@@ -483,7 +670,7 @@ type accDialect struct {
 }
 
 func (d accDialect) stepComment(st boundStep, bs boundScenario) string {
-	t := d.ab.targets[st.Bind.Seq]
+	t := d.ab.targets[st.Low.Seq]
 	how := "in process on " + t.key
 	switch {
 	case t.client && t.dialect == dialectMCP:
@@ -491,21 +678,21 @@ func (d accDialect) stepComment(st boundStep, bs boundScenario) string {
 	case t.client:
 		how = "route " + toolName(st.Op) + " of " + t.key
 	}
-	return fmt.Sprintf("step %d: %s → %s (node %s%s)", st.Bind.Seq, st.Op.Name, how, st.Stim.Node, guardNote(bs.Scenario))
+	return fmt.Sprintf("step %d: %s → %s (node %s%s)", st.Low.Seq, st.Op.Name, how, st.Stim.Node, guardNote(bs.Scenario))
 }
 
 func (d accDialect) stepCall(plan componentPlan, bs boundScenario, st boundStep, out, errVar string) []string {
 	g := d.a.goEmit
-	seq := st.Bind.Seq
+	seq := st.Low.Seq
 	t := d.ab.targets[seq]
 	if t.client {
 		args := fmt.Sprintf("args%d", seq)
-		lines, err := g.toolArgs(t.sc, st.Op, st.Bind.Inputs, args, bs.Scenario.ID, seq)
+		lines, err := g.toolArgs(t.sc, st.Op, st.Low.Inputs, args, bs.Scenario.ID, seq)
 		if err != nil {
 			g.fail(err)
 			return nil
 		}
-		session := accSession{client: t.key, actor: stepPrincipal(plan, st)}.variable()
+		session := accSession{client: t.key, actor: st.Low.Principal}.variable()
 		return append(lines, fmt.Sprintf("%s, %s = %s.Call(h.Context(t), %q, %s)", out, errVar, session, toolName(st.Op), args))
 	}
 	tgt, err := g.targetFor(t.key)
@@ -514,8 +701,8 @@ func (d accDialect) stepCall(plan componentPlan, bs boundScenario, st boundStep,
 		return nil
 	}
 	call := directCall{
-		recv: tgt.construct(), alias: tgt.alias, sc: tgt.sc, op: st.Op, inputs: st.Bind.Inputs,
-		ctx:   g.ctxExpr(hostRecv, tgt.layer, stepPrincipal(plan, st), strconv.Itoa(seq)),
+		recv: tgt.construct(), alias: tgt.alias, sc: tgt.sc, op: st.Op, inputs: st.Low.Inputs,
+		ctx:   g.ctxExpr(hostRecv, tgt.layer, st.Low.Principal, strconv.Itoa(seq)),
 		inVar: fmt.Sprintf("in%d", seq), scenario: bs.Scenario.ID, seq: seq,
 	}
 	return g.directLines(call, func(c string) string { return assignStmt(st.Op, c, out, errVar) })
@@ -523,20 +710,20 @@ func (d accDialect) stepCall(plan componentPlan, bs boundScenario, st boundStep,
 
 // probeBody is the closure of a probe: a call through the probed client's session as the probe's actor,
 // or a direct call on the component as that actor.
-func (d accDialect) probeBody(plan componentPlan, bs boundScenario, st boundStep, n int, pr methodcheck.Probe) []string {
+func (d accDialect) probeBody(plan componentPlan, bs boundScenario, st boundStep, n int, pr LoweredProbe) []string {
 	g := d.a.goEmit
-	seq := st.Bind.Seq
+	seq := st.Low.Seq
 	key, sc, ok := findContractIn(g.contracts, pr.Component)
 	if !ok {
 		g.fail(fmt.Errorf("testgen: acceptance %s step %d probe %d: component %q has no service contract to call", bs.Scenario.ID, seq, n, pr.Component))
 		return nil
 	}
-	op, ok := operationNamed(sc, pr.Operation)
+	op, ok := operationNamed(sc, pr.Op)
 	if !ok {
-		g.fail(fmt.Errorf("testgen: acceptance %s step %d probe %d: operation %q is not on %s", bs.Scenario.ID, seq, n, pr.Operation, key))
+		g.fail(fmt.Errorf("testgen: acceptance %s step %d probe %d: operation %q is not on %s", bs.Scenario.ID, seq, n, pr.Op, key))
 		return nil
 	}
-	actor := probeActor(plan, st, pr)
+	actor := pr.As
 	if isClient(sc) {
 		lines, err := g.toolArgs(sc, op, pr.Inputs, "args", bs.Scenario.ID, seq)
 		if err != nil {

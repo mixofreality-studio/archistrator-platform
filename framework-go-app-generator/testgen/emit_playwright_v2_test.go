@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 const (
@@ -32,14 +34,27 @@ func shopDoc(t *testing.T) map[string]any {
 	return doc
 }
 
-// shopBinding is the shopClient binding the tests edit.
-func shopBinding(doc map[string]any) map[string]any {
-	plan := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)["shopClient"].(map[string]any)
-	return plan["bindings"].([]any)[0].(map[string]any)
-}
+// The shopClient fill's one scenario and its holes the tests edit.
+const (
+	shopScenario = "browse-orders-P1"
+	shopAct      = shopScenario + "/s1/act"
+	shopReply    = shopScenario + "/s1/reply/show-orders"
+)
 
-func shopStepOf(doc map[string]any) map[string]any {
-	return shopBinding(doc)["steps"].([]any)[0].(map[string]any)
+// setShopStep answers the shop step's gesture with actions and its reply with observation (a JSON
+// array of observables); an empty observation leaves the reply unanswered.
+func setShopStep(t *testing.T, doc map[string]any, actions []string, observation string) {
+	t.Helper()
+	items := make([]any, 0, len(actions))
+	for _, a := range actions {
+		items = append(items, json.RawMessage(a))
+	}
+	setHole(t, doc, "shopClient", shopAct, envelope("uiActions", map[string]any{"items": items}))
+	if observation == "" {
+		delete(holesOf(t, doc, "shopClient"), shopReply)
+		return
+	}
+	setHole(t, doc, "shopClient", shopReply, envelope("uiObservations", map[string]any{"items": json.RawMessage(observation)}))
 }
 
 func mustGenerate(t *testing.T, doc map[string]any) Output {
@@ -213,11 +228,16 @@ func TestPlaywright_NoHooksEmitted(t *testing.T) {
 	}
 }
 
+// A reply that states nothing, or no answer at a reply the form asks to observe, is refused: a browser
+// step's reply states at least one thing the user sees.
 func TestPlaywright_EmptyObservationRefusedAtGeneration(t *testing.T) {
-	for name, observation := range map[string]string{"empty array": `[]`, "no observation": ``} {
-		_, err := generateShopStep(t, []string{act("click", tgt("orders-tab"))}, observation)
-		if err == nil || !strings.Contains(err.Error(), "asserts nothing") || !strings.Contains(err.Error(), "shopClient browse-orders-P1") {
-			t.Errorf("%s: err %v, want a refusal naming the scenario and saying the step asserts nothing", name, err)
+	for name, c := range map[string]struct{ observation, want string }{
+		"empty array":    {`[]`, "asserts nothing"},
+		"no observation": {``, "no answer"},
+	} {
+		_, err := generateShopStep(t, []string{act("click", tgt("orders-tab"))}, c.observation)
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "shopClient browse-orders-P1") {
+			t.Errorf("%s: err %v, want a refusal naming the scenario and saying %q", name, err, c.want)
 		}
 	}
 }
@@ -254,75 +274,80 @@ func TestPlaywright_NoDesignRefusedWhenAStepNeedsOne(t *testing.T) {
 	}
 }
 
+// A browser plan sets up through a REST sibling's routes, takes its environment through the scenario
+// host's endpoint, opens its entry screen, then steps and probes, in that order.
 func TestPlaywright_ArrangeOverRESTAndProbes(t *testing.T) {
-	doc := shopDoc(t)
-	b := shopBinding(doc)
-	b["arrange"] = []any{
-		map[string]any{"kind": "contractCall", "model": map[string]any{
-			"component": "orderManager", "operation": "GetOrder",
-			"inputs": []any{map[string]any{"name": "orderId", "value": lit(json.RawMessage(`"o-1"`))}},
-			"expect": returnsExp(`{"id":"o-1"}`),
-		}},
-		map[string]any{"kind": "failNext", "model": map[string]any{"component": "billingManager", "operation": "GetInvoice", "errorCode": "NotFound"}},
-	}
-	shopStepOf(doc)["probes"] = []any{map[string]any{
-		"for": "inv-req", "component": "billingManager", "operation": "GetInvoice",
-		"inputs": []any{map[string]any{"name": "invoiceId", "value": lit(json.RawMessage(`"inv-o-1"`))}},
-		"expect": returnsExp(`{"id":"inv-o-1","state":"requested"}`),
-	}}
-	out := mustGenerate(t, doc)
-	spec := string(out.Generated[shopSpec])
+	const key = "todoWebApp"
+	doc, form := todomvcFillDoc(t, key)
+	sf := setupOnFirstScenario(t, doc, form, key, "todo-api", "x")
+	setHole(t, doc, key, string(sf.Env.ID), envFill(failNextStep("list-manager", "AddTodo", "Refused")))
+	probed := slices.ContainsFunc(sf.Steps, func(st testplan.StepForm) bool { return st.Effect != nil && len(st.Effect.Options) > 0 })
+	spec := string(mustGenerate(t, doc).Generated["uitests/generated/"+key+"/"+sf.ID+".spec.gen.ts"])
 	requireContains(t, "spec", spec,
 		"await arrange(testInfo, { kind: 'contractCall',",
-		"await probe(testInfo, { verb: ",
-		"inv-o-1",
-		// the host's kinds are performed through the local profile's /__scenariohost endpoint
-		"await arrange(testInfo, { kind: 'failNext', component: 'billingManager', operation: 'GetInvoice', errorCode: 'NotFound' });",
+		// the host's kinds are performed through the local profile's /__scenariohost endpoint, by the
+		// contract key the server's fault seam takes the fault by
+		"await arrange(testInfo, { kind: 'failNext', component: 'listManager', operation: 'AddTodo', errorCode: 'Refused' });",
 	)
-	requireAbsent(t, "spec", spec, "test.skip(true", "skipped until")
-	// arrange precedes the first action, probes follow it, and the arrange calls keep the plan's order
-	c, f := strings.Index(spec, "kind: 'contractCall'"), strings.Index(spec, "kind: 'failNext'")
-	if n, p := strings.Index(spec, "page.goto("), strings.Index(spec, "await probe("); c < 0 || c >= f || f >= n || n >= p {
-		t.Errorf("order wrong (contractCall %d, failNext %d, goto %d, probe %d):\n%s", c, f, n, p, spec)
+	requireAbsent(t, "spec", spec, "test.skip(")
+	// setup precedes the environment, both precede the entry screen and the steps
+	c, f, n := strings.Index(spec, "kind: 'contractCall'"), strings.Index(spec, "kind: 'failNext'"), strings.Index(spec, "// the entry screen")
+	if c < 0 || c >= f || f >= n || n >= strings.Index(spec, "// step ") {
+		t.Errorf("order wrong (contractCall %d, failNext %d, entry %d):\n%s", c, f, n, spec)
+	}
+	if probed {
+		if p := strings.Index(spec, "await probe(testInfo, { verb: "); p < n {
+			t.Errorf("a probe follows its step (probe %d, entry %d):\n%s", p, n, spec)
+		}
 	}
 }
 
-// advanceClock moves only the host's clock; the booted server's components read real time, so a web
-// binding that arranges it cannot do what it says. It is refused at generation, naming the scenario,
-// never skipped and never emitted (earmark E17: a model-declared clock for the composition root).
+// advanceClock moves only the host's clock; the booted server's components read real time, so a browser
+// scenario that takes it cannot do what it says. It is refused at generation, naming the scenario, never
+// skipped and never emitted (earmark E17: a model-declared clock for the composition root).
 func TestPlaywright_AdvanceClockRefused(t *testing.T) {
 	doc := shopDoc(t)
-	shopBinding(doc)["arrange"] = []any{map[string]any{"kind": "advanceClock", "model": map[string]any{"duration": "36h"}}}
+	setHole(t, doc, "shopClient", shopScenario+"/env", envFill(advanceClockStep("36h")))
 	_, err := generateDoc(t, doc)
 	if err == nil {
-		t.Fatal("a web binding arranging advanceClock generated, want a refusal")
+		t.Fatal("a browser scenario taking advanceClock generated, want a refusal")
 	}
-	for _, want := range []string{"advanceClock", shopBinding(doc)["scenario"].(string), "E17"} {
+	for _, want := range []string{"advanceClock", shopScenario, "E17"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q", err, want)
 		}
 	}
 }
 
-// A scenario arranging only through contract calls is not skipped.
-func TestPlaywright_ContractArrangeAloneIsNotSkipped(t *testing.T) {
-	doc := shopDoc(t)
-	shopBinding(doc)["arrange"] = []any{map[string]any{"kind": "contractCall", "model": map[string]any{
-		"component": "orderManager", "operation": "GetOrder",
-		"inputs": []any{map[string]any{"name": "orderId", "value": lit(json.RawMessage(`"o-1"`))}},
-		"expect": returnsExp(`{"id":"o-1"}`),
-	}}}
-	spec := string(mustGenerate(t, doc).Generated[shopSpec])
-	requireAbsent(t, "spec", spec, "test.skip(true")
-}
-
+// A browser setup call through a component no route reaches is refused, naming it.
 func TestPlaywright_ArrangeRefusesWhatHasNoRoute(t *testing.T) {
 	doc := shopDoc(t)
-	shopBinding(doc)["arrange"] = []any{map[string]any{"kind": "contractCall", "model": map[string]any{
-		"component": "noSuchManager", "operation": "Do", "inputs": []any{}, "expect": returnsExp(`"{}"`),
-	}}}
-	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "noSuchManager") {
-		t.Errorf("err %v, want a refusal naming the component with no route", err)
+	setHole(t, doc, "shopClient", shopScenario+"/setup", setupFill(setupCallFill("setup:shop-client.OpenOrders", "customer",
+		map[string]any{"action": litFill(map[string]any{"kind": "click", "model": map[string]any{"target": map[string]any{"element": "orders-tab"}}})}, succeedsFill())))
+	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "shop-client.OpenOrders") || !strings.Contains(err.Error(), "route") {
+		t.Errorf("err %v, want a refusal naming the call with no route", err)
+	}
+}
+
+// A browser setup or probe reads no earlier result: the spec makes its calls beside the page, so a ref
+// argument is a generation error, never a silently missing one.
+func TestPlaywright_RefArgumentIsRefused(t *testing.T) {
+	const key = "todoWebApp"
+	doc, form := todomvcFillDoc(t, key)
+	sf := form.Scenarios[0]
+	opt, call := setupCallOn(t, form, "todo-api")
+	inputs := map[string]any{}
+	for name := range call.Inputs {
+		inputs[name] = litFill("x")
+	}
+	first := setupCallFill(string(opt), call.As, inputs, returnsFill(map[string]any{"outcome": "added"}))
+	second := setupCallFill(string(opt), call.As, map[string]any{}, succeedsFill())
+	for name := range call.Inputs {
+		second["inputs"].(map[string]any)[name] = refFill("setup1.result.outcome")
+	}
+	setHole(t, doc, key, string(sf.Setup.ID), setupFill(first, second))
+	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "reads the result of setup 1") {
+		t.Errorf("err %v, want a refusal naming the earlier result the call reads", err)
 	}
 }
 
@@ -339,7 +364,7 @@ func TestPlaywright_ImmediateFromReply(t *testing.T) {
 			{Node: "n3", To: "Courier", Lane: "Courier", Immediate: true},
 		},
 	}}
-	st.Bind.Seq = 1
+	st.Low.Seq = 1
 	got := immediateWarnings("shopClient", "browse-orders-P1", st)
 	if len(got) != 1 || !strings.Contains(got[0], "reply n1") || !strings.Contains(got[0], "shopClient browse-orders-P1 step 1") {
 		t.Errorf("warnings = %q, want one naming the Immediate reply n1 to the asking actor only", got)
@@ -347,8 +372,9 @@ func TestPlaywright_ImmediateFromReply(t *testing.T) {
 }
 
 func TestPlaywright_ElementNamedLikeAnImmediateLabelIsNotImmediate(t *testing.T) {
-	// order-row is named "Order"; whatever the labels of the derived outputs say, an observable on it
-	// is asserted under the default timeout, because only the action determines immediacy.
+	// order-row is named "Order"; whatever the labels of the derived outputs say, an observable of a reply
+	// the scenario does not mark Immediate (the shop's answers after a call to order-manager) is asserted
+	// under the default timeout.
 	out, err := generateShopStep(t, []string{act("click", tgt("orders-tab"))}, `[`+act("visible", tgt("order-row"))+`]`)
 	if err != nil {
 		t.Fatal(err)
@@ -356,6 +382,30 @@ func TestPlaywright_ElementNamedLikeAnImmediateLabelIsNotImmediate(t *testing.T)
 	spec := string(out.Generated[shopSpec])
 	requireContains(t, "spec", spec, "await expect(locate(page, 'order-row')).toBeVisible();")
 	requireAbsent(t, "spec", spec, "toBeVisible(immediate)", "immediate }")
+}
+
+// A reply the scenario marks Immediate (no component call lies between the gesture and it) is the
+// step's own answer to the asker: its observables are asserted right after the gesture, under the
+// immediate timeout (LoweredUI.Immediate), never reported as a warning.
+func TestPlaywright_ImmediateReplyIsAssertedAtOnce(t *testing.T) {
+	doc := shopDoc(t)
+	design := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)
+	for _, v := range design["dynamicViews"].([]any) {
+		if view := v.(map[string]any); view["useCaseId"] == "browse-orders" {
+			step := view["steps"].([]any)[0].(map[string]any)
+			step["calls"] = step["calls"].([]any)[:1] // the shop answers before any component call
+		}
+	}
+	delete(doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any), "orderManager")
+	setShopStep(t, doc, []string{act("click", tgt("orders-tab"))}, `[`+act("visible", tgt("order-row"))+`]`)
+	out := mustGenerate(t, doc)
+	spec := string(out.Generated[shopSpec])
+	requireContains(t, "spec", spec,
+		"await locate(page, 'orders-tab').click();\n  await expect(locate(page, 'order-row')).toBeVisible(immediate);",
+		"import { immediate, installLatency } from './runtime.gen';")
+	if slices.ContainsFunc(out.Warnings, func(w string) bool { return strings.Contains(w, "Immediate") }) {
+		t.Errorf("an Immediate reply joined to its observables is asserted, not warned about: %v", out.Warnings)
+	}
 }
 
 // The imports name what the body used, not what its text happens to contain.
@@ -398,50 +448,62 @@ func TestPlaywright_RuntimeIsTheEmbeddedSource(t *testing.T) {
 	}
 }
 
-// ---- a component scenario begins at the surface's entry screen (ISS-040-1) ----
+// ---- a component scenario opens the surface's entry screen first: the form's generated precondition
+// (HarnessCapabilities.BrowserEntry), never emitter folklore (ISS-040-1) ----
 
-func TestPlaywright_FirstNonNavigateActionOpensEntryScreen_McpApp(t *testing.T) {
+func TestPlaywright_EntryScreenOpensBeforeTheFirstStep_McpApp(t *testing.T) {
 	out := mustGenerate(t, shopSurfaceDoc(t, "mcpApp", []string{act("dblclick", tgt("order-row"))}, `[`+act("visible", tgt("order-row"))+`]`))
 	spec := string(out.Generated[shopSpec])
 	requireContains(t, "mcpApp spec", spec, "await openApp(page, '/orders');", "openApp")
 	requireAbsent(t, "mcpApp spec", spec, "page.goto(")
-	open, act := strings.Index(spec, "await openApp(page, '/orders');"), strings.Index(spec, ".dblclick()")
-	if open < 0 || act < 0 || open > act {
-		t.Errorf("the entry screen must open before the dblclick (%d, %d):\n%s", open, act, spec)
+	open, step := strings.Index(spec, "await openApp(page, '/orders');"), strings.Index(spec, "// step 1")
+	if open < 0 || step < 0 || open > step {
+		t.Errorf("the entry screen must open before the first step (%d, %d):\n%s", open, step, spec)
 	}
-	requireContains(t, "import", spec, "openApp")
 	if i := strings.Index(spec, "} from './runtime.gen';"); i < 0 || !strings.Contains(spec[:i], "openApp") {
 		t.Errorf("openApp must be imported from the runtime:\n%s", spec)
 	}
 }
 
-func TestPlaywright_FirstNonNavigateActionOpensEntryScreen_Web(t *testing.T) {
+func TestPlaywright_EntryScreenOpensBeforeTheFirstStep_Web(t *testing.T) {
 	out := mustGenerate(t, shopSurfaceDoc(t, "web", []string{act("click", tgt("orders-tab"))}, `[`+act("visible", tgt("orders-list"))+`]`))
 	spec := string(out.Generated[shopSpec])
 	requireContains(t, "web spec", spec, "await page.goto('/orders');")
 	requireAbsent(t, "web spec", spec, "openApp")
-	open, act := strings.Index(spec, "await page.goto('/orders');"), strings.Index(spec, "'orders-tab').click()")
-	if open < 0 || act < 0 || open > act {
-		t.Errorf("the entry screen must open before the click (%d, %d):\n%s", open, act, spec)
+	open, step := strings.Index(spec, "await page.goto('/orders');"), strings.Index(spec, "// step 1")
+	if open < 0 || step < 0 || open > step {
+		t.Errorf("the entry screen must open before the first step (%d, %d):\n%s", open, step, spec)
 	}
 }
 
-func TestPlaywright_NavigateFirstOpensExactlyOnce(t *testing.T) {
+// The entry screen opens once per scenario, whatever the gestures are; a navigate in a gesture is that
+// gesture's own act, after it.
+func TestPlaywright_EntryScreenOpensExactlyOnce(t *testing.T) {
 	for _, surface := range []string{"web", "mcpApp"} {
-		out := mustGenerate(t, shopSurfaceDoc(t, surface, []string{act("navigate", `{"route":"/orders"}`), act("click", tgt("orders-tab"))}, `[`+act("visible", tgt("orders-list"))+`]`))
+		out := mustGenerate(t, shopSurfaceDoc(t, surface, []string{act("click", tgt("orders-tab")), act("hover", tgt("orders-list"))}, `[`+act("visible", tgt("orders-list"))+`]`))
 		spec := string(out.Generated[shopSpec])
-		opens := strings.Count(spec, "page.goto(") + strings.Count(spec, "openApp(page,")
-		if opens != 1 {
-			t.Errorf("%s: a scenario that begins with a navigate opens once, got %d:\n%s", surface, opens, spec)
+		if opens := strings.Count(spec, "page.goto(") + strings.Count(spec, "openApp(page,"); opens != 1 {
+			t.Errorf("%s: one open for the scenario, got %d:\n%s", surface, opens, spec)
+		}
+		out = mustGenerate(t, shopSurfaceDoc(t, surface, []string{act("navigate", `{"route":"/orders"}`), act("click", tgt("orders-tab"))}, `[`+act("visible", tgt("orders-list"))+`]`))
+		spec = string(out.Generated[shopSpec])
+		entry, step := strings.Index(spec, "// the entry screen"), strings.Index(spec, "// step 1")
+		if opens := strings.Count(spec, "page.goto(") + strings.Count(spec, "openApp(page,"); opens != 2 || entry < 0 || entry > step {
+			t.Errorf("%s: the entry, then the gesture's own navigate, got %d opens:\n%s", surface, opens, spec)
 		}
 	}
 }
 
-func TestPlaywright_SecondNonNavigateActionDoesNotReopen(t *testing.T) {
-	out := mustGenerate(t, shopSurfaceDoc(t, "web", []string{act("click", tgt("orders-tab")), act("hover", tgt("orders-list"))}, `[`+act("visible", tgt("orders-list"))+`]`))
-	spec := string(out.Generated[shopSpec])
+// A browser plan whose surface records no entry route opens nothing: its steps navigate themselves.
+func TestPlaywright_NoEntryRouteOpensNothing(t *testing.T) {
+	doc := shopDoc(t)
+	design := doc["phaseArtifacts"].(map[string]any)["uiDesign"].(map[string]any)["shopClient"].(map[string]any)
+	design["screens"].([]any)[0].(map[string]any)["route"] = ""
+	setShopStep(t, doc, []string{act("navigate", `{"route":"/orders"}`)}, `[`+act("url", `{"route":"/orders"}`)+`]`)
+	spec := string(mustGenerate(t, doc).Generated[shopSpec])
+	requireAbsent(t, "spec", spec, "// the entry screen")
 	if n := strings.Count(spec, "page.goto("); n != 1 {
-		t.Errorf("one open for the scenario, got %d:\n%s", n, spec)
+		t.Errorf("only the gesture's navigate opens the page, got %d:\n%s", n, spec)
 	}
 }
 

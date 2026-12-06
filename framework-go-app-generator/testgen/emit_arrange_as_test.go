@@ -4,13 +4,17 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/internal/testfixtures"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
-// emit_arrange_as_test.go pins who an arrange contract call runs as (TP-ARRANGE): a call into a
-// Manager carries the plan principal it is made as, a call into a layer that reads no principal
-// carries none, and every dialect spells that principal the way its steps and probes do.
+// emit_arrange_as_test.go pins who a setup call runs as: a call into a Manager or a Client carries the
+// principal the fill names for it, a call into a layer that reads no principal carries none, and every
+// dialect spells that principal the way its steps and probes do.
 
-// arrangeCall is a contractCall arrange of orderManager.GetOrder, as `as` when it is not empty.
+// arrangeCall is an acceptance binding's contractCall arrange (the acceptance plan keeps the binding
+// model until Task 6.8), as `as` when it is not empty.
 func arrangeCall(component, operation, as string, inputs []any) map[string]any {
 	model := map[string]any{
 		"component": component, "operation": operation, "inputs": inputs,
@@ -22,77 +26,107 @@ func arrangeCall(component, operation, as string, inputs []any) map[string]any {
 	return map[string]any{"kind": "contractCall", "model": model}
 }
 
-func getOrderInputs() []any {
-	return []any{map[string]any{"name": "orderId", "value": lit("o-2")}}
+// getInvoiceSetup is billing's own GetInvoice as a free setup call, as `as`.
+func getInvoiceSetup(as string) map[string]any {
+	return setupFill(setupCallFill("setup:billing-manager.GetInvoice", as, map[string]any{"invoiceId": litFill("inv-o-2")}, succeedsFill()))
 }
 
 func TestArrange_ManagerCallRunsAsItsPrincipal(t *testing.T) {
 	out := generateMutated(t, func(doc map[string]any) {
-		planBindingNoT(doc, "billingManager", "process-order-P2")["arrange"] = []any{arrangeCall("orderManager", "GetOrder", "customer", getOrderInputs())}
+		setHole(t, doc, "billingManager", "process-order-P2/setup", getInvoiceSetup("customer"))
 	})
 	src := string(out.Generated[billingGen])
 	requireContains(t, "billing scenarios", src,
-		`scenariocompose.NewRealOrderManager(t, h).GetOrder(h.ManagerContextAs(t, principal("customer")), in.OrderId)`,
+		`realBillingManager.GetInvoice(h.ManagerContextAs(t, principal("customer")), in.InvoiceId)`,
 		"func principal(", // usesAs: the helper and the table are emitted
 	)
 }
 
 func TestArrange_ManagerCallWithoutAsRunsAnonymously(t *testing.T) {
 	out := generateMutated(t, func(doc map[string]any) {
-		planBindingNoT(doc, "billingManager", "process-order-P2")["arrange"] = []any{arrangeCall("orderManager", "GetOrder", "", getOrderInputs())}
+		setHole(t, doc, "billingManager", "process-order-P2/setup", getInvoiceSetup(""))
 	})
 	src := string(out.Generated[billingGen])
-	if !strings.Contains(src, "NewRealOrderManager(t, h).GetOrder(h.ManagerContext(t), in.OrderId)") {
+	if !strings.Contains(src, "realBillingManager.GetInvoice(h.ManagerContext(t), in.InvoiceId)") {
 		t.Errorf("a call that names no principal is anonymous:\n%s", src)
 	}
 }
 
-// A ResourceAccess reads no principal: its arrange call is made on the anonymous call context.
+// todomvcFillDoc is todomvc with the witness of contract key as its one test plan and every activity
+// integrated, decoded for editing, and key's form.
+func todomvcFillDoc(t *testing.T, key string) (map[string]any, testplan.PlanForm) {
+	t.Helper()
+	raw := witnessPlans(t, testfixtures.Fixture(t, "todomvc"), key)
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc["phaseArtifacts"].(map[string]any), "acceptancePlan")
+	integrateAll(doc)
+	form, err := testplan.Form(designOfDoc(t, raw), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc, form
+}
+
+// setupOnFirstScenario fills the first scenario of key's form with one setup call of the first catalog
+// option on component, every input a literal.
+func setupOnFirstScenario(t *testing.T, doc map[string]any, form testplan.PlanForm, key, component string, literal any) testplan.ScenarioForm {
+	t.Helper()
+	sf := form.Scenarios[0]
+	opt, call := setupCallOn(t, form, component)
+	inputs := map[string]any{}
+	for name := range call.Inputs {
+		inputs[name] = litFill(literal)
+	}
+	setHole(t, doc, key, string(sf.Setup.ID), setupFill(setupCallFill(string(opt), call.As, inputs, succeedsFill())))
+	return sf
+}
+
+// A ResourceAccess reads no principal: its setup call is made on the anonymous call context.
 func TestArrange_ResourceAccessCallCarriesNoPrincipal(t *testing.T) {
-	out := generateMutated(t, func(doc map[string]any) {
-		design := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)
-		design["components"] = append(design["components"].([]any), map[string]any{
-			"id": "ledger-access", "name": "LedgerAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "", "atomicBusinessVerbs": nil,
-		})
-		doc["serviceContracts"].(map[string]any)["ledgerAccess"] = map[string]any{
-			"component": "ledgerAccess", "layer": "ResourceAccess", "title": "ledger", "goPackage": "internal/resourceaccess/ledger",
-			"$defs": map[string]any{},
-			"interface": map[string]any{"name": "LedgerAccess", "layer": "resourceAccess", "operations": []any{
-				map[string]any{"name": "Entries", "params": []any{}, "result": map[string]any{"type": "string"}, "readOnly": true, "error": true},
-			}},
-		}
-		planBindingNoT(doc, "billingManager", "process-order-P2")["arrange"] = []any{arrangeCall("ledgerAccess", "Entries", "", []any{})}
-	})
-	src := string(out.Generated[billingGen])
-	if !strings.Contains(src, `h.ResourceAccessContext(t, "arrange-1")`) || strings.Contains(src, "ResourceAccessContextAs") {
-		t.Errorf("a ResourceAccess arrange runs on ResourceAccessContext with no principal:\n%s", src)
+	const key = "todoListAccess"
+	doc, form := todomvcFillDoc(t, key)
+	setupOnFirstScenario(t, doc, form, key, "todo-list-access", "x")
+	out, err := generateDoc(t, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(out.Generated["internal/resourceaccess/todolist/access_scenarios.gen_test.go"])
+	if !strings.Contains(src, `h.ResourceAccessContext(t, "setup-1")`) || strings.Contains(src, "ResourceAccessContextAs") {
+		t.Errorf("a ResourceAccess setup runs on ResourceAccessContext with no principal:\n%s", src)
 	}
 }
 
-// A web plan's arrange call is made as the principal's subject, the X-Dev-Principal the launch allowlists.
+// A browser plan's setup call is made as the principal's subject, the X-Dev-Principal the launch
+// allowlists.
 func TestArrange_PlaywrightLiteralCarriesAs(t *testing.T) {
-	doc := shopDoc(t)
-	shopBinding(doc)["arrange"] = []any{arrangeCall("orderManager", "GetOrder", "customer", getOrderInputs())}
+	const key = "todoWebApp"
+	doc, form := todomvcFillDoc(t, key)
+	sf := setupOnFirstScenario(t, doc, form, key, "todo-api", "x")
+	_, call := setupCallOn(t, form, "todo-api")
 	out := mustGenerate(t, doc)
-	spec := string(out.Generated[shopSpec])
-	subject := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)["shopClient"].(map[string]any)["principals"].(map[string]any)["customer"].(map[string]any)["subject"]
-	want, _ := json.Marshal(subject)
-	requireContains(t, "spec", spec, "await arrange(testInfo, { kind: 'contractCall',", "as: '"+strings.Trim(string(want), `"`)+"' }")
+	spec := string(out.Generated["uitests/generated/"+key+"/"+sf.ID+".spec.gen.ts"])
+	subject := planOfDoc(t, doc, key)["principals"].(map[string]any)[call.As].(map[string]any)["subject"].(string)
+	requireContains(t, "spec", spec, "await arrange(testInfo, { kind: 'contractCall',", "as: '"+subject+"' }")
 }
 
-// A machine client's arrange runs as the principal it names, on a launch that allowlists it.
+// A machine client's setup on its own tool is a tool call over the session of the principal it names,
+// on a launch that allowlists it.
 func TestArrange_MachineClientRunsAsThatPrincipal(t *testing.T) {
 	doc := fixtureDoc(t)
 	withShopTools(t, doc)
-	plan := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)["shopTools"].(map[string]any)
-	plan["bindings"].([]any)[0].(map[string]any)["arrange"] = []any{arrangeCall("orderManager", "GetOrder", "customer", getOrderInputs())}
+	setHole(t, doc, "shopTools", "track-order-P1/setup", setupFill(setupCallFill("setup:shop-tools.OrderCancelOrder", "customer",
+		map[string]any{"orderId": litFill("o-9")}, succeedsFill())))
 	out, err := generateDoc(t, doc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	requireContains(t, "tools scenarios", string(out.Generated[toolsGen]),
 		`app := h.LaunchDevstack(t, "", principal("customer"))`,
-		`scenariocompose.NewRealOrderManager(t, h).GetOrder(h.ManagerContextAs(t, principal("customer")), in.OrderId)`,
+		"setupArgs1 := `{\"orderId\":\"o-9\"}`",
+		`aout, aerr = subjectAsCustomer.Call(h.Context(t), "orderCancelOrder", setupArgs1)`,
 	)
 }
 

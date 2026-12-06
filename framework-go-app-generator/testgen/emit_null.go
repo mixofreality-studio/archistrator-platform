@@ -97,7 +97,7 @@ const (
 func nullSubjectFunc(plan componentPlan) string { return "nullSubject" + ifaceName(plan) }
 
 // runnable reports whether the scenario has steps the run can null.
-func (bs boundScenario) runnable() bool { return bs.Binding.Skip == nil && len(bs.Steps) > 0 }
+func (bs boundScenario) runnable() bool { return !bs.skipped() && len(bs.Steps) > 0 }
 
 // webDiscriminations lists the null-subject runs of a web client's runnable scenarios: per scenario,
 // one per distinct operation its steps drive, nulling the Manager operation that operation reaches
@@ -319,10 +319,10 @@ func (g *goEmit) writeDriver(b *bytes.Buffer, plans []componentPlan, setsNullOps
 	b.WriteString("\t\t\tscenario(t)\n\t\t})\n\t}\n}\n")
 }
 
-// runsAny reports whether any of plan's bindings builds a subject.
+// runsAny reports whether any of plan's scenarios builds a subject.
 func (g *goEmit) runsAny(plan componentPlan) bool {
 	for _, bs := range plan.Scenarios {
-		if bs.Binding.Skip == nil {
+		if !bs.skipped() {
 			return true
 		}
 	}

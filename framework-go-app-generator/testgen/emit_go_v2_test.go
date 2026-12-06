@@ -7,10 +7,12 @@ import (
 	"go/token"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/composegen"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/internal/testfixtures"
 	projectmodel "github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
 )
 
@@ -24,19 +26,6 @@ func generateMutated(t *testing.T, mutate func(doc map[string]any)) Output {
 		t.Fatal(err)
 	}
 	return out
-}
-
-// planBinding is the binding of scenario id in component's test plan.
-func planBinding(t *testing.T, doc map[string]any, component, id string) map[string]any {
-	t.Helper()
-	rec := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)[component].(map[string]any)
-	for _, b := range rec["bindings"].([]any) {
-		if b.(map[string]any)["scenario"] == id {
-			return b.(map[string]any)
-		}
-	}
-	t.Fatalf("no binding %s/%s", component, id)
-	return nil
 }
 
 func TestGo_NoHooksFileEmitted(t *testing.T) {
@@ -75,7 +64,7 @@ func TestGo_PrincipalFromPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	renamed := strings.ReplaceAll(string(raw), `"customer"`, `"team-member"`)
+	renamed := strings.ReplaceAll(strings.ReplaceAll(string(raw), `"customer"`, `"team-member"`), `"principal:customer"`, `"principal:team-member"`)
 	out, err := Generate([]byte(renamed), Config{ModulePath: "example.com/app/server"})
 	if err != nil {
 		t.Fatal(err)
@@ -93,17 +82,27 @@ func TestGo_PrincipalFromPlan(t *testing.T) {
 	}
 }
 
-// A step whose actor has no principal runs on the host's anonymous context, never a made-up identity.
+// A fill missing the principal of an actor the form runs a call as is refused: the call would run as a
+// made-up identity, or as none.
+func TestGo_MissingPrincipalIsRefused(t *testing.T) {
+	doc := fixtureDoc(t)
+	planOfDoc(t, doc, "billingManager")["principals"] = map[string]any{}
+	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), `no principal for actor "customer"`) {
+		t.Fatalf("want a refusal naming the actor with no principal, got %v", err)
+	}
+}
+
+// A component that carries no principal (an Engine) is called on the host's anonymous context, never a
+// made-up identity.
 func TestGo_NoPrincipalRunsAnonymously(t *testing.T) {
-	out := generateMutated(t, func(doc map[string]any) {
-		plans := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)
-		for _, rec := range plans {
-			rec.(map[string]any)["principals"] = map[string]any{}
-		}
-	})
-	src := string(out.Generated[billingGen])
-	if !strings.Contains(src, "h.ManagerContext(t)") || strings.Contains(src, "principal(") {
-		t.Errorf("a principal-less plan runs on the anonymous context:\n%s", src)
+	raw := witnessPlans(t, testfixtures.Fixture(t, "todomvc"), "accessGrantingEngine")
+	out, err := Generate(raw, Config{ModulePath: "example.com/app/server"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(out.Generated["internal/engine/accessgranting/engine_scenarios.gen_test.go"])
+	if !strings.Contains(src, "h.EngineContext(t)") || strings.Contains(src, "principal(") {
+		t.Errorf("an Engine's steps run on the anonymous context:\n%s", src)
 	}
 }
 
@@ -121,114 +120,90 @@ func refStepsFixture(doc map[string]any) {
 	}
 }
 
-// withRefSteps binds orderManager's track-order scenario to two steps: step 2 reads step 1's whole result as
-// its argument, and a probe of step 2 reads a path of step 1's result.
+// withRefSteps fills orderManager's track-order scenario with two steps: step 1 reads the order its
+// Precondition mints, step 2 takes step 1's whole result as its argument, and step 2's probe reads a
+// path of step 1's result.
 func withRefSteps(t *testing.T, doc map[string]any) {
 	t.Helper()
 	refStepsFixture(doc)
-	b := planBinding(t, doc, "orderManager", "track-order-P1")
-	b["steps"] = []any{
-		map[string]any{"seq": 1, "operation": "GetOrder",
-			"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-2")}},
-			"expect": returnsExp(`{"id":"o-2"}`), "probes": []any{}},
-		map[string]any{"seq": 2, "operation": "PlaceOrder",
-			"inputs": []any{map[string]any{"name": "order", "value": map[string]any{"kind": "ref", "model": map[string]any{"step": 1, "path": ""}}}},
-			"expect": returnsExp(`"o-2"`),
-			"probes": []any{map[string]any{"for": "Order[open]", "component": "billingManager", "operation": "GetInvoice",
-				"inputs": []any{map[string]any{"name": "invoiceId", "value": map[string]any{"kind": "ref", "model": map[string]any{"step": 1, "path": "id"}}}},
-				"expect": returnsExp(`{"id":"inv-o-2"}`)}}},
-	}
+	setHole(t, doc, "orderManager", "track-order-P1/s1/expect", returnsFill(map[string]any{"id": "o-2"}))
+	setHole(t, doc, "orderManager", "track-order-P1/s2/in/order", refFill("s1.result"))
+	setHole(t, doc, "orderManager", "track-order-P1/s2/expect", returnsFill("o-2"))
+	setHole(t, doc, "orderManager", "track-order-P1/s2/effect", chooseFill("probe:order-manager.GetOrder", map[string]any{
+		"track-order-P1/s2/effect/in/orderId": refFill("s1.result.id"),
+		"track-order-P1/s2/effect/expect":     returnsFill(map[string]any{"id": "o-2"}),
+		"track-order-P1/s2/effect/as":         asFill("customer"),
+	}))
 }
 
 func TestGo_RefThreading(t *testing.T) {
 	out := generateMutated(t, func(doc map[string]any) { withRefSteps(t, doc) })
 	src := string(out.Generated[orderGen])
 	for _, want := range []string{
+		// step 1's order id is the one its Precondition's mint (setup 1) hands out
+		"var setup1 any",
+		"refInto(t, \"track-order-P1\", 1, setup1, []any{}, &in1.OrderId)",
 		// step 2's order argument is step 1's whole result, threaded in before the call
-		"refInto(t, \"track-order-P1\", 2, out1, \"\", &in2.Order)",
+		"refInto(t, \"track-order-P1\", 2, out1, []any{}, &in2.Order)",
 		// a probe's argument reads a path of step 1's result
-		"\"id\", &in.InvoiceId)",
-		// the cross-component probe is a direct call on the other component, as the step's principal
-		"scenariocompose.NewBillingManager(t, h).GetInvoice(pc.ManagerContextAs(t, principal(\"customer\")), in.InvoiceId)",
+		"refInto(t, \"track-order-P1\", 2, out1, []any{\"id\"}, &in.OrderId)",
+		// the probe is a direct call on the subject, as the principal it names
+		"return subject.GetOrder(pc.ManagerContextAs(t, principal(\"customer\")), in.OrderId)",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("missing %q in\n%s", want, src)
 		}
 	}
-	if strings.Contains(src, "ref arguments are not resolved") {
-		t.Errorf("a ref must be threaded, not refused:\n%s", src)
-	}
 }
 
-// A ref to a result that is not there is a generation error, never a silently zero argument.
-func TestGo_RefInArrangeIsRefused(t *testing.T) {
+// A setup argument cannot read a step's result: setup runs before every step. Lower refuses it, never a
+// silently zero argument.
+func TestGo_SetupReadingAStepIsRefused(t *testing.T) {
 	doc := fixtureDoc(t)
-	b := planBinding(t, doc, "billingManager", "process-order-P2")
-	b["arrange"] = []any{map[string]any{"kind": "contractCall", "model": map[string]any{
-		"component": "orderManager", "operation": "GetOrder",
-		"inputs": []any{map[string]any{"name": "orderId", "value": map[string]any{"kind": "ref", "model": map[string]any{"step": 1, "path": "id"}}}},
-		"expect": succeedsExp()}}}
-	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "arrange") {
-		t.Fatalf("an arrange argument cannot read a step result that has not run: %v", err)
+	setHole(t, doc, "billingManager", "process-order-P2/setup", setupFill(setupCallFill("setup:billing-manager.GetInvoice", "customer",
+		map[string]any{"invoiceId": refFill("s1.result")}, succeedsFill())))
+	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "setup call 1") || !strings.Contains(err.Error(), "has not run") {
+		t.Fatalf("a setup argument cannot read a step result that has not run: %v", err)
 	}
 }
 
-func arrangeAllKinds(doc map[string]any) {
-	b := planBindingNoT(doc, "billingManager", "process-order-P2")
-	b["arrange"] = []any{
-		map[string]any{"kind": "contractCall", "model": map[string]any{
-			"component": "orderManager", "operation": "GetOrder", "as": "customer",
-			"inputs": []any{map[string]any{"name": "orderId", "value": lit("o-2")}},
-			"expect": returnsExp(`{"id":"o-2"}`)}},
-		map[string]any{"kind": "advanceClock", "model": map[string]any{"duration": "1h"}},
-		map[string]any{"kind": "failNext", "model": map[string]any{"component": "orderManager", "operation": "PlaceOrder", "errorCode": "Down"}},
-	}
-}
-
-func planBindingNoT(doc map[string]any, component, id string) map[string]any {
-	rec := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)[component].(map[string]any)
-	for _, b := range rec["bindings"].([]any) {
-		if b.(map[string]any)["scenario"] == id {
-			return b.(map[string]any)
-		}
-	}
-	return nil
+// setupAndEnvAllKinds gives billing's process-order scenario a setup call on its own component and both
+// environment steps.
+func setupAndEnvAllKinds(t *testing.T, doc map[string]any) {
+	t.Helper()
+	setHole(t, doc, "billingManager", "process-order-P2/setup", setupFill(setupCallFill("setup:billing-manager.GetInvoice", "customer",
+		map[string]any{"invoiceId": litFill("inv-o-2")}, returnsFill(map[string]any{"id": "inv-o-2"}))))
+	setHole(t, doc, "billingManager", "process-order-P2/env", envFill(advanceClockStep("1h"), failNextStep("order-manager", "PlaceOrder", "Down")))
 }
 
 func TestGo_ArrangeExhaustive(t *testing.T) {
-	out := generateMutated(t, arrangeAllKinds)
+	out := generateMutated(t, func(doc map[string]any) { setupAndEnvAllKinds(t, doc) })
 	src := string(out.Generated[billingGen])
-	want := []string{
-		"scenariocompose.NewRealOrderManager(t, h).GetOrder(h.ManagerContextAs(t, principal(\"customer\")), in.OrderId)",
-		"expect(t, \"process-order-P2 arrange 1\", 0, aout, aerr,",
+	ordered := []string{
+		"realBillingManager.GetInvoice(h.ManagerContextAs(t, principal(\"customer\")), in.InvoiceId)",
+		"expect(t, \"process-order-P2 setup 1\", 0, aout, aerr,",
 		"h.AdvanceClock(t, time.Duration(3600000000000))",
 		"h.FailNext(t, \"orderManager\", \"PlaceOrder\", \"Down\")",
-		"\"time\"",
+		"// step 1: RecordPayment",
 	}
 	last := -1
-	for _, w := range want[:4] {
+	for _, w := range ordered {
 		i := strings.Index(src, w)
 		if i < 0 {
 			t.Fatalf("missing %q in\n%s", w, src)
 		}
-		if w == want[0] || w == want[2] || w == want[3] {
-			if i < last {
-				t.Errorf("arrange lines must keep the plan's order; %q came early", w)
-			}
-			last = i
+		if i < last {
+			t.Errorf("the setup, then the environment, run in order before step 1; %q came early", w)
 		}
+		last = i
 	}
-	if !strings.Contains(src, want[4]) {
+	if !strings.Contains(src, "\"time\"") {
 		t.Errorf("an advanceClock needs the time import:\n%s", src)
-	}
-	// arrange runs before the first step
-	if strings.Index(src, "h.FailNext") > strings.Index(src, "// step 1: RecordPayment") {
-		t.Errorf("arrange must precede step 1:\n%s", src)
 	}
 }
 
-// The arrange emitter's switch over the sealed ArrangeCall has one case per variant and no default, so
-// gochecksumtype (and a missing case at review) catches a fifth kind nobody emits.
+// The environment emitter's switch over the sealed EnvStep has one case per variant and no default, so
+// gochecksumtype (and a missing case at review) catches a third kind nobody emits.
 func TestGo_ArrangeSwitchIsExhaustiveWithoutDefault(t *testing.T) {
 	f, err := parser.ParseFile(token.NewFileSet(), "emit_arrange.go", nil, 0)
 	if err != nil {
@@ -255,15 +230,11 @@ func TestGo_ArrangeSwitchIsExhaustiveWithoutDefault(t *testing.T) {
 		return true
 	})
 	if hasDefault {
-		t.Error("the arrange switch has a default arm")
+		t.Error("the environment switch has a default arm")
 	}
-	for _, kind := range []string{"ContractCall", "AdvanceClock", "FailNext"} {
-		found := false
-		for _, c := range cases {
-			found = found || c == kind
-		}
-		if !found {
-			t.Errorf("the arrange switch lacks a case for %s (has %v)", kind, cases)
+	for _, kind := range []string{"AdvanceClock", "FailNext"} {
+		if !slices.Contains(cases, kind) {
+			t.Errorf("the environment switch lacks a case for %s (has %v)", kind, cases)
 		}
 	}
 }
@@ -374,8 +345,6 @@ func TestMCP_NoPermitAll(t *testing.T) {
 	for _, want := range []string{
 		"app := h.LaunchDevstack(t, \"\", principal(\"customer\"))",
 		"scenariohost.MCPSession(t, app, principal(\"customer\"))",
-		// the cross-component probe is a direct call, not a hook
-		"scenariocompose.NewOrderManager(t, h).GetOrder(pc.ManagerContextAs(t, principal(\"customer\")), in.OrderId)",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("missing %q in\n%s", want, src)
@@ -426,7 +395,7 @@ func NullOrderManager(inner order.OrderManager, ops ...string) order.OrderManage
 func Workflows() scenariohost.Workflows                                           { return scenariohost.Workflows{} }
 `
 
-// A binding that threads refs, arranges all four ways and probes another component compiles: the emitter's
+// A plan that threads refs, mints, sets up and steps the environment and probes compiles: the emitter's
 // exhaustive switches and helper calls agree with the helpers it writes beside them.
 func TestGo_RefArrangeAndProbesCompile(t *testing.T) {
 	if testing.Short() {
@@ -434,7 +403,7 @@ func TestGo_RefArrangeAndProbesCompile(t *testing.T) {
 	}
 	out := generateMutated(t, func(doc map[string]any) {
 		withRefSteps(t, doc)
-		arrangeAllKinds(doc)
+		setupAndEnvAllKinds(t, doc)
 	})
 	root := writeModule(t, map[string]string{
 		"internal/manager/billing/billing.go":                    stubBilling,
@@ -531,7 +500,7 @@ func TestGo_TypeChecksAgainstTheRealHost(t *testing.T) {
 	}
 	out := generateMutated(t, func(doc map[string]any) {
 		withRefSteps(t, doc)
-		arrangeAllKinds(doc)
+		setupAndEnvAllKinds(t, doc)
 	})
 	root := writeModule(t, map[string]string{
 		"internal/manager/billing/billing.go":                    stubBilling,
@@ -582,7 +551,7 @@ func TestGo_PrincipalOfTheActorBehindAClient(t *testing.T) {
 		if !strings.Contains(string(raw), `"from":"web-app"`) {
 			t.Fatal("fixture: the manager stimulus must come from web-app")
 		}
-		renamed := strings.ReplaceAll(string(raw), `"customer"`, `"team-member"`)
+		renamed := strings.ReplaceAll(strings.ReplaceAll(string(raw), `"customer"`, `"team-member"`), `"principal:customer"`, `"principal:team-member"`)
 		clear(doc)
 		if err := json.Unmarshal([]byte(renamed), &doc); err != nil {
 			t.Fatal(err)

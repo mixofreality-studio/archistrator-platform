@@ -1,8 +1,6 @@
 package testgen
 
 import (
-	"encoding/json"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -61,34 +59,13 @@ func TestPlaywrightDialect_EveryKindIsSpelled(t *testing.T) {
 	}
 }
 
-// generateShopStep binds the fresh (non-archistrator) fixture's shopClient step to the
-// given actions and observation and generates.
+// generateShopStep fills the fixture's shopClient step with the given actions and observation and
+// generates.
 func generateShopStep(t *testing.T, actions []string, observation string) (Output, error) {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/project_tp.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	plan := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)["shopClient"].(map[string]any)
-	step := plan["bindings"].([]any)[0].(map[string]any)["steps"].([]any)[0].(map[string]any)
-	inputs := make([]any, 0, len(actions))
-	for _, a := range actions {
-		inputs = append(inputs, map[string]any{"name": "action", "value": lit(json.RawMessage(a))})
-	}
-	step["inputs"] = inputs
-	step["expect"] = succeedsExp() // no observation: a bare success is all a step can assert without one
-	if observation != "" {
-		step["expect"] = returnsExp(observation)
-	}
-	edited, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return Generate(edited, Config{ModulePath: "example.com/app/server"})
+	doc := shopDoc(t)
+	setShopStep(t, doc, actions, observation)
+	return generateDoc(t, doc)
 }
 
 // A step states what a user does and sees: a checkbox step emits check() (which fails
@@ -136,7 +113,7 @@ func TestPlaywrightDialect_CheckboxStepGolden(t *testing.T) {
 }
 
 // An action or observation outside the dialect fails generation instead of becoming a
-// silent comment: the backstop for state written before the dialect was closed.
+// silent comment: the fill codec refuses it, and a reply stating nothing is refused by Lower.
 func TestPlaywrightDialect_UnknownKindFailsGeneration(t *testing.T) {
 	for name, tc := range map[string]struct {
 		action, observation, want string
@@ -146,11 +123,12 @@ func TestPlaywrightDialect_UnknownKindFailsGeneration(t *testing.T) {
 		"empty observation":    {act("click", tgt("orders-tab")), `[]`, "asserts nothing"},
 		"unknown observable":   {act("click", tgt("orders-tab")), `[` + act("glow", tgt("orders-list")) + `]`, `unknown UI observable kind "glow"`},
 		"pre-envelope action":  {`{"kind":"click","target":"orders-tab"}`, `[` + act("visible", tgt("orders-list")) + `]`, "not a UI action"},
-		"pre-envelope observe": {act("click", tgt("orders-tab")), `{"visible":"orders-list"}`, "not a UI observation"},
+		"pre-envelope observe": {act("click", tgt("orders-tab")), `{"visible":"orders-list"}`, "uiObservations"},
 	} {
 		_, err := generateShopStep(t, []string{tc.action}, tc.observation)
-		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "shopClient browse-orders-P1") {
-			t.Errorf("%s: err %v, want one naming shopClient browse-orders-P1 and %q", name, err, tc.want)
+		// the fill codec refuses it at decode (naming the hole), or Lower does (naming the scenario)
+		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "shopClient") || !strings.Contains(err.Error(), "browse-orders-P1") {
+			t.Errorf("%s: err %v, want one naming shopClient, browse-orders-P1 and %q", name, err, tc.want)
 		}
 	}
 }

@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/internal/testfixtures"
 )
 
 // The machine clients run over the wire (Plan 3 Task 3.3): the generated test launches the built app
@@ -20,7 +18,7 @@ import (
 
 func todomvcOutput(t *testing.T) Output {
 	t.Helper()
-	out, err := Generate(testfixtures.Fixture(t, "todomvc"), Config{ModulePath: "example.com/todomvc"})
+	out, err := Generate(todomvcFills(t), Config{ModulePath: "example.com/todomvc"})
 	if err != nil {
 		t.Fatalf("Generate(todomvc): %v", err)
 	}

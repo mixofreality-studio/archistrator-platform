@@ -1,24 +1,24 @@
 // Package testgen emits a component's deterministic scenario tests from the
 // per-component test plan committed in project.json
 // (deterministic-component-testing design §4.1). It is a pure function of the
-// document: `.phaseArtifacts.testPlan[<component>]` pairs, by scenario id, with
-// scenario.ForComponent over methodcheck.DeriveScenarios — the SAME canonical
-// derivation the TP-* methodcheck rules validate the plan against — and each
-// pair becomes one black-box test.
+// document: `.phaseArtifacts.testPlan[<component>]` is the engineer's fill of the
+// contract's plan form (testplan.Form, over the same scenario derivation every gate
+// reads), Lower turns the form and the fill into the plan the emitters walk (lower.go),
+// and each lowered scenario becomes one black-box test.
 //
 // Two targets. A Go component (every contract with a goPackage) gets, per Go
 // PACKAGE, two generated files: <goPackage>/<stereotype>_scenarios.gen_test.go
-// (`package <pkg>_test`; one TestScenario_* per binding) and <goPackage>/null.gen_test.go
+// (`package <pkg>_test`; one TestScenario_* per scenario) and <goPackage>/null.gen_test.go
 // (the package's TestMain, which runs through the scenario host, and the
 // null-subject switch of testgen -discriminate; emit_null.go). Nothing else is
 // emitted there and nothing is agent-owned: the subject is built by the generated scenariocompose package,
-// each step runs as the principal the plan records for its actor, $ref
-// arguments are threaded from earlier results, the plan's typed arrange calls
-// run before the first step, and every step with probes is checked as a
-// pre/post differential (a step whose every probe expectation already held
+// each step runs as the principal the plan records for its actor, ref
+// arguments are threaded from earlier results, the plan's setup calls and
+// environment run before the first step, and every probe is checked as a
+// pre/post differential (a step whose probe expectation already held
 // before it ran fails as vacuous). A client contract (layer "client") is
 // driven in its dialect (§12 B1, emit_mcp.go): a WEB client — ops taking the
-// one `action` param — gets, per component, one Playwright spec per binding
+// one `action` param — gets, per component, one Playwright spec per scenario
 // under <UITestsDir>/<component>/, the surface's element inventory (the UI
 // design's roles and names, from which every locator is derived), the shared
 // runtime, a surface check, the generated Playwright config + results
@@ -28,12 +28,12 @@
 // principals. Nothing testgen emits is agent-owned.
 //
 // Grouping is by goPackage, not by contract: several contracts can share one
-// Go package, and one generated file unions every contract's bindings. A
+// Go package, and one generated file unions every contract's scenarios. A
 // package hosting ONE contract uses the plain names (input<ID>S<seq>,
 // TestScenario_<id>); a package hosting several infixes the contract's
 // interface name because two contracts in one package can bind the SAME
 // scenario id. Names are lint-clean by construction (names.go, §12 B3). A
-// package whose bindings are all absent still gets both files (the scenarios
+// package with no scenario still gets both files (the scenarios
 // file empty, the null file TestMain only) so the arch gate's closed file set
 // holds and the gap stays visible.
 //
@@ -45,6 +45,7 @@
 package testgen
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,6 +54,7 @@ import (
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // Config parameterizes Generate.
@@ -69,10 +71,8 @@ const defaultUITestsDir = "uitests/generated"
 // relative to the consuming module root.
 type Output struct {
 	Generated map[string][]byte // path → content; always rewritten
-	// Warnings are the plan-shaped conditions testgen tolerates but reports:
-	// a contract with no goPackage, a binding whose scenario the derivation
-	// does not project onto the component, a projected scenario no binding
-	// covers. Each is a TP-* finding's domain; testgen only names it.
+	// Warnings are the conditions testgen tolerates but reports: a contract with
+	// no goPackage, a component with no local subject and no scenario to run.
 	Warnings []string
 	// Discriminate is every (scenario, stimulus operation) pair the null-subject run executes, sorted by
 	// package then test then operation; Skipped is every runnable scenario the run cannot execute yet,
@@ -81,20 +81,34 @@ type Output struct {
 	Skipped      []DiscriminationSkip
 }
 
-// boundStep is one projected stimulus paired with its binding and the contract
-// operation the binding drives (resolved by name from the binding, since the
-// derivation leaves Input.Op empty when a call label matches no op).
+// boundStep is one projected stimulus paired with its lowered step and the contract operation it
+// drives.
 type boundStep struct {
 	Stim scenario.Stimulus
-	Bind methodcheck.StepBinding
+	Low  LoweredStep
 	Op   methodcheck.ContractOperation
 }
 
-// boundScenario is one projected scenario paired with its binding.
+// boundScenario is one projected scenario paired with its lowered plan. The projected scenario names
+// the test (title, use case, path, guards); the lowering is everything the test does.
 type boundScenario struct {
 	Scenario scenario.Scenario
-	Binding  methodcheck.ScenarioBinding
+	Low      LoweredScenario
 	Steps    []boundStep
+	// skip is why the scenario does not run ("" when it runs): its derived skip, or the acceptance
+	// plan's recorded one.
+	skip string
+}
+
+// skipped reports a scenario the test skips.
+func (bs boundScenario) skipped() bool { return bs.skip != "" }
+
+// derivedSkipReason is the test's skip message of a derived skip.
+func derivedSkipReason(sk *testplan.DerivedSkip) string {
+	if sk == nil {
+		return ""
+	}
+	return fmt.Sprintf("waits on activity %s, which builds %s and has not integrated", sk.Blocking, sk.Component)
 }
 
 // componentPlan is one contract's bound scenarios, sorted by scenario id.
@@ -111,13 +125,31 @@ type componentPlan struct {
 }
 
 // webEnv is what a browser surface's emitter needs from the rest of the document: every contract (to
-// resolve an arrange call's or a probe's component) and the REST route of each Manager operation.
+// resolve a setup call's or a probe's component) and the REST route of each Manager operation, by the
+// Manager's contract and, for a REST client's operation, by the client op name that requests it.
 type webEnv struct {
-	contracts map[string]methodcheck.ServiceContract
-	routes    map[string]map[string]restRoute // contract key → operation name → route
+	contracts    map[string]methodcheck.ServiceContract
+	routes       map[string]map[string]restRoute // contract key → operation name → route
+	clientRoutes map[string]restRoute            // a REST client's op name → the Manager route it requests
 	// noSubject is the components the local-profile composition does not build (an optional binding
 	// with no local arm): scenariocompose has no constructor for them, so no scenario can be run.
 	noSubject map[string]bool
+}
+
+// routeOf is the route a browser spec calls operation op of contract key by: a Manager's own route, or
+// the route a REST client's op requests.
+func (w webEnv) routeOf(key string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) (restRoute, bool) {
+	if r, ok := w.routes[key][op.Name]; ok {
+		return r, true
+	}
+	if !isClient(sc) {
+		return restRoute{}, false
+	}
+	if d, err := clientDialect(key, sc); err != nil || d != dialectREST {
+		return restRoute{}, false
+	}
+	r, ok := w.clientRoutes[op.Name]
+	return r, ok
 }
 
 // designOf resolves a plan's surface to its UI design: the plan key, then the contract's component.
@@ -129,16 +161,71 @@ func designOf(p methodcheck.Project, key string, sc methodcheck.ServiceContract)
 }
 
 // Generate emits every component's scenario tests from projectJSON. A test plan
-// for a component with no service contract is an error (the plan cannot be
-// bound to an operation surface); a bound operation absent from the contract is
-// an error (no call can be spelled). A contract without a goPackage that is
-// not a client is skipped with a warning.
+// for a component with no service contract is an error (the plan has no form);
+// a fill that does not lower against its form is an error (Lower). A contract
+// without a goPackage that is not a client is skipped with a warning.
 func Generate(projectJSON []byte, cfg Config) (Output, error) {
-	p, _, err := methodcheck.DecodeProject(projectJSON)
+	design, err := WithoutTestPlans(projectJSON)
+	if err != nil {
+		return Output{}, err
+	}
+	p, _, err := methodcheck.DecodeProject(design)
 	if err != nil {
 		return Output{}, err
 	}
 	return GenerateDecoded(projectJSON, p, cfg)
+}
+
+// WithoutTestPlans is projectJSON without .phaseArtifacts.testPlan: the document methodcheck decodes. It
+// still decodes that map as its own binding records, which a fill is not, until Task 6.7 retypes it to
+// raw JSON; testgen reads the plans from projectJSON itself (testPlans) and decodes each through
+// testplan.DecodePlan, and every other generator reads none.
+// TRANSITIONAL: deleted in Task 6.7 with methodcheck's binding model.
+func WithoutTestPlans(projectJSON []byte) ([]byte, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(projectJSON, &doc); err != nil {
+		return nil, fmt.Errorf("testgen: decode project.json: %w", err)
+	}
+	raw, ok := doc["phaseArtifacts"]
+	if !ok || string(raw) == "null" {
+		return projectJSON, nil
+	}
+	var pa map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &pa); err != nil {
+		return nil, fmt.Errorf("testgen: decode phaseArtifacts: %w", err)
+	}
+	delete(pa, "testPlan")
+	b, err := json.Marshal(pa)
+	if err != nil {
+		return nil, err
+	}
+	doc["phaseArtifacts"] = b
+	return json.Marshal(doc)
+}
+
+// testPlans is .phaseArtifacts.testPlan of the raw document, each plan decoded strictly as a fill
+// (testplan.DecodePlan): the only reader of the recorded plans.
+func testPlans(projectJSON []byte) (map[string]testplan.TestPlanRecord, error) {
+	var doc struct {
+		PhaseArtifacts *struct {
+			TestPlan map[string]json.RawMessage `json:"testPlan"`
+		} `json:"phaseArtifacts"`
+	}
+	if err := json.Unmarshal(projectJSON, &doc); err != nil {
+		return nil, fmt.Errorf("testgen: decode project.json: %w", err)
+	}
+	out := map[string]testplan.TestPlanRecord{}
+	if doc.PhaseArtifacts == nil {
+		return out, nil
+	}
+	for key, raw := range doc.PhaseArtifacts.TestPlan {
+		rec, err := testplan.DecodePlan(raw)
+		if err != nil {
+			return nil, fmt.Errorf("testgen: test plan %s: %w", key, err)
+		}
+		out[key] = rec
+	}
+	return out, nil
 }
 
 // GenerateDecoded is Generate over a project the caller has already decoded from projectJSON
@@ -150,7 +237,11 @@ func GenerateDecoded(projectJSON []byte, p methodcheck.Project, cfg Config) (Out
 		return Output{}, err
 	}
 	out := Output{Generated: map[string][]byte{}}
-	if p.PhaseArtifacts == nil {
+	plans, err := testPlans(projectJSON)
+	if err != nil {
+		return out, err
+	}
+	if p.PhaseArtifacts == nil && len(plans) == 0 {
 		return out, nil
 	}
 	if cfg.UITestsDir == "" {
@@ -160,11 +251,11 @@ func GenerateDecoded(projectJSON []byte, p methodcheck.Project, cfg Config) (Out
 	if err != nil {
 		return out, err
 	}
-	web, err := newWebEnv(projectJSON, p.ServiceContracts)
+	web, err := newWebEnv(projectJSON, p.ServiceContracts, routes)
 	if err != nil {
 		return out, err
 	}
-	if err := emitPlans(&out, cfg, web, routes, p, all); err != nil {
+	if err := emitPlans(&out, cfg, web, routes, p, all, plans); err != nil {
 		return out, err
 	}
 	sortDiscriminations(&out)
@@ -172,8 +263,8 @@ func GenerateDecoded(projectJSON []byte, p methodcheck.Project, cfg Config) (Out
 }
 
 // emitPlans emits every component's plan, then the acceptance plan when one is recorded.
-func emitPlans(out *Output, cfg Config, web webEnv, routes map[string]restRoute, p methodcheck.Project, all []scenario.Scenario) error {
-	byPackage, err := routePlans(out, cfg, web, p, all)
+func emitPlans(out *Output, cfg Config, web webEnv, routes map[string]restRoute, p methodcheck.Project, all []scenario.Scenario, plans map[string]testplan.TestPlanRecord) error {
+	byPackage, err := routePlans(out, cfg, web, p, all, plans)
 	if err != nil {
 		return err
 	}
@@ -182,19 +273,19 @@ func emitPlans(out *Output, cfg Config, web webEnv, routes map[string]restRoute,
 			return err
 		}
 	}
-	if p.PhaseArtifacts.AcceptancePlan == nil {
+	if p.PhaseArtifacts == nil || p.PhaseArtifacts.AcceptancePlan == nil {
 		return nil
 	}
-	return emitAcceptance(out, cfg, web, routes, p, all)
+	return emitAcceptance(out, cfg, web, routes, p, all, plans)
 }
 
 // newWebEnv reads the routes and the no-local-subject components the emitters need.
-func newWebEnv(projectJSON []byte, contracts map[string]methodcheck.ServiceContract) (webEnv, error) {
+func newWebEnv(projectJSON []byte, contracts map[string]methodcheck.ServiceContract, clientRoutes map[string]restRoute) (webEnv, error) {
 	byComponent, err := componentRoutes(projectJSON)
 	if err != nil {
 		return webEnv{}, err
 	}
-	web := webEnv{contracts: contracts, routes: byComponent}
+	web := webEnv{contracts: contracts, routes: byComponent, clientRoutes: clientRoutes}
 	web.noSubject, err = componentsWithoutLocalSubject(projectJSON)
 	return web, err
 }
@@ -203,10 +294,10 @@ func newWebEnv(projectJSON []byte, contracts map[string]methodcheck.ServiceContr
 // a web client is emitted as Playwright on the spot; an MCP client and every
 // layer contract are grouped by goPackage for emitPackage; a Go-hosted
 // contract without a goPackage is warned about.
-func routePlans(out *Output, cfg Config, web webEnv, p methodcheck.Project, all []scenario.Scenario) (map[string][]componentPlan, error) {
+func routePlans(out *Output, cfg Config, web webEnv, p methodcheck.Project, all []scenario.Scenario, plans map[string]testplan.TestPlanRecord) (map[string][]componentPlan, error) {
 	byPackage := map[string][]componentPlan{}
-	for _, comp := range sortedKeys(p.PhaseArtifacts.TestPlan) {
-		plan, err := planOf(out, p, all, comp)
+	for _, comp := range sortedKeys(plans) {
+		plan, err := planOf(p, all, comp, plans[comp])
 		if err != nil {
 			return nil, err
 		}
@@ -221,16 +312,26 @@ func routePlans(out *Output, cfg Config, web webEnv, p methodcheck.Project, all 
 	return byPackage, nil
 }
 
-// planOf is one component's plan with its surface's UI design.
-func planOf(out *Output, p methodcheck.Project, all []scenario.Scenario, comp string) (componentPlan, error) {
+// planOf is one component's plan: its form and fill lowered (Lower), each lowered scenario paired with
+// the projected scenario it is (the form's scenarios are that projection, in id order), with its
+// surface's UI design.
+func planOf(p methodcheck.Project, all []scenario.Scenario, comp string, rec testplan.TestPlanRecord) (componentPlan, error) {
 	// The plan's key names the generated test, its results directory and the checks
-	// that read them, so it must be the contract key itself (methodcheck TP-KEY).
+	// that read them, so it must be the contract key itself.
 	sc, ok := p.ServiceContracts[comp]
 	if !ok {
 		return componentPlan{}, fmt.Errorf("testgen: test plan key %q is not a serviceContracts key", comp)
 	}
+	form, err := testplan.Form(p, comp)
+	if err != nil {
+		return componentPlan{}, fmt.Errorf("testgen: %s: plan form: %w", comp, err)
+	}
+	lp, err := Lower(form, rec)
+	if err != nil {
+		return componentPlan{}, err
+	}
 	// Only a Client's test observes what an actor sees: its projection keeps the actor outcome.
-	plan, err := planFor(out, comp, sc, scenario.ForComponentAs(all, comp, isClient(sc)), p.PhaseArtifacts.TestPlan[comp])
+	plan, err := bindLowered(comp, sc, scenario.ForComponentAs(all, comp, isClient(sc)), lp)
 	if err != nil {
 		return plan, err
 	}
@@ -269,19 +370,20 @@ func routePlan(out *Output, cfg Config, web webEnv, plan componentPlan) (string,
 }
 
 // refuseOrWarnNoSubject handles a plan whose component the local-profile composition does not
-// build. A recorded binding with no subject is a silent coverage drop, so it is a refusal; the only
-// way past it is a dated skip on the binding (or a local arm in the deployment model).
+// build. A scenario that would run with no subject is a silent coverage drop, so it is a refusal; the
+// only way past it is a local arm in the deployment model (a scenario waiting on another component's
+// integration is skipped already).
 func refuseOrWarnNoSubject(out *Output, plan componentPlan) error {
 	live := 0
 	for _, bs := range plan.Scenarios {
-		if bs.Binding.Skip == nil {
+		if !bs.skipped() {
 			live++
 		}
 	}
 	if live > 0 {
-		return fmt.Errorf("testgen: %s records %d unskipped binding(s) but has no local-profile arm in the deployment model, so scenariocompose builds no subject and nothing could run them: declare the local arm, or record a dated skip {reason, until} on each of its bindings", plan.Key, live)
+		return fmt.Errorf("testgen: %s has %d runnable scenario(s) but no local-profile arm in the deployment model, so scenariocompose builds no subject and nothing could run them: declare the local arm", plan.Key, live)
 	}
-	out.Warnings = append(out.Warnings, fmt.Sprintf("testgen: %s has no local-profile arm in the deployment model, so scenariocompose builds no subject; every recorded binding is skipped; no tests generated", plan.Key))
+	out.Warnings = append(out.Warnings, fmt.Sprintf("testgen: %s has no local-profile arm in the deployment model, so scenariocompose builds no subject; every scenario is skipped; no tests generated", plan.Key))
 	return nil
 }
 
@@ -300,60 +402,45 @@ func emitPackage(out *Output, cfg Config, goPkg string, plans []componentPlan, r
 	return emitGo(out, cfg, goPkg, stereotype, plans, contracts)
 }
 
-// planFor pairs projected scenarios with their bindings by id, sorted by id. A
-// binding naming a scenario the projection lacks, and a projected scenario no
-// binding covers, are warnings (TP-BOUND's domain); a bound step whose seq no
-// stimulus carries is dropped with a warning (TP-STEP's domain).
-func planFor(out *Output, comp string, sc methodcheck.ServiceContract, projected []scenario.Scenario, rec methodcheck.TestPlanRecord) (componentPlan, error) {
-	plan := componentPlan{Key: comp, Contract: sc, Principals: rec.Principals}
+// bindLowered pairs each lowered scenario with the projected scenario of its id, and each lowered step
+// with its stimulus and the contract operation it drives. The form is that projection, so a lowered
+// scenario or step the projection lacks, and a step whose stimulus resolves to no operation of the
+// contract, are errors (no call can be spelled).
+func bindLowered(comp string, sc methodcheck.ServiceContract, projected []scenario.Scenario, lp LoweredPlan) (componentPlan, error) {
+	plan := componentPlan{Key: comp, Contract: sc, Principals: lp.Principals}
 	byID := map[string]scenario.Scenario{}
 	for _, s := range projected {
 		byID[s.ID] = s
 	}
-	bound := map[string]bool{}
-	for _, b := range rec.Bindings {
-		s, ok := byID[b.Scenario]
+	for _, ls := range lp.Scenarios {
+		s, ok := byID[ls.ID]
 		if !ok {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("testgen: %s binds scenario %q, which the derivation does not project onto it", comp, b.Scenario))
-			continue
+			return plan, fmt.Errorf("testgen: %s: the form's scenario %q is not projected onto the component", comp, ls.ID)
 		}
-		bound[b.Scenario] = true
-		bs, err := bindSteps(out, comp, sc, s, b)
+		bs, err := bindLoweredScenario(comp, sc, s, ls)
 		if err != nil {
 			return plan, err
 		}
 		plan.Scenarios = append(plan.Scenarios, bs)
 	}
-	for _, s := range projected {
-		if !bound[s.ID] {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("testgen: %s has no binding for scenario %q", comp, s.ID))
-		}
-	}
 	sort.SliceStable(plan.Scenarios, func(i, j int) bool { return plan.Scenarios[i].Scenario.ID < plan.Scenarios[j].Scenario.ID })
 	return plan, nil
 }
 
-// bindSteps pairs one binding's steps with the scenario's stimuli by seq and
-// resolves each step's operation on the contract. A skipped binding carries no
-// steps.
-func bindSteps(out *Output, comp string, sc methodcheck.ServiceContract, s scenario.Scenario, b methodcheck.ScenarioBinding) (boundScenario, error) {
-	bs := boundScenario{Scenario: s, Binding: b}
-	if b.Skip != nil {
-		return bs, nil
-	}
-	for _, step := range b.Steps {
-		stim, ok := stimulusAt(s, step.Seq)
+// bindLoweredScenario pairs each lowered step of scenario s with its stimulus and operation.
+func bindLoweredScenario(comp string, sc methodcheck.ServiceContract, s scenario.Scenario, ls LoweredScenario) (boundScenario, error) {
+	bs := boundScenario{Scenario: s, Low: ls, skip: derivedSkipReason(ls.Skip)}
+	for _, st := range ls.Steps {
+		stim, ok := stimulusAt(s, st.Seq)
 		if !ok {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("testgen: %s scenario %q binds seq %d, which the projection lacks", comp, s.ID, step.Seq))
-			continue
+			return bs, fmt.Errorf("testgen: %s scenario %q: the projection has no step %d", comp, s.ID, st.Seq)
 		}
-		op, ok := operationNamed(sc, step.Operation)
+		op, ok := operationNamed(sc, st.Op)
 		if !ok {
-			return bs, fmt.Errorf("testgen: %s scenario %q step %d: operation %q is not on the contract", comp, s.ID, step.Seq, step.Operation)
+			return bs, fmt.Errorf("testgen: %s scenario %q step %d: the stimulus resolves to no operation of the contract (%q)", comp, s.ID, st.Seq, st.Op)
 		}
-		bs.Steps = append(bs.Steps, boundStep{Stim: stim, Bind: step, Op: op})
+		bs.Steps = append(bs.Steps, boundStep{Stim: stim, Low: st, Op: op})
 	}
-	sort.SliceStable(bs.Steps, func(i, j int) bool { return bs.Steps[i].Bind.Seq < bs.Steps[j].Bind.Seq })
 	return bs, nil
 }
 

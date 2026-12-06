@@ -1,12 +1,30 @@
 package httpgen
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
+)
 
 // writeHelpers emits the per-file response/error helpers, matching the
 // archistrator server recipe (decodeJSON with DisallowUnknownFields, the
 // {error,code} envelope, and the manager.Kind -> HTTP status / wire-code maps).
 func writeHelpers(b *strings.Builder) {
 	b.WriteString(helpersSrc)
+	b.WriteString(codeForKindSrc())
+}
+
+// codeForKindSrc is the generated manager.Kind -> wire-code map, rendered from errorcode: the one table
+// testgen's REST dialect and testplan's DISC read too.
+func codeForKindSrc() string {
+	var b strings.Builder
+	b.WriteString("\nfunc codeForKind(kind fwmanager.Kind) string {\n\tswitch kind {\n")
+	for _, k := range errorcode.Kinds() {
+		fmt.Fprintf(&b, "\tcase fwmanager.%s:\n\t\treturn %q\n", k.Name, k.Wire)
+	}
+	fmt.Fprintf(&b, "\tdefault:\n\t\treturn %q\n\t}\n}\n", errorcode.Internal)
+	return b.String()
 }
 
 const helpersSrc = `// --- response helpers ------------------------------------------------------
@@ -61,23 +79,6 @@ func statusForKind(kind fwmanager.Kind) int {
 		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError
-	}
-}
-
-func codeForKind(kind fwmanager.Kind) string {
-	switch kind {
-	case fwmanager.ContractMisuse:
-		return "contract_misuse"
-	case fwmanager.NotFound:
-		return "not_found"
-	case fwmanager.Unauthorized:
-		return "forbidden"
-	case fwmanager.FailedPrecondition:
-		return "failed_precondition"
-	case fwmanager.Infrastructure:
-		return "infrastructure"
-	default:
-		return "internal"
 	}
 }
 `

@@ -117,7 +117,7 @@ func emitMCP(out *Output, cfg Config, goPkg, stereotype string, plans []componen
 		return err
 	}
 	for _, bs := range plan.Scenarios {
-		if bs.Binding.Skip == nil {
+		if !bs.skipped() {
 			g.subject = true
 		}
 		g.emitToolScenario(plan, bs, rest)
@@ -181,9 +181,10 @@ func sessionVar(principalName string) string {
 // one the launched app serves a request as when the launch names no principal.
 const anonymousPrincipal = "scenariohost.Principal{Subject: \"scenario\"}"
 
-// emitToolScenario emits one binding as a test: launch the app with every principal the plan
-// declares allowlisted, open a session on it once per principal the steps act as, run the arrange
-// calls, then per step call the tool or route over the wire and check the expectation and probes.
+// emitToolScenario emits one scenario as a test: launch the app with every principal the plan
+// declares allowlisted, open a session on it once per principal the steps and probes act as, run the
+// setup calls and the environment, then per step call the tool or route over the wire and check the
+// expectation and probes.
 func (g *goEmit) emitToolScenario(plan componentPlan, bs boundScenario, rest bool) {
 	name := g.testName(plan, bs.Scenario.ID)
 	fmt.Fprintf(&g.body, "// %s — %s (use case %s; path %s).\n", name, bs.Scenario.Title, bs.Scenario.UseCase, strings.Join(bs.Scenario.Path, " → "))
@@ -191,12 +192,12 @@ func (g *goEmit) emitToolScenario(plan componentPlan, bs boundScenario, rest boo
 	g.body.WriteString("\th := scenariohost.Start(t)\n")
 	fmt.Fprintf(&g.body, "\th.RunScenario(t, %q, %q, func(t *testing.T) {\n", plan.Key, bs.Scenario.ID)
 	switch {
-	case bs.Binding.Skip != nil:
-		fmt.Fprintf(&g.body, "\t\tt.Skip(%q)\n", bs.Binding.Skip.Reason+" (until "+bs.Binding.Skip.Until+")")
+	case bs.skipped():
+		fmt.Fprintf(&g.body, "\t\tt.Skip(%q)\n", bs.skip)
 	default:
 		fmt.Fprintf(&g.body, "\t\tapp := h.LaunchDevstack(t, \"\"%s)\n", g.launchArgs(plan, bs))
 		if len(bs.Steps) == 0 {
-			g.body.WriteString("\t\t_ = app // the binding carries no steps\n")
+			g.body.WriteString("\t\t_ = app // the scenario has no step\n")
 		}
 		g.openSessions(plan, bs, rest)
 		g.emitArrange(plan, bs)
@@ -210,19 +211,16 @@ func (g *goEmit) emitToolScenario(plan componentPlan, bs boundScenario, rest boo
 
 // launchArgs is the principals the app is launched with, as extra LaunchDevstack arguments: every
 // principal the plan declares, in name order (the first is the process principal), and the
-// anonymous identity when some step's actor has none. The launch allowlists them all, so a session
-// can be opened as any.
+// anonymous identity when some step or probe runs as none. The launch allowlists them all, so a
+// session can be opened as any.
 func (g *goEmit) launchArgs(plan componentPlan, bs boundScenario) string {
 	var args []string
 	for _, name := range sortedKeys(plan.Principals) {
 		g.usesAs = true
 		args = append(args, "principal("+strconv.Quote(name)+")")
 	}
-	for _, st := range bs.Steps {
-		if stepPrincipal(plan, st) == "" {
-			args = append(args, anonymousPrincipal)
-			break
-		}
+	if slices.Contains(sessionPrincipals(plan, bs), "") {
+		args = append(args, anonymousPrincipal)
 	}
 	if len(args) == 0 {
 		return ""
@@ -230,16 +228,43 @@ func (g *goEmit) launchArgs(plan componentPlan, bs boundScenario) string {
 	return ", " + strings.Join(args, ", ")
 }
 
-// openSessions opens a session on the launched app once per principal the scenario's steps act as,
-// in step order: MCP tool calls, or the routes of the REST client.
-func (g *goEmit) openSessions(plan componentPlan, bs boundScenario, rest bool) {
-	seen := map[string]bool{}
-	for _, st := range bs.Steps {
-		p := stepPrincipal(plan, st)
-		if seen[p] {
-			continue
+// sessionPrincipals is every principal the setup calls and probes of the client's own tools, and its
+// steps, act as, in first-use order ("" is the anonymous identity).
+func sessionPrincipals(plan componentPlan, bs boundScenario) []string {
+	var all []string
+	for _, c := range bs.Low.Setup {
+		if sameComponent(plan, c.Component) {
+			all = append(all, c.As)
 		}
-		seen[p] = true
+	}
+	for _, st := range bs.Steps {
+		all = append(append(all, st.Low.Principal), ownProbePrincipals(plan, st)...)
+	}
+	var out []string
+	for _, p := range all {
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// ownProbePrincipals is the principals the step's probes of the client's own tools act as.
+func ownProbePrincipals(plan componentPlan, st boundStep) []string {
+	var out []string
+	for _, pr := range st.Low.Probes {
+		if sameComponent(plan, pr.Component) {
+			out = append(out, pr.As)
+		}
+	}
+	return out
+}
+
+// openSessions opens a session on the launched app once per principal the scenario's own-tool setup
+// calls, steps and own-tool probes act as, in first-use order: MCP tool calls, or the routes of the REST
+// client.
+func (g *goEmit) openSessions(plan componentPlan, bs boundScenario, rest bool) {
+	for _, p := range sessionPrincipals(plan, bs) {
 		who := anonymousPrincipal
 		if p != "" {
 			g.usesAs = true
@@ -257,51 +282,51 @@ func (g *goEmit) openSessions(plan componentPlan, bs boundScenario, rest bool) {
 type toolDialect struct{ g *goEmit }
 
 func (toolDialect) stepComment(st boundStep, bs boundScenario) string {
-	return fmt.Sprintf("step %d: %s → tool %s (node %s%s)", st.Bind.Seq, st.Op.Name, toolName(st.Op), st.Stim.Node, guardNote(bs.Scenario))
+	return fmt.Sprintf("step %d: %s → tool %s (node %s%s)", st.Low.Seq, st.Op.Name, toolName(st.Op), st.Stim.Node, guardNote(bs.Scenario))
 }
 
-// stepCall calls the tool with the binding's inputs as its argument object, refs threaded in from earlier results.
+// stepCall calls the tool with the plan's inputs as its argument object, refs threaded in from earlier results.
 func (d toolDialect) stepCall(plan componentPlan, bs boundScenario, st boundStep, out, errVar string) []string {
-	seq := st.Bind.Seq
+	seq := st.Low.Seq
 	args := fmt.Sprintf("args%d", seq)
-	lines, err := d.g.toolArgs(plan.Contract, st.Op, st.Bind.Inputs, args, bs.Scenario.ID, seq)
+	lines, err := d.g.toolArgs(plan.Contract, st.Op, st.Low.Inputs, args, bs.Scenario.ID, seq)
 	if err != nil {
 		d.g.fail(err)
 		return nil
 	}
-	return append(lines, fmt.Sprintf("%s, %s = %s.Call(h.Context(t), %q, %s)", out, errVar, sessionVar(stepPrincipal(plan, st)), toolName(st.Op), args))
+	return append(lines, fmt.Sprintf("%s, %s = %s.Call(h.Context(t), %q, %s)", out, errVar, sessionVar(st.Low.Principal), toolName(st.Op), args))
 }
 
 // probeBody is the closure body of a probe: a tool call inline when the probe names one of the contract's
-// own tools, a direct call on the probe's component otherwise, as the step's principal.
-func (d toolDialect) probeBody(plan componentPlan, bs boundScenario, st boundStep, n int, pr methodcheck.Probe) []string {
+// own tools, a direct call on the probe's component otherwise, as the principal the probe names.
+func (d toolDialect) probeBody(plan componentPlan, bs boundScenario, st boundStep, n int, pr LoweredProbe) []string {
 	g := d.g
 	if sameComponent(plan, pr.Component) {
-		op, ok := operationNamed(plan.Contract, pr.Operation)
+		op, ok := operationNamed(plan.Contract, pr.Op)
 		if !ok {
-			g.fail(fmt.Errorf("testgen: %s scenario %q step %d probe %d: operation %q is not on the contract", plan.Key, bs.Scenario.ID, st.Bind.Seq, n, pr.Operation))
+			g.fail(fmt.Errorf("testgen: %s scenario %q step %d probe %d: operation %q is not on the contract", plan.Key, bs.Scenario.ID, st.Low.Seq, n, pr.Op))
 			return nil
 		}
-		lines, err := g.toolArgs(plan.Contract, op, pr.Inputs, "args", bs.Scenario.ID, st.Bind.Seq)
+		lines, err := g.toolArgs(plan.Contract, op, pr.Inputs, "args", bs.Scenario.ID, st.Low.Seq)
 		if err != nil {
 			g.fail(err)
 			return nil
 		}
 		lines = append([]string{probeOpen}, lines...)
-		return append(lines, fmt.Sprintf("return %s.Call(%s.Context(t), %q, args)", sessionVar(stepPrincipal(plan, st)), probeRecv, toolName(op)))
+		return append(lines, fmt.Sprintf("return %s.Call(%s.Context(t), %q, args)", sessionVar(pr.As), probeRecv, toolName(op)))
 	}
 	return goDialect{g: g}.probeBody(plan, bs, st, n, pr)
 }
 
 // toolArgs declares argsVar as the JSON object of a tool call's literal inputs and threads each ref in.
-func (g *goEmit) toolArgs(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, argsVar, scenarioID string, seq int) ([]string, error) {
+func (g *goEmit) toolArgs(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, inputs []LoweredArg, argsVar, scenarioID string, seq int) ([]string, error) {
 	args, refs, err := inputsJSON(sc, op, inputs)
 	if err != nil {
 		return nil, err
 	}
 	lines := []string{fmt.Sprintf("%s := %s", argsVar, rawString(args))}
 	for _, r := range refs {
-		lines = append(lines, fmt.Sprintf("%s = threadRef(t, %q, %d, %s, %q, %s, %q)", argsVar, scenarioID, seq, argsVar, r.param, r.from, r.path))
+		lines = append(lines, fmt.Sprintf("%s = threadRef(t, %q, %d, %s, %q, %s, %s)", argsVar, scenarioID, seq, argsVar, r.param, r.from, r.path))
 	}
 	return lines, nil
 }
@@ -333,7 +358,7 @@ func (g *goEmit) toolsFile(plan componentPlan, rest bool, routes map[string]rest
 }
 
 // toolsImports is the machine client file's import set: the test essentials always, the assertion
-// helpers' and the called components' (the compose package among them) when any binding runs. The
+// helpers' and the called components' (the compose package among them) when any scenario runs. The
 // transport is the scenario host's, so no MCP SDK or HTTP package is imported.
 func (g *goEmit) toolsImports() map[string]string {
 	imps := map[string]string{"testing": "", scenarioHostImport: ""}

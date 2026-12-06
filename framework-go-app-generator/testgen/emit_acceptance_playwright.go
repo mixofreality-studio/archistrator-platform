@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // emit_acceptance_playwright.go emits the browser-bearing acceptance variants: one Playwright spec
@@ -84,7 +86,7 @@ func acceptanceSpec(p methodcheck.Project, web webEnv, routes map[string]restRou
 	}
 	for _, st := range bs.Steps {
 		if err := a.step(st); err != nil {
-			return "", nil, fmt.Errorf("step %d: %w", st.Bind.Seq, err)
+			return "", nil, fmt.Errorf("step %d: %w", st.Low.Seq, err)
 		}
 	}
 	w.b.WriteString("});\n")
@@ -150,47 +152,76 @@ func (a *accSpec) as(actor string) string {
 // step emits one step: a browser action with what the user sees, or a request made as the actor.
 func (a *accSpec) step(st boundStep) error {
 	w := a.specWriter
-	t := a.ab.targets[st.Bind.Seq]
-	actor := stepPrincipal(w.plan, st)
-	w.line("// step %d: %s (node %s) as %s", st.Bind.Seq, st.Op.Name, st.Stim.Node, orProcess(actor))
+	t := a.ab.targets[st.Low.Seq]
+	actor := st.Low.Principal
+	w.line("// step %d: %s (node %s) as %s", st.Low.Seq, st.Op.Name, st.Stim.Node, orProcess(actor))
 	var err error
 	if t.isWeb() {
 		err = a.browserStep(st)
 	} else {
-		err = a.call(t, st.Op, st.Bind.Inputs, st.Bind.Expect, actor, "step")
+		err = a.call(t, st.Op, st.Low.Inputs, st.Low.Expect, actor, "step")
 	}
 	if err != nil {
 		return err
 	}
-	for i, pr := range st.Bind.Probes {
+	for i, pr := range st.Low.Probes {
 		if err := a.probe(st, i+1, pr); err != nil {
-			return fmt.Errorf("probe for %s: %w", pr.For, err)
+			return fmt.Errorf("probe %s.%s: %w", pr.Component, pr.Op, err)
 		}
 	}
 	return nil
 }
 
-// browserStep is a step that is a browser action: each bound action, then what the user sees.
+// browserStep is a step that is a browser action: each action, then what the user sees.
 func (a *accSpec) browserStep(st boundStep) error {
 	w := a.specWriter
-	for _, in := range st.Bind.Inputs {
-		if err := w.preparePage(in, false); err != nil {
-			return err
-		}
-		if err := w.action(in); err != nil {
+	ui := st.Low.UI
+	if ui == nil {
+		return fmt.Errorf("a browser step has no action")
+	}
+	for _, act := range ui.Actions {
+		w.preparePage(act, false)
+		if err := w.action(act); err != nil {
 			return err
 		}
 	}
-	if err := w.observe(st); err != nil {
-		return err
+	if e, ok := st.Low.Expect.(testplan.Fails); ok {
+		w.line("// expected error: %s", e.Code)
+	}
+	for i, o := range ui.Observations {
+		if err := w.observable(o, ui.Immediate[i]); err != nil {
+			return err
+		}
 	}
 	w.warnings = append(w.warnings, immediateWarnings(acceptanceKey, a.ab.Scenario.ID, st)...)
 	return nil
 }
 
+// immediateWarnings names every reply of the step's stimulus that the derivation marks Immediate and
+// that is addressed to the actor who made the stimulus (the actor sees it without waiting on a
+// component). A reply to another actor is that actor's, not this browser's. An acceptance binding's
+// observation list is joined to no reply, so nothing asserts such a reply immediately; each is reported
+// here instead of guessed at (a client plan's form joins them: LoweredUI.Immediate).
+func immediateWarnings(surface, scenarioID string, st boundStep) []string {
+	var out []string
+	for _, r := range st.Stim.Replies {
+		if r.Immediate && madeBy(st.Stim.Input, r.To) {
+			out = append(out, fmt.Sprintf("testgen: %s %s step %d: reply %s to %q is marked Immediate but no typed observable is joined to it, so nothing asserts it immediately",
+				surface, scenarioID, st.Low.Seq, r.Node, r.Lane))
+		}
+	}
+	return out
+}
+
+// madeBy reports whether actor made the stimulus: its Actor, or one of its ViaActors.
+func madeBy(in scenario.InputEv, actor string) bool {
+	key := scenario.Normalize(actor)
+	return scenario.Normalize(in.Actor) == key || slices.ContainsFunc(in.ViaActors, func(a string) bool { return scenario.Normalize(a) == key })
+}
+
 // call emits a call that is not a browser action, made as actor: an mcpCall for an MCP client's tool,
 // a contractCall for a step (probe for a probe) of a REST client's route or a Manager reached directly.
-func (a *accSpec) call(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, want methodcheck.Expect, actor, role string) error {
+func (a *accSpec) call(t accTarget, op methodcheck.ContractOperation, inputs []LoweredArg, want testplan.Fill, actor, role string) error {
 	w := a.specWriter
 	if t.client && t.dialect == dialectMCP {
 		call, err := a.toolCall(t, op, inputs, want)
@@ -238,35 +269,52 @@ func (a *accSpec) targetOf(component string) (accTarget, error) {
 	return t, nil
 }
 
-// probe emits one probe as the actor it names: what the browser shows, a tool call, or a request.
-func (a *accSpec) probe(st boundStep, n int, pr methodcheck.Probe) error {
+// probe emits one probe as the actor it names: what the browser shows, a tool call, or a request. A
+// browser probe's inputs are its actions and its expectation the observation list the user is shown.
+func (a *accSpec) probe(st boundStep, n int, pr LoweredProbe) error {
 	w := a.specWriter
 	t, err := a.targetOf(pr.Component)
 	if err != nil {
 		return err
 	}
-	op, ok := operationNamed(t.sc, pr.Operation)
+	op, ok := operationNamed(t.sc, pr.Op)
 	if !ok {
-		return fmt.Errorf("operation %q is not on %s", pr.Operation, t.key)
+		return fmt.Errorf("operation %q is not on %s", pr.Op, t.key)
 	}
-	actor := probeActor(w.plan, st, pr)
-	w.line("// probe %d.%d for %s: %s.%s as %s", st.Bind.Seq, n, pr.For, pr.Component, pr.Operation, orProcess(actor))
+	w.line("// probe %d.%d: %s.%s as %s", st.Low.Seq, n, pr.Component, pr.Op, orProcess(pr.As))
 	if !t.isWeb() {
-		return a.call(t, op, pr.Inputs, pr.Expect, actor, "probe")
+		return a.call(t, op, pr.Inputs, pr.Expect, pr.As, "probe")
 	}
-	for _, in := range pr.Inputs {
-		if err := w.preparePage(in, true); err != nil {
+	return a.browserProbe(pr)
+}
+
+// browserProbe is a probe of a browser surface: its action inputs, each a fresh load when it navigates,
+// then the observation list its expectation carries.
+func (a *accSpec) browserProbe(pr LoweredProbe) error {
+	w := a.specWriter
+	acts, err := bindingActions(pr.Inputs)
+	if err != nil {
+		return err
+	}
+	for _, act := range acts {
+		w.preparePage(act, true)
+		if err := w.action(act); err != nil {
 			return err
 		}
-		if err := w.action(in); err != nil {
-			return err
-		}
 	}
-	return w.observe(boundStep{Bind: methodcheck.StepBinding{Seq: st.Bind.Seq, Expect: pr.Expect}})
+	want, ok := pr.Expect.(testplan.Returns)
+	if !ok {
+		return fmt.Errorf("the probe asserts nothing: a browser probe expects at least one thing the user sees")
+	}
+	obs, err := methodcheck.ParseUIObservation(string(want.Value))
+	if err != nil {
+		return fmt.Errorf("expected result %s: %w", want.Value, err)
+	}
+	return w.ui(&LoweredUI{Observations: obs, Immediate: make([]bool, len(obs))})
 }
 
 // toolCall spells an MCP client's operation as the runtime's ToolCall: `tool, args, expect`.
-func (a *accSpec) toolCall(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, want methodcheck.Expect) (string, error) {
+func (a *accSpec) toolCall(t accTarget, op methodcheck.ContractOperation, inputs []LoweredArg, want testplan.Fill) (string, error) {
 	args, err := a.literalArgs(t, op, inputs)
 	if err != nil {
 		return "", err
@@ -280,7 +328,7 @@ func (a *accSpec) toolCall(t accTarget, op methodcheck.ContractOperation, inputs
 
 // routeCall spells an operation reached by its generated route as the runtime's ContractCall: a REST
 // client's route (planned under the client's op name) or the route of a Manager reached directly.
-func (a *accSpec) routeCall(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg, want methodcheck.Expect) (string, error) {
+func (a *accSpec) routeCall(t accTarget, op methodcheck.ContractOperation, inputs []LoweredArg, want testplan.Fill) (string, error) {
 	var route restRoute
 	var err error
 	if t.client {
@@ -305,9 +353,9 @@ func (a *accSpec) routeCall(t accTarget, op methodcheck.ContractOperation, input
 	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, exp), nil
 }
 
-// literalArgs is the JSON object of a call's literal inputs. A ref or arrangeRef reads an earlier result,
+// literalArgs is the JSON object of a call's literal inputs. A ref reads an earlier result,
 // which a spec that makes its calls beside the browser cannot see.
-func (a *accSpec) literalArgs(t accTarget, op methodcheck.ContractOperation, inputs []methodcheck.TestArg) (string, error) {
+func (a *accSpec) literalArgs(t accTarget, op methodcheck.ContractOperation, inputs []LoweredArg) (string, error) {
 	args, refs, err := inputsJSON(t.sc, op, inputs)
 	if err != nil {
 		return "", err

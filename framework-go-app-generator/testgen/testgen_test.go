@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 const (
@@ -95,8 +98,45 @@ func TestGenerate_GoScenarioFileShape(t *testing.T) {
 	}
 }
 
+// A probe on another component of the layer is a direct call on the generated component. No fixture form
+// offers one (it needs two components of one layer sharing a Resource), so the lowered plan is edited.
 func TestGenerate_CrossComponentProbeIsADirectCall(t *testing.T) {
-	out := generate(t)
+	raw, err := os.ReadFile("testdata/project_tp.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := designOfDoc(t, raw)
+	all, err := methodcheck.DeriveScenarios(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, err := testPlans(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := planOf(p, all, "orderManager", plans["orderManager"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	probed := false
+	for i, bs := range plan.Scenarios {
+		if bs.Scenario.ID != "process-order-P2" {
+			continue
+		}
+		plan.Scenarios[i].Steps[0].Low.Probes = []LoweredProbe{{
+			Component: "billing-manager", Op: "GetInvoice", As: "customer", Differential: true,
+			Inputs: []LoweredArg{ArgLiteral{Name: "invoiceId", JSON: json.RawMessage(`"inv-o-2"`)}},
+			Expect: testplan.Returns{Value: json.RawMessage(`{"id":"inv-o-2"}`)},
+		}}
+		probed = true
+	}
+	if !probed {
+		t.Fatal("fixture: no process-order-P2 scenario")
+	}
+	out := Output{Generated: map[string][]byte{}}
+	if err := emitGo(&out, Config{ModulePath: "example.com/app/server"}, "internal/manager/order", "manager", []componentPlan{plan}, p.ServiceContracts); err != nil {
+		t.Fatal(err)
+	}
 	src := string(out.Generated[orderGen])
 	if !strings.Contains(src, "return scenariocompose.NewBillingManager(t, h).GetInvoice(pc.ManagerContextAs(t, principal(\"customer\")), in.InvoiceId)") {
 		t.Errorf("probe on billingManager from orderManager must be a direct call on the generated component:\n%s", src)
@@ -177,7 +217,7 @@ func TestGenerate_RefusesAPlanNotKeyedByTheContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	plans := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)
-	plans["shop-client"] = map[string]any{"component": "shop-client", "principals": map[string]any{}, "bindings": []any{}}
+	plans["shop-client"] = map[string]any{"contract": "shop-client", "formDigest": "test", "principals": map[string]any{}, "subjects": map[string]any{}, "holes": map[string]any{}}
 	bad, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -188,45 +228,33 @@ func TestGenerate_RefusesAPlanNotKeyedByTheContract(t *testing.T) {
 }
 
 // TestGenerate_PlaywrightSkipCarriesScenarioAnnotation pins the skipped UI
-// binding's contract: reporter.gen.ts keys results.json by the 'scenario'
+// scenario's contract: reporter.gen.ts keys results.json by the 'scenario'
 // annotation and falls back to test.title ('<id> — <title>') without one, so a
 // skipped spec must carry the annotation through test.skip's details argument
 // (Playwright ≥1.42 TestDetails) — the Go path records the id regardless of
 // t.Skip, and the TestRun rows (§4.2/§6.1) are keyed by scenario id either way.
+// The skip is derived: the scenario sets up through a component whose activity
+// has not integrated.
 func TestGenerate_PlaywrightSkipCarriesScenarioAnnotation(t *testing.T) {
-	raw, err := os.ReadFile("testdata/project_tp.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	plans := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)
-	plans["shopClient"] = map[string]any{"component": "shopClient", "principals": map[string]any{}, "bindings": []any{
-		map[string]any{"scenario": "browse-orders-P1", "arrange": []any{}, "steps": []any{}, "skip": map[string]any{"reason": "orders page not built", "until": "C-shop-client"}},
-	}}
-	skipped, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Generate(skipped, Config{ModulePath: "example.com/app/server"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	spec, ok := out.Generated[shopSpec]
+	const key = "todoWebApp"
+	doc, form := todomvcFillDoc(t, key)
+	sf := setupOnFirstScenario(t, doc, form, key, "todo-api", "x")
+	blocked := form.Blocking["todo-api"]
+	integrateAll(doc, blocked)
+	out := mustGenerate(t, doc)
+	spec, ok := out.Generated["uitests/generated/"+key+"/"+sf.ID+".spec.gen.ts"]
 	if !ok {
 		t.Fatalf("missing playwright spec; have %v", keys(out.Generated))
 	}
 	for _, want := range []string{
-		"// skipped: orders page not built (until C-shop-client)",
-		"test.skip('browse-orders-P1 — Browse orders', { annotation: { type: 'scenario', description: 'browse-orders-P1' } }, async () => {});",
+		"// skipped: waits on activity " + blocked + ", which builds todo-api and has not integrated",
+		"test.skip(" + tsStr(sf.ID+" — "+sf.Title) + ", { annotation: { type: 'scenario', description: " + tsStr(sf.ID) + " } }, async () => {});",
 	} {
 		if !strings.Contains(string(spec), want) {
 			t.Errorf("missing %q in\n%s", want, spec)
 		}
 	}
-	if strings.Contains(string(spec), "hooks.before") || strings.Contains(string(spec), "page.") {
+	if strings.Contains(string(spec), "page.") {
 		t.Errorf("skipped spec must carry no steps:\n%s", spec)
 	}
 }
@@ -339,37 +367,27 @@ func TestDrift_StaleGeneratedFileAndMissingElements(t *testing.T) {
 	}
 }
 
+// A package whose plan has no scenario (its form has none) still gets its files, so the arch gate's
+// closed file set holds and the gap stays visible: the scenarios file is its package clause, the null
+// file the plain TestMain.
 func TestGenerate_ZeroBindingPackageStillGetsTestMain(t *testing.T) {
-	raw, err := os.ReadFile("testdata/project_tp.json")
+	doc := fixtureDoc(t)
+	withIdleLedgerManager(doc)
+	out, err := generateDoc(t, doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
+	scenarios := string(out.Generated["internal/manager/ledger/manager_scenarios.gen_test.go"])
+	if strings.Contains(scenarios, "func TestScenario_") || strings.Contains(scenarios, "import") || !strings.Contains(scenarios, "package ledger_test") {
+		t.Errorf("zero-scenario scenarios file must be its package clause only:\n%s", scenarios)
 	}
-	plans := doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any)
-	plans["billingManager"] = map[string]any{"component": "billingManager", "principals": map[string]any{}, "bindings": []any{}}
-	emptied, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Generate(emptied, Config{ModulePath: "example.com/app/server"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	scenarios := string(out.Generated[billingGen])
-	if strings.Contains(scenarios, "func TestScenario_") || strings.Contains(scenarios, "import") {
-		t.Errorf("zero-binding scenarios file must be its package clause only:\n%s", scenarios)
-	}
-	src := string(out.Generated[billingNull])
+	src := string(out.Generated["internal/manager/ledger/null.gen_test.go"])
 	if !strings.Contains(src, "func TestMain(m *testing.M)") || strings.Contains(src, "nullSubject") {
-		t.Errorf("zero-binding package must carry TestMain only:\n%s", src)
+		t.Errorf("zero-scenario package must carry TestMain only:\n%s", src)
 	}
-	// No scenario runs, so no workflow runs and there is no hooks file to
-	// declare replayWorkflows: the plain Main.
-	if !strings.Contains(src, "scenariohost.Main(m, \"billingManager\")") || strings.Contains(src, "replayWorkflows") {
-		t.Errorf("zero-binding manager package must run through the plain Main:\n%s", src)
+	// No scenario runs, so no workflow runs: the plain Main.
+	if !strings.Contains(src, "scenariohost.Main(m, \"ledgerManager\")") || strings.Contains(src, "replayWorkflows") {
+		t.Errorf("zero-scenario manager package must run through the plain Main:\n%s", src)
 	}
 	if _, err := format.Source([]byte(src)); err != nil {
 		t.Fatalf("not gofmt-able: %v", err)
@@ -406,7 +424,8 @@ func TestGenerate_NonManagerPackageRunsWithoutReplay(t *testing.T) {
 	if !strings.Contains(src, "\tscenariohost.Main(m, \"billingManager\")\n}") || strings.Contains(src, "Workflows()") {
 		t.Errorf("an engine package must run through the plain Main:\n%s", src)
 	}
+	// the System still draws billing-manager a Manager, so the form asks a principal of its calls
 	if !strings.Contains(src, "h.EngineContextAs(t, principal(\"customer\"))") {
-		t.Errorf("an engine step runs on an engine context as the principal:\n%s", src)
+		t.Errorf("an engine step runs on an engine context as the principal the form asks:\n%s", src)
 	}
 }

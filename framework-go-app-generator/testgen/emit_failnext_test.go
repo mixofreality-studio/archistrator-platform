@@ -57,49 +57,64 @@ func NullBillingManager(inner billing.BillingManager, ops ...string) billing.Bil
 func Workflows() scenariohost.Workflows { return scenariohost.Workflows{} }
 `
 
-// Setup is real in both runtimes: a failNext is consumed by the stimulus only. The scenario arranges
-// failNext X.Op, then a setup contractCall X.Op, then drives the stimulus X.Op. The setup call succeeds
-// (it runs on scenariocompose.NewReal<Iface>, no fault seam) and the stimulus gets the fault.
+// failNextScenario fills billing's process-order scenario with a setup RecordPayment, then a failNext on
+// component.op, a stimulus expected to fail with that code, and a probe of the unchanged invoice.
+func failNextScenario(t *testing.T, doc map[string]any, component, op string) {
+	t.Helper()
+	setHole(t, doc, "billingManager", "process-order-P2/setup", setupFill(setupCallFill("setup:billing-manager.RecordPayment", "customer",
+		map[string]any{"invoiceId": litFill("inv-o-2"), "amount": litFill(1)}, succeedsFill())))
+	setHole(t, doc, "billingManager", "process-order-P2/env", envFill(failNextStep(component, op, "Down")))
+	setHole(t, doc, "billingManager", "process-order-P2/s1/expect", failsFill("Down"))
+	effectHoles(t, doc, "billingManager", "process-order-P2/s1/effect")["process-order-P2/s1/effect/expect"] = returnsFill(map[string]any{"id": "inv-o-2", "state": "requested"})
+}
+
+// armedFirst moves the generated failNext ahead of the setup calls: the order in which a setup call could
+// meet an armed fault, which the controls below need to show the scope and the real constructor matter.
+func armedFirst(t *testing.T, src string) string {
+	t.Helper()
+	i := strings.Index(src, "\t\t// env: failNext\n")
+	j := strings.Index(src, "\t\t// setup 1:")
+	if i < 0 || j < 0 || j > i {
+		t.Fatalf("the generated scenario has no setup then failNext:\n%s", src)
+	}
+	end := i + strings.Index(src[i:], ")\n") + 2
+	end = end + strings.Index(src[end:], ")\n") + 2 // the comment line, then the FailNext call
+	arm := src[i:end]
+	return src[:j] + arm + src[j:i] + src[end:]
+}
+
+// Setup is real in both runtimes, and the environment is taken after it: a failNext is consumed by the
+// stimulus only. The scenario sets up RecordPayment, arms failNext RecordPayment, then drives the stimulus
+// RecordPayment: the setup call succeeds and the stimulus gets the fault. Even were the fault armed first,
+// the setup call (on scenariocompose.NewReal<Iface>, no fault seam, in the non-stimulus scope) would leave
+// it for the stimulus.
 func TestGo_FailNextIsConsumedByTheStimulusNotBySetup(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles a module")
 	}
-	out := generateMutated(t, func(doc map[string]any) {
-		b := planBindingNoT(doc, "billingManager", "process-order-P2")
-		b["arrange"] = []any{
-			map[string]any{"kind": "failNext", "model": map[string]any{"component": "billingManager", "operation": "RecordPayment", "errorCode": "Down"}},
-			map[string]any{"kind": "contractCall", "model": map[string]any{
-				"component": "billingManager", "operation": "RecordPayment", "as": "customer",
-				"inputs": []any{
-					map[string]any{"name": "invoiceId", "value": lit("inv-o-2")},
-					map[string]any{"name": "amount", "value": lit(1)},
-				},
-				"expect": succeedsExp()}},
-		}
-		step := b["steps"].([]any)[0].(map[string]any)
-		step["expect"] = failsExp("Down")
-		step["probes"] = []any{}
-	})
-	root := writeModule(t, map[string]string{
-		"internal/manager/billing/billing.go":                    stubBilling,
-		"internal/scenariocompose/compose.go":                    stubComposeFaults,
-		"internal/manager/billing/manager_scenarios.gen_test.go": string(out.Generated[billingGen]),
-		billingNull: string(out.Generated[billingNull]),
-	}, moduleOpts{})
-	msg, err := goIn(root, nil, "test", "-count=1", "-run", "TestScenario_process_order_P2", "./internal/manager/billing/")
-	if err != nil {
-		t.Fatalf("setup must not consume the failNext, the stimulus must receive it: %v\n%s", err, msg)
+	out := generateMutated(t, func(doc map[string]any) { failNextScenario(t, doc, "billing-manager", "RecordPayment") })
+	gen := string(out.Generated[billingGen])
+	if !strings.Contains(gen, `h.FailNext(t, "billingManager", "RecordPayment", "Down")`) {
+		t.Fatalf("the failNext names the contract key the fault seam takes by:\n%s", gen)
 	}
-	// the control: were setup on the fault-seamed component and outside the scope, it would consume
-	// the fault and fail
-	src := unscoped(strings.ReplaceAll(string(out.Generated[billingGen]), "scenariocompose.NewRealBillingManager(", "scenariocompose.NewBillingManager("))
-	root = writeModule(t, map[string]string{
-		"internal/manager/billing/billing.go":                    stubBilling,
-		"internal/scenariocompose/compose.go":                    stubComposeFaults,
-		"internal/manager/billing/manager_scenarios.gen_test.go": src,
-		billingNull: string(out.Generated[billingNull]),
-	}, moduleOpts{})
-	if msg, err := goIn(root, nil, "test", "-count=1", "-run", "TestScenario_process_order_P2", "./internal/manager/billing/"); err == nil {
+	run := func(src string) (string, error) {
+		root := writeModule(t, map[string]string{
+			"internal/manager/billing/billing.go":                    stubBilling,
+			"internal/scenariocompose/compose.go":                    stubComposeFaults,
+			"internal/manager/billing/manager_scenarios.gen_test.go": src,
+			billingNull: string(out.Generated[billingNull]),
+		}, moduleOpts{})
+		return goIn(root, nil, "test", "-count=1", "-run", "TestScenario_process_order_P2", "./internal/manager/billing/")
+	}
+	for name, src := range map[string]string{"as generated": gen, "armed first": armedFirst(t, gen)} {
+		if msg, err := run(src); err != nil {
+			t.Fatalf("%s: setup must not consume the failNext, the stimulus must receive it: %v\n%s", name, err, msg)
+		}
+	}
+	// the control: were setup on the fault-seamed component and outside the scope, with the fault armed
+	// first, it would consume the fault and fail
+	control := unscoped(strings.ReplaceAll(armedFirst(t, gen), "scenariocompose.NewRealBillingManager(", "scenariocompose.NewBillingManager("))
+	if msg, err := run(control); err == nil {
 		t.Fatalf("the control (setup on the fault-seamed component, no scope) must fail, proving the test can tell:\n%s", msg)
 	}
 }
@@ -170,22 +185,7 @@ func TestGo_FailNextOnADependencyIsConsumedByTheStimulusOnly(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles a module")
 	}
-	out := generateMutated(t, func(doc map[string]any) {
-		b := planBindingNoT(doc, "billingManager", "process-order-P2")
-		b["arrange"] = []any{
-			map[string]any{"kind": "failNext", "model": map[string]any{"component": "orderManager", "operation": "PlaceOrder", "errorCode": "Down"}},
-			map[string]any{"kind": "contractCall", "model": map[string]any{
-				"component": "billingManager", "operation": "RecordPayment", "as": "customer",
-				"inputs": []any{
-					map[string]any{"name": "invoiceId", "value": lit("inv-o-2")},
-					map[string]any{"name": "amount", "value": lit(1)},
-				},
-				"expect": succeedsExp()}},
-		}
-		step := b["steps"].([]any)[0].(map[string]any)
-		step["expect"] = failsExp("Down")
-		step["probes"] = []any{}
-	})
+	out := generateMutated(t, func(doc map[string]any) { failNextScenario(t, doc, "order-manager", "PlaceOrder") })
 	run := func(src string) (string, error) {
 		root := writeModule(t, map[string]string{
 			"internal/manager/billing/billing.go":                    stubBilling,
@@ -195,17 +195,18 @@ func TestGo_FailNextOnADependencyIsConsumedByTheStimulusOnly(t *testing.T) {
 		}, moduleOpts{})
 		return goIn(root, nil, "test", "-count=1", "-run", "TestScenario_process_order_P2", "./internal/manager/billing/")
 	}
-	if msg, err := run(string(out.Generated[billingGen])); err != nil {
+	armed := armedFirst(t, string(out.Generated[billingGen]))
+	if msg, err := run(armed); err != nil {
 		t.Fatalf("a setup call reaching the faulted dependency must leave the fault for the stimulus: %v\n%s", err, msg)
 	}
-	if msg, err := run(unscoped(string(out.Generated[billingGen]))); err == nil {
+	if msg, err := run(unscoped(armed)); err == nil {
 		t.Fatalf("the control (no scope) must fail, proving the test can tell:\n%s", msg)
 	}
 }
 
 // Every probe closure and every setup call is emitted inside the non-stimulus scope.
 func TestGo_ProbesAndSetupRunInTheNonStimulusScope(t *testing.T) {
-	out := generateMutated(t, func(doc map[string]any) { arrangeAllKinds(doc) })
+	out := generateMutated(t, func(doc map[string]any) { setupAndEnvAllKinds(t, doc) })
 	src := string(out.Generated[billingGen])
 	probes, setups := strings.Count(src, "// probe "), strings.Count(src, "var aout any") // advanceClock and failNext are not calls
 	if probes == 0 || setups == 0 {
@@ -269,17 +270,8 @@ func TestGo_ArrangeScopeIsClosedWhenSetupPanicsOrFatals(t *testing.T) {
 		t.Skip("compiles a module")
 	}
 	out := generateMutated(t, func(doc map[string]any) {
-		b := planBindingNoT(doc, "billingManager", "process-order-P2")
-		b["arrange"] = []any{
-			map[string]any{"kind": "contractCall", "model": map[string]any{
-				"component": "billingManager", "operation": "RecordPayment", "as": "customer",
-				"inputs": []any{
-					map[string]any{"name": "invoiceId", "value": lit("inv-o-2")},
-					map[string]any{"name": "amount", "value": lit(1)},
-				},
-				"expect": succeedsExp()}},
-		}
-		b["steps"].([]any)[0].(map[string]any)["probes"] = []any{}
+		setHole(t, doc, "billingManager", "process-order-P2/setup", setupFill(setupCallFill("setup:billing-manager.RecordPayment", "customer",
+			map[string]any{"invoiceId": litFill("inv-o-2"), "amount": litFill(1)}, succeedsFill())))
 	})
 	run := func(src, mode string) (string, error) {
 		root := writeModule(t, map[string]string{

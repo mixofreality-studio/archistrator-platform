@@ -38,15 +38,12 @@ func assertProbesBounded(t *testing.T, name string, src []byte) {
 	}
 }
 
-// Every generated probe call, in a component file and in a machine client's, runs under the bounded
-// probe context; the step itself and the arrangement keep the host's.
+// Every generated probe call runs under the bounded probe context; the step itself and the setup keep
+// the host's.
 func TestGo_ProbeCallsAreBounded(t *testing.T) {
 	out := generate(t)
 	assertProbesBounded(t, billingGen, out.Generated[billingGen])
 	assertProbesBounded(t, orderGen, out.Generated[orderGen])
-
-	tools := generateShopTools(t)
-	assertProbesBounded(t, toolsGen, tools.Generated[toolsGen])
 
 	src := string(out.Generated[billingGen])
 	if !strings.Contains(src, "h.ManagerContextAs(t, principal(") && !strings.Contains(src, "h.ManagerContext(t)") {
@@ -161,8 +158,8 @@ func scenarioBody(t *testing.T, src, fn string) string {
 	return src[start : start+end]
 }
 
-// A step on a read-only operation has no pre/post differential: a read cannot change what a probe
-// observes, so reading before the step could never differ. A mutating step keeps both.
+// A step on a read-only operation is not probed: a read has no effect to observe (the form offers no
+// effect hole on it), so it has neither a probe nor a pre/post differential. A mutating step keeps both.
 func TestEmitStep_ReadOnlyStepHasNoDifferential(t *testing.T) {
 	const fn = "TestScenario_process_order_P2"
 	mutating := scenarioBody(t, string(generate(t).Generated[billingGen]), fn)
@@ -186,24 +183,26 @@ func TestEmitStep_ReadOnlyStepHasNoDifferential(t *testing.T) {
 		if !found {
 			t.Fatal("fixture: no RecordPayment operation")
 		}
+		delete(holesOf(t, doc, "billingManager"), "process-order-P2/s1/effect")
 	})
 	read := scenarioBody(t, string(out.Generated[billingGen]), fn)
-	if !strings.Contains(read, "probe ") {
-		t.Fatalf("fixture: the read-only step still carries its probe:\n%s", read)
-	}
-	for _, bad := range []string{"differential(", "held("} {
+	for _, bad := range []string{"probe ", "differential(", "held("} {
 		if strings.Contains(read, bad) {
 			t.Errorf("a read-only step must not carry %q:\n%s", bad, read)
 		}
 	}
 }
 
-// The vacuity message names the way out: probe what the step changes, or state the unchanged start.
-func TestGo_VacuousMessageNamesBefore(t *testing.T) {
+// The vacuity message names the way out: probe what the step changes. There is no `before` to state any
+// more: the differential is mandatory, and the lowering turns it off where the state cannot change.
+func TestGo_VacuousMessageNamesTheWayOut(t *testing.T) {
 	src := string(generate(t).Generated[billingGen])
-	for _, want := range []string{"vacuous", "`before`", "probe an observation this step changes"} {
+	for _, want := range []string{"vacuous", "probe an observation this step changes"} {
 		if !strings.Contains(src, want) {
 			t.Errorf("the generated differential helper must say %q", want)
 		}
+	}
+	if strings.Contains(src, "before`") {
+		t.Errorf("the generated differential helper must not point at a before:\n%s", src)
 	}
 }
