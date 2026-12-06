@@ -136,10 +136,15 @@ var modeImplicitVerbs = map[string][]string{
 // of the lifecycles that declare the route; the shared integration lifecycle's activities are
 // refused by the verb itself. reportUpstreamDefect is the architecture draft's report that a
 // core-use-case node has no call to make (its lifecycle task declares sendsUpstreamTo).
+// reportPlanBlocker is a test-plan step's report that its plan is blocked only by design findings
+// (SPEC §9): the test engineer's plan steps hold it, its harness and perf steps do not.
 var commandVerbs = map[string][]string{
 	"service-integration":  {"reportPlanDefect"},
 	"frontend-integration": {"reportPlanDefect"},
 	"system-draft":         {"reportUpstreamDefect"},
+	"service-test-plan":    {"reportPlanBlocker"},
+	"frontend-test-plan":   {"reportPlanBlocker"},
+	"acceptance-test-plan": {"reportPlanBlocker"},
 }
 
 // withCommandVerbs adds a command's own verbs to its tool list, sorted and without duplicates.
