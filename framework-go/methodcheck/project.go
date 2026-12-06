@@ -921,28 +921,14 @@ const activityOutcomeSkipped = "skipped"
 // stays obligated. With several covering activities, one that completed wins.
 func (p Project) componentProgress() (pending, skipped map[string]bool, err error) {
 	pending, skipped = map[string]bool{}, map[string]bool{}
-	slot, ok := p.slotByKind(slotKindActivityList)
-	if !ok {
-		return pending, skipped, nil
+	acts, err := p.buildingActivities()
+	if err != nil {
+		return nil, nil, err
 	}
-	var list struct {
-		Activities []struct {
-			Name        string `json:"name"`
-			ComponentID string `json:"componentId"`
-		} `json:"activities"`
-	}
-	if err := json.Unmarshal(slot.Model, &list); err != nil {
-		return nil, nil, fmt.Errorf("activity list: %w", err)
-	}
-	rows := p.ActivityExecution
-	if rows == nil {
-		rows = p.LegacyActivityConstruction
-	}
+	rows := p.activityRows()
 	done := map[string]bool{}
-	for _, a := range list.Activities {
-		if a.ComponentID != "" {
-			markProgress(a.ComponentID, rows[a.Name], done, pending, skipped)
-		}
+	for _, a := range acts {
+		markProgress(a.ComponentID, rows[a.Name], done, pending, skipped)
 	}
 	for id := range done {
 		delete(pending, id)
@@ -952,6 +938,65 @@ func (p Project) componentProgress() (pending, skipped map[string]bool, err erro
 		delete(pending, id)
 	}
 	return pending, skipped, nil
+}
+
+// buildingActivity is one activity of the committed activity list that builds a component.
+type buildingActivity struct {
+	Name        string `json:"name"`
+	ComponentID string `json:"componentId"`
+}
+
+// buildingActivities is every activity of the committed activity list that builds a component, in list
+// order; none when no activity list is committed.
+func (p Project) buildingActivities() ([]buildingActivity, error) {
+	slot, ok := p.slotByKind(slotKindActivityList)
+	if !ok {
+		return nil, nil
+	}
+	var list struct {
+		Activities []buildingActivity `json:"activities"`
+	}
+	if err := json.Unmarshal(slot.Model, &list); err != nil {
+		return nil, fmt.Errorf("activity list: %w", err)
+	}
+	return slices.DeleteFunc(list.Activities, func(a buildingActivity) bool { return a.ComponentID == "" }), nil
+}
+
+// activityRows is the per-activity execution rows: .activityExecution, else the legacy
+// .activityConstruction a document committed before the rename carries.
+func (p Project) activityRows() map[string]ActivityRow {
+	if p.ActivityExecution == nil {
+		return p.LegacyActivityConstruction
+	}
+	return p.ActivityExecution
+}
+
+// UnintegratedComponents is, by component id (as the activity list names it), every component an
+// activity of the committed activity list builds and none of whose building activities has completed,
+// each with the first such activity by name: the integration a test that calls the component waits on
+// (testplan's DerivedSkip). A component no activity builds is never in it: nothing it waits on can land.
+// It is empty when no activity list is committed.
+func (p Project) UnintegratedComponents() (map[string]string, error) {
+	acts, err := p.buildingActivities()
+	if err != nil {
+		return nil, err
+	}
+	rows := p.activityRows()
+	completed := map[string]bool{}
+	out := map[string]string{}
+	for _, a := range acts {
+		if rows[a.Name].completed() {
+			completed[a.ComponentID] = true
+			continue
+		}
+		if prev, ok := out[a.ComponentID]; !ok || a.Name < prev {
+			out[a.ComponentID] = a.Name
+		}
+	}
+	for id := range completed {
+		delete(out, id)
+	}
+	return out, nil
 }
 
 // withGeneratedClientsPending adds to pending every generated Client no activity covers, while

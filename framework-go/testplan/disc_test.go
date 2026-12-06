@@ -694,3 +694,42 @@ func TestSatisfies_IsTheSubsetComparator(t *testing.T) {
 		}
 	}
 }
+
+// Two spellings of one code are one code (carry 5): codes are compared lowercased with every
+// non-alphanumeric dropped, so no one error separates "NotFound" from "not found" or "not_found".
+func TestDisc_CodesConflictNormalizes(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"NotFound", "not found", false},
+		{"not found", "NotFound", false},
+		{"not_found", "Not-Found", false},
+		{"NotFound", "forbidden", true},
+		{"Invalid Title", "invalid", false},
+		{"w1-fail", "w2-fail", true},
+	} {
+		if got := codesConflict(c.a, c.b); got != c.want {
+			t.Errorf("codesConflict(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+// A relative route resolves against "/" (carry 5): "#/" and "/#/" name one page, and a bare relative
+// path is the root-relative one.
+func TestDisc_URLRouteResolvesRelativeAgainstRoot(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"#/", "/#/", true},
+		{"/#/", "#/", true},
+		{"orders", "/orders", true},
+		{"#/active", "/#/completed", false},
+		{"https://app.example/#/", "#/", true},
+	} {
+		if got := urlCompatible(c.a, c.b); got != c.want {
+			t.Errorf("urlCompatible(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}

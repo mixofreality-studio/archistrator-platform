@@ -3,38 +3,43 @@ package testplan
 import (
 	"strconv"
 	"strings"
+	"unicode"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
 )
 
-// errorCodeAliases is the wire code a generated REST handler answers each Manager error kind with. A
-// Fails{code} matches an error whose text contains the code or, for a known kind, its wire code. It
-// mirrors testgen's restWireCodes (app-generator testgen/emit_rest.go, itself httpgen's codeForKind):
-// framework-go cannot import the generator, so a change there must change this table too.
-var errorCodeAliases = map[string]string{
-	"ContractMisuse":     "contract_misuse",
-	"NotFound":           "not_found",
-	"Unauthorized":       "forbidden",
-	"FailedPrecondition": "failed_precondition",
-	"Infrastructure":     "infrastructure",
-}
-
 // codeSpellings is every text a Fails{code} is matched by: the code, and its wire code when it names a
-// known error kind.
+// known error kind (errorcode, the one table the generated REST handler and errorHasCode read).
 func codeSpellings(code string) []string {
 	out := []string{code}
-	if wire, ok := errorCodeAliases[code]; ok {
+	if wire, ok := errorcode.Wire(code); ok {
 		out = append(out, wire)
 	}
 	return out
 }
 
+// normalizeCode folds a spelling of a code to the letters and digits it is written with, lowercased:
+// "NotFound", "not found" and "not_found" are one code.
+func normalizeCode(code string) string {
+	var b strings.Builder
+	for _, r := range code {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(unicode.ToLower(r))
+		}
+	}
+	return b.String()
+}
+
 // codesConflict: no one error satisfies Fails{a} and Fails{b} under the generated errorHasCode (the error
 // text contains the code, or a known kind's wire code; the MCP dialect only the code). One error of one
 // code satisfies both when a spelling of one contains a spelling of the other ("invalid" and
-// "invalid title"), so only codes with no such containment conflict.
+// "invalid title"), so only codes with no such containment conflict. Spellings are compared normalized
+// (normalizeCode), so "NotFound" and "not found" are one code.
 func codesConflict(a, b string) bool {
 	for _, x := range codeSpellings(a) {
 		for _, y := range codeSpellings(b) {
-			if strings.Contains(x, y) || strings.Contains(y, x) {
+			nx, ny := normalizeCode(x), normalizeCode(y)
+			if strings.Contains(nx, ny) || strings.Contains(ny, nx) {
 				return false
 			}
 		}

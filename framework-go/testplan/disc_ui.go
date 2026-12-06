@@ -199,7 +199,8 @@ func urlCompatible(a, b string) bool {
 }
 
 // urlRoute is a url observable's route without its origin, and whether it is a bare path (matched with
-// any query or fragment).
+// any query or fragment). A relative route is resolved against "/", the root the page is served from, so
+// "#/" and "/#/" are one route.
 func urlRoute(r string) (string, bool) {
 	if i := strings.Index(r, "://"); i >= 0 {
 		rest := r[i+3:]
@@ -208,7 +209,10 @@ func urlRoute(r string) (string, bool) {
 		}
 		return "/", false
 	}
-	return r, strings.HasPrefix(r, "/") && !strings.ContainsAny(r, "?#")
+	if !strings.HasPrefix(r, "/") {
+		r = "/" + r
+	}
+	return r, !strings.ContainsAny(r, "?#")
 }
 
 // urlPath is a route's path: the part before its query or fragment.

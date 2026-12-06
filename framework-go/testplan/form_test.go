@@ -1107,3 +1107,40 @@ func TestForm_RefusesDuplicateHoleIDs(t *testing.T) {
 		t.Fatalf("unique ids refused: %v", err)
 	}
 }
+
+// Every scenario of a browser surface's form carries the generated "open the entry screen" precondition
+// (SPEC §8): the surface's own entry route (HarnessCapabilities.BrowserEntry). No other contract's
+// scenario has one. Each step names the principal it runs as: PrincipalKey, when the form has a RunAs
+// hole for it.
+func TestForm_BrowserEntryAndStepPrincipal(t *testing.T) {
+	p := loadProjectFile(t, todomvcPath)
+	entries := DefaultCapabilities(p).BrowserEntry
+	browsers := 0
+	for _, key := range sortedKeys(p.ServiceContracts) {
+		f := formOf(t, p, key)
+		actors := map[string]bool{}
+		for _, h := range f.Principals {
+			a, _ := principalActor(h.ID)
+			actors[a] = true
+		}
+		for _, sf := range f.Scenarios {
+			if sf.Entry != entries[key] {
+				t.Errorf("%s %s: entry %q, want %q", key, sf.ID, sf.Entry, entries[key])
+			}
+			for _, st := range sf.Steps {
+				if st.Principal != "" && !actors[st.Principal] {
+					t.Errorf("%s %s step %d runs as %q, which has no RunAs hole", key, sf.ID, st.Seq, st.Principal)
+				}
+				if len(actors) > 0 && st.Principal == "" {
+					t.Errorf("%s %s step %d runs as no principal on a component that authorizes", key, sf.ID, st.Seq)
+				}
+			}
+		}
+		if entries[key] != "" && len(f.Scenarios) > 0 {
+			browsers++
+		}
+	}
+	if browsers == 0 {
+		t.Fatal("todomvc has no browser surface with a scenario; the test proves nothing")
+	}
+}

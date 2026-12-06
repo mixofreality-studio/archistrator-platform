@@ -47,6 +47,11 @@ type PlanForm struct {
 	Schemas map[SchemaKey]json.RawMessage `json:"schemas"`
 	// Teach is one line of teaching per fill kind. It is not structure: it never moves the Digest.
 	Teach map[FillKind]string `json:"teach"`
+	// Blocking is, by System component id, every other component whose building activity has not
+	// integrated yet (methodcheck UnintegratedComponents), with that activity. A scenario whose lowered
+	// setup or probe calls one is skipped until it lands (testgen.Lower's DerivedSkip): which components a
+	// scenario calls is the fill's choice, so the skip is derived there, never here. It is not structure.
+	Blocking map[string]string `json:"blocking,omitempty"`
 }
 
 // FormContext is what the engineer reads values from: the contract ($defs, op descriptions), the
@@ -73,12 +78,15 @@ type ScenarioForm struct {
 	// Targets is every earlier result (or part of one) some input hole of the scenario may reference,
 	// once, in source order (step seq, then its probe options) and, within a source, depth first.
 	Targets []RefTarget `json:"targets"`
-	// Skip is set by the platform, never by the engineer (SPEC §8).
-	Skip *DerivedSkip `json:"skip,omitempty"`
+	// Entry is, for a browser surface, the route every scenario opens before its first step
+	// (HarnessCapabilities.BrowserEntry): the generated "open the entry screen" precondition. It is ""
+	// for any other contract. It is not structure.
+	Entry string `json:"entry,omitempty"`
 }
 
 // DerivedSkip is a scenario the platform skips until activity Blocking lands; Component is the
-// component that activity builds.
+// component that activity builds. The platform derives it (testgen.Lower, from PlanForm.Blocking and
+// the fill's setup and probes), never the engineer (SPEC §8).
 type DerivedSkip struct {
 	Blocking  string `json:"blocking"`
 	Component string `json:"component"`
@@ -100,6 +108,10 @@ type StepForm struct {
 	Seq    int    `json:"seq"`
 	Op     string `json:"op"`
 	Access Access `json:"access"`
+	// Principal is the principal key the step runs as: its PrincipalKey, the actor behind the stimulus,
+	// when the form has a RunAs hole for that actor; "" when the call carries no principal. It is not
+	// structure: the principal holes are.
+	Principal string `json:"principal,omitempty"`
 	// Inputs are one hole per parameter not fixed by a Precondition (a browser step: one act hole).
 	Inputs  []Hole `json:"inputs"`
 	Expect  Hole   `json:"expect"`
@@ -129,10 +141,14 @@ func formWith(p design, contractKey string, h HarnessCapabilities) (PlanForm, er
 	if err := b.buildCatalog(); err != nil {
 		return PlanForm{}, err
 	}
+	blocking, err := s.blocking()
+	if err != nil {
+		return PlanForm{}, err
+	}
 	f := PlanForm{
 		Contract: contractKey, Context: b.context(), Catalog: b.catalog, Teach: teachTable(),
 		Subjects:   newHole(SubjectsHole, HoleKindSubjects, []FillKind{FillSubjects}),
-		Principals: []Hole{}, Scenarios: []ScenarioForm{},
+		Principals: []Hole{}, Scenarios: []ScenarioForm{}, Blocking: blocking,
 	}
 	for _, r := range b.runAs {
 		hole := newHole(PrincipalHole(r.Actor), HoleKindPrincipal, []FillKind{FillPrincipal})
@@ -156,6 +172,29 @@ func formWith(p design, contractKey string, h HarnessCapabilities) (PlanForm, er
 	}
 	f.Digest = digestOf(f)
 	return f, nil
+}
+
+// blocking is every component other than the subject whose building activity has not integrated
+// (methodcheck UnintegratedComponents), by component id, with that activity. The subject's own activity
+// is the one its tests integrate, so it never blocks them.
+func (s subject) blocking() (map[string]string, error) {
+	all, err := s.p.UnintegratedComponents()
+	if err != nil {
+		return nil, err
+	}
+	self := scenario.Normalize(s.component)
+	if sys, committed, err := s.p.System(); err == nil && committed {
+		if c, found := findComponent(sys, s.component); found {
+			self = scenario.Normalize(c.ID)
+		}
+	}
+	out := map[string]string{}
+	for id, act := range all {
+		if scenario.Normalize(id) != self {
+			out[id] = act
+		}
+	}
+	return out, nil
 }
 
 // checkUniqueHoleIDs refuses a form in which two holes share an id: a witness is a map by hole id,
@@ -367,6 +406,9 @@ type resultSource struct {
 func (b formBuilder) scenarioForm(sn scenario.Scenario) (ScenarioForm, error) {
 	sf := ScenarioForm{ID: sn.ID, Title: sn.Title, Guards: sn.Guards, Path: b.pathView(sn), Pre: []Hole{}, Targets: []RefTarget{}}
 	sf.Setup, sf.Env = b.setupHole(sn.ID), b.envHole(sn.ID)
+	if b.s.browser {
+		sf.Entry = b.h.BrowserEntry[b.key]
+	}
 	b.targets = map[RefTargetID]RefTarget{} // this scenario's; b is this call's copy
 	var earlier []resultSource
 	for _, st := range sn.Stimuli {
@@ -394,7 +436,7 @@ func (b formBuilder) scenarioForm(sn scenario.Scenario) (ScenarioForm, error) {
 func (b formBuilder) stepForm(scn string, st scenario.Stimulus, earlier []resultSource) (StepForm, []Hole, []resultSource, error) {
 	at := StepRef{Scenario: scn, Seq: st.Seq}
 	access, _ := accessOf(b.s.p, b.s.component, st.Input.Op, nil)
-	step := StepForm{Seq: st.Seq, Op: st.Input.Op, Access: access}
+	step := StepForm{Seq: st.Seq, Op: st.Input.Op, Access: access, Principal: b.stepPrincipal(st)}
 	op, hasOp := contractOp(b.s.contract, st.Input.Op)
 
 	pres, fixed, err := b.stepPreconditions(at)
@@ -428,6 +470,16 @@ func (b formBuilder) stepForm(scn string, st scenario.Stimulus, earlier []result
 		results = append(results, probes...)
 	}
 	return step, pres, results, nil
+}
+
+// stepPrincipal is the principal key a step runs as: its PrincipalKey (the actor behind the stimulus),
+// when the form has a RunAs hole for that actor; else "".
+func (b formBuilder) stepPrincipal(st scenario.Stimulus) string {
+	actor := PrincipalKey(st)
+	if slices.ContainsFunc(b.runAs, func(r RunAs) bool { return r.Actor == actor }) {
+		return actor
+	}
+	return ""
 }
 
 // stepPreconditions is the pre hole of every Precondition the step owes, and the parameters they fix.

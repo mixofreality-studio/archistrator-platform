@@ -27,8 +27,9 @@ const (
 //   - k4: a browser step's replies observe something other than the gesture's own state (ownState: the
 //     web null nulls the server op, never the page; only what the server confirms can fail).
 //
-// TODO(6.4/6.5): once SPEC §8 DerivedSkip lands, a kill inside a skipped scenario must not count: the
-// generated test never runs it, so it kills nothing at runtime.
+// A kill counts in every scenario, skipped or not: a derived skip (SPEC §8) is transient, the scenario
+// waiting on another component's activity to integrate, so the plan is judged whole, and the runtime
+// discrimination (TP-DISCRIMINATE) covers the scenario once it runs.
 func killed(f PlanForm, r TestPlanRecord, op string) bool {
 	for _, sf := range f.Scenarios {
 		for _, st := range sf.Steps {

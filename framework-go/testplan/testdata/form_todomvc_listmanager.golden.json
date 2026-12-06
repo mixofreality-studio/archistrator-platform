@@ -631,6 +631,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "add-a-todo-P1/s1/in/owner",
@@ -851,6 +852,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "add-a-todo-P2/s1/in/owner",
@@ -1054,6 +1056,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "clear-completed-todos-P1/s1/in/owner",
@@ -1235,6 +1238,7 @@
               "blocking": false
             }
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "come-back-to-an-intact-list-P1/s1/in/owner",
@@ -1346,6 +1350,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "discard-a-todo-P1/s1/in/owner",
@@ -1557,6 +1562,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P1/s1/in/owner",
@@ -1668,6 +1674,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P1/s2/in/owner",
@@ -1816,6 +1823,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P1/s3/in/owner",
@@ -1968,6 +1976,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P1/s4/in/owner",
@@ -2159,6 +2168,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P1/s5/in/owner",
@@ -2316,6 +2326,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P1/s6/in/owner",
@@ -2761,6 +2772,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P2/s1/in/owner",
@@ -2872,6 +2884,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P2/s2/in/owner",
@@ -3020,6 +3033,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P2/s3/in/owner",
@@ -3172,6 +3186,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P2/s4/in/owner",
@@ -3363,6 +3378,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P2/s5/in/owner",
@@ -3520,6 +3536,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-agent",
           "inputs": [
             {
               "id": "drive-the-list-from-agent-tooling-P2/s6/in/owner",
@@ -3942,6 +3959,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "mark-a-todo-completed-or-active-P1/s1/in/owner",
@@ -4170,6 +4188,7 @@
               "blocking": false
             }
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "resume-the-list-P1/s1/in/owner",
@@ -4334,6 +4353,7 @@
               "blocking": false
             }
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "resume-the-list-P2/s1/in/owner",
@@ -4492,6 +4512,7 @@
               "blocking": false
             }
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "resume-the-list-P3/s1/in/owner",
@@ -4611,6 +4632,7 @@
               "blocking": false
             }
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "review-the-list-in-a-chosen-view-P1/s1/in/owner",
@@ -4761,6 +4783,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "reword-a-todo-P2/s1/in/owner",
@@ -4997,6 +5020,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "reword-a-todo-P3/s1/in/owner",
@@ -5196,6 +5220,7 @@
               "blocking": false
             }
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "see-how-many-todos-are-left-P1/s1/in/owner",
@@ -5330,6 +5355,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "toggle-all-todos-P1/s1/in/owner",
@@ -5532,6 +5558,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "toggle-all-todos-P2/s1/in/owner",
@@ -5756,6 +5783,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P1/s1/in/owner",
@@ -5867,6 +5895,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P1/s2/in/owner",
@@ -6015,6 +6044,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P1/s3/in/owner",
@@ -6167,6 +6197,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P1/s4/in/owner",
@@ -6358,6 +6389,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P1/s5/in/owner",
@@ -6515,6 +6547,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P1/s6/in/owner",
@@ -6982,6 +7015,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P2/s1/in/owner",
@@ -7093,6 +7127,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P2/s2/in/owner",
@@ -7241,6 +7276,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P2/s3/in/owner",
@@ -7393,6 +7429,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P2/s4/in/owner",
@@ -7584,6 +7621,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P2/s5/in/owner",
@@ -7741,6 +7779,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P2/s6/in/owner",
@@ -8192,6 +8231,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P3/s1/in/owner",
@@ -8303,6 +8343,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P3/s2/in/owner",
@@ -8451,6 +8492,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P3/s3/in/owner",
@@ -8603,6 +8645,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P3/s4/in/owner",
@@ -8794,6 +8837,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P3/s5/in/owner",
@@ -8951,6 +8995,7 @@
             "kind": "writes",
             "model": {}
           },
+          "principal": "team-member",
           "inputs": [
             {
               "id": "work-the-list-P3/s6/in/owner",
@@ -9866,5 +9911,15 @@
     "succeeds": "succeeds: the call returns without error and without a result",
     "uiActions": "uiActions: the browser actions of the step, on UI-design elements of its screen",
     "uiObservations": "uiObservations: what the user is shown, on UI-design elements of the asking screen"
+  },
+  "blocking": {
+    "access-granting-engine": "C-access-granting-engine",
+    "list-ruling-engine": "C-list-ruling-engine",
+    "message-bus": "C-message-bus",
+    "todo-api": "C-todo-api",
+    "todo-list-access": "C-todo-list-access",
+    "todo-mcp-app": "U-SPA-todo-mcp-app",
+    "todo-mcp-server": "C-todo-mcp-server",
+    "todo-web-app": "U-SPA-todo-web-app"
   }
 }

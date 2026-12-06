@@ -60,6 +60,33 @@ func TestComponentProgress(t *testing.T) {
 	}
 }
 
+// A component waits on its building activity until one completes: no row, a running, failed or
+// skipped row all leave it unintegrated, named by its activity; a completed one, or no activity, never.
+func TestUnintegratedComponents(t *testing.T) {
+	proj := pendingProject(t, []string{"none", "running", "failed", "ok", "skip"}, map[string]ActivityRow{
+		"C-running": {},
+		"C-failed":  {CompletedAt: done, FailureReason: 4},
+		"C-ok":      {CompletedAt: done},
+		"C-skip":    {CompletedAt: done, Attempts: []TaskAttempt{{Task: "testing", Attempt: 1, Outcome: "skipped"}}},
+	})
+	got, err := proj.UnintegratedComponents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"none": "C-none", "running": "C-running", "failed": "C-failed", "skip": "C-skip"}
+	if len(got) != len(want) {
+		t.Fatalf("UnintegratedComponents = %v, want %v", got, want)
+	}
+	for id, act := range want {
+		if got[id] != act {
+			t.Errorf("%s waits on %q, want %q", id, got[id], act)
+		}
+	}
+	if got, err := (Project{}).UnintegratedComponents(); err != nil || len(got) != 0 {
+		t.Errorf("no activity list: %v, %v; want none", got, err)
+	}
+}
+
 func TestMissingPackageToleranceFollowsTheActivity(t *testing.T) {
 	sys := System{Components: []Component{{ID: "todo-access", Name: "TodoAccess", Kind: kindResourceAccess, Layer: layerResourceAccess, ContractKey: "todoAccess"}}}
 	other := []classifiedPackage{{pkgPath: "m/internal/manager/list", leaf: "list", layer: "Manager"}}
