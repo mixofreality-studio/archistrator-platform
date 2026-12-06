@@ -3,7 +3,7 @@ module github.com/mixofreality-studio/archistrator-platform/framework-go
 go 1.25.0
 
 require (
-	github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel v0.9.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel v0.10.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.18.0
 	go.opentelemetry.io/otel v1.43.0
 	go.opentelemetry.io/otel/log v0.19.0
