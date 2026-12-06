@@ -37,6 +37,12 @@ type Reply struct {
 	To        string `json:"to"`        // the actor id (LinkedActorID)
 	Lane      string `json:"lane"`      // RoleName as drawn; UC-OUTCOME-AT-ASKING-SURFACE reads it
 	Immediate bool   `json:"immediate"` // no component call lies between the asking stimulus and this reply
+	// Stage is the number of component-call nodes on the path between the asking stimulus and this reply
+	// (calls at one node count once): the page the reply is shown on. Immediate is stage 0.
+	Stage int `json:"stage,omitempty"`
+	// Final: no component call lies between this reply and the next actor-originated stimulus (or the
+	// path's end): the reply is on the page the step settles on, its last stage.
+	Final bool `json:"final,omitempty"`
 }
 
 // InputEv is the input event of a stimulus. Every dynamic-view call into a

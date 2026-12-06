@@ -27,7 +27,9 @@
             "node": "told",
             "to": "user",
             "lane": "User",
-            "immediate": false
+            "immediate": false,
+            "stage": 1,
+            "final": true
           }
         ]
       },
@@ -87,9 +89,89 @@
             "node": "b3",
             "to": "user",
             "lane": "User",
-            "immediate": true
+            "immediate": true,
+            "final": true
           }
         ]
+      }
+    ]
+  },
+  {
+    "id": "toggle-staged-P1",
+    "useCase": "toggle-staged",
+    "title": "Toggle an item, shown saving, saved, then synced",
+    "path": [
+      "c0",
+      "c1",
+      "saving",
+      "c3",
+      "saved",
+      "c5",
+      "synced",
+      "c7"
+    ],
+    "guards": [],
+    "stimuli": [
+      {
+        "seq": 1,
+        "node": "c1",
+        "input": {
+          "kind": "action",
+          "from": "user",
+          "to": "webclient",
+          "op": "ToggleItem",
+          "call": "toggle-staged/c1/0",
+          "actor": "user"
+        },
+        "replies": [
+          {
+            "node": "saving",
+            "to": "user",
+            "lane": "User",
+            "immediate": true
+          },
+          {
+            "node": "saved",
+            "to": "user",
+            "lane": "User",
+            "immediate": false,
+            "stage": 1
+          },
+          {
+            "node": "synced",
+            "to": "user",
+            "lane": "User",
+            "immediate": false,
+            "stage": 2,
+            "final": true
+          }
+        ]
+      },
+      {
+        "seq": 2,
+        "node": "c3",
+        "input": {
+          "kind": "call",
+          "from": "web-client",
+          "to": "itemmanager",
+          "op": "toggleItem",
+          "call": "toggle-staged/c3/0",
+          "actor": "user"
+        },
+        "replies": []
+      },
+      {
+        "seq": 3,
+        "node": "c5",
+        "input": {
+          "kind": "call",
+          "from": "item-manager",
+          "to": "itemaccess",
+          "op": "setDone",
+          "call": "toggle-staged/c5/0",
+          "actor": "user"
+        },
+        "replies": []
       }
     ]
   }

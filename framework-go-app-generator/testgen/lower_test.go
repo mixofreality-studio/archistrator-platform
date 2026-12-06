@@ -221,13 +221,19 @@ func checkLoweredStep(t *testing.T, sf testplan.ScenarioForm, st testplan.StepFo
 		t.Errorf("%s: %d probes, want %d", where, len(ls.Probes), wantProbes)
 	}
 	var obs []methodcheck.UIObservable
+	var immediate, final []bool // each observation marked as its reply on the scenario's path is
 	for _, h := range st.Replies {
 		if o, ok := r.Holes[h.ID].(testplan.UIObservations); ok {
 			obs = append(obs, o.Items...)
+			for range o.Items {
+				rp := pathReply(sf, lastSegment(h.ID))
+				immediate, final = append(immediate, rp.Immediate), append(final, rp.Final)
+			}
 		}
 	}
-	if len(obs) > 0 && (ls.UI == nil || !reflect.DeepEqual(ls.UI.Observations, obs) || len(ls.UI.Immediate) != len(obs)) {
-		t.Errorf("%s: UI observations %+v, want %+v", where, ls.UI, obs)
+	if len(obs) > 0 && (ls.UI == nil || !reflect.DeepEqual(ls.UI.Observations, obs) ||
+		!reflect.DeepEqual(ls.UI.Immediate, immediate) || !reflect.DeepEqual(ls.UI.Final, final)) {
+		t.Errorf("%s: UI observations %+v, want %+v (Immediate %v, Final %v)", where, ls.UI, obs, immediate, final)
 	}
 }
 

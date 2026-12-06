@@ -58,7 +58,7 @@ func TestObligations_ObserveEffectOnWritesNotEngine(t *testing.T) {
 func TestObligations_ObserveReplyOnClientOnly(t *testing.T) {
 	p := loadKit(t, "browser_surface.json")
 	// The reply to the auditor (node n) is a LaterOutcome: it is not shown at the surface that asked.
-	asked := scenario.Reply{Node: "r", To: "user", Lane: "User", Immediate: false}
+	asked := scenario.Reply{Node: "r", To: "user", Lane: "User", Immediate: false, Stage: 1, Final: true} // one call node, then the reply ends the step
 	web := only[ObserveReply](obligationsOf(t, p, "webApp"))
 	want := []ObserveReply{
 		{At: StepRef{Scenario: "request-P1", Seq: 1}, Reply: asked, Surface: Browser},

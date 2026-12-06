@@ -156,6 +156,7 @@ func stimuli(in Input, g graph, d Diagram, view *View, rp rawPath) []Stimulus {
 			w.observeReply(n)
 		}
 	}
+	w.markFinal()
 	return w.out
 }
 
@@ -289,10 +290,51 @@ func (w *stimulusWalk) observeReply(n Node) {
 	if !ok {
 		return
 	}
-	r := Reply{Node: n.ID, To: n.LinkedActorID, Lane: n.RoleName, Immediate: last == len(w.out)-1}
+	r := Reply{Node: n.ID, To: n.LinkedActorID, Lane: n.RoleName, Immediate: last == len(w.out)-1, Stage: w.callNodes(last+1, len(w.out))}
 	for _, st := range w.actorStimuli(last) {
 		st.Replies = append(st.Replies, r)
 	}
+}
+
+// callNodes is the number of component-call nodes among stimuli out[from:to]: a run of them at one node
+// counted once.
+func (w *stimulusWalk) callNodes(from, to int) int {
+	n := 0
+	for i := from; i < to; i++ {
+		if i == from || w.out[i].Node != w.out[i-1].Node {
+			n++
+		}
+	}
+	return n
+}
+
+// markFinal marks the replies each actor stimulus's step settles on: those of the step's last stage, no
+// component call lying between them and the next actor stimulus (or the path's end). The step's calls
+// follow its alt group (the actor stimuli of one visit of its node) and run to the next actor stimulus.
+func (w *stimulusWalk) markFinal() {
+	for i := range w.out {
+		if w.out[i].Input.Kind == "call" {
+			continue
+		}
+		total := w.callNodes(w.stepCalls(i))
+		for k := range w.out[i].Replies {
+			w.out[i].Replies[k].Final = w.out[i].Replies[k].Stage == total
+		}
+	}
+}
+
+// stepCalls is the stimuli out[from:to] actor stimulus i's step drives: those after its alt group (the
+// actor stimuli of one visit of its node) up to the next actor stimulus, or the path's end.
+func (w *stimulusWalk) stepCalls(i int) (from, to int) {
+	g := i
+	for g+1 < len(w.out) && w.out[g+1].Input.Kind != "call" && w.out[g+1].Node == w.out[i].Node && w.visits[g+1] == w.visits[i] {
+		g++
+	}
+	to = g + 1
+	for to < len(w.out) && w.out[to].Input.Kind == "call" {
+		to++
+	}
+	return g + 1, to
 }
 
 // callGroup is the calls of one node that land as one stimulus: a single call,

@@ -125,6 +125,10 @@ type LoweredUI struct {
 	// Immediate[i] is whether observation i belongs to a reply the scenario marks Immediate: the step's
 	// own answer to the asker, asserted right after the gesture.
 	Immediate []bool
+	// Final[i] is whether observation i belongs to a reply the scenario marks Final (no component call
+	// after it before the next act): the step's final page, re-asserted together once the step's calls
+	// have completed. Nil when the step's replies carry no stage (an acceptance step, a probe).
+	Final []bool
 }
 
 // Lower turns contract form's fill rec into the plan the emitters walk. It reads every hole of the form
@@ -427,7 +431,8 @@ func (l lowering) stepProbe(st testplan.StepForm, ls *LoweredStep) error {
 	return nil
 }
 
-// replies lowers a browser step's observed replies, each observation marked Immediate when its reply is.
+// replies lowers a browser step's observed replies, each observation marked Immediate and Final when its
+// reply is.
 func (l lowering) replies(sf testplan.ScenarioForm, st testplan.StepForm, ls *LoweredStep) error {
 	for _, h := range st.Replies {
 		if len(h.Accepts) == 0 {
@@ -440,31 +445,33 @@ func (l lowering) replies(sf testplan.ScenarioForm, st testplan.StepForm, ls *Lo
 		if len(obs.Items) == 0 {
 			return fmt.Errorf("%s: the reply asserts nothing: a reply states at least one thing the user sees", h.ID)
 		}
-		ls.UI = observed(ls.UI, obs.Items, replyImmediate(sf, lastSegment(h.ID)))
+		ls.UI = observed(ls.UI, obs.Items, pathReply(sf, lastSegment(h.ID)))
 	}
 	return nil
 }
 
-// observed is ui with observations appended, each marked immediate or not.
-func observed(ui *LoweredUI, obs []methodcheck.UIObservable, immediate bool) *LoweredUI {
+// observed is ui with observations appended, each marked as reply r is (Immediate, Final).
+func observed(ui *LoweredUI, obs []methodcheck.UIObservable, r scenario.Reply) *LoweredUI {
 	if ui == nil {
 		ui = &LoweredUI{}
 	}
 	for _, o := range obs {
 		ui.Observations = append(ui.Observations, o)
-		ui.Immediate = append(ui.Immediate, immediate)
+		ui.Immediate = append(ui.Immediate, r.Immediate)
+		ui.Final = append(ui.Final, r.Final)
 	}
 	return ui
 }
 
-// replyImmediate is whether the scenario marks reply node Immediate (its rendered path carries the reply).
-func replyImmediate(sf testplan.ScenarioForm, node string) bool {
+// pathReply is the reply of node on the scenario's rendered path; the zero Reply (neither Immediate nor
+// Final) when the path carries none.
+func pathReply(sf testplan.ScenarioForm, node string) scenario.Reply {
 	for _, v := range sf.Path {
 		if v.Reply != nil && v.Reply.Node == node {
-			return v.Reply.Immediate
+			return *v.Reply
 		}
 	}
-	return false
+	return scenario.Reply{}
 }
 
 // probe lowers the probe option an effect hole chooses.

@@ -3,9 +3,12 @@
 // one surface, and an agent never edits it (a spec is declarative: it names an element of the
 // UI design, an action, an observable, and the platform acts).
 //
-// Four things live here:
+// Five things live here:
 //   - installLatency: every same-origin API request of the page is held for a while, so a state
 //     that only appears after the server answers is visibly slower than one the page shows at once;
+//     it also tracks those requests in flight, which settled reads;
+//   - settled: waits until the page's API calls have completed (none in flight for a quiet window),
+//     before a step's final page is asserted under atRest's short timeout;
 //   - immediate: the timeout of an assertion about what the user sees the instant an action lands
 //     (Layer A). It is short on purpose: a checkbox that flips only after the server answers
 //     fails it under the injected latency;
@@ -22,7 +25,7 @@
 //     the run (go tool webscenarios);
 //   - assertNever: the exhaustiveness check of every switch over a sum type.
 import { expect } from '@playwright/test';
-import type { FrameLocator, Page, TestInfo } from '@playwright/test';
+import type { FrameLocator, Page, Request, TestInfo } from '@playwright/test';
 
 /** The iframe the harness MCP host (scenariohost's mcpapphost) renders an MCP App in. */
 export const APP_FRAME = 'iframe#mcp-app';
@@ -48,17 +51,38 @@ export async function openApp(page: Page, route: string): Promise<void> {
 /** The timeout of an assertion about what the user sees the instant an action lands. */
 export const immediate = { timeout: Number(process.env.AIARCH_UI_IMMEDIATE_MS ?? 250) };
 
+/**
+ * The timeout of an assertion about a step's final page, made once its calls have completed (settled):
+ * the page is at rest, so what it shows holds already or never will.
+ */
+export const atRest = { timeout: Number(process.env.AIARCH_UI_AT_REST_MS ?? 250) };
+
 /** The compile-time proof that a switch over a sum type handled every variant. */
 export function assertNever(x: never): never {
   throw new Error('unreachable variant: ' + JSON.stringify(x));
 }
 
+/** A page's same-origin API calls installLatency tracks: those in flight, and when the set last changed. */
+type Calls = { inFlight: Set<Request>; changed: number };
+
+const pageCalls = new WeakMap<Page, Calls>();
+
 /**
  * Holds every same-origin fetch/XHR request of the page for ms milliseconds before it reaches the
- * server. Install it before the first navigation. Documents, scripts and other origins are not
- * delayed: the page loads normally and only its API answers late.
+ * server, and tracks it in flight until it finishes or fails (settled reads that). Install it before the
+ * first navigation. Documents, scripts and other origins are not delayed: the page loads normally and
+ * only its API answers late.
  */
 export async function installLatency(page: Page, ms: number): Promise<void> {
+  const calls: Calls = { inFlight: new Set(), changed: Date.now() };
+  pageCalls.set(page, calls);
+  const done = (request: Request): void => {
+    if (calls.inFlight.delete(request)) {
+      calls.changed = Date.now();
+    }
+  };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
   await page.route('**/*', (route) => {
     const request = route.request();
     const type = request.resourceType();
@@ -66,12 +90,35 @@ export async function installLatency(page: Page, ms: number): Promise<void> {
     const proceed = (): void => {
       route.continue().catch(() => undefined); // the page may be gone by then
     };
-    if (ms <= 0 || (type !== 'fetch' && type !== 'xhr') || !sameOrigin) {
+    if ((type !== 'fetch' && type !== 'xhr') || !sameOrigin) {
+      proceed();
+      return;
+    }
+    calls.inFlight.add(request);
+    calls.changed = Date.now();
+    if (ms <= 0) {
       proceed();
       return;
     }
     setTimeout(proceed, ms);
   });
+}
+
+/**
+ * Waits until the page's API calls have completed: none of those installLatency tracks is in flight, and
+ * none has begun or ended for a quiet window (AIARCH_UI_SETTLE_MS, 500 by default), so a reply that leads
+ * the page to call again is waited out too. A step's final page is asserted after it: what holds then is
+ * the page the step ends on, not one it passed through.
+ */
+export async function settled(page: Page): Promise<void> {
+  const calls = pageCalls.get(page);
+  if (calls === undefined) {
+    throw new Error('settled: installLatency tracks the page\'s calls; install it before the first navigation');
+  }
+  const quiet = Number(process.env.AIARCH_UI_SETTLE_MS ?? 500);
+  await expect
+    .poll(() => calls.inFlight.size === 0 && Date.now() - calls.changed >= quiet, { timeout: 60_000, intervals: [50] })
+    .toBe(true);
 }
 
 /**

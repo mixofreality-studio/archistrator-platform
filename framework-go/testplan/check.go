@@ -378,20 +378,23 @@ func (c *checker) scenario(sf ScenarioForm, inForm map[HoleID]bool) {
 	}
 }
 
-// oneTimingOnePage refuses a step whose replies of one timing class (Immediate, or settled) pin one
-// facet of an element to two states: the page shows them all at once, so they can never all hold. Each
-// reply is judged against the ones before it in its class; the finding is at the reply that contradicts.
+// oneTimingOnePage refuses a step whose replies of one stage (scenario.Reply.Stage: the component-call
+// nodes between the asking stimulus and the reply) pin one facet of an element to two states: the page
+// shows them all at once, so they can never all hold. Each reply is judged against the ones before it at
+// its stage; the finding is at the reply that contradicts. Replies of different stages are a run. The
+// step's final page (its Final replies, re-asserted at rest) is its last stage, so a final page that
+// contradicts itself is refused here too.
 func (c *checker) oneTimingOnePage(s site, sf ScenarioForm, step StepForm) {
-	shown := map[bool][]methodcheck.UIObservable{}
+	shown := map[int][]methodcheck.UIObservable{}
 	for _, h := range step.Replies {
 		obs, ok := c.r.Holes[h.ID].(UIObservations)
 		if !ok {
 			continue
 		}
-		class := replyIsImmediate(sf, h.ID)
+		class := replyStage(sf, h.ID)
 		if observationsConflict(obs.Items, obs.Items) || observationsConflict(shown[class], obs.Items) {
-			c.value(CodeValueShape, s, h.ID, fmt.Sprintf("hole %s: its observations contradict what the step's other replies of the same timing show on one page", h.ID),
-				FillHole{Hole: s.at(h.ID), Constraint: "observations that can hold at once with the step's other replies of the same timing (Immediate, or settled)"})
+			c.value(CodeValueShape, s, h.ID, fmt.Sprintf("hole %s: its observations contradict what the step's other replies of the same stage show on one page", h.ID),
+				FillHole{Hole: s.at(h.ID), Constraint: "observations that can hold at once with the step's other replies of the same stage (as many component calls after the step)"})
 		}
 		shown[class] = append(shown[class], obs.Items...)
 	}

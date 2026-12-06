@@ -331,11 +331,38 @@ func (w *specWriter) ui(ui *LoweredUI) error {
 		}
 	}
 	// The step's own answer to the asker (an Immediate reply's observables) first, right after the
-	// gesture; then what follows from the server's work, under the default timeout.
+	// gesture; then what follows from the server's work, under the default timeout; then the final page.
 	if err := w.observables(ui, true); err != nil {
 		return err
 	}
-	return w.observables(ui, false)
+	if err := w.observables(ui, false); err != nil {
+		return err
+	}
+	return w.finalPage(ui)
+}
+
+// finalPage re-asserts the step's final page (its Final observations) once the step's calls have
+// completed: settled waits until installLatency's tracked API calls of the page are none in flight for a
+// quiet window, then every final observation is asserted, in reply order, under the short atRest timeout.
+// The assertions before it retry, so one run passing through every state satisfies them all; this one
+// holds only on the page the step ends on, which an implementation ignoring a decision cannot make two
+// different pages for one gesture.
+func (w *specWriter) finalPage(ui *LoweredUI) error {
+	if !slices.Contains(ui.Final, true) {
+		return nil
+	}
+	w.use("settled")
+	w.line("// the final page: the step's calls completed, it ends on what its last replies show")
+	w.line("await settled(page);")
+	for i, o := range ui.Observations {
+		if !ui.Final[i] {
+			continue
+		}
+		if err := w.assertion(o, timeoutAtRest); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // observables emits the step's observables whose Immediate flag is immediate, in order.
@@ -394,7 +421,7 @@ func (w *specWriter) action(a methodcheck.UIAction) error {
 	for _, o := range methodcheck.LayerAObservables(a) {
 		w.use("immediate")
 		w.useObservable(o)
-		w.line("await %s;", observableLine(o, true, w.plan.Surface))
+		w.line("await %s;", observableLine(o, timeoutImmediate, w.plan.Surface))
 	}
 	return nil
 }
@@ -402,6 +429,16 @@ func (w *specWriter) action(a methodcheck.UIAction) error {
 // observable emits one assertion: an Immediate reply's under the immediate timeout (the step's own
 // answer to the asker, right after the gesture), any other under the default timeout.
 func (w *specWriter) observable(o methodcheck.UIObservable, immediate bool) error {
+	timeout := timeoutDefault
+	if immediate {
+		timeout = timeoutImmediate
+	}
+	return w.assertion(o, timeout)
+}
+
+// assertion emits one assertion of o under the named timeout (timeoutDefault, timeoutImmediate,
+// timeoutAtRest), refusing a target the design does not have and a url observable in an MCP App.
+func (w *specWriter) assertion(o methodcheck.UIObservable, timeout string) error {
 	if t, ok := methodcheck.ObservableTarget(o); ok {
 		if err := w.known(t); err != nil {
 			return err
@@ -411,10 +448,10 @@ func (w *specWriter) observable(o methodcheck.UIObservable, immediate bool) erro
 		return fmt.Errorf("surface %s is an MCP App, which has no address bar: a url observable cannot be asserted; observe what the user sees on the screen instead", w.plan.Key)
 	}
 	w.useObservable(o)
-	if immediate {
-		w.use("immediate")
+	if timeout != timeoutDefault {
+		w.use(timeout)
 	}
-	w.line("await %s;", observableLine(o, immediate, w.plan.Surface))
+	w.line("await %s;", observableLine(o, timeout, w.plan.Surface))
 	return nil
 }
 
@@ -510,38 +547,46 @@ var playwrightStateMatchers = map[methodcheck.UIObservableKind]playwrightMatcher
 	methodcheck.UIObservableFocused:   {call: ".toBeFocused"},
 }
 
-// matcherCall spells call(args..., timeout?): the immediate timeout is the last argument.
-func matcherCall(call string, immediate bool, args ...string) string {
-	if immediate {
-		args = append(args, "immediate")
+// The timeouts an assertion is spelled under: the matcher's default (the server's answers may take
+// their time), the runtime's immediate (what the user sees the instant an action lands), and its atRest
+// (the final page, asserted once the step's calls have completed: it holds already, or never will).
+const (
+	timeoutDefault   = ""
+	timeoutImmediate = "immediate"
+	timeoutAtRest    = "atRest"
+)
+
+// matcherCall spells call(args..., timeout?): a named timeout is the last argument.
+func matcherCall(call string, timeout string, args ...string) string {
+	if timeout != timeoutDefault {
+		args = append(args, timeout)
 	}
 	return call + "(" + strings.Join(args, ", ") + ")"
 }
 
 // playwrightObservableLine spells one UIObservable as an assertion under the default timeout.
 func playwrightObservableLine(o methodcheck.UIObservable, s methodcheck.Surface) string {
-	return observableLine(o, false, s)
+	return observableLine(o, timeoutDefault, s)
 }
 
-// observableLine spells one UIObservable as an assertion; immediate asserts it under the short
-// timeout of what the user sees the instant an action lands. The switch is exhaustive over the sealed
-// UIObservable.
-func observableLine(o methodcheck.UIObservable, immediate bool, s methodcheck.Surface) string {
+// observableLine spells one UIObservable as an assertion under the named timeout (timeoutDefault,
+// timeoutImmediate, timeoutAtRest). The switch is exhaustive over the sealed UIObservable.
+func observableLine(o methodcheck.UIObservable, timeout string, s methodcheck.Surface) string {
 	root := hostRoot(s)
 	switch v := o.(type) {
 	case methodcheck.UIText:
-		return "expect(" + byElement(root, v.Target) + ")" + matcherCall(".toHaveText", immediate, tsStr(v.Text))
+		return "expect(" + byElement(root, v.Target) + ")" + matcherCall(".toHaveText", timeout, tsStr(v.Text))
 	case methodcheck.UIValue:
-		return "expect(" + byElement(root, v.Target) + ")" + matcherCall(".toHaveValue", immediate, tsStr(v.Value))
+		return "expect(" + byElement(root, v.Target) + ")" + matcherCall(".toHaveValue", timeout, tsStr(v.Value))
 	case methodcheck.UICount:
-		return "expect(" + byElement(root, v.Target) + ")" + matcherCall(".toHaveCount", immediate, fmt.Sprint(v.N))
+		return "expect(" + byElement(root, v.Target) + ")" + matcherCall(".toHaveCount", timeout, fmt.Sprint(v.N))
 	case methodcheck.UIURL:
-		return "expect(page)" + matcherCall(".toHaveURL", immediate, urlMatcher(v.Route))
+		return "expect(page)" + matcherCall(".toHaveURL", timeout, urlMatcher(v.Route))
 	case methodcheck.UIVisible, methodcheck.UIHidden, methodcheck.UIAbsent, methodcheck.UIChecked,
 		methodcheck.UIUnchecked, methodcheck.UIEnabled, methodcheck.UIDisabled, methodcheck.UIFocused:
 		t, _ := methodcheck.ObservableTarget(o)
 		m := playwrightStateMatchers[o.Kind()]
-		return "expect(" + byElement(root, t) + ")" + matcherCall(m.call, immediate, m.args...)
+		return "expect(" + byElement(root, t) + ")" + matcherCall(m.call, timeout, m.args...)
 	}
 	panic("unreachable: sealed UIObservable")
 }

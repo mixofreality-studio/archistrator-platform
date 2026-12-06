@@ -228,7 +228,7 @@ func (w witness) step(sf ScenarioForm, st StepForm, holes map[HoleID]Fill) error
 		return err
 	}
 	for _, h := range st.Replies {
-		f, err := w.observations(h, v, replyIsImmediate(sf, h.ID))
+		f, err := w.observations(h, v, replyStage(sf, h.ID))
 		if err != nil {
 			return err
 		}
@@ -487,9 +487,9 @@ func (w witness) actions() (Fill, error) {
 
 // observations is the text (variant v) of the killing gesture's observed element (killGesture); else,
 // killing nothing, of the surface's first design element, or the entry route when the design has no
-// element. The text is one per timing class (replyText) and variant: a step's replies of one class show
-// one page, so they agree, and a Separate pair's variants differ within each class.
-func (w witness) observations(h Hole, v int, immediate bool) (Fill, error) {
+// element. The text is one per stage (replyText) and variant: a step's replies of one stage show one
+// page, so they agree, and a Separate pair's variants differ within each stage.
+func (w witness) observations(h Hole, v int, stage int) (Fill, error) {
 	if len(h.Accepts) == 0 {
 		return nil, fmt.Errorf("hole %s accepts no fill", h.ID)
 	}
@@ -499,7 +499,7 @@ func (w witness) observations(h Hole, v int, immediate bool) (Fill, error) {
 	}
 	if ok {
 		return UIObservations{Items: []methodcheck.UIObservable{
-			methodcheck.UIText{Target: methodcheck.UITarget{Element: el}, Text: variantString(replyText(immediate), v)},
+			methodcheck.UIText{Target: methodcheck.UITarget{Element: el}, Text: variantString(replyText(stage), v)},
 		}}, nil
 	}
 	if w.entry == "" {
@@ -508,13 +508,8 @@ func (w witness) observations(h Hole, v int, immediate bool) (Fill, error) {
 	return UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIURL{Route: w.entry}}}, nil
 }
 
-// replyText is the witness's text of a reply observation of one timing class (Immediate, or settled).
-func replyText(immediate bool) string {
-	if immediate {
-		return "w-reply-immediate"
-	}
-	return "w-reply"
-}
+// replyText is the witness's text of a reply observation of one stage (0: the Immediate answer).
+func replyText(stage int) string { return "w-reply-s" + strconv.Itoa(stage) }
 
 // firstElement is the id of the first element of the surface's first design that has one.
 func (w witness) firstElement() (string, bool) {

@@ -127,7 +127,7 @@ func TestPlaywright_LayerA_ImmediateUnderLatency(t *testing.T) {
 	spec := string(out.Generated[shopSpec])
 	requireContains(t, "spec", spec,
 		"await installLatency(page, Number(process.env.AIARCH_UI_LATENCY_MS ?? 1500));",
-		"import { immediate, installLatency } from './runtime.gen';", // exactly what the body uses
+		"import { atRest, immediate, installLatency, settled } from './runtime.gen';", // exactly what the body uses
 		// Layer A: what the action itself changes in place, asserted at once
 		"await locate(page, 'order-done').check();\n  await expect(locate(page, 'order-done')).toBeChecked(immediate);",
 		"await locate(page, 'order-edit').fill('rename');\n  await expect(locate(page, 'order-edit')).toHaveValue('rename', immediate);",
@@ -403,7 +403,7 @@ func TestPlaywright_ImmediateReplyIsAssertedAtOnce(t *testing.T) {
 	spec := string(out.Generated[shopSpec])
 	requireContains(t, "spec", spec,
 		"await locate(page, 'orders-tab').click();\n  await expect(locate(page, 'order-row')).toBeVisible(immediate);",
-		"import { immediate, installLatency } from './runtime.gen';")
+		"import { atRest, immediate, installLatency, settled } from './runtime.gen';")
 	if slices.ContainsFunc(out.Warnings, func(w string) bool { return strings.Contains(w, "Immediate") }) {
 		t.Errorf("an Immediate reply joined to its observables is asserted, not warned about: %v", out.Warnings)
 	}
@@ -546,4 +546,58 @@ func TestPlaywright_ConfigsBoundTheActionAndNavigationTimeouts(t *testing.T) {
 	want := []string{"actionTimeout: 15000", "navigationTimeout: 30000", "video: 'on'", "trace: 'on'"}
 	requireContains(t, "playwrightConfig", playwrightConfig("r"), want...)
 	requireContains(t, "acceptancePlaywrightConfig", acceptancePlaywrightConfig("r"), want...)
+}
+
+// The step's final page (its replies after its last component call) is re-asserted once the step's calls
+// have completed: after its last reply, settled waits the calls out, then every final observation holds
+// at once under the short atRest timeout, in reply order. A run that passes through the final state and
+// leaves it passes the retrying assertions before, never this one.
+func TestPlaywright_FinalPageIsReassertedAtRest(t *testing.T) {
+	out, err := generateShopStep(t, []string{act("click", tgt("orders-tab"))},
+		`[`+act("checked", tgt("order-done"))+`,`+act("text", `{"target":{"element":"order-count"},"text":"1 item left"}`)+`]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireContains(t, "spec", string(out.Generated[shopSpec]), `  await expect(locate(page, 'order-done')).toBeChecked();
+  await expect(locate(page, 'order-count')).toHaveText('1 item left');
+  // the final page: the step's calls completed, it ends on what its last replies show
+  await settled(page);
+  await expect(locate(page, 'order-done')).toBeChecked(atRest);
+  await expect(locate(page, 'order-count')).toHaveText('1 item left', atRest);
+});`)
+}
+
+// Only a Final observation is on the final page: one a further call follows (a page the step passes
+// through) is asserted once, retrying, and never at rest; a step with no Final observation (an
+// acceptance step, a probe: Final nil) waits for nothing.
+func TestPlaywright_FinalPageHoldsOnlyFinalObservations(t *testing.T) {
+	text := func(s string) methodcheck.UIObservable {
+		return methodcheck.UIText{Target: methodcheck.UITarget{Element: "status"}, Text: s}
+	}
+	emit := func(ui *LoweredUI) string {
+		t.Helper()
+		w := &specWriter{plan: componentPlan{Key: "shopClient"}, uses: map[string]bool{}, byID: map[string]methodcheck.UIElement{"status": {ID: "status"}}}
+		if err := w.ui(ui); err != nil {
+			t.Fatal(err)
+		}
+		return w.b.String()
+	}
+	got := emit(&LoweredUI{
+		Observations: []methodcheck.UIObservable{text("Saving"), text("Saved"), text("Synced")},
+		Immediate:    []bool{true, false, false},
+		Final:        []bool{false, false, true},
+	})
+	want := `  await expect(locate(page, 'status')).toHaveText('Saving', immediate);
+  await expect(locate(page, 'status')).toHaveText('Saved');
+  await expect(locate(page, 'status')).toHaveText('Synced');
+  // the final page: the step's calls completed, it ends on what its last replies show
+  await settled(page);
+  await expect(locate(page, 'status')).toHaveText('Synced', atRest);
+`
+	if got != want {
+		t.Errorf("spec body =\n%s\nwant\n%s", got, want)
+	}
+	if got := emit(&LoweredUI{Observations: []methodcheck.UIObservable{text("Saved")}, Immediate: []bool{false}}); strings.Contains(got, "settled") {
+		t.Errorf("a step with no Final observation waits for nothing:\n%s", got)
+	}
 }

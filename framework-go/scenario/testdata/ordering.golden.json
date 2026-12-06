@@ -71,7 +71,8 @@
             "node": "send-invoice",
             "to": "customer",
             "lane": "",
-            "immediate": true
+            "immediate": true,
+            "final": true
           }
         ]
       },
@@ -91,7 +92,8 @@
             "node": "notify",
             "to": "customer",
             "lane": "",
-            "immediate": true
+            "immediate": true,
+            "final": true
           }
         ]
       }

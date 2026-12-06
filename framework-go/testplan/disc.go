@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // The sub-codes of phase 6 (SPEC §5.8, §5.11), the plan's DISC: the ∀ form of the evaluator whose ∃ form
@@ -145,39 +146,84 @@ func assertionsConflict(r TestPlanRecord, sfA, sfB ScenarioForm, a, b StepForm) 
 	return repliesConflict(r, sfA, sfB, a, b)
 }
 
-// repliesConflict: the replies of steps a and b cannot both be shown. What the user is shown at a step in
-// one timing class (the Immediate answer to the asker, or the settled page) is every reply's observations
-// of that class at once, one page, whichever node shows them: the steps conflict when the two pages of
-// one class cannot be one. Its base case is the same reply node both scenarios reach in one class (both
-// unions hold its observations). An Immediate observation is never compared with a settled one
-// ("Saving" then "Saved" is one run), not even at one node a path makes Immediate in one scenario only.
+// repliesConflict: the replies of steps a and b cannot both be shown. Two pages are compared:
+//
+//   - One stage (scenario.Reply.Stage: the component-call nodes between the asking stimulus and the reply;
+//     the Immediate answer to the asker is stage 0): what the user is shown then is every reply's
+//     observations of that stage at once, one page, whichever node shows them. Its base case is the same
+//     reply node both scenarios reach at one stage. Observations of different stages are never compared:
+//     "Saving", then "Saved", then "Synced" after a further call is one run, and a list of retrying
+//     assertions is satisfied by one run that passes through every state.
+//   - The final page (finalShown): the observations of each step's replies after its last component call,
+//     which the emitter re-asserts once the step's calls have completed. One implementation that ignores
+//     the decision ends both runs on one page, so two final pages that cannot be one separate the steps
+//     whatever their stages.
 func repliesConflict(r TestPlanRecord, sfA, sfB ScenarioForm, a, b StepForm) bool {
-	for _, immediate := range []bool{true, false} {
-		oa, ob := shownAt(r, sfA, a, immediate), shownAt(r, sfB, b, immediate)
+	for _, stage := range replyStages(sfA, a) {
+		oa, ob := shownAt(r, sfA, a, stage), shownAt(r, sfB, b, stage)
 		if len(oa) > 0 && len(ob) > 0 && observationsConflict(oa, ob) {
 			return true
 		}
 	}
-	return false
+	fa, fb := finalShown(r, sfA, a), finalShown(r, sfB, b)
+	return len(fa) > 0 && len(fb) > 0 && observationsConflict(fa, fb)
 }
 
-// shownAt is every observation the replies of step st (of scenario sf) of one timing class state.
-func shownAt(r TestPlanRecord, sf ScenarioForm, st StepForm, immediate bool) []methodcheck.UIObservable {
+// replyStages is the stages of step st's replies, each once, in reply order.
+func replyStages(sf ScenarioForm, st StepForm) []int {
+	var out []int
+	for _, h := range st.Replies {
+		if s := replyStage(sf, h.ID); !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// shownAt is every observation the replies of step st (of scenario sf) of one stage state.
+func shownAt(r TestPlanRecord, sf ScenarioForm, st StepForm, stage int) []methodcheck.UIObservable {
 	var out []methodcheck.UIObservable
 	for _, h := range st.Replies {
-		if obs, ok := r.Holes[h.ID].(UIObservations); ok && replyIsImmediate(sf, h.ID) == immediate {
+		if obs, ok := r.Holes[h.ID].(UIObservations); ok && replyStage(sf, h.ID) == stage {
 			out = append(out, obs.Items...)
 		}
 	}
 	return out
 }
 
-// replyIsImmediate: the reply hole's node is a reply the scenario marks Immediate (no component call lies
-// between the asking stimulus and it).
-func replyIsImmediate(sf ScenarioForm, id HoleID) bool {
+// finalShown is step st's final page: the observations of its replies the scenario marks Final (no
+// component call between them and the next act), the page the step settles on.
+func finalShown(r TestPlanRecord, sf ScenarioForm, st StepForm) []methodcheck.UIObservable {
+	var out []methodcheck.UIObservable
+	for _, h := range st.Replies {
+		if obs, ok := r.Holes[h.ID].(UIObservations); ok && replyFinal(sf, h.ID) {
+			out = append(out, obs.Items...)
+		}
+	}
+	return out
+}
+
+// replyFinal: the reply hole's node is one the scenario marks Final on its rendered path.
+func replyFinal(sf ScenarioForm, id HoleID) bool {
+	r, ok := pathReply(sf, id)
+	return ok && r.Final
+}
+
+// pathReply is the reply of the reply hole's node on the scenario's rendered path.
+func pathReply(sf ScenarioForm, id HoleID) (scenario.Reply, bool) {
 	node := lastSegment(id)
 	i := slices.IndexFunc(sf.Path, func(v PathNodeView) bool { return v.Reply != nil && v.Reply.Node == node })
-	return i >= 0 && sf.Path[i].Reply.Immediate
+	if i < 0 {
+		return scenario.Reply{}, false
+	}
+	return *sf.Path[i].Reply, true
+}
+
+// replyStage is the stage of the reply hole's node on the scenario's rendered path (scenario.Reply.Stage:
+// the component-call nodes between the asking stimulus and the reply; 0 for an Immediate reply).
+func replyStage(sf ScenarioForm, id HoleID) int {
+	r, _ := pathReply(sf, id)
+	return r.Stage
 }
 
 // chosenProbeExpect is the fill of probe option o's expect, chosen at step st's effect.

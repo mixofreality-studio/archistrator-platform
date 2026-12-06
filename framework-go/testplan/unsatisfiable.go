@@ -764,7 +764,7 @@ func (u unsat) separateFindings(sp Separate) []Finding {
 	if slices.ContainsFunc(steps, func(at StepRef) bool { _, ok := contractOp(u.s.contract, u.steps[at]); return !ok }) {
 		return nil
 	}
-	if slices.ContainsFunc(steps, func(at StepRef) bool { return u.canDiffer(at, u.steps[at]) }) {
+	if slices.ContainsFunc(steps, func(at StepRef) bool { return u.canDiffer(at, u.steps[at]) || u.repliesCanDiffer(sp, at) }) {
 		return nil
 	}
 	op := u.steps[StepRef{Scenario: sp.A, Seq: sp.From}]
@@ -776,8 +776,8 @@ func (u unsat) separateFindings(sp Separate) []Finding {
 // canDiffer: step at (on op) has an assertion able to conflict between two scenarios (subset semantics,
 // the plan's separated): an error (the later variant fails with its own code, against a success or
 // another code), a result admitting two values (canonical variants that conflict: every member written),
-// an effect with a usable probe whose own outcome can differ (both scenarios choose that probe), or an
-// observable browser reply (its text varies on one element).
+// or an effect with a usable probe whose own outcome can differ (both scenarios choose that probe). A
+// browser reply is judged for the pair (repliesCanDiffer).
 func (u unsat) canDiffer(at StepRef, op string) bool {
 	if o, ok := contractOp(u.s.contract, op); ok && !u.s.browser && (o.Error || resultVaries(u.s.contract, o)) {
 		return true
@@ -786,12 +786,39 @@ func (u unsat) canDiffer(at StepRef, op string) bool {
 		switch o := o.(type) {
 		case ObserveEffect:
 			return o.At == at && u.probesCanDiffer(o)
-		case ObserveReply:
-			return o.At == at && u.browserObserved(o)
-		case Precondition, RunAs, Kill, Separate:
+		case ObserveReply, Precondition, RunAs, Kill, Separate:
 		}
 		return false
 	})
+}
+
+// repliesCanDiffer: at step at of pair sp, A's and B's observable browser replies can show two pages that
+// cannot be one (the plan's repliesConflict): a reply of each at one stage, or a Final reply of each (the
+// final pages, which the emitter asserts once the step's calls have completed). Replies of different
+// stages, neither page final, are one run and cannot separate the pair.
+func (u unsat) repliesCanDiffer(sp Separate, at StepRef) bool {
+	if at.Scenario != sp.A {
+		return false
+	}
+	ra, rb := u.observedReplies(at), u.observedReplies(StepRef{Scenario: sp.B, Seq: at.Seq})
+	final := func(r scenario.Reply) bool { return r.Final }
+	if slices.ContainsFunc(ra, final) && slices.ContainsFunc(rb, final) {
+		return true
+	}
+	return slices.ContainsFunc(ra, func(a scenario.Reply) bool {
+		return slices.ContainsFunc(rb, func(b scenario.Reply) bool { return a.Stage == b.Stage })
+	})
+}
+
+// observedReplies is the replies at step at whose UI observation can be made (browserObserved).
+func (u unsat) observedReplies(at StepRef) []scenario.Reply {
+	var out []scenario.Reply
+	for _, o := range u.obs {
+		if r, ok := o.(ObserveReply); ok && r.At == at && u.browserObserved(r) {
+			out = append(out, r.Reply)
+		}
+	}
+	return out
 }
 
 // probesCanDiffer: a usable probe whose outcome can differ (a read to come can be designed to). Two

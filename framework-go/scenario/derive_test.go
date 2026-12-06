@@ -622,7 +622,7 @@ func TestDerive_ReplyOnAskingStimulus(t *testing.T) {
 	if cl.Input.Kind == "call" || cl.Input.To != "webclient" {
 		t.Fatalf("first stimulus must be the actor's into the client, got %+v", cl.Input)
 	}
-	want := []Reply{{Node: "told", To: "user", Lane: "User", Immediate: false}}
+	want := []Reply{{Node: "told", To: "user", Lane: "User", Immediate: false, Stage: 1, Final: true}} // one call node between the act and the reply
 	if !slices.Equal(cl.Replies, want) {
 		t.Errorf("client Replies = %+v, want %+v", cl.Replies, want)
 	}
@@ -638,12 +638,27 @@ func TestDerive_ReplyImmediate(t *testing.T) {
 	if len(now.Stimuli) != 1 {
 		t.Fatalf("want one stimulus, got %+v", now.Stimuli)
 	}
-	want := []Reply{{Node: "b3", To: "user", Lane: "User", Immediate: true}}
+	want := []Reply{{Node: "b3", To: "user", Lane: "User", Immediate: true, Final: true}}
 	if got := now.Stimuli[0].Replies; !slices.Equal(got, want) {
 		t.Errorf("Replies = %+v, want %+v", got, want)
 	}
 	b, _ := CanonicalJSON(all)
 	golden(t, "immediate", b)
+}
+
+// A reply's stage is the call nodes between the act and it, and only the replies of the step's last stage
+// (no call after them before the next act, or the path's end) are on the page the step settles on.
+func TestDerive_ReplyStageAndFinal(t *testing.T) {
+	all := must(Derive(load(t, "immediate")))
+	s := scenarioByID(t, all, "toggle-staged-P1")
+	want := []Reply{
+		{Node: "saving", To: "user", Lane: "User", Immediate: true},
+		{Node: "saved", To: "user", Lane: "User", Stage: 1},
+		{Node: "synced", To: "user", Lane: "User", Stage: 2, Final: true},
+	}
+	if got := s.Stimuli[0].Replies; !slices.Equal(got, want) {
+		t.Errorf("Replies = %+v, want %+v", got, want)
+	}
 }
 
 // RUN-044 (ISS-044-1): the Manager publishes and then the agent is told. Nothing attaches to a
@@ -662,7 +677,7 @@ func TestDerive_NoA1Attachment(t *testing.T) {
 	if mgr := stimulusOf(t, s, "listmanager.AddTodo"); len(mgr.Replies) != 0 {
 		t.Errorf("Manager stimulus carries Replies %+v, want none", mgr.Replies)
 	}
-	want := []Reply{{Node: "told-added", To: "team-agent", Lane: "Team Agent", Immediate: false}}
+	want := []Reply{{Node: "told-added", To: "team-agent", Lane: "Team Agent", Immediate: false, Stage: 5, Final: true}} // five call nodes after the agent's act
 	for _, front := range []string{"restapi.AddTodo", "mcptools.AddTodo"} {
 		if got := stimulusOf(t, s, front).Replies; !slices.Equal(got, want) {
 			t.Errorf("%s Replies = %+v, want %+v", front, got, want)
