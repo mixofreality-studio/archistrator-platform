@@ -281,10 +281,11 @@ func (u unsat) amend(op string, changes ...ContractChange) []AmendContract {
 // readDeclaredAsWrite: op is declared a write but is a read, and whether that is certain. Certain: a
 // Manager's op whose drawn call chain determines a read (managerChains). A structural guess: a leaf's
 // (Utility, ResourceAccess) op on a component that holds no state at all (its chains reach no Resource,
-// its contract declares no read, and op touches no state Def).
+// its contract declares no read, and op touches no state Def). An op that mints an id (mintedBy) is never
+// a read: a read only echoes what is stored, and flagging it readOnly would leave its id unminted (PRE-E).
 func (u unsat) readDeclaredAsWrite(op string) (read, certain bool) {
 	o, ok := contractOp(u.s.contract, op)
-	if !ok || o.ReadOnly {
+	if !ok || o.ReadOnly || len(mintedBy(u.s.contract, o)) > 0 {
 		return false, false
 	}
 	if u.s.isKind("manager") {
@@ -295,11 +296,16 @@ func (u unsat) readDeclaredAsWrite(op string) (read, certain bool) {
 		a, src := u.s.p.managerChains().access(c, op)
 		return src == SourceDrawn && !isWrites(a), true
 	}
+	return u.leafReadGuess(op), false
+}
+
+// leafReadGuess: op is a leaf's (Utility, ResourceAccess) on a component that holds no state at all.
+func (u unsat) leafReadGuess(op string) bool {
 	if !u.s.isKind("utility") && !u.s.isKind("resourceAccess") {
-		return false, false
+		return false
 	}
 	_, touches := stateDef(u.s.contract, op)
-	return !touches && !u.s.stateful() && !slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool { return x.ReadOnly }), false
+	return !touches && !u.s.stateful() && !slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool { return x.ReadOnly })
 }
 
 // markNonBlocking is one MarkNonBlocking per declared blocking read of the surface.

@@ -24,6 +24,12 @@ import (
 // replaces the result with an object carrying the old result plus a string field "outcome"; AmendView DrawRead/DrawWriter
 // add the call to the dynamic view; AmendUseCase LinkActor sets linkedActorId.
 //
+// Each remedy is one coherent design change: it clears its finding and leaves the whole-document gate
+// (validate.Run, methodcheck included) no Error it did not raise before (gate 3). So an op a remedy
+// declares is also drawn (CONTRACT-OP-REACHED), an op it draws into a contracted component is also
+// declared there (CONTRACT-LABEL-OP), a call it draws never changes what a Manager's drawn chain
+// classifies another op as, and an actor it links is shown performing the act (remedydraw.go).
+//
 // In full, per remedy (at names the finding in errors only; every remedy carries its own target):
 //   - AmendContract changes contract Contract (an unknown key is an error):
 //   - AddReadOp{Over}: op "Read<Over>" (Over exported: "message-bus" gives "ReadMessageBus"), no
@@ -37,6 +43,15 @@ import (
 //     (<def> is Def with its first rune lower-cased). Def must be a $def of the contract.
 //   - AddWriterOp{Over}: op "Write<Over>", a write with no result and no error, taking one parameter
 //     "value" whose schema is the state's (as AddReadOp's result).
+//   - AddReadOp, AddMintOp and AddWriterOp also draw the op's call where op Op is first drawn (the first
+//     stimulus, in derivation order, the contract's scenarios resolve to Op), from the same caller in the
+//     same mode: a read right after Op's call (it observes the write), a mint or a write right before it
+//     (the id is minted, the state written, before it is taken or read). Into a Manager the call is drawn
+//     right before Op's call either way, since a call drawn after it would take its drawn chain. A write
+//     drawn from a Manager into a leaf is drawn in a chain of its own (the Manager op of the same name,
+//     declared on the Manager's contract when it has one), right before the call into the Manager that
+//     opens the chain it would otherwise join. A mint or a write nothing on the surface observes
+//     (OBS-E/no-reader at it) also gets AddReadOp{Over: Def or Over} at it.
 //   - WidenResult: op Op's result becomes {"type": "object", "properties": {"outcome": {"type":
 //     "string"}, "result": <the old result, widened>}, "required": ["outcome", "result"]} ("result" only
 //     when the op had one). The old result keeps its $refs (so what the op mints is unchanged) and is
@@ -57,11 +72,19 @@ import (
 //     Into, from the same caller in the same mode (its read follows the write it observes).
 //   - DrawWriter{Into, Over}: a call "Write<Over>" into Into is drawn right before the node's first call
 //     into Into (the state is written before it is read).
+//   - Into a Manager, either is drawn right before that call, followed by the Manager's call of the same
+//     name into the leaf holding Over (stateLeaf: the ResourceAccess, else Utility, it calls whose chains
+//     reach Resource Over), so the drawn chain decides the op's access. A write into a leaf drawn from a
+//     Manager gets a chain of its own, as AddWriterOp's. Every op either draws into a contracted
+//     component is declared on its contract (the first by key) unless one of its contracts declares the
+//     name: a read as AddReadOp declares it, a write as AddWriterOp.
 //   - Relabel{Call, Op}: the drawn call the provenance "<useCase>/<node>/<index>" names is relabelled
 //     "<Op> — <old label>", Op verbatim (the finding chose and ranked it; nothing is invented here), so the
 //     label leads with an operation name and keeps its prose.
 //   - AmendUseCase LinkActor{Actor}: the use case's activity node Node gets linkedActorId Actor. An empty
-//     Actor (the use case has no actor to link) is an error.
+//     Actor (the use case has no actor to link) is an error. When no call drawn at the node touches the
+//     actor (CC-ACTOR-LANE), each call drawn there from a caller that is neither a component nor an actor
+//     is redrawn from the actor.
 //
 // Adding an op or a call that is already there, exactly, changes nothing; one of the same name that
 // differs is an error. A plan remedy (FillHole, PickOption) or a PlatformGap is not a design change and is
@@ -107,9 +130,60 @@ func applyContractChange(p methodcheck.Project, r AmendContract) (methodcheck.Pr
 	if err := changeContract(&sc, r); err != nil {
 		return p, err
 	}
+	if d, adds := addedOp(r.Change); adds {
+		return declareAndDraw(p, r, sc, d)
+	}
 	p.ServiceContracts = maps.Clone(p.ServiceContracts)
 	p.ServiceContracts[r.Contract] = sc
 	return p, nil
+}
+
+// declareAndDraw is p with contract r.Contract replaced by sc (which declares d) and d's call drawn where
+// r.Op is drawn (found before the change: the added op is drawn nowhere yet), the write left observable.
+func declareAndDraw(p methodcheck.Project, r AmendContract, sc methodcheck.ServiceContract, d drawSpec) (methodcheck.Project, error) {
+	site, err := opSite(newDesign(p), r.Contract, r.Op)
+	if err != nil {
+		return p, err
+	}
+	p.ServiceContracts = maps.Clone(p.ServiceContracts)
+	p.ServiceContracts[r.Contract] = sc
+	q, err := drawBeside(p, site, d)
+	if err != nil || d.shape != writeShape {
+		return q, err
+	}
+	return observeWrite(q, r.Contract, d)
+}
+
+// observeWrite leaves the write op d a remedy declared on contract key observable: when nothing on the
+// surface can observe its effect (the contract record raises OBS-E/no-reader at it), the remedy also
+// declares and draws a read over what it writes (AddReadOp, at the write). A write whose effect nothing can
+// observe owes the reader that OBS-E asks for, so declaring one without it would trade the finding it
+// clears for that one.
+func observeWrite(p methodcheck.Project, key string, d drawSpec) (methodcheck.Project, error) {
+	at := ContractLocus{Contract: key, Op: d.name}
+	for _, f := range Unsatisfiable(p, ContractScope{Contract: key}) {
+		if f.Code == CodeObsNoReader && reflect.DeepEqual(f.At(), Locus(at)) {
+			return applyContractChange(p, AmendContract{Contract: key, Op: d.name, Change: AddReadOp{Over: d.over}})
+		}
+	}
+	return p, nil
+}
+
+// addedOp is the op a contract change declares, as drawBeside draws it: an op a contract declares must be
+// called by some use case's dynamic view (CONTRACT-OP-REACHED), so the change also draws its call where
+// the finding's op is drawn. A read follows the write it observes; a mint or a write precedes the call
+// that takes the id or reads the state. False for a change that declares no op.
+func addedOp(c ContractChange) (drawSpec, bool) {
+	switch c := c.(type) {
+	case AddReadOp:
+		return drawSpec{name: "Read" + exportName(c.Over), shape: readShape, over: c.Over, after: true}, true
+	case AddWriterOp:
+		return drawSpec{name: "Write" + exportName(c.Over), shape: writeShape, over: c.Over}, true
+	case AddMintOp:
+		return drawSpec{name: "Create" + exportName(c.Def), shape: writeShape, over: c.Def}, true
+	case MarkNonBlocking, WidenResult, WidenParam, AddEntryRoute, MarkReadOnly:
+	}
+	return drawSpec{}, false
 }
 
 // changeContract applies r's change to sc (a copy). AddEntryRoute changes the UI design, not the contract.
@@ -435,30 +509,102 @@ const (
 	systemKind       = 5
 )
 
-// applyViewChange is r applied to a copy of the committed System's dynamic view of r.UseCase.
+// applyViewChange is r applied to a copy of the committed System's dynamic view of r.UseCase (and, for a
+// call drawn into a contracted component, of that component's contract).
 func applyViewChange(p methodcheck.Project, r AmendView) (methodcheck.Project, error) {
-	return editSlot(p, systemKind, func(model map[string]any) error {
-		switch c := r.Change.(type) {
-		case DrawRead:
-			return drawCall(model, r.UseCase, r.Node, c.Into, "Read"+exportName(c.Over), false)
-		case DrawWriter:
-			return drawCall(model, r.UseCase, r.Node, c.Into, "Write"+exportName(c.Over), true)
-		case Relabel:
-			return relabel(model, c.Call, c.Op)
-		}
-		return fmt.Errorf("unknown view change %T", r.Change)
-	})
+	switch c := r.Change.(type) {
+	case DrawRead:
+		return drawState(p, r.UseCase, r.Node, c.Into, drawSpec{name: "Read" + exportName(c.Over), shape: readShape, over: c.Over, after: true})
+	case DrawWriter:
+		return drawState(p, r.UseCase, r.Node, c.Into, drawSpec{name: "Write" + exportName(c.Over), shape: writeShape, over: c.Over})
+	case Relabel:
+		return editSlot(p, systemKind, func(model map[string]any) error { return relabel(model, c.Call, c.Op) })
+	}
+	return p, fmt.Errorf("unknown view change %T", r.Change)
+}
+
+// drawState draws d into component into beside the node's first call into it (drawBeside). Into a
+// Manager, its drawn chain goes through the leaf that holds the state (stateLeaf), so the chain decides
+// the op's access; a Manager that reaches no leaf holding it draws the op alone.
+func drawState(p methodcheck.Project, uc, node, into string, d drawSpec) (methodcheck.Project, error) {
+	dp := newDesign(p)
+	sys, committed, err := dp.System()
+	if err != nil || !committed {
+		return p, errors.Join(errors.New("no committed System to draw into"), err)
+	}
+	site, err := nodeSite(sys, uc, node, into)
+	if err != nil {
+		return p, err
+	}
+	if c, ok := findComponent(sys, into); ok && isKind(c, "manager") {
+		d.chainTo = stateLeaf(dp, c.ID, d.over)
+	}
+	return drawBeside(p, site, d)
 }
 
 // applyUseCaseChange is r applied to a copy of the committed core use cases.
 func applyUseCaseChange(p methodcheck.Project, r AmendUseCase) (methodcheck.Project, error) {
-	return editSlot(p, coreUseCasesKind, func(model map[string]any) error {
-		switch c := r.Change.(type) {
-		case LinkActor:
-			return linkActor(model, r.UseCase, r.Node, c.Actor)
+	switch c := r.Change.(type) {
+	case LinkActor:
+		q, err := editSlot(p, coreUseCasesKind, func(model map[string]any) error { return linkActor(model, r.UseCase, r.Node, c.Actor) })
+		if err != nil {
+			return p, err
 		}
-		return fmt.Errorf("unknown use-case change %T", r.Change)
+		return actorDrawsAct(q, r.UseCase, r.Node, c.Actor)
+	}
+	return p, fmt.Errorf("unknown use-case change %T", r.Change)
+}
+
+// actorDrawsAct makes the node's act, now laned to actor, the actor's in the views too: a node laned to an
+// actor whose step touches that actor in no call claims a performer the realization never shows
+// (CC-ACTOR-LANE). When the node's calls touch the actor nowhere, each call drawn from a caller that is
+// neither a System component nor an actor of the System (a caller nobody is: the act's performer, left
+// unnamed) is redrawn from the actor.
+func actorDrawsAct(p methodcheck.Project, uc, node, actor string) (methodcheck.Project, error) {
+	d := newDesign(p)
+	sys, committed, err := d.System()
+	if err != nil || !committed {
+		return p, err
+	}
+	calls := viewCallsAt(sys, uc, node)
+	if slices.ContainsFunc(calls, func(c methodcheck.TraceCall) bool { return c.From == actor || c.To == actor }) {
+		return p, nil
+	}
+	stray := strayCaller(d, sys)
+	if !slices.ContainsFunc(calls, func(c methodcheck.TraceCall) bool { return stray(c.From) }) {
+		return p, nil
+	}
+	return editSlot(p, systemKind, func(model map[string]any) error {
+		for _, c := range nodeCalls(model, uc, node) {
+			if stray(stringOf(c["from"])) {
+				c["from"] = actor
+			}
+		}
+		return nil
 	})
+}
+
+// nodeCalls is the calls of use case uc's views drawn at node (nodeSteps), in order.
+func nodeCalls(model map[string]any, uc, node string) []map[string]any {
+	var out []map[string]any
+	for _, st := range nodeSteps(model, uc, node) {
+		out = append(out, objects(st["calls"])...)
+	}
+	return out
+}
+
+// strayCaller: a name is neither a component of sys nor an actor of any use case of the design.
+func strayCaller(d design, sys methodcheck.System) func(string) bool {
+	actors := map[string]bool{}
+	for _, as := range useCaseActors(d) {
+		for _, a := range as {
+			actors[a.ID] = true
+		}
+	}
+	return func(name string) bool {
+		_, isComponent := findComponent(sys, name)
+		return !isComponent && !actors[name]
+	}
 }
 
 // editSlot is p with the model of its committed slot of kind (decoded generically, so every field the
@@ -535,37 +681,6 @@ func nodeSteps(model map[string]any, uc, node string) []map[string]any {
 	return out
 }
 
-// drawCall draws a call labelled label into component into at node of uc's view, right before (or after)
-// the node's first call into it, from the same caller in the same mode. The same call already drawn
-// there is no change.
-func drawCall(model map[string]any, uc, node, into, label string, before bool) error {
-	for _, st := range nodeSteps(model, uc, node) {
-		calls, _ := st["calls"].([]any)
-		i := slices.IndexFunc(calls, func(x any) bool { return callInto(x, into) })
-		if i < 0 {
-			continue
-		}
-		drawn := maps.Clone(calls[i].(map[string]any))
-		drawn["label"] = label
-		delete(drawn, "alt")
-		if slices.ContainsFunc(calls, func(x any) bool { return callInto(x, into) && x.(map[string]any)["label"] == label }) {
-			return nil
-		}
-		if !before {
-			i++
-		}
-		st["calls"] = slices.Insert(calls, i, any(drawn))
-		return nil
-	}
-	return fmt.Errorf("node %s of %s draws no call into %s", node, uc, into)
-}
-
-// callInto: x is a drawn call into component id (by Normalize).
-func callInto(x any, id string) bool {
-	m, ok := x.(map[string]any)
-	return ok && scenario.Normalize(stringOf(m["to"])) == scenario.Normalize(id)
-}
-
 // relabel relabels the drawn call provenance names (see ApplyRemedy).
 func relabel(model map[string]any, provenance, op string) error {
 	if !token.IsIdentifier(op) || !token.IsExported(op) {
@@ -580,10 +695,7 @@ func relabel(model map[string]any, provenance, op string) error {
 	if err != nil {
 		return fmt.Errorf("%q is no call provenance: %w", provenance, err)
 	}
-	var calls []map[string]any
-	for _, st := range nodeSteps(model, strings.Join(parts[:len(parts)-2], "/"), parts[len(parts)-2]) {
-		calls = append(calls, objects(st["calls"])...)
-	}
+	calls := nodeCalls(model, strings.Join(parts[:len(parts)-2], "/"), parts[len(parts)-2])
 	if i < 0 || i >= len(calls) {
 		return fmt.Errorf("no call %s is drawn", provenance)
 	}

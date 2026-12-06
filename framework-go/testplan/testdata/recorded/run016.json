@@ -1,0 +1,3966 @@
+{
+  "id": "todomvc-run-20261105T002546Z-2748ae95",
+  "slots": {
+    "0": {
+      "status": 2,
+      "kind": 0,
+      "model": {
+        "vision": "A dependable todo list a small team can use to capture, finish, and clear away their work.",
+        "objectives": [
+          {
+            "number": 0,
+            "statement": "A small team can start using the todo list the day after delivery, with no training, setup, or migration effort."
+          },
+          {
+            "number": 0,
+            "statement": "No recorded todo is ever lost: every todo, with its wording and done state, is still present when the user returns after closing the app or restarting their device."
+          },
+          {
+            "number": 0,
+            "statement": "Capturing and correcting work is low-friction: a user records, rewords, or removes a todo in a single step, never by deleting and re-entering it."
+          },
+          {
+            "number": 0,
+            "statement": "Users always know where they stand: the number of todos still left to do is visible at a glance, and users can review all, remaining, or finished work as they prefer."
+          },
+          {
+            "number": 0,
+            "statement": "Finished work gets out of the way: users can mark todos done one at a time or all at once (and reverse either), and sweep away everything already finished in one action."
+          },
+          {
+            "number": 0,
+            "statement": "The team's automated assistants and other hosted tools can work the same todo list a person works, so the list fits into how the team already operates rather than standing apart from it."
+          }
+        ],
+        "mission": "Reproduce the familiar reference todo experience faithfully and nothing beyond it, keep every list safely on the team's behalf rather than on the user's device, and offer every list action identically to people and to the team's automated assistants."
+      },
+      "revisions": 2,
+      "provenance": {
+        "committedAt": "2026-11-05T00:48:57Z",
+        "approvedBy": "operator",
+        "draftedBy": "delivery:agentic-design"
+      }
+    },
+    "1": {
+      "status": 2,
+      "kind": 1,
+      "model": {
+        "items": [
+          {
+            "term": "Team",
+            "definition": "The small group of people who share and work one todo list as part of how they already operate.",
+            "category": "Who"
+          },
+          {
+            "term": "Team Member",
+            "definition": "A person on the team who captures, rewords, finishes, removes, and reviews todos on the list.",
+            "category": "Who"
+          },
+          {
+            "term": "Automated Assistant",
+            "definition": "One of the team's software helpers or hosted tools that works the same todo list, performing every list action a team member can.",
+            "category": "Who"
+          },
+          {
+            "term": "Todo",
+            "definition": "One piece of work the team wants to remember, made up of its wording (title) and whether it is done.",
+            "category": "What"
+          },
+          {
+            "term": "Title",
+            "definition": "The free-text wording of a todo that says what the work is; it must contain more than blank space.",
+            "category": "What"
+          },
+          {
+            "term": "Done State",
+            "definition": "Whether a todo is finished (done) or still left to do (remaining); every new todo starts as remaining.",
+            "category": "What"
+          },
+          {
+            "term": "Remaining Todo",
+            "definition": "A todo that is not yet done (shown under the Active view).",
+            "category": "What"
+          },
+          {
+            "term": "Finished Todo",
+            "definition": "A todo that has been marked done (shown under the Completed view).",
+            "category": "What"
+          },
+          {
+            "term": "Capture Todo",
+            "definition": "Add a new remaining todo with the given title to the end of the list; blank wording captures nothing.",
+            "category": "What"
+          },
+          {
+            "term": "Reword Todo",
+            "definition": "Change an existing todo's title in place, without removing and re-capturing it; rewording to blank removes the todo instead.",
+            "category": "What"
+          },
+          {
+            "term": "Abandon Rewording",
+            "definition": "Back out of a reword in progress so the todo keeps its original title unchanged.",
+            "category": "What"
+          },
+          {
+            "term": "Remove Todo",
+            "definition": "Take a single todo off the list, whatever its done state, leaving every other todo untouched.",
+            "category": "What"
+          },
+          {
+            "term": "Mark Todo Done",
+            "definition": "Flip one todo between done and remaining without affecting any other todo.",
+            "category": "What"
+          },
+          {
+            "term": "Mark All Done",
+            "definition": "In one action, make every todo done; if every todo is already done, the same action makes every todo remaining again.",
+            "category": "What"
+          },
+          {
+            "term": "Clear Finished",
+            "definition": "In one action, take every finished todo off the list, leaving remaining todos untouched; does nothing when nothing is finished.",
+            "category": "What"
+          },
+          {
+            "term": "Review List",
+            "definition": "Look at the list through a chosen view (All, Active, or Completed) without changing any todo.",
+            "category": "What"
+          },
+          {
+            "term": "Remaining Count",
+            "definition": "The always-visible number of todos still left to do ('items left'), counted over the whole list regardless of the view in use.",
+            "category": "What"
+          },
+          {
+            "term": "Keep List",
+            "definition": "Hold every todo, with its title and done state, on the team's behalf so it is still there when a user returns after closing the app or restarting their device.",
+            "category": "What"
+          },
+          {
+            "term": "View",
+            "definition": "A way of looking at the list: All (every todo), Active (remaining todos only), or Completed (finished todos only); the current view is always visibly indicated.",
+            "category": "What"
+          },
+          {
+            "term": "Title Check",
+            "definition": "Deciding whether proposed wording is meaningful (not empty or blank) before a todo is captured or reworded.",
+            "category": "How"
+          },
+          {
+            "term": "Aggregate Done Decision",
+            "definition": "Deciding what Mark All Done does: make all remaining when every todo is already done, otherwise make all done (including when the list is mixed).",
+            "category": "How"
+          },
+          {
+            "term": "View Selection",
+            "definition": "Choosing which todos belong in the current view by their done state, never altering the todos themselves.",
+            "category": "How"
+          },
+          {
+            "term": "Remaining Tally",
+            "definition": "Counting the todos that are not done across the whole list, refreshed after every action that changes which todos remain.",
+            "category": "How"
+          },
+          {
+            "term": "Record Todo",
+            "definition": "Store a newly captured todo at the end of the team's kept list.",
+            "category": "How"
+          },
+          {
+            "term": "Retrieve List",
+            "definition": "Read back the team's kept list of todos, in order, with each title and done state.",
+            "category": "How"
+          },
+          {
+            "term": "Revise Todo",
+            "definition": "Store a changed title or done state for one or more kept todos.",
+            "category": "How"
+          },
+          {
+            "term": "Discard Todos",
+            "definition": "Erase one kept todo, or every kept todo that is finished, from the team's list.",
+            "category": "How"
+          },
+          {
+            "term": "Todo List",
+            "definition": "The ordered collection of the team's todos that the system keeps on their behalf, away from any one user's device, so it survives closing the app, device restarts, and service restarts.",
+            "category": "Where"
+          }
+        ]
+      },
+      "revisions": 2,
+      "provenance": {
+        "committedAt": "2026-11-05T00:48:57Z",
+        "approvedBy": "operator",
+        "draftedBy": "delivery:agentic-design"
+      }
+    },
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {
+            "useCase": {
+              "id": "work-the-kept-list",
+              "name": "Work the Kept List",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "core",
+              "variationOf": null,
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Team Member or Automated Assistant asks for a list action (capture, reword, remove, mark done, mark all done, clear finished)",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Resolve the caller to the kept list it may act on",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "d1",
+                    "kind": "decision",
+                    "label": "Caller resolved to a list?",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x1",
+                    "kind": "note",
+                    "label": "Caller is told the request was not accepted; nothing changes",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e1",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "d2",
+                    "kind": "decision",
+                    "label": "Does the action carry new wording?",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Check the proposed title is meaningful (not empty or blank)",
+                    "roleName": "ListRulingEngine",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "d3",
+                    "kind": "decision",
+                    "label": "Wording blank on a capture?",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x2",
+                    "kind": "note",
+                    "label": "Nothing is captured; the caller is told the wording was blank",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e2",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "m1",
+                    "kind": "merge",
+                    "label": "",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n3",
+                    "kind": "action",
+                    "label": "Retrieve the kept list's current todos in order",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n4",
+                    "kind": "action",
+                    "label": "Apply the list rules to work out the change: append the new remaining todo, revise one title or done state, make all done or (when all are already done) all remaining, turn a blank reword into a removal, or pick out only finished todos to clear",
+                    "roleName": "ListRulingEngine",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "d4",
+                    "kind": "decision",
+                    "label": "Anything to change?",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x3",
+                    "kind": "note",
+                    "label": "List already in the requested state (e.g. nothing finished to clear); nothing changes",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n5",
+                    "kind": "action",
+                    "label": "Keep the change: record, revise, or discard the affected todos in the kept list",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "f1",
+                    "kind": "fork",
+                    "label": "",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n6",
+                    "kind": "action",
+                    "label": "Recount the remaining todos across the whole list",
+                    "roleName": "ListRulingEngine",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n7",
+                    "kind": "action",
+                    "label": "Tell the other open views of the list that it changed",
+                    "roleName": "MessageBus",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "j1",
+                    "kind": "join",
+                    "label": "",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x4",
+                    "kind": "note",
+                    "label": "Caller sees the updated list and its items-left count",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "m2",
+                    "kind": "merge",
+                    "label": "",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e3",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member-e1",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant-e1",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  },
+                  {
+                    "id": "out-team-member-e2",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant-e2",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  },
+                  {
+                    "id": "out-team-member-e3",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant-e3",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "d1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d1",
+                    "to": "x1",
+                    "kind": "guardedFlow",
+                    "guard": "[else]"
+                  },
+                  {
+                    "from": "x1",
+                    "to": "out-team-member-e1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d1",
+                    "to": "d2",
+                    "kind": "guardedFlow",
+                    "guard": "[resolved]"
+                  },
+                  {
+                    "from": "d2",
+                    "to": "n2",
+                    "kind": "guardedFlow",
+                    "guard": "[capture or reword]"
+                  },
+                  {
+                    "from": "d2",
+                    "to": "m1",
+                    "kind": "guardedFlow",
+                    "guard": "[else]"
+                  },
+                  {
+                    "from": "n2",
+                    "to": "d3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d3",
+                    "to": "x2",
+                    "kind": "guardedFlow",
+                    "guard": "[blank capture]"
+                  },
+                  {
+                    "from": "x2",
+                    "to": "out-team-member-e2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d3",
+                    "to": "m1",
+                    "kind": "guardedFlow",
+                    "guard": "[else]"
+                  },
+                  {
+                    "from": "m1",
+                    "to": "n3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n3",
+                    "to": "n4",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n4",
+                    "to": "d4",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d4",
+                    "to": "x3",
+                    "kind": "guardedFlow",
+                    "guard": "[else]"
+                  },
+                  {
+                    "from": "d4",
+                    "to": "n5",
+                    "kind": "guardedFlow",
+                    "guard": "[changes]"
+                  },
+                  {
+                    "from": "n5",
+                    "to": "f1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "f1",
+                    "to": "n6",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "f1",
+                    "to": "n7",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n6",
+                    "to": "j1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n7",
+                    "to": "j1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "j1",
+                    "to": "x4",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x4",
+                    "to": "m2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x3",
+                    "to": "m2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "m2",
+                    "to": "out-team-member-e3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member-e1",
+                    "to": "out-automated-assistant-e1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant-e1",
+                    "to": "e1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member-e2",
+                    "to": "out-automated-assistant-e2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant-e2",
+                    "to": "e2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member-e3",
+                    "to": "out-automated-assistant-e3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant-e3",
+                    "to": "e3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "",
+            "essenceRationale": "Changing the team's kept list is what every customer of this system buys: whoever the caller is (a Team Member through any host, or an Automated Assistant through any protocol) and whichever reference action they invoke, the same flow applies: resolve the caller to their list, check the wording, apply the fixed TodoMVC list rules against the current list, keep the result durably on the team's behalf, and make the change visible to everyone else working the list. The six customer-named actions (capture, reword, remove, mark done, mark all done, clear finished) are permutations of this one abstraction that differ only in which rule applies. The abstraction is nearly immutable because the reference contract fixes the rules, while hosts, protocols, stores, and identity schemes change around it. It is also what sets the product apart from the many browser-only TodoMVC demos: the same rule-governed change, offered identically to people and assistants and never lost. It crosses every committed volatility seam: Presentation-host and Invocation-protocol (any caller, any surface), Caller-identity (resolve the caller to a list), Storage (keep the change), and Change-propagation (tell other open views)."
+          },
+          {
+            "useCase": {
+              "id": "review-where-the-list-stands",
+              "name": "Review Where the List Stands",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "core",
+              "variationOf": null,
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Team Member or Automated Assistant opens the list or chooses a view (All, Active, Completed)",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Resolve the caller to the kept list it may look at",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "d1",
+                    "kind": "decision",
+                    "label": "Caller resolved to a list?",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x1",
+                    "kind": "note",
+                    "label": "Caller is told the request was not accepted",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Retrieve the kept list's todos in order, with each title and done state",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n3",
+                    "kind": "action",
+                    "label": "Select the todos belonging to the chosen view and tally the remaining todos across the whole list",
+                    "roleName": "ListRulingEngine",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x2",
+                    "kind": "note",
+                    "label": "Caller sees the chosen view (visibly indicated) and the items-left count; no todo changes",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "m1",
+                    "kind": "merge",
+                    "label": "",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e1",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x3",
+                    "kind": "note",
+                    "label": "Re-run whenever an open view is told the list changed elsewhere (Work the Kept List), so the view and count stay true",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "d1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d1",
+                    "to": "x1",
+                    "kind": "guardedFlow",
+                    "guard": "[else]"
+                  },
+                  {
+                    "from": "d1",
+                    "to": "n2",
+                    "kind": "guardedFlow",
+                    "guard": "[resolved]"
+                  },
+                  {
+                    "from": "n2",
+                    "to": "n3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n3",
+                    "to": "x2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x2",
+                    "to": "m1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x1",
+                    "to": "m1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "m1",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "",
+            "essenceRationale": "Knowing where you stand is the other half of what every customer gets from the list (mission objective 4): at any moment, from any host or assistant, the caller sees the kept list through a chosen view together with the true items-left count over the whole list, and nothing on the list changes because they looked. Choosing a view, reading the counter, coming back after closing the tab or restarting a laptop, and looking at the list embedded in an MCP host are all permutations of this one read-only abstraction, which needs a name of its own because customers only ever describe its pieces. It is nearly immutable: the three views and the count are fixed by the reference contract. It differentiates the product because the list it reads is kept on the team's behalf, so it is still there on return and is the same list an assistant just changed, unlike a device-local demo. It crosses the Presentation-host, Invocation-protocol, Caller-identity, and Storage seams, and it is the receiving end of Change-propagation (it re-runs when an open view is told the list changed)."
+          },
+          {
+            "useCase": {
+              "id": "capture-a-todo",
+              "name": "Capture a todo",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "work-the-kept-list",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Caller submits wording for a new todo",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n0",
+                    "kind": "action",
+                    "label": "Check the proposed title is meaningful (not empty or blank)",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "d",
+                    "kind": "decision",
+                    "label": "Title meaningful?",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x0",
+                    "kind": "note",
+                    "label": "Nothing is captured; the caller is told the wording was blank",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Record a new remaining todo with that title at the end of the kept list",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Recount the remaining todos across the whole list",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n3",
+                    "kind": "action",
+                    "label": "Tell the other open views of the list that it changed",
+                    "roleName": "MessageBus",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x1",
+                    "kind": "note",
+                    "label": "Caller sees the new todo at the end of the list; the entry is cleared",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "m",
+                    "kind": "merge",
+                    "label": "",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n0",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n0",
+                    "to": "d",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d",
+                    "to": "x0",
+                    "kind": "guardedFlow",
+                    "guard": "[else]"
+                  },
+                  {
+                    "from": "d",
+                    "to": "n1",
+                    "kind": "guardedFlow",
+                    "guard": "[meaningful]"
+                  },
+                  {
+                    "from": "n1",
+                    "to": "n2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n2",
+                    "to": "n3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n3",
+                    "to": "x1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x1",
+                    "to": "m",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x0",
+                    "to": "m",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "m",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A permutation of Work the Kept List: the capture rule (append a new remaining todo, blank captures nothing). Customer-named mechanics, not a distinct business pillar."
+          },
+          {
+            "useCase": {
+              "id": "reword-a-todo",
+              "name": "Reword a todo",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "work-the-kept-list",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Caller commits new wording for an existing todo",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Check the proposed title is meaningful (not empty or blank)",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "d",
+                    "kind": "decision",
+                    "label": "Title meaningful?",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Revise that todo's title in the kept list",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n3",
+                    "kind": "action",
+                    "label": "Discard that todo from the kept list (a blank reword removes it)",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "m",
+                    "kind": "merge",
+                    "label": "",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n4",
+                    "kind": "action",
+                    "label": "Recount the remaining todos across the whole list",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n5",
+                    "kind": "action",
+                    "label": "Tell the other open views of the list that it changed",
+                    "roleName": "MessageBus",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "d",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d",
+                    "to": "n2",
+                    "kind": "guardedFlow",
+                    "guard": "[meaningful]"
+                  },
+                  {
+                    "from": "d",
+                    "to": "n3",
+                    "kind": "guardedFlow",
+                    "guard": "[else]"
+                  },
+                  {
+                    "from": "n2",
+                    "to": "m",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n3",
+                    "to": "m",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "m",
+                    "to": "n4",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n4",
+                    "to": "n5",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n5",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A permutation of Work the Kept List: the reword rule, including its blank-becomes-removal case. It changes one todo's title in place, which is the same keep-and-propagate flow with a different rule."
+          },
+          {
+            "useCase": {
+              "id": "abandon-a-rewording",
+              "name": "Abandon a rewording",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "work-the-kept-list",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Team Member backs out of a reword in progress (e.g. presses Escape)",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Discard the in-progress wording in the host and show the todo's kept title again",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "x",
+                    "kind": "note",
+                    "label": "The todo keeps its original title; nothing on the kept list changes",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "x",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "The cancel branch of a reword. It is a host-local gesture that never reaches the kept list, so it falls under Presentation-host volatility and is not a business use case of its own."
+          },
+          {
+            "useCase": {
+              "id": "remove-a-todo",
+              "name": "Remove a todo",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "work-the-kept-list",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Caller removes one todo, whatever its done state",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Discard that todo from the kept list",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Recount the remaining todos across the whole list",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n3",
+                    "kind": "action",
+                    "label": "Tell the other open views of the list that it changed",
+                    "roleName": "MessageBus",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x",
+                    "kind": "note",
+                    "label": "Caller sees the list without that todo; every other todo is untouched",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "n2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n2",
+                    "to": "n3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n3",
+                    "to": "x",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A permutation of Work the Kept List: the single-todo removal rule. Removing data is mechanics, not essence."
+          },
+          {
+            "useCase": {
+              "id": "mark-a-todo-done-or-remaining",
+              "name": "Mark a todo done or remaining",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "work-the-kept-list",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Caller flips one todo between done and remaining",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Revise that todo's done state in the kept list",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Recount the remaining todos across the whole list",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n3",
+                    "kind": "action",
+                    "label": "Tell the other open views of the list that it changed",
+                    "roleName": "MessageBus",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x",
+                    "kind": "note",
+                    "label": "Caller sees the todo's new done state; no other todo changes",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "n2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n2",
+                    "to": "n3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n3",
+                    "to": "x",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A permutation of Work the Kept List: the single-todo toggle rule. It is a one-field revise through the same flow."
+          },
+          {
+            "useCase": {
+              "id": "mark-all-todos-done-or-all-remaining",
+              "name": "Mark all todos done (or all remaining)",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "work-the-kept-list",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Caller asks to mark every todo done",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Retrieve the kept list's current todos",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Apply the Aggregate Done Decision: all remaining when every todo is already done, otherwise all done",
+                    "roleName": "ListRulingEngine",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n3",
+                    "kind": "action",
+                    "label": "Revise every todo's done state in the kept list to the decided state",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n4",
+                    "kind": "action",
+                    "label": "Recount the remaining todos across the whole list",
+                    "roleName": "ListRulingEngine",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n5",
+                    "kind": "action",
+                    "label": "Tell the other open views of the list that it changed",
+                    "roleName": "MessageBus",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "n2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n2",
+                    "to": "n3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n3",
+                    "to": "n4",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n4",
+                    "to": "n5",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n5",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A permutation of Work the Kept List: the aggregate toggle rule (nature of the business, fixed by the reference contract). It is a bulk revise through the same flow, not a separate pillar."
+          },
+          {
+            "useCase": {
+              "id": "clear-finished-todos",
+              "name": "Clear finished todos",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "work-the-kept-list",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Caller asks to sweep away everything finished",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Retrieve the kept list's finished todos",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "d",
+                    "kind": "decision",
+                    "label": "Any finished todos?",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x0",
+                    "kind": "note",
+                    "label": "Nothing to clear; the list is unchanged",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Discard every finished todo from the kept list, leaving remaining todos untouched",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n3",
+                    "kind": "action",
+                    "label": "Tell the other open views of the list that it changed",
+                    "roleName": "MessageBus",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "m",
+                    "kind": "merge",
+                    "label": "",
+                    "roleName": "KeptListManager",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "d",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d",
+                    "to": "x0",
+                    "kind": "guardedFlow",
+                    "guard": "[else]"
+                  },
+                  {
+                    "from": "d",
+                    "to": "n2",
+                    "kind": "guardedFlow",
+                    "guard": "[some finished]"
+                  },
+                  {
+                    "from": "n2",
+                    "to": "n3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n3",
+                    "to": "m",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x0",
+                    "to": "m",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "m",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A permutation of Work the Kept List: the bulk-discard rule. Clearing finished todos never changes the items-left count, so it is the same flow without a recount."
+          },
+          {
+            "useCase": {
+              "id": "assistant-drives-the-list-through-agent-tooling",
+              "name": "Assistant drives the list through agent tooling",
+              "actors": [
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "work-the-kept-list",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Automated Assistant invokes a list action through the MCP surface",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Resolve the assistant to the kept list it may act on",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Apply the list rules and keep the change in the kept list, exactly as for a Team Member",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n3",
+                    "kind": "action",
+                    "label": "Tell the other open views of the list that it changed",
+                    "roleName": "MessageBus",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x",
+                    "kind": "note",
+                    "label": "The assistant gets the same result a Team Member would",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "n2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n2",
+                    "to": "n3",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n3",
+                    "to": "x",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "Not a distinct use case: the mission requires every list action to be offered identically to people and assistants, so this is Work the Kept List with a different caller and protocol. That difference is absorbed by Invocation-protocol and Caller-identity volatility, not by new behavior."
+          },
+          {
+            "useCase": {
+              "id": "switch-between-all-active-and-completed-views",
+              "name": "Switch between All, Active, and Completed views",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "review-where-the-list-stands",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Caller chooses a view",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Retrieve, in order, the kept todos belonging to the chosen view",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "x",
+                    "kind": "note",
+                    "label": "Caller sees only that view's todos, with the current view visibly indicated; no todo changes",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "x",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A permutation of Review Where the List Stands: the View Selection filter on done state. The three views are fixed by the reference contract."
+          },
+          {
+            "useCase": {
+              "id": "see-how-many-todos-are-left",
+              "name": "See how many todos are left",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                },
+                {
+                  "id": "automated-assistant",
+                  "role": "Automated Assistant"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "review-where-the-list-stands",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Caller looks at the list after any change",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Retrieve the kept list's todos",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Tally the remaining todos across the whole list, whatever view is in use",
+                    "roleName": "ListRulingEngine",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x",
+                    "kind": "note",
+                    "label": "Caller sees the true items-left count",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "out-automated-assistant",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Automated Assistant",
+                    "linkedActorId": "automated-assistant"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "n2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n2",
+                    "to": "x",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "out-automated-assistant",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-automated-assistant",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A permutation of Review Where the List Stands: the Remaining Tally that accompanies every review. It is one computation, not a separate pillar."
+          },
+          {
+            "useCase": {
+              "id": "come-back-and-find-the-list-as-it-was",
+              "name": "Come back and find the list as it was",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "review-where-the-list-stands",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Team Member returns after closing the tab or restarting their device",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Resolve the Team Member to their kept list",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Retrieve the kept list's todos in order, with each title and done state",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x",
+                    "kind": "note",
+                    "label": "The same todos, wording, and done states are there",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "n2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n2",
+                    "to": "x",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A permutation of Review Where the List Stands, read on return. It holds because the list is kept on the team's behalf (Storage volatility), not because the return is a different behavior."
+          },
+          {
+            "useCase": {
+              "id": "view-and-work-the-list-embedded-in-an-mcp-host",
+              "name": "View and work the list embedded in an MCP host",
+              "actors": [
+                {
+                  "id": "team-member",
+                  "role": "Team Member"
+                }
+              ],
+              "trigger": "clientAction",
+              "classification": "nonCore",
+              "variationOf": "review-where-the-list-stands",
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "s",
+                    "kind": "start",
+                    "label": "Team Member opens the list's MCP Apps surface inside their MCP host",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "n1",
+                    "kind": "action",
+                    "label": "Resolve the Team Member to their kept list through the host",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  },
+                  {
+                    "id": "n2",
+                    "kind": "action",
+                    "label": "Retrieve the kept list and select the chosen view's todos with the items-left count",
+                    "roleName": "TodoListAccess",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "x",
+                    "kind": "note",
+                    "label": "The embedded surface shows the same list and count as the web app",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "e",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "Team Member",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "out-team-member",
+                    "kind": "sendSignal",
+                    "label": "Told how its request ended: the list as the request left it",
+                    "roleName": "Team Member",
+                    "linkedActorId": "team-member"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "s",
+                    "to": "n1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n1",
+                    "to": "n2",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "n2",
+                    "to": "x",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "x",
+                    "to": "out-team-member",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "out-team-member",
+                    "to": "e",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": "A delivery-surface permutation, absorbed by Presentation-host volatility. Inside the host the Team Member reviews (Review Where the List Stands) and changes (Work the Kept List) the very same list."
+          }
+        ]
+      },
+      "revisions": 2,
+      "provenance": {
+        "committedAt": "2026-11-05T00:48:58Z",
+        "approvedBy": "operator",
+        "draftedBy": "delivery:agentic-design"
+      }
+    },
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {
+            "id": "web-app",
+            "name": "WebApp",
+            "kind": "client",
+            "layer": "client",
+            "encapsulates": "Encapsulates Presentation-host volatility for the browser host. Web app for Team Members; routes to KeptListManager.",
+            "encapsulatesVolatilities": [
+              "Presentation-host volatility"
+            ],
+            "atomicBusinessVerbs": null,
+            "contractKey": "webApp",
+            "surface": "web"
+          },
+          {
+            "id": "mcp-apps-surface",
+            "name": "McpAppsSurface",
+            "kind": "client",
+            "layer": "client",
+            "encapsulates": "Encapsulates Presentation-host volatility for embedding MCP hosts. Team Members work the list; routes to KeptListManager.",
+            "encapsulatesVolatilities": [
+              "Presentation-host volatility"
+            ],
+            "atomicBusinessVerbs": null,
+            "contractKey": "mcpAppsSurface",
+            "surface": "web"
+          },
+          {
+            "id": "list-api",
+            "name": "ListApi",
+            "kind": "client",
+            "layer": "client",
+            "encapsulates": "Encapsulates Invocation-protocol volatility for the web API. Routes every list action to KeptListManager.",
+            "encapsulatesVolatilities": [
+              "Invocation-protocol volatility"
+            ],
+            "atomicBusinessVerbs": null,
+            "contractKey": "listApi",
+            "surface": "rest"
+          },
+          {
+            "id": "list-mcp-server",
+            "name": "ListMcpServer",
+            "kind": "client",
+            "layer": "client",
+            "encapsulates": "Encapsulates Invocation-protocol volatility for MCP tools. Assistants invoke every list action; routes to KeptListManager.",
+            "encapsulatesVolatilities": [
+              "Invocation-protocol volatility"
+            ],
+            "atomicBusinessVerbs": null,
+            "contractKey": "listMcpServer",
+            "surface": "mcpTools"
+          },
+          {
+            "id": "kept-list-manager",
+            "name": "KeptListManager",
+            "kind": "manager",
+            "layer": "manager",
+            "encapsulates": "Encapsulates Change-propagation volatility and the list-action workflow. Sequences each action; announces kept changes.",
+            "encapsulatesVolatilities": [
+              "Change-propagation volatility"
+            ],
+            "atomicBusinessVerbs": null,
+            "contractKey": "keptListManager"
+          },
+          {
+            "id": "list-ruling-engine",
+            "name": "ListRulingEngine",
+            "kind": "engine",
+            "layer": "engine",
+            "encapsulates": "Encapsulates the list rules Presentation-host volatility must not copy: Title Check, Aggregate Done, View Selection, Tally.",
+            "encapsulatesVolatilities": [
+              "Presentation-host volatility"
+            ],
+            "atomicBusinessVerbs": null,
+            "contractKey": "listRulingEngine"
+          },
+          {
+            "id": "todo-list-access",
+            "name": "TodoListAccess",
+            "kind": "resourceAccess",
+            "layer": "resourceAccess",
+            "encapsulates": "Encapsulates Storage volatility. Atomic verbs over the kept Todo List: record, retrieve, revise, discard.",
+            "encapsulatesVolatilities": [
+              "Storage volatility"
+            ],
+            "atomicBusinessVerbs": [
+              "recordTodo",
+              "retrieveList",
+              "reviseTodos",
+              "discardTodos"
+            ],
+            "contractKey": "todoListAccess"
+          },
+          {
+            "id": "caller-access",
+            "name": "CallerAccess",
+            "kind": "resourceAccess",
+            "layer": "resourceAccess",
+            "encapsulates": "Encapsulates Caller-identity volatility. Resolves a caller to the kept list it may act on.",
+            "encapsulatesVolatilities": [
+              "Caller-identity volatility"
+            ],
+            "atomicBusinessVerbs": [
+              "resolveCaller"
+            ],
+            "contractKey": "callerAccess"
+          },
+          {
+            "id": "todo-store",
+            "name": "TodoStore",
+            "kind": "resource",
+            "layer": "resource",
+            "encapsulates": "Durable store for the kept Todo List. Survives app close, device and service restarts.",
+            "atomicBusinessVerbs": null
+          },
+          {
+            "id": "identity-provider",
+            "name": "IdentityProvider",
+            "kind": "resource",
+            "layer": "resource",
+            "encapsulates": "The team's identity provider. Verifies caller credentials.",
+            "atomicBusinessVerbs": null
+          },
+          {
+            "id": "message-bus",
+            "name": "MessageBus",
+            "kind": "utility",
+            "layer": "utility",
+            "encapsulates": "Pub/sub messaging utility. Carries ListChanged to open views.",
+            "atomicBusinessVerbs": null,
+            "contractKey": "messageBus"
+          }
+        ],
+        "relationships": [
+          {
+            "from": "web-app",
+            "to": "kept-list-manager",
+            "mode": "sync",
+            "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished | reviewList — one list action or a review of the list"
+          },
+          {
+            "from": "mcp-apps-surface",
+            "to": "kept-list-manager",
+            "mode": "sync",
+            "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished | reviewList — one list action or a review of the list"
+          },
+          {
+            "from": "list-api",
+            "to": "kept-list-manager",
+            "mode": "sync",
+            "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished | reviewList — one list action or a review of the list"
+          },
+          {
+            "from": "list-mcp-server",
+            "to": "kept-list-manager",
+            "mode": "sync",
+            "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished | reviewList — one list action or a review of the list"
+          },
+          {
+            "from": "kept-list-manager",
+            "to": "caller-access",
+            "mode": "sync",
+            "label": "resolveCaller(credential) → kept list | refused"
+          },
+          {
+            "from": "caller-access",
+            "to": "identity-provider",
+            "mode": "sync",
+            "label": "verify caller credential"
+          },
+          {
+            "from": "kept-list-manager",
+            "to": "list-ruling-engine",
+            "mode": "sync",
+            "label": "CheckTitle | DecideChange | DecideAggregateDone | SelectView | TallyRemaining — list rules"
+          },
+          {
+            "from": "kept-list-manager",
+            "to": "todo-list-access",
+            "mode": "sync",
+            "label": "recordTodo | retrieveList | reviseTodos | discardTodos — keeps the list"
+          },
+          {
+            "from": "todo-list-access",
+            "to": "todo-store",
+            "mode": "sync",
+            "label": "read / write the kept todos in order (idempotency: todo id)"
+          },
+          {
+            "from": "kept-list-manager",
+            "to": "message-bus",
+            "mode": "sync",
+            "label": "publish(ListChanged)"
+          }
+        ],
+        "dynamicViews": [
+          {
+            "useCaseId": "work-the-kept-list",
+            "key": "work-the-kept-list",
+            "title": "Work the Kept List",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "CaptureTodo | RewordTodo | RemoveTodo | MarkTodo | MarkAllTodos | ClearFinished — performs one list action",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "CaptureTodo | RewordTodo | RemoveTodo | MarkTodo | MarkAllTodos | ClearFinished — performs one list action",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "CaptureTodo | RewordTodo | RemoveTodo | MarkTodo | MarkAllTodos | ClearFinished — performs one list action",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "CaptureTodo | RewordTodo | RemoveTodo | MarkTodo | MarkAllTodos | ClearFinished — performs one list action",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished — one list action",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished — one list action",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished — one list action",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished — one list action",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "caller-access",
+                    "mode": "sync",
+                    "label": "resolveCaller(credential) → kept list | refused"
+                  },
+                  {
+                    "from": "caller-access",
+                    "to": "identity-provider",
+                    "mode": "sync",
+                    "label": "verify caller credential"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "CheckTitle(title) → meaningful | blank"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n3",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n4",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "DecideChange(action, todos) → change | nothing to change"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n5",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "recordTodo | reviseTodos | discardTodos — keeps the decided change"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "write the changed todos (idempotency: todo id)"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n6",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "TallyRemaining(todos) → remaining count"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n7",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "message-bus",
+                    "mode": "sync",
+                    "label": "publish(ListChanged)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "review-where-the-list-stands",
+            "key": "review-where-the-list-stands",
+            "title": "Review Where the List Stands",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "ReviewList — opens the list or chooses a view",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "ReviewList — opens the list or chooses a view",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "ReviewList — opens the list or chooses a view",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "ReviewList — opens the list or chooses a view",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "caller-access",
+                    "mode": "sync",
+                    "label": "resolveCaller(credential) → kept list | refused"
+                  },
+                  {
+                    "from": "caller-access",
+                    "to": "identity-provider",
+                    "mode": "sync",
+                    "label": "verify caller credential"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n3",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "SelectView(view, todos) → view todos"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "TallyRemaining(todos) → remaining count"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "capture-a-todo",
+            "key": "capture-a-todo",
+            "title": "Capture a todo",
+            "steps": [
+              {
+                "activityNodeId": "n0",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "CaptureTodo — submits wording for a new todo",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "CaptureTodo — submits wording for a new todo",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "CaptureTodo — submits wording for a new todo",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "CaptureTodo — submits wording for a new todo",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "captureTodo(title) → todo | blank",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "captureTodo(title) → todo | blank",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "captureTodo(title) → todo | blank",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "captureTodo(title) → todo | blank",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "CheckTitle(title) → meaningful | blank"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "recordTodo(todo) — appends a remaining todo"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "append the todo at the end of the list (idempotency: todo id)"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "TallyRemaining(todos) → remaining count"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n3",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "message-bus",
+                    "mode": "sync",
+                    "label": "publish(ListChanged)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "reword-a-todo",
+            "key": "reword-a-todo",
+            "title": "Reword a todo",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "RewordTodo — commits new wording",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "RewordTodo — commits new wording",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "RewordTodo — commits new wording",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "RewordTodo — commits new wording",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "rewordTodo(todoId, title) → todo | removed",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "rewordTodo(todoId, title) → todo | removed",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "rewordTodo(todoId, title) → todo | removed",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "rewordTodo(todoId, title) → todo | removed",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "CheckTitle(title) → meaningful | blank"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "reviseTodos(todoId, title) — revises the todo's title"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "write the revised todo (idempotency: todo id)"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n3",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "discardTodos(todoId) — a blank reword removes the todo"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "erase the todo (idempotency: todo id)"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n4",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "TallyRemaining(todos) → remaining count"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n5",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "message-bus",
+                    "mode": "sync",
+                    "label": "publish(ListChanged)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "abandon-a-rewording",
+            "key": "abandon-a-rewording",
+            "title": "Abandon a rewording",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "AbandonRewording — discards the in-progress wording and shows the kept title",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "AbandonRewording — discards the in-progress wording and shows the kept title",
+                    "alt": "s1"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "remove-a-todo",
+            "key": "remove-a-todo",
+            "title": "Remove a todo",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "RemoveTodo — removes one todo",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "RemoveTodo — removes one todo",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "RemoveTodo — removes one todo",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "RemoveTodo — removes one todo",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "removeTodo(todoId)",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "removeTodo(todoId)",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "removeTodo(todoId)",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "removeTodo(todoId)",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "discardTodos(todoId) — erases one todo"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "erase the todo (idempotency: todo id)"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "TallyRemaining(todos) → remaining count"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n3",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "message-bus",
+                    "mode": "sync",
+                    "label": "publish(ListChanged)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "mark-a-todo-done-or-remaining",
+            "key": "mark-a-todo-done-or-remaining",
+            "title": "Mark a todo done or remaining",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "MarkTodo — flips one todo between done and remaining",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "MarkTodo — flips one todo between done and remaining",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "MarkTodo — flips one todo between done and remaining",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "MarkTodo — flips one todo between done and remaining",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "markTodo(todoId, done)",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "markTodo(todoId, done)",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "markTodo(todoId, done)",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "markTodo(todoId, done)",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "reviseTodos(todoId, done) — revises the todo's done state"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "write the revised todo (idempotency: todo id)"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "TallyRemaining(todos) → remaining count"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n3",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "message-bus",
+                    "mode": "sync",
+                    "label": "publish(ListChanged)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "mark-all-todos-done-or-all-remaining",
+            "key": "mark-all-todos-done-or-all-remaining",
+            "title": "Mark all todos done (or all remaining)",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "MarkAllTodos — marks every todo done",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "MarkAllTodos — marks every todo done",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "MarkAllTodos — marks every todo done",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "MarkAllTodos — marks every todo done",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "markAllTodos()",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "markAllTodos()",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "markAllTodos()",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "markAllTodos()",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "DecideAggregateDone(todos) → all done | all remaining"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n3",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "reviseTodos(all, decided state) — revises every done state"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "write the revised todos (idempotency: todo id)"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n4",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "TallyRemaining(todos) → remaining count"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n5",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "message-bus",
+                    "mode": "sync",
+                    "label": "publish(ListChanged)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "clear-finished-todos",
+            "key": "clear-finished-todos",
+            "title": "Clear finished todos",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "ClearFinished — sweeps away everything finished",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "ClearFinished — sweeps away everything finished",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "ClearFinished — sweeps away everything finished",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "ClearFinished — sweeps away everything finished",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "clearFinished()",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "clearFinished()",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "clearFinished()",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "clearFinished()",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "SelectView(completed, todos) → finished todos"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "discardTodos(finished) — erases every finished todo"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "erase the finished todos (idempotency: todo id)"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n3",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "message-bus",
+                    "mode": "sync",
+                    "label": "publish(ListChanged)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "assistant-drives-the-list-through-agent-tooling",
+            "key": "assistant-drives-the-list-through-agent-tooling",
+            "title": "Assistant drives the list through agent tooling",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished — invokes one list action as a tool"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "captureTodo | rewordTodo | removeTodo | markTodo | markAllTodos | clearFinished — one list action"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "caller-access",
+                    "mode": "sync",
+                    "label": "resolveCaller(credential) → kept list | refused"
+                  },
+                  {
+                    "from": "caller-access",
+                    "to": "identity-provider",
+                    "mode": "sync",
+                    "label": "verify caller credential"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "DecideChange(action, todos) → change | nothing to change"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "recordTodo | reviseTodos | discardTodos — keeps the decided change"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "write the changed todos (idempotency: todo id)"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n3",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "message-bus",
+                    "mode": "sync",
+                    "label": "publish(ListChanged)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "switch-between-all-active-and-completed-views",
+            "key": "switch-between-all-active-and-completed-views",
+            "title": "Switch between All, Active, and Completed views",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "ReviewList — chooses a view",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "ReviewList — chooses a view",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "ReviewList — chooses a view",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "ReviewList — chooses a view",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "SelectView(view, todos) → view todos"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "see-how-many-todos-are-left",
+            "key": "see-how-many-todos-are-left",
+            "title": "See how many todos are left",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "ReviewList — looks at the list",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "ReviewList — looks at the list",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-mcp-server",
+                    "mode": "sync",
+                    "label": "ReviewList — looks at the list",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "automated-assistant",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "ReviewList — looks at the list",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-mcp-server",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "TallyRemaining(todos) → remaining count"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "come-back-and-find-the-list-as-it-was",
+            "key": "come-back-and-find-the-list-as-it-was",
+            "title": "Come back and find the list as it was",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "web-app",
+                    "mode": "sync",
+                    "label": "ReviewList — reopens the kept list",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "ReviewList — reopens the kept list",
+                    "alt": "s1"
+                  },
+                  {
+                    "from": "web-app",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count",
+                    "alt": "s2"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "caller-access",
+                    "mode": "sync",
+                    "label": "resolveCaller(credential) → kept list | refused"
+                  },
+                  {
+                    "from": "caller-access",
+                    "to": "identity-provider",
+                    "mode": "sync",
+                    "label": "verify caller credential"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "view-and-work-the-list-embedded-in-an-mcp-host",
+            "key": "view-and-work-the-list-embedded-in-an-mcp-host",
+            "title": "View and work the list embedded in an MCP host",
+            "steps": [
+              {
+                "activityNodeId": "n1",
+                "calls": [
+                  {
+                    "from": "team-member",
+                    "to": "mcp-apps-surface",
+                    "mode": "sync",
+                    "label": "ReviewList — opens the embedded list"
+                  },
+                  {
+                    "from": "mcp-apps-surface",
+                    "to": "kept-list-manager",
+                    "mode": "sync",
+                    "label": "reviewList(view) → view todos, remaining count"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "caller-access",
+                    "mode": "sync",
+                    "label": "resolveCaller(credential) → kept list | refused"
+                  },
+                  {
+                    "from": "caller-access",
+                    "to": "identity-provider",
+                    "mode": "sync",
+                    "label": "verify caller credential"
+                  }
+                ]
+              },
+              {
+                "activityNodeId": "n2",
+                "calls": [
+                  {
+                    "from": "kept-list-manager",
+                    "to": "todo-list-access",
+                    "mode": "sync",
+                    "label": "retrieveList(listRef) → todos in order"
+                  },
+                  {
+                    "from": "todo-list-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the kept todos in order"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "SelectView(view, todos) → view todos"
+                  },
+                  {
+                    "from": "kept-list-manager",
+                    "to": "list-ruling-engine",
+                    "mode": "sync",
+                    "label": "TallyRemaining(todos) → remaining count"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "revisions": 2,
+      "provenance": {
+        "committedAt": "2026-11-05T00:58:09Z",
+        "approvedBy": "operator",
+        "draftedBy": "delivery:agentic-design"
+      }
+    }
+  },
+  "serviceContracts": {
+    "messageBus": {
+      "title": "MessageBus: announces that a kept list changed (Publish ListChanged, scoped to one list, at-most-once, best-effort, non-fatal to the kept action)",
+      "$defs": {
+        "ListRef": {
+          "type": "string",
+          "description": "Opaque reference to one kept list, as resolved upstream by KeptListManager via CallerAccess. Scopes every announcement to exactly that list; a notice is never delivered to another list's views."
+        },
+        "ListChanged": {
+          "type": "object",
+          "description": "Notice, published by KeptListManager as the last step of every changing use case after the change is durably kept, that a kept list changed. Deliberately minimal: names the list only (no titles, done state or counts) so it cannot leak todo content; receivers re-read through the normal review path. Publish with no subscribers is a successful no-op; slow or absent subscribers never delay or fail Publish; delivery is at-most-once, best-effort, no persistence or replay; a duplicate only causes a redundant re-read. Publish returns an error only when the notice cannot be handed to the transport (empty listRef, transport closed); the caller treats it as non-fatal to the already-kept list action.",
+          "properties": {
+            "listRef": {
+              "$ref": "#/$defs/ListRef"
+            }
+          },
+          "required": [
+            "listRef"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "interface": {
+        "name": "MessageBus",
+        "operations": [
+          {
+            "name": "Publish",
+            "params": [
+              {
+                "name": "change",
+                "schema": {
+                  "$ref": "#/$defs/ListChanged"
+                }
+              }
+            ],
+            "result": null,
+            "error": true
+          }
+        ]
+      }
+    }
+  },
+  "phaseArtifacts": {}
+}

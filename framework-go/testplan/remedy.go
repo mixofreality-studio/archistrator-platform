@@ -63,7 +63,8 @@ func (PickOption) planRemedy() {}
 //sumtype:decl
 type ContractChange interface{ contractChange() }
 
-// AddReadOp adds a non-blocking read over this state.
+// AddReadOp adds a non-blocking read over this state and draws its call where the finding's op is drawn:
+// an op no view calls is CONTRACT-OP-REACHED's. AddMintOp and AddWriterOp draw theirs too (ApplyRemedy).
 type AddReadOp struct{ Over string }
 
 // MarkNonBlocking marks the existing read non-blocking.
@@ -105,6 +106,8 @@ type ViewChange interface{ viewChange() }
 
 // DrawRead draws a non-blocking read of this state into component Into (the component the finding is
 // about, in the same layer): a view node can draw calls into several components, so the remedy names it.
+// Into a Manager it draws the read's chain through the leaf holding the state, and it declares the read on
+// every contracted component it draws it into (ApplyRemedy).
 type DrawRead struct{ Into, Over string }
 
 // Relabel relabels the drawn call (its scenario provenance, "<useCase>/<node>/<index>") so that it names

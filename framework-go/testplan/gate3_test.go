@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
@@ -15,20 +16,88 @@ import (
 // gate3Rounds is the most rounds of remedy application a design may need to reach its fixpoint.
 const gate3Rounds = 5
 
-// gate3Subjects is every fixture and kit (witnessFixtures) plus the halt fixtures (testdata/halts), by
-// name: the designs gate 3 replays when their Unsatisfiable is non-empty.
+// gate3Subjects is every fixture and kit (witnessFixtures) plus the halt fixtures (testdata/halts) and the
+// recorded run fixtures (testdata/recorded: APP's fresh-systems corpus, trimmed to the slots the gates
+// read, each with the contracts its tests record onto it merged in), by name: the designs gate 3 replays
+// when their Unsatisfiable is non-empty.
 func gate3Subjects(t *testing.T) map[string]methodcheck.Project {
 	t.Helper()
 	out := witnessFixtures(t)
-	halts, err := filepath.Glob(filepath.Join("testdata", "halts", "*.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, h := range halts {
-		out["halts/"+filepath.Base(h)] = loadHalt(t, filepath.Base(h))
+	for _, dir := range []string{"halts", "recorded"} {
+		files, err := filepath.Glob(filepath.Join("testdata", dir, "*.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			out[dir+"/"+filepath.Base(f)] = loadKit(t, filepath.Join(dir, filepath.Base(f)))
+		}
 	}
 	maps.Copy(out, gate3Corners(t))
 	return out
+}
+
+// recordedSubjects is the recorded run fixtures gate 3 must replay (testdata/recorded): each has a
+// finding whose remedy once cleared its own ∃ finding by raising another Error (an AddReadOp no view
+// calls: CONTRACT-OP-REACHED) or never cleared it (a DrawRead into a Manager whose drawn chain made the
+// read a write).
+var recordedSubjects = []string{"recorded/run008.json", "recorded/run010.json", "recorded/run011.json", "recorded/run013.json", "recorded/run016.json"}
+
+// WholeDocumentGate is the whole-document gate (validate.Run with every surface supported) over a design:
+// its methodcheck findings and its testplan findings. validate imports testplan, so an internal test
+// cannot import it: the external test package sets it (gate3_validate_test.go), and gate 3 fails when it
+// is unset.
+var WholeDocumentGate func(methodcheck.Project) ([]methodcheck.Finding, []Finding, error)
+
+// gateErrors is the Error findings of the whole-document gate over p, by key: a methodcheck finding by
+// rule, section and message; a testplan finding by its identity across rounds (keyOf: family, code and
+// locus), so a merged finding whose other cause remains, its message now naming that cause alone, is the
+// same finding.
+func gateErrors(t *testing.T, p methodcheck.Project) map[string]string {
+	t.Helper()
+	if WholeDocumentGate == nil {
+		t.Fatal("WholeDocumentGate is unset: gate 3 cannot judge the whole document")
+	}
+	method, plan, err := WholeDocumentGate(p)
+	if err != nil {
+		t.Fatalf("the whole-document gate: %v", err)
+	}
+	out := map[string]string{}
+	for _, f := range method {
+		if f.Severity != methodcheck.SeverityError {
+			continue
+		}
+		section := ""
+		if f.Location != nil {
+			section = f.Location.Section
+		}
+		k := fmt.Sprintf("[%s] (%s) %s", f.RuleID, section, f.Message)
+		out[k] = k
+	}
+	for _, f := range plan {
+		if f.ToMethodcheck().Severity == methodcheck.SeverityError {
+			k := fmt.Sprintf("[%s] %s at %T%+v", f.Family, f.Code, f.At(), f.At())
+			out[k] = k + ": " + f.Message()
+		}
+	}
+	return out
+}
+
+// assertNoNewErrors: the whole-document gate raises no Error over q (p with what changed applied) that
+// it did not raise over p, of any family: a remedy that clears its own finding by breaking another rule
+// trades one Error for another.
+func assertNoNewErrors(t *testing.T, p, q methodcheck.Project, what string) {
+	t.Helper()
+	before := gateErrors(t, p)
+	var added []string
+	for k, shown := range gateErrors(t, q) {
+		if _, ok := before[k]; !ok {
+			added = append(added, shown)
+		}
+	}
+	if len(added) > 0 {
+		slices.Sort(added)
+		t.Errorf("%s raises Errors the design did not raise before:\n  %s", what, strings.Join(added, "\n  "))
+	}
 }
 
 // gate3Corners is the design defects the Unsatisfiable tests build from the kits, one per remedy no
@@ -43,12 +112,18 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 		return append(ops, methodcheck.ContractOperation{Name: "ListTags", Result: json.RawMessage(`{"type":"object","properties":{"total":{"type":"integer"}}}`), Error: true, ReadOnly: true})
 	})
 	out["mint_cycle.json~cycle"] = p
-	// RUNAS-E (LinkActor): an actor's act that links no actor (TestUnsatisfiable_RunAsE_EmptyActor).
-	out["ra_empty_list.json~no-actor"] = loadKitEdited(t, "ra_empty_list.json",
-		`{"id": "a", "kind": "action", "label": "Add a todo", "roleName": "List owner", "linkedActorId": "owner"}`,
-		`{"id": "a", "kind": "action", "label": "Add a todo", "roleName": "List owner", "linkedActorId": null}`,
-		`{"from": "owner", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`,
-		`{"from": "someone", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`)
+	// RUNAS-E (LinkActor): an actor's act that links no actor and is drawn from a caller nobody is
+	// (TestUnsatisfiable_RunAsE_EmptyActor). On a kit whose actor enters through Clients and is told an
+	// outcome, so linking the actor back raises none of the rules an actor's act owes (SCN-ACTOR-PATH-CLIENT,
+	// UC-PATH-OUTCOME): those would be the kit's, not the remedy's. The Manager behind the Clients is left
+	// uncontracted: its record would judge the calls the actorless act opens, a defect of its own.
+	p = loadKitEdited(t, "browser_surface.json",
+		`{"id": "a", "kind": "action", "label": "Make a request", "roleName": "User", "linkedActorId": "user"}`,
+		`{"id": "a", "kind": "action", "label": "Make a request", "roleName": "User", "linkedActorId": null}`,
+		`{"from": "user", "to": "web-app",`, `{"from": "someone", "to": "web-app",`,
+		`{"from": "user", "to": "web-api",`, `{"from": "someone", "to": "web-api",`)
+	delete(p.ServiceContracts, "requestManager")
+	out["browser_surface.json~no-actor"] = p
 	// DISC-E/prose-label (Relabel into a contracted callee): TestUnsatisfiable_ProseLabel.
 	out["ra_empty_list.json~prose"] = loadKitEdited(t, "ra_empty_list.json", `"label": "RecallList()"`, `"label": "reads the list back"`)
 	// DISC-E/unresolved-op (Relabel): the drawn ShowList names no declared op (TestUnsatisfiable_UnresolvedStep).
@@ -167,9 +242,11 @@ func fixpoint(t *testing.T, p methodcheck.Project) (methodcheck.Project, []Findi
 	return p, designFindings(p), nil
 }
 
-// assertWitnessed: the design has reached a fixpoint with no finding under any scope, and every contract
-// has a witness as gate 1 checks it (checkWitness: it fills every hole of the form and nothing else, and
-// validates against FormSchema), a sub-test per contract.
+// assertWitnessed: the design reaches a fixpoint with no finding under any scope, the whole-document gate
+// raises no Error over it that it did not raise over p (assertNoNewErrors: no remedy on the way traded its
+// finding for another Error), and every contract has a witness as gate 1 checks it (checkWitness: it
+// fills every hole of the form and nothing else, and validates against FormSchema), a sub-test per
+// contract.
 func assertWitnessed(t *testing.T, p methodcheck.Project) {
 	t.Helper()
 	q, left, err := fixpoint(t, p)
@@ -179,6 +256,7 @@ func assertWitnessed(t *testing.T, p methodcheck.Project) {
 	if len(left) > 0 {
 		t.Fatalf("no fixpoint within %d rounds: %s", gate3Rounds, renderFindings(left))
 	}
+	assertNoNewErrors(t, p, q, "the fixpoint")
 	for _, k := range sortedKeys(q.ServiceContracts) {
 		t.Run("witness/"+k, func(t *testing.T) { checkWitness(t, q, k) })
 	}
@@ -234,6 +312,7 @@ func assertAlternativesWitnessed(t *testing.T, p methodcheck.Project, f Finding)
 			if stillOffers(designFindings(q), f, alt) {
 				t.Fatalf("the alternative %T%+v does not clear %s", alt, alt, renderFindings([]Finding{f}))
 			}
+			assertNoNewErrors(t, p, q, fmt.Sprintf("the alternative %T%+v", alt, alt))
 			assertWitnessed(t, q)
 		})
 	}
@@ -249,6 +328,7 @@ func assertFirstRemedyClears(t *testing.T, p methodcheck.Project, f Finding) met
 		t.Fatalf("ApplyRemedy(%T%+v): %v", rs[0], rs[0], err)
 	}
 	if !stillOffers(designFindings(q), f, rs[0]) {
+		assertNoNewErrors(t, p, q, fmt.Sprintf("the first remedy %T%+v", rs[0], rs[0]))
 		return q
 	}
 	for i, alt := range rs[1:] {
@@ -266,12 +346,20 @@ func assertFirstRemedyClears(t *testing.T, p methodcheck.Project, f Finding) met
 // design, round by round, reaches a fixpoint within gate3Rounds with no finding, and Witness then succeeds
 // for every contract. A sub-test per (fixture, finding) applies that finding's remedy first and asserts it
 // clears the finding, then runs the same fixpoint; and one per later alternative, which must lead to a
-// witness too. Across all subjects the first remedies cover every design variant but neverFirst, and the
-// remedies applied (first or alternative) cover every one.
+// witness too. The whole document judges every remedy: the first remedy, each alternative and each
+// fixpoint raise no Error (validate.Run, every family, methodcheck included) the design did not raise
+// before (assertNoNewErrors). Across all subjects the first remedies cover every design variant but
+// neverFirst, and the remedies applied (first or alternative) cover every one.
 func TestGate3_DesignRemedyYieldsWitness(t *testing.T) {
 	subjects := 0
 	first, applied := map[string]bool{}, map[string]bool{}
-	for name, p := range gate3Subjects(t) {
+	all := gate3Subjects(t)
+	for _, name := range recordedSubjects {
+		if p, ok := all[name]; !ok || len(designFindings(p)) == 0 {
+			t.Errorf("recorded subject %s is missing or has no finding: vacuous", name)
+		}
+	}
+	for name, p := range all {
 		fs := designFindings(p)
 		if len(fs) == 0 {
 			continue
@@ -294,13 +382,13 @@ func TestGate3_DesignRemedyYieldsWitness(t *testing.T) {
 	if subjects < 6+len(gate3Corners(t)) {
 		t.Fatalf("only %d designs with a finding: vacuous", subjects)
 	}
-	all := variantNames(designVariants)
-	wantFirst := slices.DeleteFunc(slices.Clone(all), func(v string) bool { return slices.Contains(neverFirst, v) })
+	variants := variantNames(designVariants)
+	wantFirst := slices.DeleteFunc(slices.Clone(variants), func(v string) bool { return slices.Contains(neverFirst, v) })
 	if got := slices.Sorted(maps.Keys(first)); !slices.Equal(got, wantFirst) {
 		t.Errorf("first-remedy variants = %v, want %v", got, wantFirst)
 	}
-	if got := slices.Sorted(maps.Keys(applied)); !slices.Equal(got, all) {
-		t.Errorf("applied variants = %v, want %v", got, all)
+	if got := slices.Sorted(maps.Keys(applied)); !slices.Equal(got, variants) {
+		t.Errorf("applied variants = %v, want %v", got, variants)
 	}
 }
 
