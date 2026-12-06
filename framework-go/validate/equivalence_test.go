@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -75,6 +77,15 @@ func renderResult(r validate.Result) string {
 	for _, f := range r.Plan {
 		fmt.Fprintf(&b, "%s|%s|%#v|%#v|%#v|%s\n", f.Family, f.Code, f.At(), f.Owner(), f.Remedies(), f.Message())
 		b.WriteString("  => " + renderMethod(f.ToMethodcheck()) + "\n")
+	}
+	if len(r.Plans) == 0 {
+		return b.String() // no recorded plan has a finding: the goldens recorded before Plans hold
+	}
+	b.WriteString("# plans\n")
+	for _, c := range slices.Sorted(maps.Keys(r.Plans)) {
+		for _, f := range r.Plans[c] {
+			fmt.Fprintf(&b, "%s|%s|%s|%#v|%#v|%#v|%s\n", c, f.Family, f.Code, f.At(), f.Owner(), f.Remedies(), f.Message())
+		}
 	}
 	return b.String()
 }

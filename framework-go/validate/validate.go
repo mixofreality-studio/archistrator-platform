@@ -19,39 +19,64 @@ import (
 // Options are the platform facts the gates need and the document cannot carry.
 type Options struct {
 	Method methodcheck.ValidateOptions
-	// Tier1 is the generator-backed check of a filled plan (testgen's). Nil until S6 (Task 6.5), when Run
-	// and PlanWriteGate check every recorded plan with it.
-	Tier1 func(f testplan.PlanForm, r testplan.TestPlanRecord) []testplan.Finding
+	// Tier1 binds phase 7 of testplan.Check (the generator's: lower, emit, typecheck) to the document
+	// under judgment; testgen.Tier1 is it. framework-go cannot import the generator, so the caller that
+	// imports both injects it. Nil, plans are checked through phase 6.
+	Tier1 func(raw []byte) func(f testplan.PlanForm, r testplan.TestPlanRecord) []testplan.Finding
 }
 
-// Result is a gate's findings, typed: callers that route by owner read Plan. ProjectJSON is its flattening.
+// tier1 is phase 7 bound to raw, nil without the hook.
+func (o Options) tier1(raw []byte) func(f testplan.PlanForm, r testplan.TestPlanRecord) []testplan.Finding {
+	if o.Tier1 == nil {
+		return nil
+	}
+	return o.Tier1(raw)
+}
+
+// Result is a gate's findings, typed: callers that route by owner read Plan and Plans. ProjectJSON is its
+// flattening.
 type Result struct {
 	// Method is the methodcheck rules' findings.
 	Method []methodcheck.Finding
-	// Plan is every testplan finding, with its Owner and Remedies: the ∃ design families now, the ∀ plan
-	// families from S6.
+	// Plan is every design finding (the ∃ families), with its Owner and Remedies.
 	Plan []testplan.Finding
+	// Plans is, by contract key, every finding of testplan.Check over that contract's recorded plan (the
+	// ∀ families, phase 7 included when Options.Tier1 is set), each located by its HoleLocus within the
+	// plan. A plan with no finding has no entry.
+	Plans map[string][]testplan.Finding
 }
 
 // Run is the whole-document gate: methodcheck's rules, then the union of testplan.Unsatisfiable at the
 // architecture, at every contract's record and at every UI design's record (each contract key, in key
-// order). One cause raised at several scopes is one finding, first occurrence kept, its remedies unioned
+// order), then testplan.Check over every recorded plan (Plans; Options.Tier1 bound to raw). One design
+// cause raised at several scopes is one finding, first occurrence kept, its remedies unioned
 // (testplan.Merge). Empty bytes are no project: nothing to validate.
 func Run(raw []byte, o Options) (Result, error) {
-	p, ok, err := methodcheck.DecodeProject(raw)
+	p, ok, err := decodeDesign(raw)
 	if err != nil || !ok {
 		return Result{}, err
 	}
-	return run(p, o)
+	return run(raw, p, o)
 }
 
 // run is Run over the decoded document.
-func run(p methodcheck.Project, o Options) (Result, error) {
+func run(raw []byte, p methodcheck.Project, o Options) (Result, error) {
 	method, err := methodcheck.ValidateProject(p, o.Method)
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Method: method, Plan: designFindings(p)}, nil
+	plans, err := recordedPlans(raw)
+	if err != nil {
+		return Result{}, err
+	}
+	tier1 := o.tier1(raw)
+	checked := map[string][]testplan.Finding{}
+	for _, c := range slices.Sorted(maps.Keys(plans)) {
+		if fs := testplan.Check(p, c, plans[c], testplan.CheckOptions{Tier1: tier1}); len(fs) > 0 {
+			checked[c] = fs
+		}
+	}
+	return Result{Method: method, Plan: designFindings(p), Plans: checked}, nil
 }
 
 // designFindings is testplan.Unsatisfiable over every scope of p, merged. One testplan.Analysis judges
@@ -69,8 +94,8 @@ func designFindings(p methodcheck.Project) []testplan.Finding {
 	return testplan.Merge(fs)
 }
 
-// ProjectJSON is Run flattened: the methodcheck findings, then every testplan finding rendered through
-// ToMethodcheck.
+// ProjectJSON is Run flattened: the methodcheck findings, then every design finding rendered through
+// ToMethodcheck, then each plan's findings (in contract key order) located in that plan.
 func ProjectJSON(raw []byte, o Options) ([]methodcheck.Finding, error) {
 	r, err := Run(raw, o)
 	if err != nil {
@@ -84,22 +109,40 @@ func flatten(r Result) []methodcheck.Finding {
 	for _, f := range r.Plan {
 		out = append(out, f.ToMethodcheck())
 	}
+	for _, c := range slices.Sorted(maps.Keys(r.Plans)) {
+		for _, f := range r.Plans[c] {
+			out = append(out, inPlan(c, f))
+		}
+	}
 	return out
 }
+
+// inPlan renders a finding of contract c's plan, its location prefixed by the plan's: a hole id is unique
+// only within its plan.
+func inPlan(c string, f testplan.Finding) methodcheck.Finding {
+	m := f.ToMethodcheck()
+	loc := *m.Location
+	loc.Section = planSection(c) + " " + loc.Section
+	m.Location = &loc
+	return m
+}
+
+// planSection is the methodcheck section of contract c's plan.
+func planSection(c string) string { return "phaseArtifacts.testPlan." + c }
 
 // GateFindings is the design verdict of Check: the whole-document gate (ProjectJSON) with the spec's
 // supported surfaces, then the spec's FindingPolicy when set. A caller that must predict a built app's
 // gate runs this and nothing else.
 func GateFindings(raw []byte, spec methodcheck.ProjectSpec) ([]methodcheck.Finding, error) {
-	p, ok, err := methodcheck.DecodeProject(raw)
+	p, ok, err := decodeDesign(raw)
 	if err != nil || !ok {
 		return nil, err
 	}
-	return gateFindings(p, spec)
+	return gateFindings(raw, p, spec)
 }
 
-func gateFindings(p methodcheck.Project, spec methodcheck.ProjectSpec) ([]methodcheck.Finding, error) {
-	r, err := run(p, Options{Method: methodcheck.ValidateOptions{SupportedSurfaces: spec.SupportedSurfaces}})
+func gateFindings(raw []byte, p methodcheck.Project, spec methodcheck.ProjectSpec) ([]methodcheck.Finding, error) {
+	r, err := run(raw, p, Options{Method: methodcheck.ValidateOptions{SupportedSurfaces: spec.SupportedSurfaces}})
 	if err != nil {
 		return nil, err
 	}
@@ -117,8 +160,8 @@ func gateFindings(p methodcheck.Project, spec methodcheck.ProjectSpec) ([]method
 // runs do.
 func Check(t *testing.T, spec methodcheck.ProjectSpec) {
 	t.Helper()
-	methodcheck.CheckWith(t, spec, func(_ []byte, p methodcheck.Project) ([]methodcheck.Finding, error) {
-		return gateFindings(p, spec)
+	methodcheck.CheckWith(t, spec, func(raw []byte, p methodcheck.Project) ([]methodcheck.Finding, error) {
+		return gateFindings(raw, p, spec)
 	})
 }
 
@@ -128,24 +171,24 @@ var ErrUnloadable = errors.New("validate: the test plan does not load")
 
 // PlanWriteGate is the gate a write of contract's test plan is held to: the document must load and hold a
 // plan under phaseArtifacts.testPlan[contract], and the findings returned are only those located in that
-// plan. Only the methodcheck rules run: a design finding (the ∃ families, or a methodcheck rule over the
+// plan: testplan.Check over it (Plans[contract], each at its HoleLocus; phase 7 with Options.Tier1 bound
+// to raw), and the methodcheck TP-* and ATP-* findings whose location is the plan
+// (phaseArtifacts.testPlan.<contract>). A design finding (the ∃ families, or a methodcheck rule over the
 // design) is the design's to clear, so it never blocks a plan write, and the whole-document gate reports
-// it.
+// it: Plan is empty.
 //
 // A document that does not load is an error wrapping ErrUnloadable; a coherence fault of the methodcheck
-// rules (a dependent artifact committed without its prerequisite) is an error that does not.
-//
-// In S5 "located in the plan" is a methodcheck TP-* or ATP-* finding whose location is the plan
-// (phaseArtifacts.testPlan.<contract>), and Plan is empty; from S6 the plan families are located by their
-// HoleLocus within the plan.
+// rules (a dependent artifact committed without its prerequisite) is an error that does not. A plan the
+// document holds that is no fill loads: Check's decode phase refuses it at its hole.
 func PlanWriteGate(raw []byte, contract string, o Options) (Result, error) {
 	if len(raw) == 0 {
 		return Result{}, fmt.Errorf("%w: no project state to hold the %s test plan", ErrUnloadable, contract)
 	}
-	if _, err := recordedPlan(raw, contract); err != nil {
+	plan, err := recordedPlan(raw, contract)
+	if err != nil {
 		return Result{}, err
 	}
-	p, _, err := methodcheck.DecodeProject(raw)
+	p, _, err := decodeDesign(raw)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrUnloadable, contract, err)
 	}
@@ -153,7 +196,16 @@ func PlanWriteGate(raw []byte, contract string, o Options) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("validate: the methodcheck rules refuse the document holding the %s test plan: %w", contract, err)
 	}
-	at := "phaseArtifacts.testPlan." + contract
+	r := Result{Method: locatedIn(method, contract)}
+	if fs := testplan.Check(p, contract, plan, testplan.CheckOptions{Tier1: o.tier1(raw)}); len(fs) > 0 {
+		r.Plans = map[string][]testplan.Finding{contract: fs}
+	}
+	return r, nil
+}
+
+// locatedIn is the methodcheck TP-* and ATP-* findings whose location is contract's plan.
+func locatedIn(method []methodcheck.Finding, contract string) []methodcheck.Finding {
+	at := planSection(contract)
 	var located []methodcheck.Finding
 	for _, f := range method {
 		id := string(f.RuleID)
@@ -161,25 +213,91 @@ func PlanWriteGate(raw []byte, contract string, o Options) (Result, error) {
 			located = append(located, f)
 		}
 	}
-	return Result{Method: located}, nil
+	return located
 }
 
 // recordedPlan is phaseArtifacts.testPlan[contract] of the raw document, read without decoding any plan.
 func recordedPlan(raw []byte, contract string) (json.RawMessage, error) {
+	plans, err := recordedPlans(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrUnloadable, contract, err)
+	}
+	plan, ok := plans[contract]
+	if !ok {
+		return nil, fmt.Errorf("%w: the document holds no test plan for %s", ErrUnloadable, contract)
+	}
+	return plan, nil
+}
+
+// recordedPlans is phaseArtifacts.testPlan of the raw document, by contract key, read without decoding
+// any plan. A null or empty entry is no plan.
+func recordedPlans(raw []byte) (map[string]json.RawMessage, error) {
 	var doc struct {
 		PhaseArtifacts *struct {
 			TestPlan map[string]json.RawMessage `json:"testPlan"`
 		} `json:"phaseArtifacts"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrUnloadable, contract, err)
+		return nil, err
 	}
+	out := map[string]json.RawMessage{}
 	if doc.PhaseArtifacts == nil {
-		return nil, fmt.Errorf("%w: the document holds no test plan for %s", ErrUnloadable, contract)
+		return out, nil
 	}
-	plan, ok := doc.PhaseArtifacts.TestPlan[contract]
-	if !ok || len(plan) == 0 || string(plan) == "null" {
-		return nil, fmt.Errorf("%w: the document holds no test plan for %s", ErrUnloadable, contract)
+	for c, plan := range doc.PhaseArtifacts.TestPlan {
+		if len(plan) > 0 && string(plan) != "null" {
+			out[c] = plan
+		}
 	}
-	return plan, nil
+	return out, nil
+}
+
+// decodeDesign is methodcheck.DecodeProject over raw without the recorded plans methodcheck's binding
+// model does not decode: a fill (or any plan that is no binding record) is testplan.Check's to judge
+// (Plans), and methodcheck's strict record decode would otherwise refuse the whole document. Binding
+// records stay, for the TP-* rules.
+// TRANSITIONAL: back to methodcheck.DecodeProject in Task 6.7, when methodcheck stops decoding plans.
+func decodeDesign(raw []byte) (methodcheck.Project, bool, error) {
+	plans, err := recordedPlans(raw)
+	if err != nil || len(plans) == 0 {
+		return methodcheck.DecodeProject(raw) // nothing to drop; DecodeProject reports what does not decode
+	}
+	var bindings []string
+	for c, plan := range plans {
+		var rec methodcheck.TestPlanRecord
+		if json.Unmarshal(plan, &rec) == nil {
+			bindings = append(bindings, c)
+		}
+	}
+	if len(bindings) == len(plans) {
+		return methodcheck.DecodeProject(raw)
+	}
+	kept := map[string]json.RawMessage{}
+	for _, c := range bindings {
+		kept[c] = plans[c]
+	}
+	design, err := withPlans(raw, kept)
+	if err != nil {
+		return methodcheck.Project{}, false, err
+	}
+	return methodcheck.DecodeProject(design)
+}
+
+// withPlans is raw with phaseArtifacts.testPlan replaced by plans (raw holds a phaseArtifacts object).
+func withPlans(raw []byte, plans map[string]json.RawMessage) ([]byte, error) {
+	var doc, pa map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(doc["phaseArtifacts"], &pa); err != nil {
+		return nil, err
+	}
+	var err error
+	if pa["testPlan"], err = json.Marshal(plans); err != nil {
+		return nil, err
+	}
+	if doc["phaseArtifacts"], err = json.Marshal(pa); err != nil {
+		return nil, err
+	}
+	return json.Marshal(doc)
 }

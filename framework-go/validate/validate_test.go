@@ -262,15 +262,15 @@ func TestPlanWriteGate_IgnoresOtherContracts(t *testing.T) {
 }
 
 // TestPlanWriteGate_RefusesUnloadable: a document that does not load, or that holds no plan for the
-// contract, is refused with an error, not judged.
+// contract, is refused with an error, not judged. A plan that does not decode is judged
+// (TestPlanWriteGate_JudgesAPlanThatDoesNotDecode).
 func TestPlanWriteGate_RefusesUnloadable(t *testing.T) {
 	base := readKit(t, filepath.Join("halts", "run044.json"))
 	cases := map[string][]byte{
 		"empty document":           nil,
 		"malformed document":       []byte(`{"slots": `),
 		"no plan for the contract": base,
-		"a plan that does not decode": withTestPlan(t, base, "todoListAccess",
-			`{"component": "todoListAccess", "principals": {}, "bindings": [], "hook": "x"}`),
+		"a null plan":              withTestPlan(t, base, "todoListAccess", `null`),
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {

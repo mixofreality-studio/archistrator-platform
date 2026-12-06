@@ -330,6 +330,12 @@ func planOf(p methodcheck.Project, all []scenario.Scenario, comp string, rec tes
 	if err != nil {
 		return componentPlan{}, err
 	}
+	return boundPlan(p, all, comp, sc, lp)
+}
+
+// boundPlan is contract comp's lowered plan bound to its projected scenarios, with its surface's UI
+// design and its Client surface.
+func boundPlan(p methodcheck.Project, all []scenario.Scenario, comp string, sc methodcheck.ServiceContract, lp LoweredPlan) (componentPlan, error) {
 	// Only a Client's test observes what an actor sees: its projection keeps the actor outcome.
 	plan, err := bindLowered(comp, sc, scenario.ForComponentAs(all, comp, isClient(sc)), lp)
 	if err != nil {

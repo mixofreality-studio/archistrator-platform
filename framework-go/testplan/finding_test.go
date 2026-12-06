@@ -122,6 +122,25 @@ func TestFinding_OwnersFixRemedyKinds(t *testing.T) {
 	}
 }
 
+// TestFinding_EmitFindingIsThePlatforms: a phase-7 finding is VALUE/emit at its hole, an Error, owned by
+// the platform's testgen-emit capability with exactly that gap as its remedy.
+func TestFinding_EmitFindingIsThePlatforms(t *testing.T) {
+	f := EmitFinding("s1/s1/expect", "cannot emit")
+	if f.Family != VALUE || f.Code != "VALUE/emit" {
+		t.Fatalf("family/code %s/%s, want VALUE/VALUE/emit", f.Family, f.Code)
+	}
+	if f.Owner() != (Platform{Capability: "testgen-emit"}) {
+		t.Fatalf("owner %#v", f.Owner())
+	}
+	if rs := f.Remedies(); len(rs) != 1 || rs[0] != (PlatformGap{Capability: "testgen-emit"}) {
+		t.Fatalf("remedies %#v", rs)
+	}
+	m := f.ToMethodcheck()
+	if f.At() != (HoleLocus{Hole: "s1/s1/expect"}) || m.Severity != methodcheck.SeverityError || m.Message != "VALUE/emit: cannot emit" {
+		t.Fatalf("finding %+v renders %+v", f, m)
+	}
+}
+
 func TestFinding_RemediesIsACopy(t *testing.T) {
 	f := planFinding(OBS, "x", "h", "m", FillHole{Hole: "h"})
 	f.Remedies()[0] = PickOption{}

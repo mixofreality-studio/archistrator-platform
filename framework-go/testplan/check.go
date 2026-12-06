@@ -32,7 +32,19 @@ const (
 	CodePreIllegalOption     = "PRE/illegal-option"     // a Precondition choice the hole does not offer
 	CodeRunAsMissing         = "RUNAS/missing"          // a call run as a principal key the plan does not have
 	CodeRunAsDelegation      = "RUNAS/delegation"       // an agent without its delegator, or a delegator on a non-agent
+	CodeValueEmit            = "VALUE/emit"             // a fill phases 1–6 admit that the generator cannot lower, emit or typecheck (phase 7)
 )
+
+// CapabilityTestgenEmit is the platform capability a phase-7 finding names: the test generator's.
+const CapabilityTestgenEmit = "testgen-emit"
+
+// EmitFinding is a phase-7 (Tier 1) finding at hole h: the generator could not lower, emit or typecheck a
+// fill the earlier phases admitted. Everything the plan can get wrong is refused before phase 7, so it is
+// the platform's: owned by Platform{testgen-emit}, with only that gap as its remedy. The plan cannot fix
+// a generator, so no attempt is consumed.
+func EmitFinding(h HoleID, message string) Finding {
+	return platformFinding(VALUE, CodeValueEmit, HoleLocus{Hole: h}, message, PlatformGap{Capability: CapabilityTestgenEmit})
+}
 
 // RecordHole locates a finding on the record's own fields (its contract, its digest, a field the record
 // does not have), which are no hole of the form.
