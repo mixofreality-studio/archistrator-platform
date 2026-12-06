@@ -163,6 +163,9 @@ func (w *specWriter) file() string {
 	var b strings.Builder
 	b.WriteString(genHeader + "\n")
 	fmt.Fprintf(&b, "// Source: project.json .phaseArtifacts.testPlan.%s × scenario.ForComponentAs(%s, client)\n", w.plan.Key, tsStr(w.plan.Key))
+	if w.uses["settled"] {
+		b.WriteString(settledHeader)
+	}
 	playwright := []string{"test"}
 	if w.uses["expect"] {
 		playwright = append(playwright, "expect")
@@ -340,6 +343,13 @@ func (w *specWriter) ui(ui *LoweredUI) error {
 	}
 	return w.finalPage(ui)
 }
+
+// settledHeader is the harness limit a spec that waits for the page to settle states up front.
+const settledHeader = `// A step's final page is asserted once the page's API calls have settled (runtime settled): none in
+// flight for AIARCH_UI_SETTLE_MS. An event stream (the MCP client's GET /mcp) is not waited for. A page
+// that polls faster than that window, or holds a long-lived fetch that is not an event stream, never
+// settles, and its step fails on the wait.
+`
 
 // finalPage re-asserts the step's final page (its Final observations) once the step's calls have
 // completed: settled waits until installLatency's tracked API calls of the page are none in flight for a

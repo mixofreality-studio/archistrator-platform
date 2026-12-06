@@ -8,7 +8,10 @@
 //     that only appears after the server answers is visibly slower than one the page shows at once;
 //     it also tracks those requests in flight, which settled reads;
 //   - settled: waits until the page's API calls have completed (none in flight for a quiet window),
-//     before a step's final page is asserted under atRest's short timeout;
+//     before a step's final page is asserted under atRest's short timeout. An event stream (the MCP
+//     client's standing GET /mcp) is no call and is not waited for (isEventStream). Its limits: a page
+//     that polls faster than the quiet window, or holds a long-lived fetch that is not an event
+//     stream, never settles, and the step fails on the wait;
 //   - immediate: the timeout of an assertion about what the user sees the instant an action lands
 //     (Layer A). It is short on purpose: a checkbox that flips only after the server answers
 //     fails it under the injected latency;
@@ -68,10 +71,29 @@ type Calls = { inFlight: Set<Request>; changed: number };
 const pageCalls = new WeakMap<Page, Calls>();
 
 /**
+ * Whether a request is a long-lived event stream (server-sent events) rather than a call: a GET that
+ * accepts only text/event-stream (the MCP client's standing GET /mcp), or a GET answered with one
+ * (contentType, once the response is in). It never finishes, so settled does not wait for it. A POST
+ * answered as an event stream (an MCP tool call under the streamable HTTP transport, which accepts JSON
+ * too) ends with its answer: it is a call, and stays tracked.
+ */
+export function isEventStream(method: string, accept: string | undefined, contentType?: string): boolean {
+  if (method.toUpperCase() !== 'GET') {
+    return false;
+  }
+  const types = (v: string | undefined): string[] =>
+    (v ?? '').split(',').map((t) => (t.split(';')[0] ?? '').trim().toLowerCase()).filter((t) => t !== '');
+  const accepted = types(accept);
+  return (accepted.length > 0 && accepted.every((t) => t === 'text/event-stream')) || types(contentType)[0] === 'text/event-stream';
+}
+
+/**
  * Holds every same-origin fetch/XHR request of the page for ms milliseconds before it reaches the
- * server, and tracks it in flight until it finishes or fails (settled reads that). Install it before the
- * first navigation. Documents, scripts and other origins are not delayed: the page loads normally and
- * only its API answers late.
+ * server, and tracks it in flight until it finishes or fails (settled reads that). An event stream
+ * (isEventStream) is neither held nor tracked: one that announces itself by its Accept header is let
+ * through untracked, one known only by its response's content type is dropped from the calls when the
+ * response arrives. Install it before the first navigation. Documents, scripts and other origins are not
+ * delayed: the page loads normally and only its API answers late.
  */
 export async function installLatency(page: Page, ms: number): Promise<void> {
   const calls: Calls = { inFlight: new Set(), changed: Date.now() };
@@ -83,6 +105,12 @@ export async function installLatency(page: Page, ms: number): Promise<void> {
   };
   page.on('requestfinished', done);
   page.on('requestfailed', done);
+  page.on('response', (response) => {
+    const request = response.request();
+    if (isEventStream(request.method(), request.headers()['accept'], response.headers()['content-type'])) {
+      done(request);
+    }
+  });
   await page.route('**/*', (route) => {
     const request = route.request();
     const type = request.resourceType();
@@ -90,7 +118,7 @@ export async function installLatency(page: Page, ms: number): Promise<void> {
     const proceed = (): void => {
       route.continue().catch(() => undefined); // the page may be gone by then
     };
-    if ((type !== 'fetch' && type !== 'xhr') || !sameOrigin) {
+    if ((type !== 'fetch' && type !== 'xhr') || !sameOrigin || isEventStream(request.method(), request.headers()['accept'])) {
       proceed();
       return;
     }
@@ -108,7 +136,9 @@ export async function installLatency(page: Page, ms: number): Promise<void> {
  * Waits until the page's API calls have completed: none of those installLatency tracks is in flight, and
  * none has begun or ended for a quiet window (AIARCH_UI_SETTLE_MS, 500 by default), so a reply that leads
  * the page to call again is waited out too. A step's final page is asserted after it: what holds then is
- * the page the step ends on, not one it passed through.
+ * the page the step ends on, not one it passed through. An event stream is not waited for
+ * (isEventStream). A page that polls faster than the quiet window, or holds a long-lived fetch that is
+ * not an event stream, never settles: the wait times out and the step fails.
  */
 export async function settled(page: Page): Promise<void> {
   const calls = pageCalls.get(page);

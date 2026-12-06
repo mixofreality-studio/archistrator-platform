@@ -59,6 +59,59 @@ export async function usage(testInfo: TestInfo): Promise<unknown> {
 	}
 }
 
+// settled waits for the page's calls, never for an event stream: the MCP client's standing GET /mcp (a
+// GET accepting only text/event-stream, or answered with one) never finishes, and tracking it would hold
+// every MCP App step until the wait timed out. A POST answered as a stream (a streamable-HTTP tool call,
+// which accepts JSON too) ends with its answer and stays a call. The check runs the runtime's own
+// isEventStream under node (type stripping); it needs npm, as TestRuntime_TypeChecks does.
+func TestRuntime_IgnoresEventStreams(t *testing.T) {
+	if _, err := exec.LookPath("npm"); err != nil {
+		t.Fatal("npm is required: the runtime cannot be run without it")
+	}
+	dir := t.TempDir()
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("runtime.ts", tsRuntimeSource)
+	write("package.json", `{"name":"runtime-sse","private":true,"type":"module"}`)
+	write("check.mjs", `import { isEventStream } from './runtime.ts';
+const cases = [
+  ['GET', 'text/event-stream', undefined, true],                       // the MCP client's standing stream
+  ['get', 'text/event-stream; charset=utf-8', undefined, true],
+  ['GET', 'application/json', 'text/event-stream; charset=utf-8', true], // known by its response
+  ['GET', '*/*', undefined, false],
+  ['GET', 'application/json, text/event-stream', undefined, false],    // accepts JSON too: a call until its response says otherwise
+  ['GET', 'application/json', 'application/json', false],
+  ['POST', 'application/json, text/event-stream', undefined, false],   // a tool call accepts JSON too
+  ['POST', 'application/json, text/event-stream', 'text/event-stream', false], // answered as a stream, still a call
+  ['POST', 'text/event-stream', undefined, false],
+  ['GET', undefined, undefined, false],
+];
+let failed = 0;
+for (const [method, accept, contentType, want] of cases) {
+  const got = isEventStream(method, accept, contentType);
+  if (got !== want) {
+    console.error('isEventStream(' + JSON.stringify([method, accept, contentType]) + ') = ' + got + ', want ' + want);
+    failed++;
+  }
+}
+process.exit(failed === 0 ? 0 : 1);
+`)
+	install := exec.Command("npm", "install", "--no-audit", "--no-fund", "--prefer-offline", "--ignore-scripts", "@playwright/test@^1.50.0")
+	install.Dir = dir
+	if out, err := install.CombinedOutput(); err != nil {
+		t.Fatalf("npm install: %v\n%s", err, out)
+	}
+	run := exec.Command("node", "--experimental-strip-types", "--no-warnings", "check.mjs")
+	run.Dir = dir
+	if out, err := run.CombinedOutput(); err != nil {
+		t.Fatalf("isEventStream: %v\n%s", err, out)
+	}
+}
+
 // ---- the acceptance emitters (FPC plan 4, Task 4.4) ----
 //
 // The fixture is the todomvc conformance project, its client plans the witness fills of their forms

@@ -146,49 +146,15 @@ func assertionsConflict(r TestPlanRecord, sfA, sfB ScenarioForm, a, b StepForm) 
 	return repliesConflict(r, sfA, sfB, a, b)
 }
 
-// repliesConflict: the replies of steps a and b cannot both be shown. Two pages are compared:
-//
-//   - One stage (scenario.Reply.Stage: the component-call nodes between the asking stimulus and the reply;
-//     the Immediate answer to the asker is stage 0): what the user is shown then is every reply's
-//     observations of that stage at once, one page, whichever node shows them. Its base case is the same
-//     reply node both scenarios reach at one stage. Observations of different stages are never compared:
-//     "Saving", then "Saved", then "Synced" after a further call is one run, and a list of retrying
-//     assertions is satisfied by one run that passes through every state.
-//   - The final page (finalShown): the observations of each step's replies after its last component call,
-//     which the emitter re-asserts once the step's calls have completed. One implementation that ignores
-//     the decision ends both runs on one page, so two final pages that cannot be one separate the steps
-//     whatever their stages.
+// repliesConflict: the replies of steps a and b cannot both be shown. Browser Separate is judged on the
+// final pages only (finalShown): the observations of each step's replies after its last component call,
+// which the emitter re-asserts once the step's calls have completed. One implementation that ignores the
+// decision ends both runs on one page, so two final pages that cannot be one separate the steps. Every
+// other reply assertion retries, and one run passing through every state satisfies them all ("Saved",
+// then "Failed", then "Synced" passes A's "Saved" and B's "Failed"), so no earlier page separates.
 func repliesConflict(r TestPlanRecord, sfA, sfB ScenarioForm, a, b StepForm) bool {
-	for _, stage := range replyStages(sfA, a) {
-		oa, ob := shownAt(r, sfA, a, stage), shownAt(r, sfB, b, stage)
-		if len(oa) > 0 && len(ob) > 0 && observationsConflict(oa, ob) {
-			return true
-		}
-	}
 	fa, fb := finalShown(r, sfA, a), finalShown(r, sfB, b)
 	return len(fa) > 0 && len(fb) > 0 && observationsConflict(fa, fb)
-}
-
-// replyStages is the stages of step st's replies, each once, in reply order.
-func replyStages(sf ScenarioForm, st StepForm) []int {
-	var out []int
-	for _, h := range st.Replies {
-		if s := replyStage(sf, h.ID); !slices.Contains(out, s) {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-// shownAt is every observation the replies of step st (of scenario sf) of one stage state.
-func shownAt(r TestPlanRecord, sf ScenarioForm, st StepForm, stage int) []methodcheck.UIObservable {
-	var out []methodcheck.UIObservable
-	for _, h := range st.Replies {
-		if obs, ok := r.Holes[h.ID].(UIObservations); ok && replyStage(sf, h.ID) == stage {
-			out = append(out, obs.Items...)
-		}
-	}
-	return out
 }
 
 // finalShown is step st's final page: the observations of its replies the scenario marks Final (no

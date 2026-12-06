@@ -792,22 +792,17 @@ func (u unsat) canDiffer(at StepRef, op string) bool {
 	})
 }
 
-// repliesCanDiffer: at step at of pair sp, A's and B's observable browser replies can show two pages that
-// cannot be one (the plan's repliesConflict): a reply of each at one stage, or a Final reply of each (the
-// final pages, which the emitter asserts once the step's calls have completed). Replies of different
-// stages, neither page final, are one run and cannot separate the pair.
+// repliesCanDiffer: at step at of pair sp, A's and B's observable browser replies can show two final pages
+// that cannot be one (the plan's repliesConflict): a Final reply of each, which the emitter asserts once
+// the step's calls have completed. Any other reply is asserted with retries, which one run passing through
+// every state satisfies, so it cannot separate the pair.
 func (u unsat) repliesCanDiffer(sp Separate, at StepRef) bool {
 	if at.Scenario != sp.A {
 		return false
 	}
 	ra, rb := u.observedReplies(at), u.observedReplies(StepRef{Scenario: sp.B, Seq: at.Seq})
 	final := func(r scenario.Reply) bool { return r.Final }
-	if slices.ContainsFunc(ra, final) && slices.ContainsFunc(rb, final) {
-		return true
-	}
-	return slices.ContainsFunc(ra, func(a scenario.Reply) bool {
-		return slices.ContainsFunc(rb, func(b scenario.Reply) bool { return a.Stage == b.Stage })
-	})
+	return slices.ContainsFunc(ra, final) && slices.ContainsFunc(rb, final)
 }
 
 // observedReplies is the replies at step at whose UI observation can be made (browserObserved).

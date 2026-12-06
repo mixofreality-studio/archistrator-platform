@@ -487,8 +487,9 @@ func (w witness) actions() (Fill, error) {
 
 // observations is the text (variant v) of the killing gesture's observed element (killGesture); else,
 // killing nothing, of the surface's first design element, or the entry route when the design has no
-// element. The text is one per stage (replyText) and variant: a step's replies of one stage show one
-// page, so they agree, and a Separate pair's variants differ within each stage.
+// element. The text is one per stage (replyText) and variant: a step's final replies (all of its last
+// stage) agree, so its final page is one, and a Separate pair's variants differ, so their final pages
+// conflict whatever their stages.
 func (w witness) observations(h Hole, v int, stage int) (Fill, error) {
 	if len(h.Accepts) == 0 {
 		return nil, fmt.Errorf("hole %s accepts no fill", h.ID)

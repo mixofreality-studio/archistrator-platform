@@ -558,6 +558,7 @@ func TestPlaywright_FinalPageIsReassertedAtRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	requireContains(t, "spec", string(out.Generated[shopSpec]), settledHeader) // the harness limit, stated up front
 	requireContains(t, "spec", string(out.Generated[shopSpec]), `  await expect(locate(page, 'order-done')).toBeChecked();
   await expect(locate(page, 'order-count')).toHaveText('1 item left');
   // the final page: the step's calls completed, it ends on what its last replies show

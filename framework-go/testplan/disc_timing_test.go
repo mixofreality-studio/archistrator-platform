@@ -37,41 +37,42 @@ func status(text string) UIObservations {
 	return UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIText{Target: methodcheck.UITarget{Element: "status"}, Text: text}}}
 }
 
-// A Separate pair's replies are compared within one stage (what is shown after n component calls is one
-// page, whichever node shows it; pages of different stages are one run, never a conflict), and on the
-// final pages: the step's replies after its last call, which the emitter re-asserts once the calls are
-// done, so two that cannot be one separate whatever their stages.
-func TestDisc_SeparateComparesOneStage(t *testing.T) {
+// The reviewer's counterexample: A asserts "Saved" and B "Failed", both at stage 1 with a further call
+// after them, and both end on "Synced". Each stage-1 assertion retries, so one run going Saved, then
+// Failed, then Synced passes both; the final pages agree. The pair is not separated.
+func TestDisc_SeparateIgnoresNonFinalStages(t *testing.T) {
+	f := stagedForm(kitStages, []string{"saved", "synced!"}, []string{"failed", "synced!"})
+	r := TestPlanRecord{Holes: map[HoleID]Fill{
+		ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("A", 1, "synced"): status("Synced"),
+		ReplyHole("B", 1, "failed"): status("Failed"), ReplyHole("B", 1, "synced"): status("Synced"),
+	}}
+	if separated(f, r, Separate{A: "A", B: "B", From: 1}) {
+		t.Error("stage-1 Saved against Failed, both ending on Synced: separated = true, want false (one run passes both)")
+	}
+}
+
+// Browser Separate is judged on the final pages: the step's replies after its last call, re-asserted at
+// rest once the calls are done, which an implementation ignoring the decision cannot make two different
+// pages for one gesture. Two final pages that cannot be one separate the pair, whatever their stages.
+func TestDisc_SeparateOnFinalPageConflict(t *testing.T) {
 	sep := Separate{A: "A", B: "B", From: 1}
 	for name, c := range map[string]struct {
 		a, b  []string
 		holes map[HoleID]Fill
 		want  bool
 	}{
-		"identical plans, Saving then Saved": {
-			[]string{"saving", "saved!"}, []string{"saving", "saved!"},
-			map[HoleID]Fill{
-				ReplyHole("A", 1, "saving"): status("Saving"), ReplyHole("A", 1, "saved"): status("Saved"),
-				ReplyHole("B", 1, "saving"): status("Saving"), ReplyHole("B", 1, "saved"): status("Saved"),
-			}, false},
-		"Saving (stage 0) against Saved (stage 1)": {
-			[]string{"saving"}, []string{"saved"},
-			map[HoleID]Fill{ReplyHole("A", 1, "saving"): status("Saving"), ReplyHole("B", 1, "saved"): status("Saved")}, false},
-		"Saved (stage 1, a call after it) against a later Synced (stage 2, final)": {
-			[]string{"saved"}, []string{"synced!"},
-			map[HoleID]Fill{ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("B", 1, "synced"): status("Synced")}, false},
-		"Saved against Failed, both at stage 1, across nodes": {
-			[]string{"saved"}, []string{"failed"},
-			map[HoleID]Fill{ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("B", 1, "failed"): status("Failed")}, true},
-		"Saved at rest (stage 1, final) against Synced at rest (stage 2, final)": {
+		"Saved at rest (stage 1) against Synced at rest (stage 2)": {
 			[]string{"saved!"}, []string{"synced!"},
 			map[HoleID]Fill{ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("B", 1, "synced"): status("Synced")}, true},
-		"Saving at rest (stage 0, final) against Synced at rest": {
-			[]string{"saving!"}, []string{"synced!"},
-			map[HoleID]Fill{ReplyHole("A", 1, "saving"): status("Saving"), ReplyHole("B", 1, "synced"): status("Synced")}, true},
+		"Saved against Failed, both final at stage 1": {
+			[]string{"saved!"}, []string{"failed!"},
+			map[HoleID]Fill{ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("B", 1, "failed"): status("Failed")}, true},
 		"two final pages that agree": {
 			[]string{"saved!"}, []string{"synced!"},
 			map[HoleID]Fill{ReplyHole("A", 1, "saved"): status("Done"), ReplyHole("B", 1, "synced"): status("Done")}, false},
+		"only B has a final page": {
+			[]string{"saved"}, []string{"synced!"},
+			map[HoleID]Fill{ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("B", 1, "synced"): status("Synced")}, false},
 	} {
 		if got := separated(stagedForm(kitStages, c.a, c.b), TestPlanRecord{Holes: c.holes}, sep); got != c.want {
 			t.Errorf("%s: separated = %v, want %v", name, got, c.want)
@@ -79,30 +80,40 @@ func TestDisc_SeparateComparesOneStage(t *testing.T) {
 	}
 }
 
-// Check refuses a step whose replies of one stage pin one element facet to two states (the page shows
-// them at once); the same element changing from stage to stage is a run, not a contradiction. The final
-// page is the step's last stage, so a final page that contradicts itself is refused by the same rule.
-func TestCheck_OneStageIsOnePage(t *testing.T) {
-	f := stagedForm(kitStages, []string{"saving", "saved!", "failed!", "synced"}, nil)
-	run := func(holes map[HoleID]Fill) []Finding {
+// Check refuses only a final page that contradicts itself (its replies are asserted at once, at rest). A
+// reply before the last call is a moment of a run asserted with retries: two states of one element
+// there, or one state there and another on the final page, are sequential.
+func TestCheck_FinalPageIsOnePage(t *testing.T) {
+	run := func(nodes []string, holes map[HoleID]Fill) []Finding {
+		f := stagedForm(kitStages, nodes, nil)
 		c := &checker{f: f, r: TestPlanRecord{Holes: holes}}
-		c.oneTimingOnePage(site{}, f.Scenarios[0], f.Scenarios[0].Steps[0])
+		c.finalPageIsOnePage(site{}, f.Scenarios[0], f.Scenarios[0].Steps[0])
 		return c.result(false)
 	}
-	if fs := run(map[HoleID]Fill{
+	if fs := run([]string{"saving", "saved", "synced!"}, map[HoleID]Fill{
 		ReplyHole("A", 1, "saving"): status("Saving"), ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("A", 1, "synced"): status("Synced"),
 	}); len(fs) != 0 {
-		t.Errorf("Saving, then Saved, then Synced after a further call = %s, want none", renderFindings(fs))
+		t.Errorf("Saving, then Saved, then Synced at rest = %s, want none", renderFindings(fs))
 	}
-	fs := run(map[HoleID]Fill{ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("A", 1, "failed"): status("Failed")})
+	if fs := run([]string{"saved", "failed", "synced!"}, map[HoleID]Fill{
+		ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("A", 1, "failed"): status("Failed"), ReplyHole("A", 1, "synced"): status("Synced"),
+	}); len(fs) != 0 {
+		t.Errorf("two stage-1 states before the last call = %s, want none (sequential)", renderFindings(fs))
+	}
+	fs := run([]string{"saved!", "failed!"}, map[HoleID]Fill{ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("A", 1, "failed"): status("Failed")})
 	if len(fs) != 1 || fs[0].Code != CodeValueShape || !strings.Contains(fs[0].Message(), string(ReplyHole("A", 1, "failed"))) {
-		t.Errorf("two final stage-1 replies stating Saved and Failed = %s, want one VALUE/shape at the second", renderFindings(fs))
+		t.Errorf("a final page stating Saved and Failed = %s, want one VALUE/shape at the second", renderFindings(fs))
+	}
+	two := UIObservations{Items: append(status("Saved").Items, status("Failed").Items...)}
+	if fs := run([]string{"synced!"}, map[HoleID]Fill{ReplyHole("A", 1, "synced"): two}); len(fs) != 1 {
+		t.Errorf("one final reply stating Saved and Failed = %s, want one VALUE/shape", renderFindings(fs))
 	}
 }
 
 // The witness's reply observations are one per stage and variant: two replies of one stage at a step
-// state the same (one page, which Check admits), replies of two stages differ, and a Separate pair's two
-// variants differ within a stage (so the pair separates under the per-stage rule).
+// state the same (a step's final replies are all of its last stage, so its final page is one, which Check
+// admits), replies of two stages differ, and a Separate pair's two variants differ (so their final pages
+// conflict and the pair separates).
 func TestWitness_ReplyObservationsOnePerStage(t *testing.T) {
 	w := witness{entry: "/", uiDesigns: []methodcheck.UIDesignRecord{{Surface: "web", Screens: []methodcheck.UIScreen{{ID: "home", Route: "/", Elements: []methodcheck.UIElement{
 		{ID: "go", Role: methodcheck.UIRoleButton, Name: "Go"}, {ID: "status", Role: methodcheck.UIRoleStatus, Name: "Status"},
@@ -129,10 +140,9 @@ func TestWitness_ReplyObservationsOnePerStage(t *testing.T) {
 	}
 }
 
-// DISC-E predicts what the witness can do: a pair's browser replies at a step can separate it when a reply
-// of each is at one stage, or each ends on a final page; replies of different stages, not both final, are
-// one run, and the pair is a design gap there.
-func TestDiscE_RepliesCanDifferPerStageOrFinal(t *testing.T) {
+// DISC-E predicts what the witness can do: a pair's browser replies at a step can separate it only when
+// each ends on a final page; any other reply is asserted with retries, and the pair is a design gap there.
+func TestDiscE_RepliesCanDifferOnFinalPagesOnly(t *testing.T) {
 	sp := Separate{A: "A", B: "B", From: 1}
 	at := func(sc string) StepRef { return StepRef{Scenario: sc, Seq: 1} }
 	reply := func(sc string, stage int, final bool) Obligation {
@@ -142,7 +152,7 @@ func TestDiscE_RepliesCanDifferPerStageOrFinal(t *testing.T) {
 		obs  []Obligation
 		want bool
 	}{
-		"one stage":                         {[]Obligation{reply("A", 1, false), reply("B", 1, false)}, true},
+		"one stage, neither final":          {[]Obligation{reply("A", 1, false), reply("B", 1, false)}, false},
 		"stages 1 and 2, only B final":      {[]Obligation{reply("A", 1, false), reply("B", 2, true)}, false},
 		"stages 1 and 2, both final":        {[]Obligation{reply("A", 1, true), reply("B", 2, true)}, true},
 		"B observes nothing":                {[]Obligation{reply("A", 1, true)}, false},
@@ -152,7 +162,7 @@ func TestDiscE_RepliesCanDifferPerStageOrFinal(t *testing.T) {
 			t.Errorf("%s: repliesCanDiffer = %v, want %v", name, got, c.want)
 		}
 	}
-	if (unsat{obs: []Obligation{reply("A", 1, false), reply("B", 1, false)}}).repliesCanDiffer(sp, at("B")) {
+	if (unsat{obs: []Obligation{reply("A", 1, true), reply("B", 1, true)}}).repliesCanDiffer(sp, at("B")) {
 		t.Error("the pair is judged once, at A's step; B's step is not judged again")
 	}
 }
