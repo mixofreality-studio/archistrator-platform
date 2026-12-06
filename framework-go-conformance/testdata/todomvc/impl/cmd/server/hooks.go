@@ -68,3 +68,6 @@ func (appHooks) MCPMount(server *mcp.Server, dev web.DevConfig, authed http.Hand
 func (appHooks) FinalizeTodoListAccess(cfg *Config, v todolist.TodoListAccess) todolist.TodoListAccess {
 	return v
 }
+
+// SessionProbeMount leaves the session probe behind the authenticated edge as generated.
+func (appHooks) SessionProbeMount(authed http.Handler) http.Handler { return authed }
