@@ -283,7 +283,7 @@ func TestPrompts_LongPollIsNotAReader(t *testing.T) {
 		".claude/skills/the-method-service-contract/SKILL.md",
 	} {
 		body := string(files[path])
-		for _, want := range []string{notAReader, "non-blocking", "readDelivered"} {
+		for _, want := range []string{notAReader, "non-blocking", "what was delivered"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s does not say %q", path, want)
 			}

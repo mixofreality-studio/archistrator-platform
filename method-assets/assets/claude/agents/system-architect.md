@@ -210,6 +210,13 @@ Per ch. 4. For **every** use case (core and variation), the realization is keyed
 
 **Definition of valid:** every use case must realize cleanly, and every fragment must be TRUE — real calls, honest labels, meaningful order. If a chain can't be drawn, the decomposition is wrong, NOT the use case — back to Step 6. If the honest fix is a new component or edge, **STOP and escalate**: never reshape the model, and never demote a node to a note, so the gate passes.
 
+**Draw so a test plan can exist.** Three duties, one per design-time existential gate; a design that breaks one admits no test plan `[OBS-E, PRE-E, DISC-E]`:
+- every state-changing call you draw needs a drawn non-blocking read of the same state in the same layer (OBS-E) `[OBS-E]`;
+- every id a use case acts on must be created by a call drawn in the same layer (PRE-E) `[PRE-E]`;
+- a component's decision on an answer needs an answer that can differ between branches (DISC-E) `[DISC-E]`.
+
+A system actor may enter through a machine Client; it is told nothing through a surface; it is a lane by roleName alone, never linked (a reply may still address it); it never calls a browser surface (web or mcpApp) `[UC-SYSTEM-ACTOR]`. A machine client calls its Manager only when its caller asks it to, so draw the request into the client before the client's call. A refused design arrives as typed remedies: AmendView (`DrawRead`, `DrawWriter`, `DrawActorAct`, `Relabel`) and AmendUseCase (`LinkActor`, `DeclareActor`) are yours to apply; AmendContract is the senior developer's.
+
 Then compare the realizations to each other (ch. 3 symmetry): same entry shapes, same Engine-consultation and RA fan-out patterns, same drawing granularity for the same work. Justify each asymmetry by name or fix it.
 
 ### 10. Operational concepts — own it

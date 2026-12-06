@@ -53,3 +53,82 @@ func TestDesignPrompts_NoTwinIds(t *testing.T) {
 func TestDesignPrompts_NoRenamedTPIds(t *testing.T) {
 	assertNoPromptCites(t, []string{"TP-" + "OP-REACHED", "TP-" + "CLIENT-CONTRACTED", "TP-" + "LABEL-OP", "TP-" + "CLIENT-OPS"})
 }
+
+// claudeText is one command, skill or agent prompt by its materialized path.
+func claudeText(t *testing.T, path string) string {
+	t.Helper()
+	files, err := ClaudeFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, ok := files[path]
+	if !ok {
+		t.Fatalf("no prompt %s", path)
+	}
+	return string(b)
+}
+
+func assertAllContain(t *testing.T, path string, needles []string) {
+	t.Helper()
+	body := claudeText(t, path)
+	for _, n := range needles {
+		if !strings.Contains(body, n) {
+			t.Errorf("%s does not teach %q", path, n)
+		}
+	}
+}
+
+// The three SPEC §10.2 drawing duties, verbatim.
+var existentialDuties = []string{
+	"every state-changing call you draw needs a drawn non-blocking read of the same state in the same layer (OBS-E)",
+	"every id a use case acts on must be created by a call drawn in the same layer (PRE-E)",
+	"a component's decision on an answer needs an answer that can differ between branches (DISC-E)",
+}
+
+func TestDesignPrompts_TeachExistentialDuties(t *testing.T) {
+	assertAllContain(t, ".claude/commands/system-draft.md", existentialDuties)
+	assertAllContain(t, ".claude/agents/system-architect.md", existentialDuties)
+}
+
+func TestContractPrompts_TeachBlocking(t *testing.T) {
+	for _, p := range []string{".claude/commands/service-detailed-design.md", ".claude/skills/the-method-service-contract/SKILL.md"} {
+		assertAllContain(t, p, []string{"blocking: true", "blocking: false", "AmendContract"})
+	}
+}
+
+// Carry-over teaching: named id defs, CONTRACT-OP-ERROR, the system-actor doctrine, the machine-client
+// request, and the typed remedy variants (names from framework-go/testplan/remedy.go).
+func TestDesignPrompts_TeachCarryOverItems(t *testing.T) {
+	for _, p := range []string{".claude/commands/service-detailed-design.md", ".claude/skills/the-method-service-contract/SKILL.md"} {
+		assertAllContain(t, p, []string{"TodoId", "named scalar", "[CONTRACT-OP-ERROR"})
+		assertAllContain(t, p, []string{"AddReadOp", "MarkNonBlocking", "AddMintOp", "AddWriterOp", "MarkReadOnly", "WidenResult", "WidenParam", "AddEntryRoute"})
+	}
+	for _, p := range []string{".claude/commands/system-draft.md", ".claude/agents/system-architect.md"} {
+		assertAllContain(t, p, []string{
+			"A system actor may enter through a machine Client; it is told nothing through a surface; it is a lane by roleName alone, never linked (a reply may still address it); it never calls a browser surface (web or mcpApp)",
+			"UC-SYSTEM-ACTOR", "AmendView", "AmendUseCase", "DrawRead", "DrawWriter", "DrawActorAct", "Relabel", "LinkActor", "DeclareActor",
+			"calls its Manager only when its caller asks it to"})
+	}
+	assertAllContain(t, ".claude/skills/the-method-architecture/SKILL.md", []string{"UC-SYSTEM-ACTOR", "PRE-E", "DISC-E", "calls its Manager only when its caller asks it to"})
+}
+
+func TestArchitectureSkill_OneOBSERow(t *testing.T) {
+	n := strings.Count(claudeText(t, ".claude/skills/the-method-architecture/SKILL.md"), "| `OBS"+"-E` |")
+	if n != 1 {
+		t.Errorf("want exactly one OBS-E table row, got %d", n)
+	}
+}
+
+// The APP prompt-surface scanner reads a backticked lowerCamel token with a tool verb prefix as a tool
+// call. An example op name or a contract field in backticks is not one: reword it at the source.
+func TestPrompts_NoBackticksOnNonToolTokens(t *testing.T) {
+	files, paths := promptPaths(t)
+	for _, p := range paths {
+		body := string(files[p])
+		for _, tok := range []string{"get" + "Sequence", "read" + "Delivered", "`read" + "Only`"} {
+			if strings.Contains(body, tok) {
+				t.Errorf("%s names %s, which the APP prompt-surface scanner reads as a tool", p, tok)
+			}
+		}
+	}
+}
