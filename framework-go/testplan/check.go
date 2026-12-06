@@ -1012,13 +1012,25 @@ func (c *checker) setupInput(s site, h Hole, f Fill) {
 	c.hole(s, h, f)
 }
 
+// setupAsMissing is a setup call with no as whose callee authorizes: it names the keys the call may run
+// as, or says none is declared.
+func (c *checker) setupAsMissing(s site, asHole Hole) {
+	names := c.runAsNames(asHole, true)
+	if len(names) == 0 {
+		c.shape(s, asHole.ID, "not filled, and no principal is declared that the call may run as: declare an extra subject in subjects and run the call as its key",
+			FillHole{Hole: SubjectsHole, Constraint: "declare the extra subject the call runs as"})
+		return
+	}
+	keys := strings.Join(names, ", ")
+	c.shape(s, asHole.ID, "not filled; the call runs as one of: "+keys, FillHole{Hole: s.loc, Constraint: "as: one of " + keys})
+}
+
 // setupAs judges the principal a setup call runs as: required, and a principal of the plan, exactly when
 // the callee authorizes (asHole).
 func (c *checker) setupAs(s site, asHole *Hole, as string) {
 	switch {
 	case asHole != nil && as == "":
-		keys := strings.Join(c.runAsNames(*asHole, true), ", ")
-		c.shape(s.with("as: "), asHole.ID, "not filled; the call runs as one of: "+keys, FillHole{Hole: s.loc, Constraint: "as: one of " + keys})
+		c.setupAsMissing(s.with("as: "), *asHole)
 	case asHole != nil:
 		c.asKey(s, *asHole, as)
 	case as != "":

@@ -897,6 +897,18 @@ func TestCheck_FoldIn63(t *testing.T) {
 		}
 	})
 
+	t.Run("a setup call missing its as, with no principal to run as, says so", func(t *testing.T) {
+		c := &checker{r: TestPlanRecord{Subjects: map[string]ExtraSubject{}}}
+		c.setupAsMissing(site{loc: SetupHole(addScn), inSetup: true, label: "setup call 1 (x): as: "}, Hole{ID: "x/as", Kind: HoleKindPrincipal})
+		es := c.out[phaseShape]
+		if len(es) != 1 || !strings.Contains(es[0].f.Message(), "no principal is declared") {
+			t.Fatalf("findings = %+v, want one saying no principal is declared", es)
+		}
+		if fh := es[0].f.Remedies()[0].(FillHole); fh.Hole != SubjectsHole {
+			t.Fatalf("remedy %+v, want a FillHole on subjects", fh)
+		}
+	})
+
 	t.Run("a bound is rendered from the value, not as a rational", func(t *testing.T) {
 		r := witnessOf(t, p, lm)
 		hole := ExpectHole(addScn, 1)

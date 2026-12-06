@@ -684,8 +684,8 @@ func (u unsat) killFindings(o Kill) []Finding {
 }
 
 // killable: some assertion on op can fail under its null (SPEC §5.11): an error (k1), a Returns the null
-// decidably fails (k2, resultKills), or a step on op with an effect probe (k3) or an observable browser
-// reply (k4).
+// decidably fails (k2, resultKills), or a step on op with an effect probe (k3) or a browser reply whose
+// UI design admits an observation past the gesture (k4, browserKills).
 func (u unsat) killable(op methodcheck.ContractOperation) bool {
 	if op.Error || resultKills(u.s.contract, op) {
 		return true
@@ -696,14 +696,14 @@ func (u unsat) killable(op methodcheck.ContractOperation) bool {
 	})
 }
 
-// observedAt is the step an obligation observes when the harness can observe it: an ObserveEffect with a
-// usable probe, or a browser ObserveReply with UIObserve (at a contract record, the UI design is to come).
+// observedAt is the step an obligation observes in a way that kills: an ObserveEffect with a usable probe,
+// or a browser ObserveReply that can kill (browserKills).
 func (u unsat) observedAt(o Obligation) (StepRef, bool) {
 	switch o := o.(type) {
 	case ObserveEffect:
 		return o.At, len(u.usableProbes(o)) > 0
 	case ObserveReply:
-		return o.At, u.browserObserved(o)
+		return o.At, u.browserKills(o)
 	case Precondition, RunAs, Kill, Separate:
 	}
 	return StepRef{}, false
@@ -712,6 +712,20 @@ func (u unsat) observedAt(o Obligation) (StepRef, bool) {
 // browserObserved: a browser reply's UI observation can be made (strict), or will be (a contract record).
 func (u unsat) browserObserved(o ObserveReply) bool {
 	return o.Surface == Browser && (!u.strict || u.discharged(o))
+}
+
+// browserKills: a browser reply can kill its step (k4): its UI design admits a gesture and an observation
+// that is not the gesture's own state (killGesture, the witness's choice too). Without the design (it is to
+// come) a contract record predicts it can.
+func (u unsat) browserKills(o ObserveReply) bool {
+	if o.Surface != Browser {
+		return false
+	}
+	if !u.discharged(o) {
+		return !u.strict
+	}
+	_, _, ok := killGesture(surfaceDesigns(u.s.p, u.key), u.h.BrowserEntry[u.key])
+	return ok
 }
 
 // separateFindings: some step of A or B at or after From has an assertion able to differ between them. A
@@ -735,10 +749,11 @@ func (u unsat) separateFindings(sp Separate) []Finding {
 		sp.A, sp.B, sp.From, op), WidenResult{})}
 }
 
-// canDiffer: step at (on op) has an assertion able to differ between two scenarios: an error (the later
-// variant fails with its own code), a result admitting two values, an effect with two usable probes (the
-// later variant picks another) or one whose own outcome can differ, or an observable browser reply (its
-// text varies).
+// canDiffer: step at (on op) has an assertion able to conflict between two scenarios (subset semantics,
+// the plan's separated): an error (the later variant fails with its own code, against a success or
+// another code), a result admitting two values (canonical variants that conflict: every member written),
+// an effect with a usable probe whose own outcome can differ (both scenarios choose that probe), or an
+// observable browser reply (its text varies on one element).
 func (u unsat) canDiffer(at StepRef, op string) bool {
 	if o, ok := contractOp(u.s.contract, op); ok && (o.Error || resultVaries(u.s.contract, o)) {
 		return true
@@ -755,10 +770,10 @@ func (u unsat) canDiffer(at StepRef, op string) bool {
 	})
 }
 
-// probesCanDiffer: two usable probes, or one whose outcome can differ (a read to come can be designed to).
+// probesCanDiffer: a usable probe whose outcome can differ (a read to come can be designed to). Two
+// different probes do not separate on their own: a pair separates on one probe's two expectations.
 func (u unsat) probesCanDiffer(o ObserveEffect) bool {
-	probes := u.usableProbes(o)
-	return len(probes) >= 2 || slices.ContainsFunc(probes, func(pv ProbeVia) bool {
+	return slices.ContainsFunc(u.usableProbes(o), func(pv ProbeVia) bool {
 		sc, op, declared := declaredContractOp(u.s.p, pv.Component, pv.Op)
 		return !declared || op.Error || resultVaries(sc, op)
 	})

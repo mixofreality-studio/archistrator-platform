@@ -2,6 +2,7 @@ package testplan
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -177,15 +178,110 @@ func TestDisc_BrowserControlStateDoesNotKill(t *testing.T) {
 	if !slices.ContainsFunc(kills[0].Remedies(), func(rem Remedy) bool { fh, ok := rem.(FillHole); return ok && fh.Hole == ReplyHole(scn, 1, "r") }) {
 		t.Fatalf("remedies %+v: want a FillHole on the reply", kills[0].Remedies())
 	}
-	// The same box observed unchecked, or the status text, is server-confirmed: it kills.
-	for _, o := range []methodcheck.UIObservable{
-		methodcheck.UIUnchecked{Target: urgent},
-		methodcheck.UIText{Target: methodcheck.UITarget{Element: "request-status"}, Text: "requested"},
-	} {
-		r.Holes[ReplyHole(scn, 1, "r")] = UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIChecked{Target: urgent}, o}}
-		if fs := discOnly(checkRecord(t, p, key, r, CheckOptions{})); len(fs) != 0 {
-			t.Fatalf("observing %+v: DISC = %s, want none", o, renderFindings(fs))
+	status := methodcheck.UITarget{Element: "request-status"}
+	cases := []struct {
+		name  string
+		act   methodcheck.UIAction
+		obs   methodcheck.UIObservable
+		kills bool
+	}{
+		// The gesture's own state, which the web null leaves true (6.3 review, reproduced): no kill.
+		{"click a box, observe it checked", methodcheck.UIClick{Target: urgent}, methodcheck.UIChecked{Target: urgent}, false},
+		{"navigate, observe the URL", methodcheck.UINavigate{Route: "#/"}, methodcheck.UIURL{Route: "#/"}, false},
+		{"check a box, observe its focus", methodcheck.UICheck{Target: urgent}, methodcheck.UIFocused{Target: urgent}, false},
+		{"check a box, observe it unchecked", methodcheck.UICheck{Target: urgent}, methodcheck.UIUnchecked{Target: urgent}, false},
+		// What the server confirms: another element's state.
+		{"check a box, observe the status text", methodcheck.UICheck{Target: urgent}, methodcheck.UIText{Target: status, Text: "requested"}, true},
+		{"navigate, observe an element", methodcheck.UINavigate{Route: "#/"}, methodcheck.UIText{Target: status, Text: "requested"}, true},
+		// ESCALATED to the founder (6.3 review): a static observation of an untouched element kills as
+		// SPEC §5.11 reads today, though the null may leave it true. Pinned until the founder rules.
+		{"check a box, observe another element visible", methodcheck.UICheck{Target: urgent}, methodcheck.UIVisible{Target: status}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r.Holes[ActHole(scn, 1)] = UIActions{Items: []methodcheck.UIAction{c.act}}
+			r.Holes[ReplyHole(scn, 1, "r")] = UIObservations{Items: []methodcheck.UIObservable{c.obs}}
+			fs := checkRecord(t, p, key, r, CheckOptions{})
+			if got := len(withCode(fs, CodeDiscKill)) == 0; got != c.kills || len(fs) != len(withCode(fs, CodeDiscKill)) {
+				t.Fatalf("findings = %s, want a kill: %v (and no other finding)", renderFindings(fs), c.kills)
+			}
+		})
+	}
+}
+
+// k4 at design and in the witness reads the same rule (killGesture): a design with two elements admits
+// a killing reply, and the witness writes it (a click on one, the text of another); a design whose only
+// observable is the URL it navigates to admits none, and DISC-E says so for an op nothing else kills.
+func TestDisc_K4DesignAndWitnessAgree(t *testing.T) {
+	const key, scn = "webApp", "request-P1"
+	p := controlKit(t)
+	if fs := Unsatisfiable(p, ContractScope{Contract: key}); len(fs) != 0 {
+		t.Fatalf("Unsatisfiable = %s, want none", renderFindings(fs))
+	}
+	r := witnessOf(t, p, key)
+	act := r.Holes[ActHole(scn, 1)].(UIActions).Items
+	obs := r.Holes[ReplyHole(scn, 1, "r")].(UIObservations).Items
+	if !slices.ContainsFunc(obs, func(o methodcheck.UIObservable) bool { return !ownState(act, o) }) {
+		t.Fatalf("witness acts %+v and observes %+v: its reply kills nothing", act, obs)
+	}
+	if fs := discOnly(checkRecord(t, p, key, r, CheckOptions{})); len(fs) != 0 {
+		t.Fatalf("Check(witness) DISC = %s, want none", renderFindings(fs))
+	}
+
+	// One element: the witness navigates to the entry route and observes the element, which kills.
+	oneEl := loadKitJSON(t, "browser_surface.json", func(doc map[string]any) {
+		for _, op := range []string{"AddRequest", "CancelRequest"} {
+			o := opOf(t, doc, "webApp", op)
+			o["error"] = false
+			delete(o, "result")
 		}
+	})
+	r = witnessOf(t, oneEl, key)
+	if _, isNav := r.Holes[ActHole(scn, 1)].(UIActions).Items[0].(methodcheck.UINavigate); !isNav {
+		t.Fatalf("witness act on a one-element design = %+v, want a navigate", r.Holes[ActHole(scn, 1)])
+	}
+	if fs := discOnly(checkRecord(t, oneEl, key, r, CheckOptions{})); len(fs) != 0 {
+		t.Fatalf("one element: Check(witness) DISC = %s, want none", renderFindings(fs))
+	}
+
+	// No element: the only observation is the URL the gesture navigates to.
+	bare := loadKitJSON(t, "browser_surface.json", func(doc map[string]any) {
+		for _, op := range []string{"AddRequest", "CancelRequest"} {
+			o := opOf(t, doc, "webApp", op)
+			o["error"] = false
+			delete(o, "result")
+		}
+		screen := doc["phaseArtifacts"].(map[string]any)["uiDesign"].(map[string]any)["webApp"].(map[string]any)["screens"].([]any)[0].(map[string]any)
+		screen["elements"] = []any{}
+	})
+	fs := withCode(Unsatisfiable(bare, ContractScope{Contract: key}), CodeDiscNoKill)
+	if len(fs) != 2 {
+		t.Fatalf("DISC-E/no-kill = %s, want one per op (AddRequest, CancelRequest)", renderFindings(fs))
+	}
+	if _, err := Witness(bare, key); err == nil {
+		t.Fatal("Witness of a design admitting no kill succeeded, want ErrUnsatisfiable")
+	}
+	if _, _, ok := killGesture(surfaceDesigns(newDesign(bare), key), "#/"); ok {
+		t.Fatal("killGesture on a design without elements = ok")
+	}
+	nav := []methodcheck.UIAction{methodcheck.UINavigate{Route: "#/a"}}
+	if !ownState(nav, methodcheck.UIURL{Route: "#/a"}) || ownState(nav, methodcheck.UIURL{Route: "#/b"}) {
+		t.Fatal("ownState: the URL a navigate went to is own state, another URL (a redirect) is not")
+	}
+	// Two distinct elements: a click on one, the text of the other. One design found twice (under two names
+	// of its surface) still has one element: it admits a navigate, not a click on itself.
+	twoEls := []methodcheck.UIDesignRecord{{Screens: []methodcheck.UIScreen{{Route: "#/", Elements: []methodcheck.UIElement{{ID: "x"}, {ID: "y"}}}}}}
+	if a, el, ok := killGesture(twoEls, ""); !ok || el != "y" || !reflect.DeepEqual(a, methodcheck.UIAction(methodcheck.UIClick{Target: methodcheck.UITarget{Element: "x"}})) {
+		t.Fatalf("killGesture(two elements) = %+v %q %v, want a click on x and the text of y", a, el, ok)
+	}
+	once := methodcheck.UIDesignRecord{Screens: []methodcheck.UIScreen{{Route: "#/", Elements: []methodcheck.UIElement{{ID: "only"}}}}}
+	if a, _, ok := killGesture([]methodcheck.UIDesignRecord{once, once}, "#/entry"); !ok || !reflect.DeepEqual(a, methodcheck.UIAction(methodcheck.UINavigate{Route: "#/entry"})) {
+		t.Fatalf("killGesture(one design twice, entry) = %+v %v, want a navigate to the entry route", a, ok)
+	}
+	single := []methodcheck.UIDesignRecord{{Screens: []methodcheck.UIScreen{{Route: "#/", Elements: []methodcheck.UIElement{{ID: "only"}}}}}}
+	a, el, ok := killGesture(single, "")
+	if !ok || el != "only" || ownState([]methodcheck.UIAction{a}, methodcheck.UIText{Target: methodcheck.UITarget{Element: el}}) {
+		t.Fatalf("killGesture(one element) = %+v %q %v, want a navigate and that element", a, el, ok)
 	}
 }
 
@@ -303,6 +399,116 @@ func TestDisc_SeparatedReadsFromTheSeparatingStepOnly(t *testing.T) {
 	r.Holes[ExpectHole("b", 2)] = returnsOf(`{"n":5}`)
 	if !separated(f, r, sep) {
 		t.Fatal("different values at From do not separate")
+	}
+}
+
+// Separate is read under subset semantics (the 6.3 erratum to §5.11's "differ as JSON values"): two
+// assertions separate only when no one outcome satisfies both.
+func TestDisc_SeparateNeedsAConflict(t *testing.T) {
+	urgent := methodcheck.UITarget{Element: "urgent"}
+	status := methodcheck.UITarget{Element: "status"}
+	obs := func(os ...methodcheck.UIObservable) UIObservations { return UIObservations{Items: os} }
+	cases := []struct {
+		name     string
+		a, b     Fill
+		conflict bool
+	}{
+		// The three reproduced vacuous pairs: one outcome satisfies both.
+		{"a superset", returnsOf(`{"permitted":true}`), returnsOf(`{"permitted":true,"reason":"x"}`), false},
+		{"an added member", returnsOf(`{"a":{"b":1}}`), returnsOf(`{"a":{"b":1,"c":2}}`), false},
+		{"a reordered observation list", obs(methodcheck.UIChecked{Target: urgent}, methodcheck.UIText{Target: status, Text: "ok"}),
+			obs(methodcheck.UIText{Target: status, Text: "ok"}, methodcheck.UIChecked{Target: urgent}), false},
+		{"observations of different elements", obs(methodcheck.UIChecked{Target: urgent}), obs(methodcheck.UIText{Target: status, Text: "ok"}), false},
+		{"hidden and absent", obs(methodcheck.UIHidden{Target: status}), obs(methodcheck.UIAbsent{Target: status}), false},
+		{"two successes", Succeeds{}, Succeeds{}, false},
+		{"the same error", Fails{Code: "x"}, Fails{Code: "x"}, false},
+		// True conflicts.
+		{"a scalar at a shared member", returnsOf(`{"permitted":true}`), returnsOf(`{"permitted":false,"reason":"x"}`), true},
+		{"an array of another length", returnsOf(`{"todos":[1]}`), returnsOf(`{"todos":[1,2]}`), true},
+		{"an array element", returnsOf(`[1,2]`), returnsOf(`[1,3]`), true},
+		{"another kind", returnsOf(`{"a":{"b":1}}`), returnsOf(`{"a":[1]}`), true},
+		{"a success against a Fails", Succeeds{}, Fails{Code: "x"}, true},
+		{"a Returns against a Fails", Fails{Code: "x"}, returnsOf(`{"a":1}`), true},
+		{"two error codes", Fails{Code: "x"}, Fails{Code: "y"}, true},
+		{"one box in two states", obs(methodcheck.UIChecked{Target: urgent}), obs(methodcheck.UIUnchecked{Target: urgent}), true},
+		{"one element's two texts", obs(methodcheck.UIText{Target: status, Text: "a"}), obs(methodcheck.UIText{Target: status, Text: "b"}), true},
+		{"shown and absent", obs(methodcheck.UIVisible{Target: status}), obs(methodcheck.UIAbsent{Target: status}), true},
+		{"focus on two elements", obs(methodcheck.UIFocused{Target: status}), obs(methodcheck.UIFocused{Target: urgent}), true},
+		{"two URLs", obs(methodcheck.UIURL{Route: "#/a"}), obs(methodcheck.UIURL{Route: "#/b"}), true},
+		{"two counts", obs(methodcheck.UICount{Target: status, N: 1}), obs(methodcheck.UICount{Target: status, N: 2}), true},
+	}
+	for _, c := range cases {
+		if got := fillsConflict(c.a, c.b); got != c.conflict {
+			t.Errorf("%s: fillsConflict = %v, want %v", c.name, got, c.conflict)
+		}
+		if got := fillsConflict(c.b, c.a); got != c.conflict {
+			t.Errorf("%s (swapped): fillsConflict = %v, want %v", c.name, got, c.conflict)
+		}
+	}
+	if fillsConflict(returnsOf(`{"a":1}`), nil) || fillsConflict(nil, Fails{Code: "x"}) {
+		t.Error("an absent assertion conflicts, want not: undecidable")
+	}
+
+	// In Check: a superset refused, a true conflict admitted, and the remedy asks for a conflict.
+	const key, granted, refused = "policyEngine", "request-access-P1", "request-access-P2"
+	p := loadKitJSON(t, "engine_zero_refusal.json", func(doc map[string]any) {
+		props := opOf(t, doc, "policyEngine", "Evaluate")["result"].(map[string]any)["properties"].(map[string]any)
+		props["reason"] = map[string]any{"type": "string"}
+	})
+	r := witnessOf(t, p, key)
+	r.Holes[ExpectHole(granted, 1)] = returnsOf(`{"permitted":true}`)
+	r.Holes[ExpectHole(refused, 1)] = returnsOf(`{"permitted":true,"reason":"policy"}`)
+	f := onlyFinding(t, checkRecord(t, p, key, r, CheckOptions{}), CodeDiscSeparateFill, ExpectHole(refused, 1))
+	if c := f.Remedies()[0].(FillHole).Constraint; !strings.Contains(c, "conflicts with "+granted) {
+		t.Fatalf("remedy %q: want it to ask for an outcome that conflicts with %s's", c, granted)
+	}
+	r.Holes[ExpectHole(refused, 1)] = returnsOf(`{"permitted":false,"reason":"policy"}`)
+	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(fs) != 0 {
+		t.Fatalf("a conflicting pair: %s, want none", renderFindings(fs))
+	}
+}
+
+// A pair separates on one probe's two expectations: two different probes do not separate on their own.
+func TestDisc_DifferentProbesDoNotSeparate(t *testing.T) {
+	probe := func(id OptionID, scn string) Option {
+		return Option{ID: id, Holes: []Hole{{ID: EffectHole(scn, 1) + "/expect", Kind: HoleKindExpect}}}
+	}
+	f := synthForm(StepForm{Seq: 1})
+	for i, scn := range []string{"a", "b"} {
+		eff := Hole{ID: EffectHole(scn, 1), Kind: HoleKindEffect, Accepts: []FillKind{FillChoose}, Options: []Option{probe("probe:x.P", scn), probe("probe:x.Q", scn)}}
+		f.Scenarios[i].Steps[0].Effect = &eff
+	}
+	choose := func(scn string, o OptionID, val string) Choose {
+		return Choose{Option: o, Holes: map[HoleID]Fill{EffectHole(scn, 1) + "/expect": returnsOf(val)}}
+	}
+	sep := Separate{A: "a", B: "b", Decision: "d", From: 1}
+	r := TestPlanRecord{Holes: map[HoleID]Fill{
+		ExpectHole("a", 1): returnsOf(`{"n":1}`), ExpectHole("b", 1): returnsOf(`{"n":1}`),
+		EffectHole("a", 1): choose("a", "probe:x.P", `{"v":1}`), EffectHole("b", 1): choose("b", "probe:x.Q", `{"v":2}`),
+	}}
+	if separated(f, r, sep) {
+		t.Fatal("two different probes with conflicting values separate, want not")
+	}
+	r.Holes[EffectHole("b", 1)] = choose("b", "probe:x.P", `{"v":2}`)
+	if !separated(f, r, sep) {
+		t.Fatal("one probe's two conflicting expectations do not separate")
+	}
+}
+
+// A nested assertion an earlier phase refuses (a probe's expect inside the effect choice) holds its
+// obligation back like a refused top-level hole: its finding comes first.
+func TestDisc_RefusedNestedProbeExpectHoldsBackSeparate(t *testing.T) {
+	const key, a, b = "messageBus", "reword-a-todo-P2", "reword-a-todo-P3"
+	p := todomvc(t)
+	r := witnessOf(t, p, key)
+	// B separates from A only on its probe's expectation; break that expectation.
+	ch := r.Holes[EffectHole(b, 1)].(Choose)
+	nested := EffectHole(b, 1) + "/expect"
+	ch.Holes[nested] = returnsOf(`{"bogus":true}`)
+	r.Holes[EffectHole(b, 1)] = ch
+	fs := checkRecord(t, p, key, r, CheckOptions{})
+	if len(fs) != 1 || fs[0].Family != VALUE || fs[0].At() != Locus(HoleLocus{Hole: nested}) {
+		t.Fatalf("findings = %s, want only the nested VALUE finding (no DISC/separate for %s/%s)", renderFindings(fs), a, b)
 	}
 }
 

@@ -212,7 +212,10 @@ func (w witness) step(scn string, st StepForm, holes map[HoleID]Fill) error {
 	if err := w.inputs(st.Inputs, v, holes); err != nil {
 		return err
 	}
-	observed := slices.ContainsFunc(st.Replies, func(h Hole) bool { return len(h.Accepts) > 0 })
+	// observed: something other than the expect kills the step (a probe, or a reply past the gesture), so a
+	// void expect may be Succeeds.
+	_, _, uiKills := killGesture(w.uiDesigns, w.entry)
+	observed := uiKills && slices.ContainsFunc(st.Replies, func(h Hole) bool { return len(h.Accepts) > 0 })
 	if st.Effect != nil {
 		observed = observed || len(st.Effect.Options) > 0
 		f, err := w.effect(*st.Effect, v)
@@ -264,23 +267,38 @@ func (w witness) input(h Hole, v int) (Fill, error) {
 	return nil, fmt.Errorf("hole %s: %q is not an input", h.ID, h.Kind)
 }
 
-// effect takes, of the probes whose holes it can fill, the one variant v picks: the first for variant 0,
-// another for a later variant when there is one (so a Separate pair's probes differ).
+// effect takes, of the probes whose holes it can fill, the first whose outcome can differ (its op has an
+// error, or its result admits two values), else the first: the same probe at every variant, so a Separate
+// pair separates on that probe's two expectations (different probes do not separate on their own).
 func (w witness) effect(h Hole, v int) (Fill, error) {
 	var filled []Choose
 	var firstErr error
+	varying := -1
 	for _, o := range h.Options {
 		c, err := w.probe(o, v)
 		if err != nil {
 			firstErr = cmpOr(firstErr, err)
 			continue
 		}
+		if varying < 0 && w.probeVaries(o) {
+			varying = len(filled)
+		}
 		filled = append(filled, c)
 	}
 	if len(filled) == 0 {
 		return nil, cmpOr(firstErr, fmt.Errorf("hole %s has no probe", h.ID))
 	}
-	return filled[v%len(filled)], nil
+	return filled[max(varying, 0)], nil
+}
+
+// probeVaries: probe option o's outcome can differ between variants (DISC-E's probesCanDiffer, per probe).
+func (w witness) probeVaries(o Option) bool {
+	pv, ok := o.Discharge.(ProbeVia)
+	if !ok {
+		return false
+	}
+	sc, op, declared := declaredContractOp(w.u.s.p, pv.Component, pv.Op)
+	return declared && (op.Error || resultVaries(sc, op))
 }
 
 func cmpOr(a, b error) error {
@@ -441,9 +459,13 @@ func (w witness) valueOf(h Hole, v int) (json.RawMessage, error) {
 	return json.Marshal(val)
 }
 
-// actions is one action on the surface's first design element: a click, or the entry route when the
-// design has no element.
+// actions is the killing gesture (killGesture) when the design admits one; else one action that is legal
+// but kills nothing (ownState): a click on the surface's first design element, or the entry route when
+// the design has no element. Such a reply leaves the kill to another assertion, or to DISC-E's report.
 func (w witness) actions() (Fill, error) {
+	if act, _, ok := killGesture(w.uiDesigns, w.entry); ok {
+		return UIActions{Items: []methodcheck.UIAction{act}}, nil
+	}
 	if el, ok := w.firstElement(); ok {
 		return UIActions{Items: []methodcheck.UIAction{methodcheck.UIClick{Target: methodcheck.UITarget{Element: el}}}}, nil
 	}
@@ -453,13 +475,18 @@ func (w witness) actions() (Fill, error) {
 	return UIActions{Items: []methodcheck.UIAction{methodcheck.UINavigate{Route: w.entry}}}, nil
 }
 
-// observations is the text of the surface's first design element (variant v), or the entry route when
-// the design has no element.
+// observations is the text (variant v) of the killing gesture's observed element (killGesture); else,
+// killing nothing, of the surface's first design element, or the entry route when the design has no
+// element.
 func (w witness) observations(h Hole, v int) (Fill, error) {
 	if len(h.Accepts) == 0 {
 		return nil, fmt.Errorf("hole %s accepts no fill", h.ID)
 	}
-	if el, ok := w.firstElement(); ok {
+	el, ok := w.firstElement()
+	if _, observe, kills := killGesture(w.uiDesigns, w.entry); kills {
+		el, ok = observe, true
+	}
+	if ok {
 		return UIObservations{Items: []methodcheck.UIObservable{
 			methodcheck.UIText{Target: methodcheck.UITarget{Element: el}, Text: variantString("w-"+string(h.ID), v)},
 		}}, nil

@@ -24,8 +24,11 @@ const (
 //   - k2: the step's expect is a Returns its null result does not satisfy (returnsKill: the one predicate
 //     DISC-E's ∃ shares).
 //   - k3: the step's effect chooses one of its probes (the differential reads the unchanged state).
-//   - k4: a browser step's replies observe something other than the gesture's own control state (the web
-//     null nulls the server op; only what the server confirms can fail).
+//   - k4: a browser step's replies observe something other than the gesture's own state (ownState: the
+//     web null nulls the server op, never the page; only what the server confirms can fail).
+//
+// TODO(6.4/6.5): once SPEC §8 DerivedSkip lands, a kill inside a skipped scenario must not count: the
+// generated test never runs it, so it kills nothing at runtime.
 func killed(f PlanForm, r TestPlanRecord, op string) bool {
 	for _, sf := range f.Scenarios {
 		for _, st := range sf.Steps {
@@ -63,39 +66,36 @@ func chosenProbe(r TestPlanRecord, st StepForm) (Option, bool) {
 	return optionIn(st.Effect.Options, ch.Option)
 }
 
-// repliesKill is k4: a reply of step st observes something the gesture alone does not make true. The
-// gesture's own control state is what its actions show the instant they land (LayerAObservables).
+// repliesKill is k4: a reply of step st observes something that is not the gesture's own state
+// (ownState).
 func repliesKill(r TestPlanRecord, st StepForm) bool {
-	own := gestureState(r, st)
-	pastGesture := func(o methodcheck.UIObservable) bool {
-		return !slices.ContainsFunc(own, func(x methodcheck.UIObservable) bool { return reflect.DeepEqual(x, o) })
-	}
+	acts := gesture(r, st)
+	pastGesture := func(o methodcheck.UIObservable) bool { return !ownState(acts, o) }
 	return slices.ContainsFunc(st.Replies, func(h Hole) bool {
 		obs, ok := r.Holes[h.ID].(UIObservations)
 		return ok && observable(h) && slices.ContainsFunc(obs.Items, pastGesture)
 	})
 }
 
-// gestureState is what step st's gesture (its act hole's actions) shows the instant it lands.
-func gestureState(r TestPlanRecord, st StepForm) []methodcheck.UIObservable {
-	var own []methodcheck.UIObservable
+// gesture is step st's actions (its act hole's).
+func gesture(r TestPlanRecord, st StepForm) []methodcheck.UIAction {
+	var acts []methodcheck.UIAction
 	for _, h := range st.Inputs {
-		acts, ok := r.Holes[h.ID].(UIActions)
-		if !ok || h.Kind != HoleKindAct {
-			continue
-		}
-		for _, a := range acts.Items {
-			own = append(own, methodcheck.LayerAObservables(a)...)
+		if a, ok := r.Holes[h.ID].(UIActions); ok && h.Kind == HoleKindAct {
+			acts = append(acts, a.Items...)
 		}
 	}
-	return own
+	return acts
 }
 
-// separated reports Separate(A, B, d) over a filled plan (SPEC §5.11): at some step at or after From, an
-// assertion of A and the same assertion of B differ as JSON values. Assertions are the step's own expect
-// (a Returns value, a Fails code, or Succeeds against either: where the result cannot vary, the pair
-// separates by Fails, as the witness does), its probe's expectation, and its replies' observations. An
-// assertion one of them lacks is undecidable and separates nothing.
+// separated reports Separate(A, B, d) over a filled plan (SPEC §5.11, with the 6.3 erratum ruled by the
+// controller: "differ" is read under subset semantics): at some step at or after From, an assertion of A
+// and the same assertion of B conflict, so no one outcome satisfies both (fillsConflict). Assertions are
+// the step's own expect (a Returns value, a Fails code, or Succeeds: where the result cannot vary, the pair
+// separates by Fails, as the witness does), the expectation of the probe both chose (different probes do
+// not separate on their own), and its replies' observations. A superset, an added member or a reordered
+// observation list conflicts with nothing. An assertion one of them lacks is undecidable and separates
+// nothing.
 func separated(f PlanForm, r TestPlanRecord, s Separate) bool {
 	a, okA := scenarioFormOf(f, s.A)
 	b, okB := scenarioFormOf(f, s.B)
@@ -106,7 +106,7 @@ func separated(f PlanForm, r TestPlanRecord, s Separate) bool {
 		if sa.Seq < s.From {
 			continue
 		}
-		if sb, ok := stepFormAt(b, sa.Seq); ok && assertionsDiffer(r, sa, sb) {
+		if sb, ok := stepFormAt(b, sa.Seq); ok && assertionsConflict(r, sa, sb) {
 			return true
 		}
 	}
@@ -129,20 +129,20 @@ func stepFormAt(sf ScenarioForm, seq int) (StepForm, bool) {
 	return sf.Steps[i], true
 }
 
-// assertionsDiffer: steps a and b (one seq of a Separate pair) assert differently.
-func assertionsDiffer(r TestPlanRecord, a, b StepForm) bool {
-	if fillsDiffer(r.Holes[a.Expect.ID], r.Holes[b.Expect.ID]) {
+// assertionsConflict: steps a and b (one seq of a Separate pair) assert in conflict.
+func assertionsConflict(r TestPlanRecord, a, b StepForm) bool {
+	if fillsConflict(r.Holes[a.Expect.ID], r.Holes[b.Expect.ID]) {
 		return true
 	}
-	if pa, okA := chosenProbe(r, a); okA {
-		if pb, okB := chosenProbe(r, b); okB && fillsDiffer(chosenProbeExpect(r, a, pa), chosenProbeExpect(r, b, pb)) {
-			return true
-		}
+	pa, okA := chosenProbe(r, a)
+	pb, okB := chosenProbe(r, b)
+	if okA && okB && pa.ID == pb.ID && fillsConflict(chosenProbeExpect(r, a, pa), chosenProbeExpect(r, b, pb)) {
+		return true
 	}
 	for _, ha := range a.Replies { // the same reply node: the same suffix after each step's prefix
 		suffix := strings.TrimPrefix(string(ha.ID), stepHolePrefix(a))
 		i := slices.IndexFunc(b.Replies, func(hb Hole) bool { return string(hb.ID) == stepHolePrefix(b)+suffix })
-		if i >= 0 && fillsDiffer(r.Holes[ha.ID], r.Holes[b.Replies[i].ID]) {
+		if i >= 0 && fillsConflict(r.Holes[ha.ID], r.Holes[b.Replies[i].ID]) {
 			return true
 		}
 	}
@@ -161,8 +161,85 @@ func chosenProbeExpect(r TestPlanRecord, st StepForm, o Option) Fill {
 	return r.Holes[st.Effect.ID].(Choose).Holes[h.ID]
 }
 
-// fillsDiffer: two present assertions with different wire forms (sameFill).
-func fillsDiffer(a, b Fill) bool { return a != nil && b != nil && !sameFill(a, b) }
+// fillsConflict: two present assertions no one outcome satisfies both of: a Fails against a success
+// (Returns or Succeeds), two Fails with different codes, two Returns values that conflict
+// (valuesConflict), or two observation lists that conflict (observationsConflict).
+func fillsConflict(a, b Fill) bool {
+	fa, aFails := a.(Fails)
+	fb, bFails := b.(Fails)
+	switch {
+	case aFails && bFails:
+		return fa.Code != fb.Code
+	case aFails:
+		return isSuccess(b)
+	case bFails:
+		return isSuccess(a)
+	}
+	if ra, ok := a.(Returns); ok {
+		rb, ok := b.(Returns)
+		return ok && valuesConflict(ra.Value, rb.Value)
+	}
+	if oa, ok := a.(UIObservations); ok {
+		ob, ok := b.(UIObservations)
+		return ok && observationsConflict(oa.Items, ob.Items)
+	}
+	return false
+}
+
+// isSuccess: an outcome stating the call succeeded.
+func isSuccess(f Fill) bool {
+	switch f.(type) {
+	case Returns, Succeeds:
+		return true
+	case Literal, Ref, Omit, Fails, Choose, Principal, UIActions, UIObservations, Setup, Env, Subjects:
+	}
+	return false
+}
+
+// valuesConflict: two Returns values no one result satisfies (Satisfies): some member both state
+// conflicts, an array both pin differs in length or at an index, or two scalars (or kinds) differ. A
+// document that does not decode conflicts with nothing (undecidable).
+func valuesConflict(a, b json.RawMessage) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	return jsonConflict(x, y)
+}
+
+// jsonConflict: two decoded expected values no one value satisfies as a superset: objects conflict at a
+// member both state, arrays (pinned whole) by length or at an index, anything else by kind or value.
+func jsonConflict(x, y any) bool {
+	switch xv := x.(type) {
+	case map[string]any:
+		yv, ok := y.(map[string]any)
+		return !ok || objectsConflict(xv, yv)
+	case []any:
+		yv, ok := y.([]any)
+		return !ok || len(xv) != len(yv) || arraysConflict(xv, yv)
+	}
+	return !reflect.DeepEqual(x, y)
+}
+
+// objectsConflict: two objects conflict at some member both state.
+func objectsConflict(xs, ys map[string]any) bool {
+	for k, v := range xs {
+		if w, both := ys[k]; both && jsonConflict(v, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// arraysConflict: two arrays of one length conflict at some index.
+func arraysConflict(xs, ys []any) bool {
+	for i := range xs {
+		if jsonConflict(xs[i], ys[i]) {
+			return true
+		}
+	}
+	return false
+}
 
 // ---- phase 6 in Check ----
 
@@ -303,7 +380,7 @@ func killRemedies(st StepForm, zero json.RawMessage) []PlanRemedy {
 	}
 	for _, h := range st.Replies {
 		if observable(h) {
-			rs = append(rs, FillHole{Hole: h.ID, Constraint: "an observation the server confirms, not the gesture's own control state"})
+			rs = append(rs, FillHole{Hole: h.ID, Constraint: "an observation of an element the gesture does not act on (not the URL it navigates to): what the server confirms"})
 		}
 	}
 	return rs
@@ -333,27 +410,28 @@ func (c *checker) separateFinding(s Separate, steps []StepForm) {
 		}
 		rs = append(rs, separateRemedies(s, st)...)
 	}
-	if len(rs) == 0 { // the design admits no difference (DISC-E's to report): B's expect is still the plan's
-		rs = append(rs, FillHole{Hole: steps[0].Expect.ID, Constraint: "an outcome that differs from " + s.A + "'s"})
+	if len(rs) == 0 { // the design admits no conflict (DISC-E's to report): B's expect is still the plan's
+		rs = append(rs, FillHole{Hole: steps[0].Expect.ID, Constraint: "an outcome that conflicts with " + s.A + "'s"})
 	}
-	msg := fmt.Sprintf("%s and %s take different branches of decision %s, but assert the same at and after step %d, so an implementation that ignores the decision passes both; "+
-		"make an assertion of %s differ from %s's", s.A, s.B, s.Decision, s.From, s.B, s.A)
+	msg := fmt.Sprintf("%s and %s take different branches of decision %s, but no assertion at or after step %d conflicts between them (one outcome satisfies both), so an implementation that ignores the decision passes both; "+
+		"make an assertion of %s conflict with %s's: another value at a member both state, an array of another length, a Fails against a success, or another error code (a superset or an added member does not conflict)",
+		s.A, s.B, s.Decision, s.From, s.B, s.A)
 	c.out[phaseDisc] = append(c.out[phaseDisc], entry{f: planFinding(DISC, CodeDiscSeparateFill, steps[0].Expect.ID, msg, rs[0], rs[1:]...)})
 }
 
-// separateRemedies is what can make step st of the later scenario B assert differently from A's.
+// separateRemedies is what can make step st of the later scenario B assert in conflict with A's.
 func separateRemedies(s Separate, st StepForm) []PlanRemedy {
-	from := fmt.Sprintf(" differs from %s's at step %d", s.A, st.Seq)
+	with := fmt.Sprintf(" conflicts with %s's at step %d", s.A, st.Seq)
 	var rs []PlanRemedy
 	if slices.ContainsFunc(st.Expect.Accepts, func(k FillKind) bool { return k == FillReturns || k == FillFails }) {
-		rs = append(rs, FillHole{Hole: st.Expect.ID, Constraint: "an outcome that" + from})
+		rs = append(rs, FillHole{Hole: st.Expect.ID, Constraint: "an outcome that" + with + " (another value at a member both state, or a Fails against a success, or another error code)"})
 	}
 	if st.Effect != nil && len(st.Effect.Options) > 0 {
-		rs = append(rs, FillHole{Hole: st.Effect.ID, Constraint: "a probe whose expectation" + from})
+		rs = append(rs, FillHole{Hole: st.Effect.ID, Constraint: "the same probe as " + s.A + "'s, with an expectation that" + with})
 	}
 	for _, h := range st.Replies {
 		if observable(h) {
-			rs = append(rs, FillHole{Hole: h.ID, Constraint: "observations: what the actor is shown" + from})
+			rs = append(rs, FillHole{Hole: h.ID, Constraint: "an observation that" + with + " (the same element in another state)"})
 		}
 	}
 	return rs
