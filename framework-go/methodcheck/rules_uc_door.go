@@ -206,7 +206,8 @@ func outcomeShownTo(n ActivityNode, a Actor) bool {
 // "system" (an external system such as an infrastructure provider, a payment processor or
 // a webhook's sender): a system actor may enter through a machine Client; it is told
 // nothing through a surface; it is a lane by roleName alone, never linked (UC-SYSTEM-ACTOR
-// holds it to that), so neither a door nor an outcome can be asked of it. An
+// holds it to that; a sendSignal may address it, an outbound notification), so neither a
+// door nor an outcome can be asked of it. An
 // agent actor (isAgentActor) acts on a principal's behalf (TP-PRINCIPAL-DELEGATION): its
 // request enters through the principal's own act, so it is asked only for the outcome it
 // is told; a decoration agent still fails for want of one. Human actors need both.
@@ -241,10 +242,11 @@ func actorServedFindings(ordinal int, uc UseCase) []Finding {
 }
 
 // systemActorFindings is UC-SYSTEM-ACTOR: an actor declared kind "system" is a system, held
-// to what the kind's exemptions assume. It is linked to no activity node (no linkedActorId:
-// a lane by roleName alone), and it calls no browser surface (a web or mcpApp
-// Client: only a person uses a browser; a system enters through a machine Client). One
-// finding per actor and fault.
+// to what the kind's exemptions assume. It is linked to no act (no linkedActorId on a node
+// other than a sendSignal: a lane by roleName alone; a reply addressed to it is an outbound
+// notification, neither a surface nor a lane link), and it calls no browser surface (a web
+// or mcpApp Client: only a person uses a browser; a system enters through a machine
+// Client). One finding per actor and fault.
 func systemActorFindings(c CoreUseCases, s System) []Finding {
 	idx := componentIndex(s)
 	var out []Finding
@@ -275,13 +277,14 @@ func systemActorFaults(s System, idx map[string]Component, ordinal int, uc UseCa
 	return out
 }
 
-// linkedNode is the first activity node of uc linked to actor (linkedActorId).
+// linkedNode is the first activity node of uc but a sendSignal (a reply addressed to actor
+// is no lane link) linked to actor (linkedActorId).
 func linkedNode(uc UseCase, actor string) (string, bool) {
 	if uc.Activity == nil {
 		return "", false
 	}
 	for _, n := range uc.Activity.Nodes {
-		if n.LinkedActorID == actor {
+		if n.LinkedActorID == actor && n.Kind != kindSendSignal {
 			return n.ID, true
 		}
 	}

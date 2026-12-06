@@ -58,6 +58,21 @@ func TestUCSystemActor(t *testing.T) {
 	}
 }
 
+// A reply addressed to a system actor (a sendSignal linked to it) is an outbound notification, not a lane
+// link: it passes; an act linked to it still fires.
+func TestUCSystemActor_ReplyMayAddressASystem(t *testing.T) {
+	c, s := webhookDesign(actorKindSystem, "api", false)
+	uc := &c.Decisions[0].UseCase
+	uc.Activity.Nodes = append(uc.Activity.Nodes, ActivityNode{ID: "told", Kind: kindSendSignal, Label: "partner notified", LinkedActorID: "partner"})
+	if m := messagesFor(systemActorFindings(c, s), ruleUCSystemActor); len(m) != 0 {
+		t.Fatalf("a reply addressed to a system: UC-SYSTEM-ACTOR = %v, want none", m)
+	}
+	uc.Activity.Nodes = append(uc.Activity.Nodes, ActivityNode{ID: "act", Kind: "action", Label: "partner acts", LinkedActorID: "partner"})
+	if m := messagesFor(systemActorFindings(c, s), ruleUCSystemActor); len(m) != 1 || !anyContains(m, `links node "act"`) {
+		t.Fatalf("an act linked to a system: UC-SYSTEM-ACTOR = %v, want one naming act", m)
+	}
+}
+
 // The reviewer's flip: todomvc's Team Member declared kind "system" escapes UC-ACTOR-UNSERVED and
 // UC-OUTCOME-AT-ASKING-SURFACE, and UC-SYSTEM-ACTOR refuses it (a linked node, a browser Client).
 func TestUCSystemActor_TodomvcTeamMemberMarkedSystem(t *testing.T) {
