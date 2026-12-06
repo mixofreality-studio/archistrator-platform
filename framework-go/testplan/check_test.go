@@ -672,7 +672,7 @@ func TestCheck_FixRound1(t *testing.T) {
 				t.Fatalf("findings = %s, want one starting %q", renderFindings(fs), want)
 			}
 		}
-		if !slices.ContainsFunc(fs, func(f Finding) bool { return strings.HasPrefix(f.Message(), "1 holes are not filled") }) {
+		if !slices.ContainsFunc(fs, func(f Finding) bool { return strings.HasPrefix(f.Message(), "1 hole is not filled") }) {
 			t.Fatalf("findings = %s, want a summary counting 1 hole", renderFindings(fs))
 		}
 	})
@@ -882,4 +882,37 @@ func mustJSONAny(t *testing.T, v any) any {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// TestCheck_FoldIn63 is the 6.2 review's fold-in (Task 6.3 carry 4): messages an engineer can act on.
+func TestCheck_FoldIn63(t *testing.T) {
+	p := todomvc(t)
+
+	t.Run("a setup call missing its as names the keys it may run as", func(t *testing.T) {
+		r := witnessOf(t, p, lm)
+		r.Holes[SetupHole(addScn)] = Setup{Calls: []SetupCall{addTodoCall("", lit(`"ann"`), Succeeds{})}}
+		f := onlyFinding(t, checkRecord(t, p, lm, r, CheckOptions{}), CodeValueShape, SetupHole(addScn))
+		if strings.Contains(f.Message(), "choose") || !strings.Contains(f.Message(), "team-member") || !strings.Contains(f.Message(), "team-agent") {
+			t.Fatalf("message %q: want the principal keys (team-member, team-agent), not the fill kind", f.Message())
+		}
+	})
+
+	t.Run("a bound is rendered from the value, not as a rational", func(t *testing.T) {
+		r := witnessOf(t, p, lm)
+		hole := ExpectHole(addScn, 1)
+		r.Holes[hole] = Returns{Value: json.RawMessage(`{"itemsLeft":-1}`)}
+		f := onlyFinding(t, checkRecord(t, p, lm, r, CheckOptions{}), CodeValueSchema, hole)
+		if !strings.Contains(f.Message(), "minimum: -1 is less than 0") || strings.Contains(f.Message(), "-1/1") || strings.Contains(f.Message(), "0.000000") {
+			t.Fatalf("message %q: want %q", f.Message(), "minimum: -1 is less than 0")
+		}
+	})
+
+	t.Run("one missing hole is counted in the singular", func(t *testing.T) {
+		r := witnessOf(t, p, lm)
+		delete(r.Holes, ExpectHole(addScn, 1))
+		fs := checkRecord(t, p, lm, r, CheckOptions{Partial: true})
+		if len(fs) != 1 || !strings.HasPrefix(fs[0].Message(), "1 hole is not filled yet") {
+			t.Fatalf("findings = %s, want one summary of 1 hole", renderFindings(fs))
+		}
+	})
 }

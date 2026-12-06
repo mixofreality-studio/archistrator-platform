@@ -217,10 +217,24 @@ func expectsZero(expect Expect, op ContractOperation, contract ServiceContract) 
 	return zeroSatisfies(want, zero)
 }
 
-// ZeroResult is what a null subject returns for an operation's result schema (zeroResult), and whether
-// that is decidable. It is the one null model: testplan's DISC-E and witness read it here.
-func ZeroResult(result json.RawMessage, defs map[string]json.RawMessage) (any, bool) {
-	return zeroResult(result, defs, 0)
+// ZeroResult is what a null subject returns for a result schema (zeroResult), as JSON, or nil when that
+// is undecidable. The schema is self-contained: its references resolve against its own top-level $defs
+// (a schema with none, such as a form's inlined hole schema, resolves nothing). It is the one null model,
+// reached through testplan.ZeroResult; Task 6.7 moves the body into testplan and deletes this wrapper.
+func ZeroResult(schema json.RawMessage) json.RawMessage {
+	var top struct {
+		Defs map[string]json.RawMessage `json:"$defs"`
+	}
+	_ = json.Unmarshal(schema, &top) // a schema that is no object has no $defs, and zeroResult refuses it
+	zero, ok := zeroResult(schema, top.Defs, 0)
+	if !ok {
+		return nil
+	}
+	raw, err := json.Marshal(zero)
+	if err != nil {
+		return nil
+	}
+	return raw
 }
 
 // ZeroSatisfies reports whether the zero result satisfies the expectation want (decoded with

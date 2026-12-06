@@ -1,0 +1,389 @@
+package testplan
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+)
+
+// ---- kits ----
+
+// opOf is operation op of contract key in a kit document.
+func opOf(t *testing.T, doc map[string]any, key, op string) map[string]any {
+	t.Helper()
+	ops := doc["serviceContracts"].(map[string]any)[key].(map[string]any)["interface"].(map[string]any)["operations"].([]any)
+	for _, o := range ops {
+		if m := o.(map[string]any); m["name"] == op {
+			return m
+		}
+	}
+	t.Fatalf("%s has no op %s", key, op)
+	return nil
+}
+
+// zeroRefusalKit is RUN-039's shape (engine_zero_refusal): PolicyEngine.Evaluate answers
+// {permitted: boolean}, permitted required, so the null's result is {permitted:false}: the refusal
+// branch's own answer.
+func zeroRefusalKit(t *testing.T) methodcheck.Project {
+	return loadKitJSON(t, "engine_zero_refusal.json", func(doc map[string]any) {
+		opOf(t, doc, "policyEngine", "Evaluate")["result"].(map[string]any)["required"] = []any{"permitted"}
+	})
+}
+
+// emptyListKit is RUN-043's shape (ra_empty_list): TodoListAccess.RecallList answers {active, total},
+// both required, so the null's result is {active:0,total:0}: the empty list's own answer.
+func emptyListKit(t *testing.T, edit func(doc map[string]any)) methodcheck.Project {
+	return loadKitJSON(t, "ra_empty_list.json", func(doc map[string]any) {
+		opOf(t, doc, "todoListAccess", "RecallList")["result"].(map[string]any)["required"] = []any{"active", "total"}
+		if edit != nil {
+			edit(doc)
+		}
+	})
+}
+
+// controlKit is browser_surface with void, infallible ops (nothing but a reply can kill them) and a
+// checkbox on the screen.
+func controlKit(t *testing.T) methodcheck.Project {
+	return loadKitJSON(t, "browser_surface.json", func(doc map[string]any) {
+		for _, op := range []string{"AddRequest", "CancelRequest"} {
+			o := opOf(t, doc, "webApp", op)
+			o["error"] = false
+			delete(o, "result")
+		}
+		screen := doc["phaseArtifacts"].(map[string]any)["uiDesign"].(map[string]any)["webApp"].(map[string]any)["screens"].([]any)[0].(map[string]any)
+		screen["elements"] = append(screen["elements"].([]any),
+			map[string]any{"id": "urgent", "role": "checkbox", "name": "Urgent", "repeats": false})
+	})
+}
+
+func discOnly(fs []Finding) []Finding {
+	return slices.DeleteFunc(slices.Clone(fs), func(f Finding) bool { return f.Family != DISC })
+}
+
+func returnsOf(raw string) Returns { return Returns{Value: json.RawMessage(raw)} }
+
+// ---- the brief's tests ----
+
+// RUN-039: the refusal scenario's {permitted:false} is the null's own answer and kills nothing; the
+// sibling scenario's {permitted:true} kills Evaluate for the whole plan.
+func TestDisc_Run039_KilledByPermittedTrue(t *testing.T) {
+	const key, granted, refused = "policyEngine", "request-access-P1", "request-access-P2"
+	p := zeroRefusalKit(t)
+	r := witnessOf(t, p, key)
+	r.Holes[ExpectHole(granted, 1)] = returnsOf(`{"permitted":true}`)
+	r.Holes[ExpectHole(refused, 1)] = returnsOf(`{"permitted":false}`)
+	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(fs) != 0 {
+		t.Fatalf("findings = %s, want none: the granted scenario kills Evaluate", renderFindings(fs))
+	}
+	// The kill is the granted scenario's: the refusal alone kills nothing.
+	f := formOf(t, p, key)
+	if !killed(f, r, "Evaluate") {
+		t.Fatal("killed(Evaluate) = false, want true")
+	}
+	r.Holes[ExpectHole(granted, 1)] = returnsOf(`{"permitted":false}`)
+	if killed(f, r, "Evaluate") {
+		t.Fatal("two {permitted:false} kill Evaluate, want not: the null answers exactly that")
+	}
+}
+
+// RUN-043: the empty-list branch's {active:0,total:0} needs no contrived contrast; any scenario with
+// items kills RecallList.
+func TestDisc_Run043_EmptyBranchNeedsNoContrast(t *testing.T) {
+	const key = "todoListAccess"
+	p := emptyListKit(t, nil)
+	r := witnessOf(t, p, key)
+	r.Holes[ExpectHole("show-list-P1", 1)] = returnsOf(`{"active":0,"total":0}`)
+	r.Holes[ExpectHole("show-list-P2", 1)] = returnsOf(`{"active":2,"total":3}`)
+	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(fs) != 0 {
+		t.Fatalf("findings = %s, want none", renderFindings(fs))
+	}
+}
+
+// A plan whose every assertion on an op is the null's own answer is DISC/kill on that op, the plan's,
+// with a FillHole per expect hole of the op.
+func TestDisc_OnlyZeroExpectationsIsKillFinding(t *testing.T) {
+	const key, granted, refused = "policyEngine", "request-access-P1", "request-access-P2"
+	p := zeroRefusalKit(t)
+	r := witnessOf(t, p, key)
+	r.Holes[ExpectHole(granted, 1)] = returnsOf(`{"permitted":false}`)
+	r.Holes[ExpectHole(refused, 1)] = returnsOf(`{"permitted":false}`)
+	kills := withCode(checkRecord(t, p, key, r, CheckOptions{}), CodeDiscKill)
+	if len(kills) != 1 {
+		t.Fatalf("DISC/kill findings = %s, want exactly one", renderFindings(kills))
+	}
+	k := kills[0]
+	assertPlanFinding(t, k, CodeDiscKill, ExpectHole(granted, 1))
+	if !strings.Contains(k.Message(), "Evaluate") || !strings.Contains(k.Message(), `{"permitted":false}`) {
+		t.Fatalf("message %q: want it to name the op and the null's answer", k.Message())
+	}
+	var holes []HoleID
+	for _, rem := range k.Remedies() {
+		fh, ok := rem.(FillHole)
+		if !ok {
+			t.Fatalf("remedy %+v, want FillHole", rem)
+		}
+		holes = append(holes, fh.Hole)
+	}
+	if want := []HoleID{ExpectHole(granted, 1), ExpectHole(refused, 1)}; !slices.Equal(holes, want) {
+		t.Fatalf("remedies on %v, want a FillHole on each expect hole %v", holes, want)
+	}
+}
+
+// k3: a step with an effect probe kills its op, whatever its own expect says.
+func TestDisc_EffectProbeKills(t *testing.T) {
+	const key, scn = "todoListAccess", "add-todo-P1"
+	p := emptyListKit(t, func(doc map[string]any) {
+		o := opOf(t, doc, "todoListAccess", "RecordTodo")
+		o["error"] = false
+		delete(o, "result")
+	})
+	r := witnessOf(t, p, key)
+	if _, ok := r.Holes[ExpectHole(scn, 1)].(Succeeds); !ok {
+		t.Fatalf("RecordTodo's expect = %+v, want Succeeds (void, infallible)", r.Holes[ExpectHole(scn, 1)])
+	}
+	if fs := discOnly(checkRecord(t, p, key, r, CheckOptions{})); len(fs) != 0 {
+		t.Fatalf("DISC findings = %s, want none: the effect probe kills RecordTodo", renderFindings(fs))
+	}
+	f := formOf(t, p, key)
+	if !killed(f, r, "RecordTodo") {
+		t.Fatal("killed(RecordTodo) = false, want true (k3)")
+	}
+	delete(r.Holes, EffectHole(scn, 1))
+	if killed(f, r, "RecordTodo") {
+		t.Fatal("killed(RecordTodo) without its probe = true, want false: Succeeds kills nothing")
+	}
+}
+
+// k4: a browser reply observing only the gesture's own control state (the box it just checked) holds
+// under the null; any other observation kills.
+func TestDisc_BrowserControlStateDoesNotKill(t *testing.T) {
+	const key, scn = "webApp", "request-P1"
+	p := controlKit(t)
+	urgent := methodcheck.UITarget{Element: "urgent"}
+	r := witnessOf(t, p, key)
+	r.Holes[ActHole(scn, 1)] = UIActions{Items: []methodcheck.UIAction{methodcheck.UICheck{Target: urgent}}}
+	r.Holes[ReplyHole(scn, 1, "r")] = UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIChecked{Target: urgent}}}
+	kills := withCode(checkRecord(t, p, key, r, CheckOptions{}), CodeDiscKill)
+	if len(kills) != 1 {
+		t.Fatalf("DISC/kill = %s, want one on AddRequest", renderFindings(kills))
+	}
+	assertPlanFinding(t, kills[0], CodeDiscKill, ExpectHole(scn, 1))
+	if !strings.Contains(kills[0].Message(), "AddRequest") {
+		t.Fatalf("message %q: want it to name AddRequest", kills[0].Message())
+	}
+	if !slices.ContainsFunc(kills[0].Remedies(), func(rem Remedy) bool { fh, ok := rem.(FillHole); return ok && fh.Hole == ReplyHole(scn, 1, "r") }) {
+		t.Fatalf("remedies %+v: want a FillHole on the reply", kills[0].Remedies())
+	}
+	// The same box observed unchecked, or the status text, is server-confirmed: it kills.
+	for _, o := range []methodcheck.UIObservable{
+		methodcheck.UIUnchecked{Target: urgent},
+		methodcheck.UIText{Target: methodcheck.UITarget{Element: "request-status"}, Text: "requested"},
+	} {
+		r.Holes[ReplyHole(scn, 1, "r")] = UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIChecked{Target: urgent}, o}}
+		if fs := discOnly(checkRecord(t, p, key, r, CheckOptions{})); len(fs) != 0 {
+			t.Fatalf("observing %+v: DISC = %s, want none", o, renderFindings(fs))
+		}
+	}
+}
+
+// A Separate pair asserting the same values at and after the separating step is DISC/separate, the
+// plan's, at the later scenario's step.
+func TestDisc_SeparateEqualAssertionsFinding(t *testing.T) {
+	const key, granted, refused = "policyEngine", "request-access-P1", "request-access-P2"
+	p := loadKit(t, "engine_zero_refusal.json")
+	r := witnessOf(t, p, key)
+	r.Holes[ExpectHole(granted, 1)] = returnsOf(`{"permitted":true}`)
+	r.Holes[ExpectHole(refused, 1)] = returnsOf(`{"permitted":true}`)
+	fs := checkRecord(t, p, key, r, CheckOptions{})
+	f := onlyFinding(t, fs, CodeDiscSeparateFill, ExpectHole(refused, 1))
+	for _, want := range []string{granted, refused, "d1"} {
+		if !strings.Contains(f.Message(), want) {
+			t.Fatalf("message %q: want it to name %s", f.Message(), want)
+		}
+	}
+	if rs := f.Remedies(); len(rs) != 1 || rs[0].(FillHole).Hole != ExpectHole(refused, 1) {
+		t.Fatalf("remedies %+v, want exactly a FillHole on %s (the later scenario's)", rs, ExpectHole(refused, 1))
+	}
+	// A Fails against a Returns differs: Separate falls back to Fails where the result cannot vary.
+	sep := Separate{A: granted, B: refused, Decision: "d1", From: 1}
+	form := formOf(t, p, key)
+	if separated(form, r, sep) {
+		t.Fatal("separated(equal) = true")
+	}
+	r.Holes[ExpectHole(refused, 1)] = returnsOf(`{"permitted":false}`)
+	if !separated(form, r, sep) {
+		t.Fatal("separated(true vs false) = false")
+	}
+}
+
+// ---- carry-over rulings ----
+
+// The plan evaluator and DISC-E agree (carry 1): wherever the design admits a kill and a separation,
+// the witness the design builds is one the plan evaluator accepts.
+func TestDisc_AgreesWithDesign(t *testing.T) {
+	fx := witnessFixtures(t)
+	checked := 0
+	for _, name := range sortedKeys(fx) {
+		p := fx[name]
+		for _, key := range sortedKeys(p.ServiceContracts) {
+			if slices.ContainsFunc(Unsatisfiable(p, ContractScope{Contract: key}), func(f Finding) bool { return f.Family == DISCE }) {
+				continue
+			}
+			r, err := Witness(p, key)
+			if err != nil {
+				continue // another family's gap: no plan to judge
+			}
+			if fs := discOnly(checkRecord(t, p, key, r, CheckOptions{})); len(fs) > 0 {
+				t.Errorf("%s/%s: DISC-E is clean but Check(witness) = %s", name, key, renderFindings(fs))
+			}
+			checked++
+		}
+	}
+	if checked < 20 {
+		t.Fatalf("only %d contracts checked: vacuous", checked)
+	}
+}
+
+// k1 as SPEC §5.11 reads today (carry 3): a Fails expectation kills its op even when nothing in the plan
+// makes the call fail (no FailNext, no failing input). This pins today's behaviour so the plan evaluator
+// and DISC-E (killable: op.Error) stay consistent. OPEN ESCALATION for the founder (progress.md ledger
+// :276): k1 may come to require a reachable failure; change both sides together if it does.
+func TestDisc_K1CountsADeclaredErrorWithoutAReachableFailure(t *testing.T) {
+	const key, scn = "todoListAccess", "add-todo-P1"
+	p := emptyListKit(t, nil)
+	r := witnessOf(t, p, key)
+	if fails, ok := r.Holes[ExpectHole(scn, 1)].(Fails); !ok || len(r.Holes[EnvHole(scn)].(Env).Steps) != 0 {
+		t.Fatalf("witness: expect %+v env %+v, want a Fails with no environment step", fails, r.Holes[EnvHole(scn)])
+	}
+	delete(r.Holes, EffectHole(scn, 1)) // no k3: the Fails alone
+	if !killed(formOf(t, p, key), r, "RecordTodo") {
+		t.Fatal("killed(RecordTodo) with a Fails = false, want true (k1 as the spec reads today)")
+	}
+}
+
+// ---- the evaluator over hand-made forms ----
+
+// synthForm is two scenarios a and b, each with a step on op X at every seq of steps (its replies
+// copied, re-keyed to the scenario), whose expect takes Returns over schema "r" ({n: integer}, required).
+func synthForm(steps ...StepForm) PlanForm {
+	f := PlanForm{Schemas: map[SchemaKey]json.RawMessage{"r": json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)}}
+	for _, scn := range []string{"a", "b"} {
+		sf := ScenarioForm{ID: scn}
+		for _, st := range steps {
+			s := StepForm{Seq: st.Seq, Op: "X", Expect: Hole{ID: ExpectHole(scn, st.Seq), Kind: HoleKindExpect, Accepts: []FillKind{FillReturns}, Schema: "r"}}
+			for _, h := range st.Replies {
+				h.ID = ReplyHole(scn, st.Seq, "r")
+				s.Replies = append(s.Replies, h)
+			}
+			sf.Steps = append(sf.Steps, s)
+		}
+		f.Scenarios = append(f.Scenarios, sf)
+	}
+	return f
+}
+
+func TestDisc_SeparatedReadsFromTheSeparatingStepOnly(t *testing.T) {
+	f := synthForm(StepForm{Seq: 1}, StepForm{Seq: 2})
+	sep := Separate{A: "a", B: "b", Decision: "d", From: 2}
+	r := TestPlanRecord{Holes: map[HoleID]Fill{
+		ExpectHole("a", 1): returnsOf(`{"n":1}`), ExpectHole("b", 1): returnsOf(`{"n":2}`), // before From
+		ExpectHole("a", 2): returnsOf(`{"n":3}`), ExpectHole("b", 2): returnsOf(`{"n":3}`),
+	}}
+	if separated(f, r, sep) {
+		t.Fatal("a difference before From separates, want not: the decision is read at From")
+	}
+	delete(r.Holes, ExpectHole("b", 2))
+	r.Holes[ExpectHole("a", 2)] = returnsOf(`{"n":4}`)
+	if separated(f, r, sep) {
+		t.Fatal("an assertion B lacks separates, want not: undecidable")
+	}
+	r.Holes[ExpectHole("b", 2)] = returnsOf(`{"n":5}`)
+	if !separated(f, r, sep) {
+		t.Fatal("different values at From do not separate")
+	}
+}
+
+func TestDisc_ReplyTheHarnessCannotObserveKillsNothing(t *testing.T) {
+	f := synthForm(StepForm{Seq: 1, Replies: []Hole{{Kind: HoleKindReply}}}) // accepts nothing: no UI observation
+	r := TestPlanRecord{Holes: map[HoleID]Fill{
+		ReplyHole("a", 1, "r"): UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIVisible{Target: methodcheck.UITarget{Element: "x"}}}},
+	}}
+	if killed(f, r, "X") {
+		t.Fatal("an observation on a reply hole that takes none kills, want not")
+	}
+	f.Scenarios[0].Steps[0].Replies[0].Accepts = []FillKind{FillUIObservations}
+	if !killed(f, r, "X") {
+		t.Fatal("an observation past the gesture on an observable reply does not kill (k4)")
+	}
+}
+
+// returnsKill is the one k2 predicate: undecidable, empty and null assert nothing the null fails, and a
+// contract's $defs resolve its result.
+func TestDisc_ReturnsKillIsDecidableNonZero(t *testing.T) {
+	obj := json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)
+	for _, c := range []struct {
+		schema, val string
+		want        bool
+	}{
+		{string(obj), `{"n":1}`, true},
+		{string(obj), `{"n":0}`, false},
+		{string(obj), `{}`, false},
+		{string(obj), `null`, false},
+		{`{"type":"object"}`, `{"n":1}`, false}, // undecidable zero
+	} {
+		if got := returnsKill(json.RawMessage(c.schema), json.RawMessage(c.val)); got != c.want {
+			t.Fatalf("returnsKill(%s, %s) = %v, want %v", c.schema, c.val, got, c.want)
+		}
+	}
+	sc := methodcheck.ServiceContract{Defs: map[string]json.RawMessage{"V": obj}}
+	op := methodcheck.ContractOperation{Result: json.RawMessage(`{"$ref":"#/$defs/V"}`)}
+	if !returnsKills(sc, op, json.RawMessage(`{"n":1}`)) || returnsKills(sc, op, json.RawMessage(`{"n":0}`)) {
+		t.Fatal("returnsKills over a $ref result does not resolve the contract's $defs")
+	}
+}
+
+// ---- the one null model ----
+
+func TestZeroResult_ResolvesDefsAndSaysUndecidable(t *testing.T) {
+	cases := []struct{ schema, want string }{
+		{`{"type":"string"}`, `""`},
+		{`{"type":"array","items":{"type":"string"}}`, `null`},
+		{`{"type":"object","properties":{"n":{"type":"integer"},"note":{"type":"string"}},"required":["n"]}`, `{"n":0}`},
+		{`{"$ref":"#/$defs/V","$defs":{"V":{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"]}}}`, `{"ok":false}`},
+	}
+	for _, c := range cases {
+		got := ZeroResult(json.RawMessage(c.schema))
+		if !jsonEqual(mustJSONAny(t, json.RawMessage(got)), mustJSONAny(t, json.RawMessage(c.want))) {
+			t.Fatalf("ZeroResult(%s) = %s, want %s", c.schema, got, c.want)
+		}
+	}
+	for _, undecidable := range []string{`{"type":"object"}`, `{"oneOf":[{"type":"string"},{"type":"integer"}]}`, `{"$ref":"#/$defs/Missing"}`} {
+		if got := ZeroResult(json.RawMessage(undecidable)); got != nil {
+			t.Fatalf("ZeroResult(%s) = %s, want nil (undecidable)", undecidable, got)
+		}
+	}
+}
+
+func TestSatisfies_IsTheSubsetComparator(t *testing.T) {
+	cases := []struct {
+		actual, expected string
+		want             bool
+	}{
+		{`{"a":1,"b":2}`, `{"a":1}`, true},
+		{`{"a":1}`, `{"a":1,"b":2}`, false},
+		{`{"a":[1,2]}`, `{"a":[1,2]}`, true},
+		{`{"a":[1,2]}`, `{"a":[1]}`, false},
+		{`null`, `[]`, false},
+		{`0`, `0.0`, true},
+		{`{"a":{"b":true,"c":1}}`, `{"a":{"b":true}}`, true},
+		{`not json`, `{}`, false},
+	}
+	for _, c := range cases {
+		if got := Satisfies(json.RawMessage(c.actual), json.RawMessage(c.expected)); got != c.want {
+			t.Fatalf("Satisfies(%s, %s) = %v, want %v", c.actual, c.expected, got, c.want)
+		}
+	}
+}

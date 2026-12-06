@@ -64,6 +64,9 @@ type CheckOptions struct {
 //  5. OBS, PRE, RUNAS: each chosen option is one the hole offers, and its own holes pass 3–4; a probe never
 //     re-reads the step's own op with the step's own inputs; every call runs as a principal of the form or
 //     a declared extra subject; an agent's principal names its delegator, and only an agent's does.
+//  6. DISC: every op the plan stimulates is killed by some assertion of the plan under its null (killed),
+//     and every Separate pair asserts differently at or after its step (separated), judged over the
+//     assertions phases 1–5 admit (disc.go).
 func Check(p methodcheck.Project, contract string, raw json.RawMessage, o CheckOptions) []Finding {
 	r, dec := decodeForCheck(raw)
 	if _, ok := p.ServiceContracts[contract]; !ok { // checkTestPlan takes the contract from its caller
@@ -221,6 +224,7 @@ const (
 	phaseShape
 	phaseValue
 	phaseRules // OBS, PRE, RUNAS
+	phaseDisc  // DISC (disc.go)
 	phaseCount
 )
 
@@ -243,6 +247,7 @@ type checker struct {
 	agents    map[string]bool
 	component string // the subject's System component id
 	designs   []methodcheck.UIDesignRecord
+	obs       []Obligation
 	out       [phaseCount][]entry
 }
 
@@ -250,7 +255,7 @@ func newChecker(d design, key string, f PlanForm, r TestPlanRecord, dec decoded,
 	c := &checker{
 		key: key, f: f, r: r, dec: dec, stale: r.FormDigest != f.Digest,
 		catalog: map[OptionID]Option{}, actors: map[string]bool{}, agents: map[string]bool{},
-		component: subjectComponentID(d, key), designs: surfaceDesigns(d, key),
+		component: subjectComponentID(d, key), designs: surfaceDesigns(d, key), obs: obs,
 	}
 	for _, o := range f.Catalog {
 		c.catalog[o.ID] = o
@@ -352,6 +357,7 @@ func (c *checker) run() {
 			c.extraTop(id)
 		}
 	}
+	c.disc()
 }
 
 // scenario judges every top-level hole of one scenario, marking each in inForm.
@@ -457,7 +463,11 @@ func missingSummary(missing []entry) Finding {
 	if len(ids) > len(shown) {
 		shown = append(slices.Clone(shown), "…")
 	}
-	msg := fmt.Sprintf("%d holes are not filled yet (a partial check counts them): %s", len(ids), strings.Join(shown, ", "))
+	noun := "holes are"
+	if len(ids) == 1 {
+		noun = "hole is"
+	}
+	msg := fmt.Sprintf("%d %s not filled yet (a partial check counts them): %s", len(ids), noun, strings.Join(shown, ", "))
 	fam, code := VALUE, CodeValueShape
 	if stale {
 		fam, code = STALE, CodeStaleMissing
@@ -924,6 +934,17 @@ func (c *checker) asKey(s site, h Hole, key string) {
 // spells them: a setup call's bare key, a probe's or mint's principal:<key> or subject:<key>.
 func (c *checker) runAsMissing(s site, h Hole, named string, bare bool) {
 	declare := FillHole{Hole: SubjectsHole, Constraint: "declare the extra subject the call runs as"}
+	msg := fmt.Sprintf("%s is no principal of this plan (it may run as: %s); declare an extra subject in subjects to run as another identity", named, strings.Join(c.runAsNames(h, bare), ", "))
+	if len(h.Catalog) == 0 {
+		c.add(phaseRules, RUNAS, CodeRunAsMissing, s, h.ID, msg, declare)
+		return
+	}
+	c.add(phaseRules, RUNAS, CodeRunAsMissing, s, h.ID, msg, PickOption{Hole: s.at(h.ID), Options: h.Catalog}, declare)
+}
+
+// runAsNames is every name a call at principal hole h may run as, spelled as the call spells it: a setup
+// call's bare key, a probe's or mint's principal:<key> or subject:<key>.
+func (c *checker) runAsNames(h Hole, bare bool) []string {
 	var legal []string
 	for _, id := range h.Catalog {
 		if bare {
@@ -939,12 +960,7 @@ func (c *checker) runAsMissing(s site, h Hole, named string, bare bool) {
 			legal = append(legal, "subject:"+k)
 		}
 	}
-	msg := fmt.Sprintf("%s is no principal of this plan (it may run as: %s); declare an extra subject in subjects to run as another identity", named, strings.Join(legal, ", "))
-	if len(h.Catalog) == 0 {
-		c.add(phaseRules, RUNAS, CodeRunAsMissing, s, h.ID, msg, declare)
-		return
-	}
-	c.add(phaseRules, RUNAS, CodeRunAsMissing, s, h.ID, msg, PickOption{Hole: s.at(h.ID), Options: h.Catalog}, declare)
+	return legal
 }
 
 // ---- the setup and environment lists ----
@@ -1001,7 +1017,8 @@ func (c *checker) setupInput(s site, h Hole, f Fill) {
 func (c *checker) setupAs(s site, asHole *Hole, as string) {
 	switch {
 	case asHole != nil && as == "":
-		c.missingIn(s.with("as: "), *asHole, "")
+		keys := strings.Join(c.runAsNames(*asHole, true), ", ")
+		c.shape(s.with("as: "), asHole.ID, "not filled; the call runs as one of: "+keys, FillHole{Hole: s.loc, Constraint: "as: one of " + keys})
 	case asHole != nil:
 		c.asKey(s, *asHole, as)
 	case as != "":
@@ -1243,12 +1260,40 @@ func locate(schema, inst any, pointer string) violations {
 		parts = append(parts, locate(ch.schema, ch.inst, ch.pointer)...)
 	}
 	if len(parts) == 0 {
-		return violations{{pointer: pointer, value: inst, reason: innermost(err)}}
+		return violations{{pointer: pointer, value: inst, reason: boundReason(schema, inst, innermost(err))}}
 	}
 	if own := validateOne(relaxParts(schema), inst); own != nil {
-		return append(violations{{pointer: pointer, value: inst, reason: innermost(own)}}, parts...)
+		return append(violations{{pointer: pointer, value: inst, reason: boundReason(schema, inst, innermost(own))}}, parts...)
 	}
 	return parts
+}
+
+// boundRelations are the numeric keywords whose violation the validator prints with the instance as a
+// rational (-1/1) and the bound with %f (0.000000), by the relation each reports.
+var boundRelations = map[string]string{
+	"minimum":          "is less than",
+	"maximum":          "is greater than",
+	"exclusiveMinimum": "is less than or equal to",
+	"exclusiveMaximum": "is greater than or equal to",
+	"multipleOf":       "is not a multiple of",
+}
+
+// boundReason is reason with a numeric bound's violation re-rendered from the instance and the schema's
+// bound as JSON ("minimum: -1 is less than 0"); any other reason is unchanged.
+func boundReason(schema, inst any, reason string) string {
+	kw, _, ok := strings.Cut(reason, ":")
+	rel, isBound := boundRelations[kw]
+	m, isObj := schema.(map[string]any)
+	if !ok || !isBound || !isObj {
+		return reason
+	}
+	bound, has := m[kw]
+	got, errG := json.Marshal(inst)
+	want, errW := json.Marshal(bound)
+	if !has || errG != nil || errW != nil {
+		return reason
+	}
+	return fmt.Sprintf("%s: %s %s %s", kw, got, rel, want)
 }
 
 // relaxParts is schema with every property's and the items' schema replaced by true: what the node

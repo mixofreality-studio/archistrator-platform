@@ -848,21 +848,10 @@ func canonicalResult(sc methodcheck.ServiceContract, op methodcheck.ContractOper
 	return json.Marshal(val)
 }
 
-// returnsKills is k2 for one value: the null's result (methodcheck.ZeroResult) is decidable and does not
-// satisfy the non-empty Returns value val. The one predicate the Kill ∃ and the witness's expect share.
+// returnsKills is k2 for one value of op's result: returnsKill over the contract's result schema. The Kill
+// ∃ and the witness's expect judge through it, and the plan's Kill (killed) through returnsKill itself.
 func returnsKills(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, val json.RawMessage) bool {
-	if methodcheck.EmptyValue(val) {
-		return false
-	}
-	zero, ok := methodcheck.ZeroResult(op.Result, sc.Defs)
-	if !ok {
-		return false
-	}
-	var want any
-	if json.Unmarshal(val, &want) != nil {
-		return false
-	}
-	return !methodcheck.ZeroSatisfies(want, zero)
+	return returnsKill(withDefs(op.Result, sc.Defs), val)
 }
 
 // resultKills: the op's result admits a value the null decidably fails. The candidate is the canonical
