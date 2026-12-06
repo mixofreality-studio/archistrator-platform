@@ -348,12 +348,10 @@ func openerOf(sys methodcheck.System, stims []scenario.Stimulus, i int) (int, bo
 }
 
 // runAsFinding is the RUNAS-E of one actorless stimulus, at the node that opened its chain. When the
-// node's lane names an actor (laneActor), the use case owns it and links that actor. Otherwise the
-// drawing owns it: the view draws the act from no actor the use case names, and the remedy draws it from
-// one of the use case's actors (one alternative per actor). A use case with no actor at all is the use
-// case's to cure (LinkActor names none, which no tool can apply). An event's sender is never one of the
-// use case's other actors: an acceptEvent whose lane names none is the use case's, declaring the external
-// party that sends it (eventSenderFinding).
+// node's lane names a person or an agent of the use case (laneActor over linkable), the use case owns it
+// and links that actor. Otherwise the drawing owns it (drawActorFinding). A use case with no such actor is
+// the use case's to cure (LinkActor names none, which no tool can apply). An acceptEvent's sender is
+// eventSenderFinding's.
 func runAsFinding(p design, in scenario.Input, h actorlessHit) Finding {
 	node := h.opener.Node
 	msg := fmt.Sprintf("node %s of %s opens a chain that reaches %s, but no actor is linked to it or draws it: its test would run as nobody", node, h.uc, h.st.Input.To)
@@ -361,45 +359,84 @@ func runAsFinding(p design, in scenario.Input, h actorlessHit) Finding {
 	if h.opener.Input.Kind == "acceptEvent" {
 		return eventSenderFinding(p, in, h, actors, msg)
 	}
-	actor := laneActor(in, actors, h.uc, node)
-	if actor != "" || len(actors) == 0 {
+	people := linkable(actors)
+	actor := laneActor(in, people, h.uc, node)
+	if actor != "" || len(people) == 0 {
 		return useCaseFinding(RUNASE, CodeRunAsNoActor, UseCaseLocus{UseCase: h.uc, Node: node}, msg,
 			AmendUseCase{UseCase: h.uc, Node: node, Change: LinkActor{Actor: actor}})
 	}
-	rs := make([]AmendView, 0, len(actors))
-	for _, a := range actors {
+	return drawActorFinding(h, people, msg)
+}
+
+// linkable is the actors a node may be linked to: every one but a system actor, which is a lane by its
+// role alone (UC-SYSTEM-ACTOR).
+func linkable(actors []methodcheck.Actor) []methodcheck.Actor {
+	return slices.DeleteFunc(slices.Clone(actors), func(a methodcheck.Actor) bool { return a.Kind == "system" })
+}
+
+// drawActorFinding is the drawing's RUNAS-E: the view draws the act from no actor the use case names, and
+// the remedy draws it from one of people (one alternative per actor; people is not empty).
+func drawActorFinding(h actorlessHit, people []methodcheck.Actor, msg string) Finding {
+	node := h.opener.Node
+	rs := make([]AmendView, 0, len(people))
+	for _, a := range people {
 		rs = append(rs, AmendView{UseCase: h.uc, Node: node, Change: DrawActorAct{Actor: a.ID}})
 	}
 	return viewFinding(RUNASE, CodeRunAsNoActor, ViewLocus{UseCase: h.uc, Node: node}, msg, rs[0], rs[1:]...)
 }
 
-// eventSenderFinding is the RUNAS-E of a chain an actorless acceptEvent opened: the use case's. It links the
-// actor the event's lane names; when the lane names none, it declares the external party that sends the
-// event as an actor of the use case and links it (DeclareActor), named by the event's caller when the view
-// draws one nobody is (a component or an actor already named is no sender to declare), else by its lane.
+// eventSenderFinding is the RUNAS-E of a chain an actorless acceptEvent opened. It links the person or agent
+// the event's lane names. Otherwise the sender is an external party, which the use case declares
+// (DeclareActor: a system actor, a lane by its role, never linked), named as the system actor the lane
+// names, else the event's caller when the view draws one nobody is, else the lane. A system enters through
+// a machine Client only (UC-SYSTEM-ACTOR): a sender drawn calling a browser surface is a person, so
+// DeclareActor is unavailable and the drawing owns the finding (drawActorFinding over the people).
+// Redrawing that browser call into a machine Client is no coherent change: it would leave the browser
+// Client's chain drawn from no one (CONTRACT-OP-REACHED, CONTRACT-CLIENT-OPS) or label the machine Client
+// with the browser's ops (CONTRACT-LABEL-OP).
 func eventSenderFinding(p design, in scenario.Input, h actorlessHit, actors []methodcheck.Actor, msg string) Finding {
 	node := h.opener.Node
 	at := UseCaseLocus{UseCase: h.uc, Node: node}
 	lane := laneOf(in, h.uc, node)
-	for _, a := range actors {
-		if lane != "" && (scenario.Normalize(a.Role) == scenario.Normalize(lane) || scenario.Normalize(a.ID) == scenario.Normalize(lane)) {
-			return useCaseFinding(RUNASE, CodeRunAsNoActor, at, msg, AmendUseCase{UseCase: h.uc, Node: node, Change: LinkActor{Actor: a.ID}})
-		}
+	named := func(a methodcheck.Actor) bool {
+		return lane != "" && (scenario.Normalize(a.Role) == scenario.Normalize(lane) || scenario.Normalize(a.ID) == scenario.Normalize(lane))
 	}
-	id := methodcheck.Slug(lane)
+	people := linkable(actors)
+	if i := slices.IndexFunc(people, named); i >= 0 {
+		return useCaseFinding(RUNASE, CodeRunAsNoActor, at, msg, AmendUseCase{UseCase: h.uc, Node: node, Change: LinkActor{Actor: people[i].ID}})
+	}
 	sys, _, _ := p.System()
-	if from := h.opener.Input.From; from != "" && strayCaller(p, sys)(from) {
-		id = from
+	sender := h.opener.Input.From
+	if len(people) > 0 && senderUsesABrowser(sys, h.uc, node, sender) {
+		return drawActorFinding(h, people, msg+"; the event's sender uses a browser, so it is a person")
+	}
+	return useCaseFinding(RUNASE, CodeRunAsNoActor, at, msg+"; the event's sender is no actor of the use case",
+		AmendUseCase{UseCase: h.uc, Node: node, Change: senderDeclaration(p, sys, actors, named, lane, node, sender)})
+}
+
+// senderDeclaration is the DeclareActor of an event's sender (eventSenderFinding).
+func senderDeclaration(p design, sys methodcheck.System, actors []methodcheck.Actor, named func(methodcheck.Actor) bool, lane, node, sender string) DeclareActor {
+	id, role := methodcheck.Slug(lane), lane
+	if i := slices.IndexFunc(actors, named); i >= 0 {
+		id, role = actors[i].ID, actors[i].Role
+	} else if sender != "" && strayCaller(p, sys)(sender) {
+		id = sender
 	}
 	if id == "" {
 		id = methodcheck.Slug(node + " sender")
 	}
-	role := lane
 	if role == "" {
 		role = id
 	}
-	return useCaseFinding(RUNASE, CodeRunAsNoActor, at, msg+"; the event's sender is no actor of the use case",
-		AmendUseCase{UseCase: h.uc, Node: node, Change: DeclareActor{Actor: id, Role: role}})
+	return DeclareActor{Actor: id, Role: role}
+}
+
+// senderUsesABrowser: use case uc's views draw sender calling a browser surface at node.
+func senderUsesABrowser(sys methodcheck.System, uc, node, sender string) bool {
+	return sender != "" && slices.ContainsFunc(viewCallsAt(sys, uc, node), func(c methodcheck.TraceCall) bool {
+		to, ok := findComponent(sys, c.To)
+		return c.From == sender && ok && isBrowserSurface(to)
+	})
 }
 
 // actorOriginated: an actor's act opens the stimulus. A component's call, a timer, and a decision (or

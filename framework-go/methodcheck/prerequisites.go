@@ -339,7 +339,7 @@ var rulePrerequisites = func() map[RuleID][]Prerequisite {
 		ruleCCViewUseCase, ruleCCStepNode, ruleCCStepUnique, ruleCCCoverage, ruleCCStepNonempty,
 		ruleCCEndpoint, ruleCCActorEdge, ruleCCActorLane, ruleCCTriggerEvent, ruleCCPathConnected,
 		ruleCCDecidedBy, ruleCCDecidedByActorStep,
-		ruleUCIOKinds, ruleUCNoIO, ruleUCOutcomeAtAskingSurface, ruleUCLaneResolves)
+		ruleUCIOKinds, ruleUCNoIO, ruleUCOutcomeAtAskingSurface, ruleUCLaneResolves, ruleUCSystemActor)
 	// The Appendix-C graph rules and the code-walk rules read the System alone.
 	add(onSystem,
 		ruleAppcDontClientMultiMgr, ruleAppcDontMgrMultiQueue, ruleAppcDontEngineQueue,

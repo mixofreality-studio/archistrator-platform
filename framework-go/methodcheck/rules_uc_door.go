@@ -45,6 +45,10 @@ const (
 	ruleUCActorDoor     RuleID = "UC-ACTOR-DOOR"
 	ruleUCActorUnserved RuleID = "UC-ACTOR-UNSERVED"
 	ruleUCLaneResolves  RuleID = "UC-LANE-RESOLVES"
+	// ruleUCSystemActor holds an actor declared kind "system" to being one: the kind exempts it
+	// from a door and an outcome (UC-ACTOR-UNSERVED, UC-OUTCOME-AT-ASKING-SURFACE), so a person
+	// declared "system" would escape both.
+	ruleUCSystemActor RuleID = "UC-SYSTEM-ACTOR"
 )
 
 // actorKindSystem is Actor.Kind of an external system: a lane, not a participant.
@@ -199,10 +203,10 @@ func outcomeShownTo(n ActivityNode, a Actor) bool {
 // A use case with no actor node at all is UC-ACTOR-DOOR's finding, not repeated here.
 //
 // Two kinds of declared actor are not asked for a door of their own. An actor of kind
-// "system" (an external system such as an infrastructure provider or a payment processor)
-// does not initiate a Client's request and is told nothing through a surface: it is a lane
-// by roleName alone, never linked to a node (a linked node's call step must have the actor
-// as an endpoint, CC-ACTOR-LANE), so neither a door nor an outcome can be asked of it. An
+// "system" (an external system such as an infrastructure provider, a payment processor or
+// a webhook's sender): a system actor may enter through a machine Client; it is told
+// nothing through a surface; it is a lane by roleName alone, never linked (UC-SYSTEM-ACTOR
+// holds it to that), so neither a door nor an outcome can be asked of it. An
 // agent actor (isAgentActor) acts on a principal's behalf (TP-PRINCIPAL-DELEGATION): its
 // request enters through the principal's own act, so it is asked only for the outcome it
 // is told; a decoration agent still fails for want of one. Human actors need both.
@@ -234,6 +238,69 @@ func actorServedFindings(ordinal int, uc UseCase) []Finding {
 		})
 	}
 	return out
+}
+
+// systemActorFindings is UC-SYSTEM-ACTOR: an actor declared kind "system" is a system, held
+// to what the kind's exemptions assume. It is linked to no activity node (no linkedActorId:
+// a lane by roleName alone), and it calls no browser surface (a web or mcpApp
+// Client: only a person uses a browser; a system enters through a machine Client). One
+// finding per actor and fault.
+func systemActorFindings(c CoreUseCases, s System) []Finding {
+	idx := componentIndex(s)
+	var out []Finding
+	for i, d := range c.Decisions {
+		for _, a := range d.UseCase.Actors {
+			if a.Kind == actorKindSystem && a.ID != "" {
+				out = append(out, systemActorFaults(s, idx, i+1, d.UseCase, a.ID)...)
+			}
+		}
+	}
+	return out
+}
+
+// systemActorFaults is UC-SYSTEM-ACTOR for system actor a of use case uc (ordinal).
+func systemActorFaults(s System, idx map[string]Component, ordinal int, uc UseCase, a string) []Finding {
+	loc := ucLoc(ordinal, "useCases["+uc.ID+"].actors", uc.ID, "")
+	var out []Finding
+	if n, ok := linkedNode(uc, a); ok {
+		out = append(out, Finding{RuleID: ruleUCSystemActor, Severity: SeverityError, Location: loc,
+			Message: fmt.Sprintf("use case %s declares %s kind \"system\" but links node %q to it; a system actor is a lane by roleName alone, never linked: "+
+				"unlink the node (its calls drawn from %s make it the chain's actor), or declare %s a person (no kind) or an agent", uc.ID, a, n, a, a)})
+	}
+	if client, ok := systemBrowserCall(s, idx, uc.ID, a); ok {
+		out = append(out, Finding{RuleID: ruleUCSystemActor, Severity: SeverityError, Location: loc,
+			Message: fmt.Sprintf("use case %s declares %s kind \"system\" but draws it calling the browser surface %s; only a person uses a browser: "+
+				"draw a system's call into a machine Client (rest, mcpTools), or declare %s a person (no kind)", uc.ID, a, client, a)})
+	}
+	return out
+}
+
+// linkedNode is the first activity node of uc linked to actor (linkedActorId).
+func linkedNode(uc UseCase, actor string) (string, bool) {
+	if uc.Activity == nil {
+		return "", false
+	}
+	for _, n := range uc.Activity.Nodes {
+		if n.LinkedActorID == actor {
+			return n.ID, true
+		}
+	}
+	return "", false
+}
+
+// systemBrowserCall is the first browser surface use case uc's views draw actor calling.
+func systemBrowserCall(s System, idx map[string]Component, uc, actor string) (string, bool) {
+	for _, dv := range s.DynamicViews {
+		if dv.UseCaseID != uc {
+			continue
+		}
+		for _, call := range stepCalls(dv) {
+			if to, ok := idx[call.To]; ok && call.From == actor && to.isBrowserSurface() {
+				return to.ID, true
+			}
+		}
+	}
+	return "", false
 }
 
 // ucLaneFindings is UC-LANE-RESOLVES: one finding per use case and lane that names

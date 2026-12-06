@@ -82,12 +82,14 @@ func noPlatform(t *testing.T, fs []Finding) {
 	}
 }
 
-// TestUnsatisfiable_RunAsE_EventSender: a webhook (an acceptEvent in lane "Partner", drawn from "partner",
-// linked to no actor) is RUNAS-E at the event, the use case's: declare the partner, an external party, as
-// an actor of the use case. Never a platform finding for the calls behind it, and never DrawActorAct over
-// the use case's human actors. The remedy converges: no RUNAS-E is left, and the design gains no Error.
+// TestUnsatisfiable_RunAsE_EventSender: a webhook (an acceptEvent in lane "Partner", drawn from "partner"
+// into the machine Client web-api, linked to no actor) is RUNAS-E at the event, the use case's: declare the
+// partner, an external party, as a system actor of the use case. Never a platform finding for the calls
+// behind it, and never DrawActorAct over the use case's people. The remedy converges: no RUNAS-E is left,
+// and the design gains no Error (UC-SYSTEM-ACTOR included: the partner is linked to nothing and calls no
+// browser).
 func TestUnsatisfiable_RunAsE_EventSender(t *testing.T) {
-	p := runAsKit(t, runAsAcceptEvent)
+	p := runAsKit(t, runAsWebhook)
 	want := AmendUseCase{UseCase: "request", Node: "a", Change: DeclareActor{Actor: "partner", Role: "Partner"}}
 	for _, scope := range []Scope{ContractScope{Contract: "requestManager"}, ContractScope{Contract: "webApi"}, ArchitectureScope{}} {
 		fs := Unsatisfiable(p, scope)
@@ -100,6 +102,20 @@ func TestUnsatisfiable_RunAsE_EventSender(t *testing.T) {
 		t.Fatalf("RUNAS-E after DeclareActor = %s", renderFindings(fs))
 	}
 	assertNoNewErrors(t, p, q, "DeclareActor")
+}
+
+// TestUnsatisfiable_RunAsE_EventSenderOnABrowserIsAPerson: the same event drawn from "partner" into the
+// browser surface web-app too (the reviewer's repro) has a sender only a person can be (UC-SYSTEM-ACTOR: a
+// system calls no browser), so DeclareActor is unavailable and the drawing owns it: DrawActorAct over the
+// use case's people.
+func TestUnsatisfiable_RunAsE_EventSenderOnABrowserIsAPerson(t *testing.T) {
+	p := runAsKit(t, runAsAcceptEvent)
+	fs := Unsatisfiable(p, ContractScope{Contract: "requestManager"})
+	noMisownedRunAs(t, fs)
+	noPlatform(t, fs)
+	assertFinding(t, runAsAt(t, fs), RUNASE, CodeRunAsNoActor, ViewLocus{UseCase: "request", Node: "a"}, Architecture{},
+		AmendView{UseCase: "request", Node: "a", Change: DrawActorAct{Actor: "user"}},
+		AmendView{UseCase: "request", Node: "a", Change: DrawActorAct{Actor: "auditor"}})
 }
 
 // TestUnsatisfiable_RunAsE_TimerIsThePlatforms: a chain a timer opens (a timeEvent drawn from "clock")

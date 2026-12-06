@@ -51,7 +51,7 @@ const (
 // own shape, which no System or contract can discharge.
 var coreUseCaseRuleIDs = []RuleID{
 	ruleUCPathOutcome, ruleUCOutcomeAtAskingSurface, ruleUCOutcomeToAsker, ruleUCStartNotAction,
-	ruleUCActorDoor, ruleUCActorUnserved, ruleUCLaneResolves,
+	ruleUCActorDoor, ruleUCActorUnserved, ruleUCLaneResolves, ruleUCSystemActor,
 }
 
 // ucPathRuleIDs is every rule this family (rules_uc_path.go, rules_uc_door.go) can

@@ -9,7 +9,7 @@ import (
 func TestIsCoreUseCaseRule(t *testing.T) {
 	for _, id := range []RuleID{
 		"UC-PATH-OUTCOME", "UC-OUTCOME-AT-ASKING-SURFACE", "UC-OUTCOME-TO-ASKER",
-		"UC-START-NOT-ACTION", "UC-ACTOR-DOOR", "UC-ACTOR-UNSERVED", "UC-LANE-RESOLVES",
+		"UC-START-NOT-ACTION", "UC-ACTOR-DOOR", "UC-ACTOR-UNSERVED", "UC-LANE-RESOLVES", "UC-SYSTEM-ACTOR",
 	} {
 		if !IsCoreUseCaseRule(id) {
 			t.Errorf("%s must be a core-use-case rule", id)
@@ -24,8 +24,8 @@ func TestIsCoreUseCaseRule(t *testing.T) {
 
 func TestCoreUseCaseRules_ReturnsACopy(t *testing.T) {
 	got := CoreUseCaseRules()
-	if len(got) != 7 {
-		t.Fatalf("want 7 rules, got %v", got)
+	if len(got) != 8 {
+		t.Fatalf("want 8 rules, got %v", got)
 	}
 	got[0] = "MUTATED"
 	if slices.Contains(CoreUseCaseRules(), "MUTATED") || !IsCoreUseCaseRule("UC-PATH-OUTCOME") {

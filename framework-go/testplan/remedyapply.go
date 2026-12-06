@@ -644,11 +644,13 @@ func redrawStrays(p methodcheck.Project, uc, node, actor string, stray func(stri
 }
 
 // drawActIntoClient draws actor's act into the Client whose call the node (its calls) draws first, right
-// before that call; no change when the node draws no call from a Client.
+// before that call; no change when the node draws no call from a Client. A system actor enters through a
+// machine Client only (UC-SYSTEM-ACTOR), so for one only a machine Client's call counts.
 func drawActIntoClient(p methodcheck.Project, d design, sys methodcheck.System, calls []methodcheck.TraceCall, uc, node, actor string) (methodcheck.Project, bool, error) {
+	system := slices.ContainsFunc(useCaseActors(d)[uc], func(a methodcheck.Actor) bool { return a.ID == actor && a.Kind == "system" })
 	i := slices.IndexFunc(calls, func(c methodcheck.TraceCall) bool {
 		from, ok := findComponent(sys, c.From)
-		return ok && isKind(from, "client")
+		return ok && isKind(from, "client") && (!system || !isBrowserSurface(from))
 	})
 	if i < 0 {
 		return p, false, nil

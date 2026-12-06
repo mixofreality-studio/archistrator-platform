@@ -138,17 +138,19 @@ const (
 	runAsStray        = "no-actor"      // unlinked, its acts drawn from "someone", a caller nobody is
 	runAsClientRooted = "client-rooted" // unlinked, its acts not drawn: its chains open at the Clients' calls
 	runAsNoLane       = "no-lane"       // as runAsStray, in a lane that names no actor of the use case
-	runAsAcceptEvent  = "accept-event"  // an acceptEvent in lane "Partner", drawn from "partner": a webhook
+	runAsAcceptEvent  = "accept-event"  // an acceptEvent in lane "Partner", drawn from "partner" into both Clients
+	runAsWebhook      = "webhook"       // as runAsAcceptEvent, drawn into the machine Client web-api only
 	runAsTimer        = "time-event"    // a timeEvent, drawn from "clock": a chain no actor opens
 )
 
-// runAsVariant is how runAsKit makes act a actorless: its kind and lane (when changed), and what its
-// actor calls are drawn from ("" drops them).
-var runAsVariant = map[string]struct{ kind, lane, from string }{
+// runAsVariant is how runAsKit makes act a actorless: its kind and lane (when changed), what its actor
+// calls are drawn from ("" drops them), and which Client's chain at a it drops (with the actor's call).
+var runAsVariant = map[string]struct{ kind, lane, from, dropClient string }{
 	runAsStray:        {from: "someone"},
 	runAsClientRooted: {},
 	runAsNoLane:       {lane: "Front desk", from: "someone"},
 	runAsAcceptEvent:  {kind: "acceptEvent", lane: "Partner", from: "partner"},
+	runAsWebhook:      {kind: "acceptEvent", lane: "Partner", from: "partner", dropClient: "web-app"},
 	runAsTimer:        {kind: "timeEvent", lane: "Clock", from: "clock"},
 }
 
@@ -177,6 +179,9 @@ func runAsKit(t *testing.T, variant string) methodcheck.Project {
 		for _, st := range nodeSteps(systemOf(doc), "request", "a") {
 			var kept []any
 			for _, c := range objects(st["calls"]) {
+				if v.dropClient != "" && (c["to"] == v.dropClient || c["from"] == v.dropClient) {
+					continue
+				}
 				if c["from"] == "user" {
 					if v.from == "" {
 						continue
@@ -206,7 +211,7 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 	// Clients and is told an outcome, so drawing the actor back raises none of the rules an actor's act owes
 	// (SCN-ACTOR-PATH-CLIENT, UC-PATH-OUTCOME). TestUnsatisfiable_RunAsE_* judge the same designs. The timer
 	// variant is no corner: a chain no actor opens is RUNAS-E/platform, which no design remedy cures.
-	for _, v := range []string{runAsStray, runAsClientRooted, runAsNoLane, runAsAcceptEvent} {
+	for _, v := range []string{runAsStray, runAsClientRooted, runAsNoLane, runAsAcceptEvent, runAsWebhook} {
 		out["browser_surface.json~"+v] = runAsKit(t, v)
 	}
 	// DISC-E/prose-label (Relabel into a contracted callee): TestUnsatisfiable_ProseLabel.

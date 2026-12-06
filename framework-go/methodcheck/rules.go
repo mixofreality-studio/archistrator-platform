@@ -111,6 +111,7 @@ func validateArchitecture(s System, c CoreUseCases) (ValidationResult, error) {
 	findings = append(findings, useCaseIORules(c, allActorIDs(c))...)
 	findings = append(findings, ucPathFindings(c, s)...)
 	findings = append(findings, ucLaneFindings(c, s)...)
+	findings = append(findings, systemActorFindings(c, s)...)
 	return finalize(findings), nil
 }
 
