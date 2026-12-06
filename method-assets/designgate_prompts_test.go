@@ -119,8 +119,41 @@ func TestArchitectureSkill_OneOBSERow(t *testing.T) {
 	}
 }
 
+// OBS-E's surface is the contract's own ops plus same-layer peers sharing its state, never another layer
+// (testplan/surface.go): a passage that teaches the OBS-E read must not offer a downstream reader.
+func TestDesignPrompts_ObservePassagesNameNoDownstreamReader(t *testing.T) {
+	files, paths := promptPaths(t)
+	checked := 0
+	for _, p := range paths {
+		for _, line := range strings.Split(string(files[p]), "\n") {
+			if !strings.Contains(line, "OBS"+"-E") {
+				continue
+			}
+			checked++
+			if strings.Contains(line, "downstream") {
+				t.Errorf("%s: an OBS-E passage offers a downstream reader: %.120s", p, line)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no OBS-E passage: vacuous")
+	}
+}
+
+// DeclareActor declares a system actor as the node's lane by role; a system actor is never linked.
+func TestDesignPrompts_DeclareActorIsNotLinked(t *testing.T) {
+	for _, p := range []string{".claude/commands/system-draft.md", ".claude/agents/system-architect.md"} {
+		if strings.Contains(claudeText(t, p), "webhook's caller, and link it") {
+			t.Errorf("%s teaches DeclareActor as linking the system actor", p)
+		}
+	}
+	assertAllContain(t, ".claude/commands/system-draft.md", []string{"as the node's lane by its role; it is never linked"})
+}
+
 // The APP prompt-surface scanner reads a backticked lowerCamel token with a tool verb prefix as a tool
-// call. An example op name or a contract field in backticks is not one: reword it at the source.
+// call. An example op name or a contract field in backticks is not one: reword it at the source. This
+// guard names the known offenders only: the registry of real tools lives in APP, so a general regex ban
+// here would flag every legitimate tool name; APP's own scanner is the complete gate.
 func TestPrompts_NoBackticksOnNonToolTokens(t *testing.T) {
 	files, paths := promptPaths(t)
 	for _, p := range paths {
