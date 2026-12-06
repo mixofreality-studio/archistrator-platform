@@ -47,6 +47,11 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26'
+      # testgen's runtime tests run the generated TypeScript under node with
+      # --experimental-strip-types, which needs Node 22.6 or later.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
       # framework-go-projectmodel/-app-generator/-http-generator/-mcp-generator
       # build standalone under GOWORK=off: projectmodel and mcp-generator have
       # no sibling deps at all; app-generator and http-generator resolve
