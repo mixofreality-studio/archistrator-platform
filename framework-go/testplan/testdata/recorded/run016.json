@@ -3922,6 +3922,7 @@
   },
   "serviceContracts": {
     "messageBus": {
+      "layer": "Utility",
       "title": "MessageBus: announces that a kept list changed (Publish ListChanged, scoped to one list, at-most-once, best-effort, non-fatal to the kept action)",
       "$defs": {
         "ListRef": {
@@ -3944,6 +3945,7 @@
       },
       "interface": {
         "name": "MessageBus",
+        "layer": "utility",
         "operations": [
           {
             "name": "Publish",

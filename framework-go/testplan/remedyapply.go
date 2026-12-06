@@ -31,7 +31,9 @@ import (
 // classifies another op as, and an actor it links is shown performing the act (remedydraw.go).
 //
 // In full, per remedy (at names the finding in errors only; every remedy carries its own target):
-//   - AmendContract changes contract Contract (an unknown key is an error):
+//   - AmendContract changes contract Contract (an unknown key is an error). An op it declares declares
+//     error:true on a Manager, Engine or ResourceAccess contract, whose every op returns an error
+//     (CONTRACT-OP-ERROR), and no error on any other; "no error" below means that:
 //   - AddReadOp{Over}: op "Read<Over>" (Over exported: "message-bus" gives "ReadMessageBus"), no
 //     parameter, ReadOnly, not Blocking, no error; its result is {"$ref": "#/$defs/<Over>"} when Over is a
 //     $def of the contract, else {"type": "string"}: Over is the interface or component name and the state
@@ -80,6 +82,12 @@ import (
 //     AddReadOp's. A write into a leaf drawn from a Manager is placed as AddWriterOp's. Every op either draws into a contracted
 //     component is declared on its contract (the first by key) unless one of its contracts declares the
 //     name: a read as AddReadOp declares it, a write as AddWriterOp.
+//   - Any remedy's call drawn from a built machine Client (rest, mcpTools) into a Manager is drawn with
+//     its request (remedydraw.go requested): right before it, the Client's nearest caller in the use case
+//     calls the Client by the op as the Client exposes it (scenario.ClientOpName; the bare op when the
+//     Manager has no contract), in that caller's mode, declared on the Client's contract when it has one.
+//     A generated facade calls its Manager only when asked, and the app derives its contract from the
+//     Manager ops the views reach through it, each of which a call into it must reach (CONTRACT-OP-REACHED).
 //   - Relabel{Call, Op}: the drawn call the provenance "<useCase>/<node>/<index>" names is relabelled
 //     "<Op> — <old label>", Op verbatim (the finding chose and ranked it; nothing is invented here), so the
 //     label leads with an operation name and keeps its prose.
@@ -196,13 +204,13 @@ func addedOp(c ContractChange) (drawSpec, bool) {
 func changeContract(sc *methodcheck.ServiceContract, r AmendContract) error {
 	switch c := r.Change.(type) {
 	case AddReadOp:
-		return addOp(sc, methodcheck.ContractOperation{Name: "Read" + exportName(c.Over), ReadOnly: true, Result: stateSchema(*sc, c.Over)})
+		return addOp(sc, declaredShape(*sc, "Read"+exportName(c.Over), readShape, c.Over))
 	case MarkNonBlocking:
 		return editOp(sc, r.Op, func(o *methodcheck.ContractOperation) error { o.Blocking = false; return nil })
 	case AddMintOp:
 		return addMintOp(sc, c.Def)
 	case AddWriterOp:
-		return addOp(sc, methodcheck.ContractOperation{Name: "Write" + exportName(c.Over), Params: []methodcheck.ContractParam{{Name: "value", Schema: stateSchema(*sc, c.Over)}}})
+		return addOp(sc, declaredShape(*sc, "Write"+exportName(c.Over), writeShape, c.Over))
 	case WidenResult:
 		return editOp(sc, r.Op, func(o *methodcheck.ContractOperation) error { return widenResult(sc, o) })
 	case WidenParam:
@@ -263,7 +271,7 @@ func addMintOp(sc *methodcheck.ServiceContract, def string) error {
 	if err != nil {
 		return err
 	}
-	return addOp(sc, methodcheck.ContractOperation{Name: "Create" + exportName(def), Result: result})
+	return addOp(sc, methodcheck.ContractOperation{Name: "Create" + exportName(def), Result: result, Error: declaresError(*sc)})
 }
 
 // stateSchema is the schema of state over: its $def's reference, else an opaque string.

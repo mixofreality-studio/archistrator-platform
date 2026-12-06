@@ -131,8 +131,8 @@ func useCaseSites(sys methodcheck.System, uc string) []callSite {
 	return out
 }
 
-// drawnCallSpec is a call to draw: from, to and label (its mode is its site's).
-type drawnCallSpec struct{ from, to, label string }
+// drawnCallSpec is a call to draw: from, to and label, in mode ("": its site's).
+type drawnCallSpec struct{ from, to, label, mode string }
 
 // insertCalls draws calls, in order, right before (or after) the call at site, each with the site call's
 // mode and no alternative group. A call the site's step already draws (same ends and label) is not drawn
@@ -156,7 +156,8 @@ func insertCalls(model map[string]any, site callSite, before bool, calls ...draw
 	return fmt.Errorf("no call %s/%s/%d is drawn", site.uc, site.node, site.index)
 }
 
-// newCalls is each of calls step st does not draw yet, as a drawn call in mode (when it has one).
+// newCalls is each of calls step st does not draw yet, as a drawn call in its own mode, else in mode (when
+// it has one).
 func newCalls(st map[string]any, mode any, calls []drawnCallSpec) []any {
 	var add []any
 	for _, c := range calls {
@@ -164,7 +165,9 @@ func newCalls(st map[string]any, mode any, calls []drawnCallSpec) []any {
 			continue
 		}
 		m := map[string]any{"from": c.from, "to": c.to, "label": c.label}
-		if mode != nil {
+		if c.mode != "" {
+			m["mode"] = c.mode
+		} else if mode != nil {
 			m["mode"] = mode
 		}
 		add = append(add, m)
@@ -190,12 +193,27 @@ const (
 	writeShape
 )
 
-// declaredShape is op name of shape over, in the terms of contract sc (stateSchema).
+// declaredShape is op name of shape over, in the terms of contract sc (stateSchema), declaring an error
+// when sc's layer returns one from every op (declaresError).
 func declaredShape(sc methodcheck.ServiceContract, name string, shape opShape, over string) methodcheck.ContractOperation {
 	if shape == readShape {
-		return methodcheck.ContractOperation{Name: name, ReadOnly: true, Result: stateSchema(sc, over)}
+		return methodcheck.ContractOperation{Name: name, ReadOnly: true, Result: stateSchema(sc, over), Error: declaresError(sc)}
 	}
-	return methodcheck.ContractOperation{Name: name, Params: []methodcheck.ContractParam{{Name: "value", Schema: stateSchema(sc, over)}}}
+	return methodcheck.ContractOperation{Name: name, Params: []methodcheck.ContractParam{{Name: "value", Schema: stateSchema(sc, over)}}, Error: declaresError(sc)}
+}
+
+// declaresError: an op declared on contract sc declares error:true, because every op of its layer (a
+// Manager, Engine or ResourceAccess) returns an error (CONTRACT-OP-ERROR).
+func declaresError(sc methodcheck.ServiceContract) bool {
+	return methodcheck.OpsReturnError(contractLayerOf(sc))
+}
+
+// contractLayerOf is a contract's layer: its interface's, else its own (as CONTRACT-OP-ERROR reads it).
+func contractLayerOf(sc methodcheck.ServiceContract) string {
+	if sc.Interface.Layer != "" {
+		return sc.Interface.Layer
+	}
+	return sc.Layer
 }
 
 // declareDrawn declares op name (of shape, over) on component's contract when the component has one and
@@ -267,21 +285,25 @@ func drawBeside(p methodcheck.Project, site callSite, d drawSpec) (methodcheck.P
 		return p, err
 	}
 	for _, c := range pl.declare {
-		if q, err = declareDrawn(q, c, d.name, d.shape, d.over); err != nil {
-			return p, fmt.Errorf("declare %s on %s: %w", d.name, c, err)
+		if q, err = declareDrawn(q, c.component, c.name, d.shape, d.over); err != nil {
+			return p, fmt.Errorf("declare %s on %s: %w", c.name, c.component, err)
 		}
 	}
 	return q, nil
 }
 
-// placement is where drawBeside draws: the calls, right before (or after) the call at at, and the
-// components whose contracts must declare the op.
+// placement is where drawBeside draws: the calls, right before (or after) the call at at, and the ops the
+// contracts of the components drawn into must declare.
 type placement struct {
 	at      callSite
 	before  bool
 	calls   []drawnCallSpec
-	declare []string
+	declare []declaration
 }
+
+// declaration is an op a placement draws into a component, by the name that component's contract
+// declares it under.
+type declaration struct{ component, name string }
 
 // placeDraw places d beside site's call (see the file comment).
 func placeDraw(p design, sys methodcheck.System, site callSite, d drawSpec) (placement, error) {
@@ -289,11 +311,11 @@ func placeDraw(p design, sys methodcheck.System, site callSite, d drawSpec) (pla
 	if !ok {
 		return placement{}, fmt.Errorf("%s is no component of the System", site.call.To)
 	}
-	pl := placement{at: site, before: !d.after, calls: []drawnCallSpec{{from: site.call.From, to: site.call.To, label: d.name}}, declare: []string{callee.ID}}
+	pl := placement{at: site, before: !d.after, calls: []drawnCallSpec{{from: site.call.From, to: site.call.To, label: d.name}}, declare: []declaration{{callee.ID, d.name}}}
 	caller, callerOK := findComponent(sys, site.call.From)
 	switch {
 	case isKind(callee, "manager"):
-		return intoManager(sys, site, d, callee, pl), nil
+		return requested(p, sys, site, intoManager(sys, site, d, callee, pl)), nil
 	case d.shape == writeShape && callerOK && isKind(caller, "manager"):
 		opening, found := chainOpening(sys, site, caller.ID)
 		if !found {
@@ -305,9 +327,72 @@ func placeDraw(p design, sys methodcheck.System, site callSite, d drawSpec) (pla
 		// a write joining a Manager read's chain would make that op a write: draw it in a chain of its own
 		pl = placement{at: opening, before: true,
 			calls:   []drawnCallSpec{{from: opening.call.From, to: caller.ID, label: d.name}, {from: caller.ID, to: callee.ID, label: d.name}},
-			declare: []string{caller.ID, callee.ID}}
+			declare: []declaration{{caller.ID, d.name}, {callee.ID, d.name}}}
 	}
-	return pl, nil
+	return requested(p, sys, site, pl), nil
+}
+
+// requested is pl with each call it draws from a built machine Client into a Manager asked for: right
+// before it, the Client's own caller (its nearest call into the Client in the use case's views, at or
+// before site, else after it) calls the Client by the op as the Client exposes it (scenario.ClientOpName,
+// the Manager's interface name without its stereotype then the op; the bare op when the Manager has no
+// contract), in that call's mode, and the Client's contract declares that op. A machine Client is a
+// generated facade: it calls a Manager only when asked, and its contract is derived from the Manager ops
+// the views reach through it (scenario.ManagerOpsThrough), each of which a call into it must ask for, or it
+// is an op no use case reaches (CONTRACT-OP-REACHED). Its caller's prose request resolves only to what the
+// Client calls in that request's step, and a named request only to what it names, so a call drawn from the
+// Client anywhere else (a read after a write's whole chain, often in a later step) is asked for by nothing.
+// A Client nobody calls in the use case is left as drawn: nothing reaches through it there.
+func requested(p design, sys methodcheck.System, site callSite, pl placement) placement {
+	var calls []drawnCallSpec
+	for _, c := range pl.calls {
+		client, ok := findComponent(sys, c.from)
+		mgr, mgrOK := findComponent(sys, c.to)
+		if !ok || !mgrOK || !isMachineSurface(client) || !isBuilt(client) || !isKind(mgr, "manager") {
+			calls = append(calls, c)
+			continue
+		}
+		req, asked := clientRequest(sys, site, client.ID)
+		if !asked {
+			calls = append(calls, c)
+			continue
+		}
+		op := c.label
+		if keys := contractKeysOf(p, mgr.ID); len(keys) > 0 {
+			op = scenario.ClientOpName(p.ServiceContracts[keys[0]].Interface.Name, c.label)
+		}
+		calls = append(calls, drawnCallSpec{from: req.From, to: client.ID, label: op, mode: req.Mode}, c)
+		pl.declare = append(pl.declare, declaration{client.ID, op})
+	}
+	pl.calls = calls
+	return pl
+}
+
+// clientRequest is the call into client nearest site in use case site.uc's views: the last one drawn at or
+// before site, else the first after it.
+func clientRequest(sys methodcheck.System, site callSite, client string) (methodcheck.TraceCall, bool) {
+	var (
+		req         methodcheck.TraceCall
+		found, past bool
+	)
+	for _, s := range useCaseSites(sys, site.uc) {
+		into := scenario.Normalize(s.call.To) == scenario.Normalize(client)
+		switch {
+		case into && !past:
+			req, found = s.call, true
+		case into && !found:
+			return s.call, true
+		}
+		if s.node == site.node && s.index == site.index {
+			past = true
+		}
+	}
+	return req, found
+}
+
+// isBuilt: a component the design expects code for (neither planned nor external).
+func isBuilt(c methodcheck.Component) bool {
+	return c.BuildStatus != "planned" && c.BuildStatus != "external"
 }
 
 // intoManager is pl for a call drawn into Manager mgr: with its chain call into d.chainTo, and a read
@@ -315,7 +400,7 @@ func placeDraw(p design, sys methodcheck.System, site callSite, d drawSpec) (pla
 func intoManager(sys methodcheck.System, site callSite, d drawSpec, mgr methodcheck.Component, pl placement) placement {
 	if d.chainTo != "" {
 		pl.calls = append(pl.calls, drawnCallSpec{from: mgr.ID, to: d.chainTo, label: d.name})
-		pl.declare = append(pl.declare, d.chainTo)
+		pl.declare = append(pl.declare, declaration{d.chainTo, d.name})
 	}
 	if d.after {
 		pl.at, pl.before = chainEnd(sys, site, mgr.ID)

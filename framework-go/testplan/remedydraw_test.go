@@ -91,8 +91,10 @@ func TestApplyRemedy_AddReadOpDrawsItsCall(t *testing.T) {
 	p := loadKit(t, "recorded/run011.json")
 	leaf := ContractLocus{Contract: "todoListAccess", Op: "RecordTodo"}
 	q := applyOrFatal(t, p, leaf, AmendContract{Contract: leaf.Contract, Op: leaf.Op, Change: AddReadOp{Over: "Todo"}})
-	if _, ok := contractOp(q.ServiceContracts["todoListAccess"], "ReadTodo"); !ok {
+	if op, ok := contractOp(q.ServiceContracts["todoListAccess"], "ReadTodo"); !ok {
 		t.Fatal("ReadTodo is not declared")
+	} else if !op.Error {
+		t.Error("ReadTodo declares no error, and every ResourceAccess op returns one (CONTRACT-OP-ERROR)")
 	}
 	calls := nodeCallTexts(t, q, "add-a-todo", "n5")
 	w, r := indexOf(calls, "todo-keeping-manager->todo-list-access: RecordTodo(member, title) → todo"), indexOf(calls, "todo-keeping-manager->todo-list-access: ReadTodo")

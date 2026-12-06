@@ -5507,6 +5507,7 @@
     },
     "todoKeepingManager": {
       "component": "todo-keeping-manager",
+      "layer": "Manager",
       "goPackage": "internal/manager/todokeeping",
       "title": "TodoKeepingManager — the one workflow that recognizes the actor, applies or reviews one todo-list change, re-tallies, and makes the change known, identically for every channel",
       "$defs": {
@@ -5619,6 +5620,7 @@
       },
       "interface": {
         "name": "TodoKeepingManager",
+        "layer": "manager",
         "operations": [
           {
             "name": "AddTodo",

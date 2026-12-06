@@ -4074,6 +4074,7 @@
   "serviceContracts": {
     "messageBus": {
       "component": "messageBus",
+      "layer": "Utility",
       "goPackage": "internal/utility/messagebus",
       "title": "MessageBus contract",
       "$defs": {
@@ -4132,6 +4133,7 @@
       },
       "interface": {
         "name": "MessageBus",
+        "layer": "utility",
         "operations": [
           {
             "name": "Publish",

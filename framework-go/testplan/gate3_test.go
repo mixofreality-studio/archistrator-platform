@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // gate3Rounds is the most rounds of remedy application a design may need to reach its fixpoint.
@@ -112,6 +113,7 @@ func judgeWholeDocument(t *testing.T, p methodcheck.Project) map[string]string {
 			out[k] = k + ": " + f.Message()
 		}
 	}
+	maps.Copy(out, derivedMirrorErrors(t, p))
 	return out
 }
 
@@ -259,7 +261,100 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 	p = loadKit(t, "reads_without_writer.json")
 	p.ServiceContracts = nil
 	out["reads_without_writer.json~architecture"] = p
+	out["failnext_branch.json~"+machineReadLater] = machineReadKit(t)
 	return out
+}
+
+// machineReadLater is the corner of a read a remedy draws into a Manager from a machine Client
+// (derivedMirrorErrors): the owner's prose request into list-api at a resolves to what list-api calls in
+// that step, and CreateList's chain ends in a later step (created), so the read drawn after it is asked
+// for by nothing unless the remedy draws the request too (requested).
+const machineReadLater = "machine-read-later"
+
+// machineReadKit is failnext_branch with list-manager's reads removed (OBS-E/no-reader at CreateList,
+// AddReadOp), the owner's request into list-api in prose, and CreateList's store drawn in the step of
+// node created.
+func machineReadKit(t *testing.T) methodcheck.Project {
+	t.Helper()
+	p := loadKitJSON(t, "failnext_branch.json", func(doc map[string]any) {
+		for _, v := range objects(systemOf(doc)["dynamicViews"]) {
+			if v["useCaseId"] != "create-list" {
+				continue
+			}
+			var store any
+			for _, st := range objects(v["steps"]) {
+				var kept []any
+				for _, c := range objects(st["calls"]) {
+					switch {
+					case c["from"] == "owner" && c["to"] == "list-api":
+						c["label"] = "submits a new list"
+					case c["to"] == "list-access":
+						store = c
+						continue
+					}
+					kept = append(kept, c)
+				}
+				st["calls"] = kept
+			}
+			v["steps"] = append(v["steps"].([]any), map[string]any{"activityNodeId": "created", "calls": []any{store}})
+		}
+	})
+	editOps(p, "listManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+		return slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.ReadOnly })
+	})
+	// list-api's contract as the app derives it: list-manager's ops, as list-api exposes them
+	// (CLIENT-MACHINE-MIRROR), so a prose request into it resolves through what it calls.
+	editOps(p, "listApi", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+		for i := range ops {
+			ops[i].Name = scenario.ClientOpName("ListManager", ops[i].Name)
+		}
+		return ops
+	})
+	return p
+}
+
+// TestGate3_MachineClientReadIsRequested: the read AddReadOp draws into list-manager from list-api, after
+// CreateList's chain (in the step of created), comes with the owner's request into list-api naming it as
+// list-api exposes it, so the derived machine-client contract's op is reached (derivedMirrorErrors).
+func TestGate3_MachineClientReadIsRequested(t *testing.T) {
+	p := machineReadKit(t)
+	var add *Finding
+	for _, f := range designFindings(p) {
+		if f.Code == CodeObsNoReader && reflect.DeepEqual(f.At(), Locus(ContractLocus{Contract: "listManager", Op: "CreateList"})) {
+			add = &f
+		}
+	}
+	if add == nil {
+		t.Fatalf("no OBS-E/no-reader at listManager.CreateList: %v", designFindings(p))
+	}
+	q, err := ApplyRemedy(p, add.At(), add.Remedies()[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	sys, _, err := q.System()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var created []string
+	for _, v := range sys.DynamicViews {
+		for _, st := range v.Steps {
+			if v.UseCaseID == "create-list" && st.ActivityNodeID == "created" {
+				for _, c := range st.Calls {
+					created = append(created, c.From+"→"+c.To+" "+c.Label)
+				}
+			}
+		}
+	}
+	read := add.Remedies()[0].(AmendContract).Change.(AddReadOp)
+	op := "Read" + exportName(read.Over)
+	want := []string{"list-manager→list-access StoreList(title)", "owner→list-api List" + op, "list-api→list-manager " + op}
+	if !slices.Equal(created, want) {
+		t.Errorf("step created draws %q, want %q", created, want)
+	}
+	if mirror := derivedMirrorErrors(t, q); len(mirror) > 0 {
+		t.Errorf("the derived machine-client contract has unreached ops: %v", slices.Sorted(maps.Keys(mirror)))
+	}
+	assertNoNewErrors(t, p, q, "the read into list-manager")
 }
 
 // designFindings is Unsatisfiable of p under every scope: the architecture, then every contract's record
