@@ -40,7 +40,7 @@ func architectureFindings(p design) []Finding {
 			continue
 		}
 		scns := scenario.ForComponentAs(mc.scns, c.ID, strings.EqualFold(c.Kind, "client"))
-		fs = append(fs, runAsFindings(p, mc.in, scns, authorizes(c.Kind))...)
+		fs = append(fs, runAsFindings(p, sys, mc.in, mc.scns, c.ID, authorizes(c.Kind))...)
 		if strings.EqualFold(c.Kind, "client") {
 			continue // a Client's duty is its replies, which no drawing states; its labels are SYS-CLIENT-OP-LABEL's
 		}
@@ -284,30 +284,90 @@ func viewCallsAt(sys methodcheck.System, uc, node string) []methodcheck.TraceCal
 
 // ---- RUNAS-E: an actor's act with no actor ----
 
-// runAsFindings is one RUNAS-E per use-case node whose actor-originated stimulus resolves no actor: its
-// test would run as nobody. Only a callee that authorizes its caller (a Manager or a Client: authorizing)
-// needs a principal. The use case owns it; the remedy links the actor of the node's lane.
-func runAsFindings(p design, in scenario.Input, scns []scenario.Scenario, authorizing bool) []Finding {
+// runAsFindings is one RUNAS-E per use-case node that opens a chain reaching a stimulus into component
+// key (of the full scenarios all) that resolves no actor (actorless): its test would run as nobody. Only a
+// callee that authorizes its caller (a Manager or a Client: authorizing) needs a principal. The finding is
+// at the node of the act (or the Client's call) that opened the chain, so a stimulus behind a Client
+// (a call, whose actor it inherits) is reported where the cure is, never as an underivable witness.
+func runAsFindings(p design, sys methodcheck.System, in scenario.Input, all []scenario.Scenario, key string, authorizing bool) []Finding {
 	if !authorizing {
 		return nil
 	}
 	var out []Finding
-	for _, sn := range scns {
-		for _, st := range sn.Stimuli {
-			if ev := st.Input; actorOriginated(ev) && ev.Actor == "" && len(ev.ViaActors) == 0 {
-				out = append(out, runAsFinding(p, in, sn.UseCase, st))
+	for _, h := range actorless(sys, all, key) {
+		out = append(out, runAsFinding(p, in, h))
+	}
+	return Merge(out)
+}
+
+// actorlessHit is a stimulus that resolves no actor, and the stimulus that opened its chain.
+type actorlessHit struct {
+	uc         string
+	st, opener scenario.Stimulus
+}
+
+// actorless is every stimulus into component key (by Normalize, as ForComponentAs projects) that resolves
+// no actor in a chain an actor's act or a Client's call opened (openerOf). A chain a timer or an event
+// opens runs as no actor by design.
+func actorless(sys methodcheck.System, all []scenario.Scenario, key string) []actorlessHit {
+	k := scenario.Normalize(key)
+	var out []actorlessHit
+	for _, sn := range all {
+		for i, st := range sn.Stimuli {
+			if st.Input.To != k || st.Input.Actor != "" || len(st.Input.ViaActors) > 0 {
+				continue
+			}
+			if j, ok := openerOf(sys, sn.Stimuli, i); ok {
+				out = append(out, actorlessHit{uc: sn.UseCase, st: st, opener: sn.Stimuli[j]})
 			}
 		}
 	}
 	return out
 }
 
-// runAsFinding is the RUNAS-E of one actorless, actor-originated stimulus of use case uc.
-func runAsFinding(p design, in scenario.Input, uc string, st scenario.Stimulus) Finding {
-	at := UseCaseLocus{UseCase: uc, Node: st.Node}
-	return useCaseFinding(RUNASE, CodeRunAsNoActor, at, fmt.Sprintf(
-		"node %s of %s opens a call into %s, but no actor is linked to it: its test would run as nobody", st.Node, uc, st.Input.To),
-		AmendUseCase{UseCase: uc, Node: st.Node, Change: LinkActor{Actor: laneActor(in, useCaseActors(p)[uc], uc, st.Node)}})
+// openerOf is the stimulus that opened the chain stimulus i is on: stimulus i itself when an actor's act
+// (actorOriginated: an acceptEvent's too) opens it, else the nearest act before it, else the first call
+// from a Client (a Client-rooted chain). False for a call on a chain a timer or an event opened (it runs as
+// no actor by design), or on one neither an act nor a Client opened.
+func openerOf(sys methodcheck.System, stims []scenario.Stimulus, i int) (int, bool) {
+	if actorOriginated(stims[i].Input) {
+		return i, true
+	}
+	for j := i; j >= 0; j-- {
+		switch ev := stims[j].Input; {
+		case ev.Kind == "timeEvent" || ev.Kind == "acceptEvent":
+			return 0, false
+		case actorOriginated(ev):
+			return j, true
+		}
+	}
+	for j := 0; j <= i; j++ {
+		if c, ok := findComponent(sys, stims[j].Input.From); ok && isKind(c, "client") {
+			return j, true
+		}
+	}
+	return 0, false
+}
+
+// runAsFinding is the RUNAS-E of one actorless stimulus, at the node that opened its chain. When the
+// node's lane names an actor (laneActor), the use case owns it and links that actor. Otherwise the
+// drawing owns it: the view draws the act from no actor the use case names, and the remedy draws it from
+// one of the use case's actors (one alternative per actor). A use case with no actor at all is the use
+// case's to cure (LinkActor names none, which no tool can apply).
+func runAsFinding(p design, in scenario.Input, h actorlessHit) Finding {
+	node := h.opener.Node
+	msg := fmt.Sprintf("node %s of %s opens a chain that reaches %s, but no actor is linked to it or draws it: its test would run as nobody", node, h.uc, h.st.Input.To)
+	actors := useCaseActors(p)[h.uc]
+	actor := laneActor(in, actors, h.uc, node)
+	if actor != "" || len(actors) == 0 {
+		return useCaseFinding(RUNASE, CodeRunAsNoActor, UseCaseLocus{UseCase: h.uc, Node: node}, msg,
+			AmendUseCase{UseCase: h.uc, Node: node, Change: LinkActor{Actor: actor}})
+	}
+	rs := make([]AmendView, 0, len(actors))
+	for _, a := range actors {
+		rs = append(rs, AmendView{UseCase: h.uc, Node: node, Change: DrawActorAct{Actor: a.ID}})
+	}
+	return viewFinding(RUNASE, CodeRunAsNoActor, ViewLocus{UseCase: h.uc, Node: node}, msg, rs[0], rs[1:]...)
 }
 
 // actorOriginated: an actor's act opens the stimulus. A component's call, a timer, and a decision (or

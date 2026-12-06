@@ -138,6 +138,13 @@ func analyze(p design, contractKey string, strict bool) ([]Finding, TestPlanReco
 	if errors.As(err, &noValue) {
 		return []Finding{platformFinding(VALUE, CodeValuePlatform, HoleLocus{Hole: noValue.Hole}, noValue.Error(), PlatformGap{Capability: "witness-value"})}, TestPlanRecord{}, nil
 	}
+	// A call with no principal to run as is never underivable: an actorless chain an act or a Client opened
+	// is RUNAS-E at its opener (findings, above); one a timer or an event opened needs the harness to give a
+	// principal of its own.
+	var noPrincipal ErrNoPrincipal
+	if errors.As(err, &noPrincipal) {
+		return []Finding{platformFinding(RUNASE, CodeRunAsPlatform, HoleLocus(noPrincipal), noPrincipal.Error(), PlatformGap{Capability: "principal"})}, TestPlanRecord{}, nil
+	}
 	if err != nil && !strict {
 		return []Finding{underivable(contractKey, err)}, TestPlanRecord{}, nil
 	}
@@ -199,18 +206,40 @@ func newUnsat(p design, contractKey string, strict bool) (unsat, error) {
 func (u unsat) findings() []Finding {
 	var fs []Finding
 	preDefs := map[string]bool{}
+	runAs, actorlessOps := u.runAsFindings()
 	for _, o := range u.obs {
 		if pre, ok := o.(Precondition); ok {
 			fs = append(fs, u.preOnce(pre, preDefs)...)
 			continue
 		}
+		if k, ok := o.(Kill); ok && actorlessOps[k.Op] {
+			continue // run as nobody, its replies are observed by no one: RUNAS-E's, judged once it has an actor
+		}
 		fs = append(fs, u.obligationFindings(o)...)
 	}
 	fs = append(fs, u.unresolvedFindings()...)
-	fs = append(fs, runAsFindings(u.s.p, u.s.in, u.s.scenarios, authorizes(u.s.kind))...)
+	fs = append(fs, runAs...)
 	fs = append(fs, u.noWriterFindings()...)
 	fs = append(fs, valueFindings(u.key, u.s.contract)...)
 	return Merge(fs)
+}
+
+// runAsFindings is the contract's RUNAS-E (runAsFindings over the full derived scenarios) and the ops of
+// the actorless stimuli it reports.
+func (u unsat) runAsFindings() ([]Finding, map[string]bool) {
+	if !authorizes(u.s.kind) {
+		return nil, nil
+	}
+	sys, _, err := u.s.p.System()
+	_, r, derr := u.s.p.derived()
+	if err != nil || derr != nil {
+		return nil, nil // newSubject derived these already: unreachable
+	}
+	ops := map[string]bool{}
+	for _, h := range actorless(sys, r.Scenarios, u.key) {
+		ops[h.st.Input.Op] = true
+	}
+	return runAsFindings(u.s.p, sys, u.s.in, r.Scenarios, u.key, true), ops
 }
 
 // obligationFindings is o's findings (a Precondition is preFinding's). One exhaustive switch: a new

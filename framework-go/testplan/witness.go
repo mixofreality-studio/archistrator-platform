@@ -60,6 +60,15 @@ func (e ErrNoCanonicalValue) Error() string {
 	return fmt.Sprintf("testplan: no canonical value for hole %s: %s %s", e.Hole, e.Keyword, e.Detail)
 }
 
+// ErrNoPrincipal is a principal hole with an empty catalog: a call no actor of the form runs as. It is never
+// an underivable design: an actorless chain an act or a Client opened is RUNAS-E at its opener, and one a
+// timer or an event opened needs a principal the harness gives (analyze).
+type ErrNoPrincipal struct{ Hole HoleID }
+
+func (e ErrNoPrincipal) Error() string {
+	return fmt.Sprintf("testplan: hole %s: no principal to run as", e.Hole)
+}
+
 // buildWitness fills the form of u's contract. u has no finding.
 func buildWitness(u unsat) (TestPlanRecord, error) {
 	f, err := formWith(u.s.p, u.key, u.s.p.capabilities())
@@ -357,7 +366,7 @@ func (w witness) mint(o Option, stack []Def) (Choose, error) {
 // runAs is the first principal of the hole's catalog.
 func runAs(h Hole) (Fill, error) {
 	if len(h.Catalog) == 0 {
-		return nil, fmt.Errorf("hole %s: no principal to run as", h.ID)
+		return nil, ErrNoPrincipal{Hole: h.ID}
 	}
 	return Choose{Option: h.Catalog[0], Holes: map[HoleID]Fill{}}, nil
 }

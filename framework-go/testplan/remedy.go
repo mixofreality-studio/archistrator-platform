@@ -123,16 +123,23 @@ type Relabel struct{ Call, Op string }
 // DrawWriter draws a call into component Into that writes this state in the same layer.
 type DrawWriter struct{ Into, Over string }
 
-func (DrawRead) viewChange()   {}
-func (Relabel) viewChange()    {}
-func (DrawWriter) viewChange() {}
+// DrawActorAct draws the node's act from Actor (one of the use case's actors), when the node's lane names
+// no actor: the node's calls from a caller that is neither a component nor an actor are redrawn from
+// Actor; failing those, Actor's call is drawn into the Client whose call opens the node's chain.
+type DrawActorAct struct{ Actor string }
+
+func (DrawRead) viewChange()     {}
+func (Relabel) viewChange()      {}
+func (DrawWriter) viewChange()   {}
+func (DrawActorAct) viewChange() {}
 
 // UseCaseChange is a change to a use case.
 //
 //sumtype:decl
 type UseCaseChange interface{ useCaseChange() }
 
-// LinkActor links the actor to the node.
+// LinkActor links the actor to the node, and draws the node's act from it as DrawActorAct does when no
+// call at the node touches it.
 type LinkActor struct{ Actor string }
 
 func (LinkActor) useCaseChange() {}

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
@@ -53,6 +54,38 @@ var WholeDocumentGate func(methodcheck.Project) ([]methodcheck.Finding, []Findin
 // locus), so a merged finding whose other cause remains, its message now naming that cause alone, is the
 // same finding.
 func gateErrors(t *testing.T, p methodcheck.Project) map[string]string {
+	t.Helper()
+	id := designIdentity{reflect.ValueOf(p.Slots).Pointer(), reflect.ValueOf(p.ServiceContracts).Pointer(), reflect.ValueOf(p.PhaseArtifacts).Pointer()}
+	gateErrorsMu.Lock()
+	cached, ok := gateErrorsMemo[id]
+	gateErrorsMu.Unlock()
+	if ok {
+		return cached.errors
+	}
+	out := judgeWholeDocument(t, p)
+	gateErrorsMu.Lock()
+	gateErrorsMemo[id] = judged{design: p, errors: out}
+	gateErrorsMu.Unlock()
+	return out
+}
+
+// designIdentity identifies a design gate 3 judges by the maps it is made of: ApplyRemedy never mutates
+// a design and copies every map it changes, so two designs with the same maps are the same design. The
+// memo keeps each judged design, so no map's address is reused while its entry stands.
+type designIdentity struct{ slots, contracts, artifacts uintptr }
+
+type judged struct {
+	design methodcheck.Project
+	errors map[string]string
+}
+
+var (
+	gateErrorsMu   sync.Mutex
+	gateErrorsMemo = map[designIdentity]judged{}
+)
+
+// judgeWholeDocument is gateErrors without the memo.
+func judgeWholeDocument(t *testing.T, p methodcheck.Project) map[string]string {
 	t.Helper()
 	if WholeDocumentGate == nil {
 		t.Fatal("WholeDocumentGate is unset: gate 3 cannot judge the whole document")
@@ -100,6 +133,43 @@ func assertNoNewErrors(t *testing.T, p, q methodcheck.Project, what string) {
 	}
 }
 
+// The actorless-act variants of browser_surface's act a (runAsKit).
+const (
+	runAsStray        = "no-actor"      // unlinked, its acts drawn from "someone", a caller nobody is
+	runAsClientRooted = "client-rooted" // unlinked, its acts not drawn: its chains open at the Clients' calls
+	runAsNoLane       = "no-lane"       // as runAsStray, in a lane that names no actor of the use case
+)
+
+// runAsKit is browser_surface with act a of use case request made actorless as variant says.
+func runAsKit(t *testing.T, variant string) methodcheck.Project {
+	t.Helper()
+	return loadKitJSON(t, "browser_surface.json", func(doc map[string]any) {
+		for _, d := range objects(doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"]) {
+			for _, n := range objects(d["useCase"].(map[string]any)["activity"].(map[string]any)["nodes"]) {
+				if n["id"] == "a" {
+					n["linkedActorId"] = nil
+					if variant == runAsNoLane {
+						n["roleName"] = "Front desk"
+					}
+				}
+			}
+		}
+		for _, st := range nodeSteps(systemOf(doc), "request", "a") {
+			var kept []any
+			for _, c := range objects(st["calls"]) {
+				if c["from"] == "user" {
+					if variant == runAsClientRooted {
+						continue
+					}
+					c["from"] = "someone"
+				}
+				kept = append(kept, c)
+			}
+			st["calls"] = kept
+		}
+	})
+}
+
 // gate3Corners is the design defects the Unsatisfiable tests build from the kits, one per remedy no
 // committed fixture offers first, by "<kit>~<defect>".
 func gate3Corners(t *testing.T) map[string]methodcheck.Project {
@@ -112,18 +182,12 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 		return append(ops, methodcheck.ContractOperation{Name: "ListTags", Result: json.RawMessage(`{"type":"object","properties":{"total":{"type":"integer"}}}`), Error: true, ReadOnly: true})
 	})
 	out["mint_cycle.json~cycle"] = p
-	// RUNAS-E (LinkActor): an actor's act that links no actor and is drawn from a caller nobody is
-	// (TestUnsatisfiable_RunAsE_EmptyActor). On a kit whose actor enters through Clients and is told an
-	// outcome, so linking the actor back raises none of the rules an actor's act owes (SCN-ACTOR-PATH-CLIENT,
-	// UC-PATH-OUTCOME): those would be the kit's, not the remedy's. The Manager behind the Clients is left
-	// uncontracted: its record would judge the calls the actorless act opens, a defect of its own.
-	p = loadKitEdited(t, "browser_surface.json",
-		`{"id": "a", "kind": "action", "label": "Make a request", "roleName": "User", "linkedActorId": "user"}`,
-		`{"id": "a", "kind": "action", "label": "Make a request", "roleName": "User", "linkedActorId": null}`,
-		`{"from": "user", "to": "web-app",`, `{"from": "someone", "to": "web-app",`,
-		`{"from": "user", "to": "web-api",`, `{"from": "someone", "to": "web-api",`)
-	delete(p.ServiceContracts, "requestManager")
-	out["browser_surface.json~no-actor"] = p
+	// RUNAS-E (LinkActor, DrawActorAct): actorless acts on a kit whose actor enters through Clients and is
+	// told an outcome, so drawing the actor back raises none of the rules an actor's act owes
+	// (SCN-ACTOR-PATH-CLIENT, UC-PATH-OUTCOME). TestUnsatisfiable_RunAsE_* judge the same designs.
+	for _, v := range []string{runAsStray, runAsClientRooted, runAsNoLane} {
+		out["browser_surface.json~"+v] = runAsKit(t, v)
+	}
 	// DISC-E/prose-label (Relabel into a contracted callee): TestUnsatisfiable_ProseLabel.
 	out["ra_empty_list.json~prose"] = loadKitEdited(t, "ra_empty_list.json", `"label": "RecallList()"`, `"label": "reads the list back"`)
 	// DISC-E/unresolved-op (Relabel): the drawn ShowList names no declared op (TestUnsatisfiable_UnresolvedStep).
@@ -175,10 +239,11 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 // designFindings is Unsatisfiable of p under every scope: the architecture, then every contract's record
 // and its UI-design record, in key order. A finding two scopes both raise (RUNAS-E) is one.
 func designFindings(p methodcheck.Project) []Finding {
-	fs := Unsatisfiable(p, ArchitectureScope{})
+	a := NewAnalysis(p) // one derivation of the design for every scope
+	fs := a.Unsatisfiable(ArchitectureScope{})
 	for _, k := range sortedKeys(p.ServiceContracts) {
-		fs = append(fs, Unsatisfiable(p, ContractScope{Contract: k})...)
-		fs = append(fs, Unsatisfiable(p, UIDesignScope{Surface: k})...)
+		fs = append(fs, a.Unsatisfiable(ContractScope{Contract: k})...)
+		fs = append(fs, a.Unsatisfiable(UIDesignScope{Surface: k})...)
 	}
 	return Merge(fs)
 }
@@ -280,7 +345,7 @@ func designVariant(r Remedy) string {
 // designVariants is every ContractChange, ViewChange and UseCaseChange variant.
 var designVariants = []any{
 	AddReadOp{}, MarkNonBlocking{}, AddMintOp{}, AddWriterOp{}, WidenResult{}, WidenParam{}, AddEntryRoute{}, MarkReadOnly{},
-	DrawRead{}, Relabel{}, DrawWriter{},
+	DrawRead{}, Relabel{}, DrawWriter{}, DrawActorAct{},
 	LinkActor{},
 }
 
@@ -359,24 +424,38 @@ func TestGate3_DesignRemedyYieldsWitness(t *testing.T) {
 			t.Errorf("recorded subject %s is missing or has no finding: vacuous", name)
 		}
 	}
-	for name, p := range all {
-		fs := designFindings(p)
-		if len(fs) == 0 {
-			continue
-		}
-		subjects++
-		t.Run(name+"/all", func(t *testing.T) { assertWitnessed(t, p) })
-		for _, f := range fs {
-			first[designVariant(f.Remedies()[0])] = true
-			for _, r := range f.Remedies() {
-				applied[designVariant(r)] = true
-			}
-			t.Run(fmt.Sprintf("%s/%s@%+v", name, f.Code, f.At()), func(t *testing.T) {
-				assertWitnessed(t, assertFirstRemedyClears(t, p, f))
-				assertAlternativesWitnessed(t, p, f)
+	var mu sync.Mutex
+	t.Run("subjects", func(t *testing.T) { // returns once every parallel subject has
+		for name, p := range all {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				fs := designFindings(p)
+				if len(fs) == 0 {
+					return
+				}
+				mu.Lock()
+				subjects++
+				for _, f := range fs {
+					first[designVariant(f.Remedies()[0])] = true
+					for _, r := range f.Remedies() {
+						applied[designVariant(r)] = true
+					}
+				}
+				mu.Unlock()
+				t.Run("all", func(t *testing.T) {
+					t.Parallel()
+					assertWitnessed(t, p)
+				})
+				for _, f := range fs {
+					t.Run(fmt.Sprintf("%s@%+v", f.Code, f.At()), func(t *testing.T) {
+						t.Parallel() // ApplyRemedy never mutates p, so its findings replay independently
+						assertWitnessed(t, assertFirstRemedyClears(t, p, f))
+						assertAlternativesWitnessed(t, p, f)
+					})
+				}
 			})
 		}
-	}
+	})
 	// bus_longpoll_declared, cross_manager_precondition, drawn_peer_read, mint_cycle, reads_without_writer
 	// and halts/run044 have findings at a23751fc, and so does every corner (gate3Corners).
 	if subjects < 6+len(gate3Corners(t)) {

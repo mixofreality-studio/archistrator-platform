@@ -20,9 +20,11 @@ import (
 //     that draws a call into a contracted component also declares its op;
 //   - a Manager's drawn op is classified by its drawn chain, which runs from a call into the Manager to the
 //     next one (access_chain.go). A call drawn into a Manager right after another would take that call's
-//     chain as its own, so it is drawn right before it; and a write drawn from a Manager into a leaf would
-//     make the Manager op whose chain it joins a write, so it is drawn in a chain of its own: a call of the
-//     same name into the Manager, right before the call that opens the chain it would have joined.
+//     chain as its own: a read observing a write is drawn after the write's whole chain (chainEnd), where
+//     it opens its own, and a write or mint is drawn right before the call it precedes. A write drawn from
+//     a Manager into a leaf would make a Manager read whose chain it joins a write, so there it is drawn in
+//     a chain of its own: a call of the same name into the Manager, right before the call that opens the
+//     chain it would have joined. When that opening op is a write already, the write is drawn in its chain.
 
 // callSite is one drawn call of the System's dynamic views: use case uc's node, and the call's index among
 // the calls the views draw at that node (viewCallsAt order, the provenance's "<useCase>/<node>/<index>").
@@ -251,11 +253,12 @@ type drawSpec struct {
 // drawBeside draws d's call beside site's call, from the site's caller into the site's callee, and
 // declares every op it draws on the contracted components it draws them into (declareDrawn).
 func drawBeside(p methodcheck.Project, site callSite, d drawSpec) (methodcheck.Project, error) {
-	sys, committed, err := newDesign(p).System()
+	dp := newDesign(p)
+	sys, committed, err := dp.System()
 	if err != nil || !committed {
 		return p, errors.Join(errors.New("no committed System to draw into"), err)
 	}
-	pl, err := placeDraw(sys, site, d)
+	pl, err := placeDraw(dp, sys, site, d)
 	if err != nil {
 		return p, err
 	}
@@ -281,7 +284,7 @@ type placement struct {
 }
 
 // placeDraw places d beside site's call (see the file comment).
-func placeDraw(sys methodcheck.System, site callSite, d drawSpec) (placement, error) {
+func placeDraw(p design, sys methodcheck.System, site callSite, d drawSpec) (placement, error) {
 	callee, ok := findComponent(sys, site.call.To)
 	if !ok {
 		return placement{}, fmt.Errorf("%s is no component of the System", site.call.To)
@@ -290,22 +293,66 @@ func placeDraw(sys methodcheck.System, site callSite, d drawSpec) (placement, er
 	caller, callerOK := findComponent(sys, site.call.From)
 	switch {
 	case isKind(callee, "manager"):
-		pl.before = true // drawn after, it would take the site call's chain as its own
-		if d.chainTo != "" {
-			pl.calls = append(pl.calls, drawnCallSpec{from: callee.ID, to: d.chainTo, label: d.name})
-			pl.declare = append(pl.declare, d.chainTo)
-		}
+		return intoManager(sys, site, d, callee, pl), nil
 	case d.shape == writeShape && callerOK && isKind(caller, "manager"):
-		// a write joining a Manager's chain would make that Manager op a write: draw it in a chain of its own
 		opening, found := chainOpening(sys, site, caller.ID)
 		if !found {
 			return placement{}, fmt.Errorf("no call into %s opens the chain of %s/%s/%d", caller.ID, site.uc, site.node, site.index)
 		}
+		if openingWrites(p, caller.ID, opening.call) {
+			break // the Manager op whose chain it joins is a write already: drawn in it, it changes nothing there
+		}
+		// a write joining a Manager read's chain would make that op a write: draw it in a chain of its own
 		pl = placement{at: opening, before: true,
 			calls:   []drawnCallSpec{{from: opening.call.From, to: caller.ID, label: d.name}, {from: caller.ID, to: callee.ID, label: d.name}},
 			declare: []string{caller.ID, callee.ID}}
 	}
 	return pl, nil
+}
+
+// intoManager is pl for a call drawn into Manager mgr: with its chain call into d.chainTo, and a read
+// after the site call's whole drawn chain, so it opens a chain of its own.
+func intoManager(sys methodcheck.System, site callSite, d drawSpec, mgr methodcheck.Component, pl placement) placement {
+	if d.chainTo != "" {
+		pl.calls = append(pl.calls, drawnCallSpec{from: mgr.ID, to: d.chainTo, label: d.name})
+		pl.declare = append(pl.declare, d.chainTo)
+	}
+	if d.after {
+		pl.at, pl.before = chainEnd(sys, site, mgr.ID)
+	}
+	return pl
+}
+
+// openingWrites: every op the call opening a chain of Manager mgr names is a write, by its contract or by
+// its drawn chain.
+func openingWrites(p design, mgr string, opening methodcheck.TraceCall) bool {
+	ops := scenario.LabelOpNames(opening.Label)
+	return len(ops) > 0 && !slices.ContainsFunc(ops, func(op string) bool {
+		a, src := accessOf(p, mgr, op, nil)
+		return !isWrites(a) || src == SourceUndetermined
+	})
+}
+
+// chainEnd is where the drawn chain of Manager mgr that site's call (a call into mgr) opens ends, as a
+// place to draw at: right before the next call into mgr naming other ops than the site call (a sibling
+// caller of the same op drawn side by side shares its chain) or the next call from no component (an act,
+// which opens a new chain), in the use case's view order; else right after the use case's last call.
+func chainEnd(sys methodcheck.System, site callSite, mgr string) (callSite, bool) {
+	sites := useCaseSites(sys, site.uc)
+	i := slices.IndexFunc(sites, func(s callSite) bool { return s.node == site.node && s.index == site.index })
+	ops := scenario.LabelOpNames(site.call.Label)
+	siblings := true
+	for _, s := range sites[i+1:] {
+		into := scenario.Normalize(s.call.To) == scenario.Normalize(mgr)
+		if siblings && into && slices.Equal(scenario.LabelOpNames(s.call.Label), ops) {
+			continue
+		}
+		siblings = false
+		if _, fromComponent := findComponent(sys, s.call.From); into || !fromComponent {
+			return s, true
+		}
+	}
+	return sites[len(sites)-1], false
 }
 
 func isKind(c methodcheck.Component, kind string) bool { return strings.EqualFold(c.Kind, kind) }
