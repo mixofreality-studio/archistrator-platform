@@ -1,0 +1,1261 @@
+package testplan
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/google/jsonschema-go/jsonschema"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+)
+
+// The sub-codes of the findings Check reports (SPEC §5.8 phases 1–5). STALE/extra is the one Warning
+// (CodeStaleExtra, finding.go); every other is an Error.
+const (
+	CodeStaleMissing      = "STALE/missing"       // a hole of the current form the fill (of an older form) lacks
+	CodeStaleNoForm       = "STALE/no-form"       // the contract's form cannot be derived: nothing to judge the fill against
+	CodeValueShape        = "VALUE/shape"         // a fill that does not decode, a missing or extra hole, a kind the hole does not accept
+	CodeValueSchema       = "VALUE/schema"        // a Literal or Returns its schema refuses
+	CodeValueEmptyReturns = "VALUE/empty-returns" // a Returns that asserts nothing
+	CodeValueRefTarget    = "VALUE/ref-target"    // a Ref to no legal earlier result
+	CodeValueUITarget     = "VALUE/ui-target"     // a UI action or observable on nothing the UI design has
+	CodeValueFailsCode    = "VALUE/fails-code"    // a Fails outside the op's error model
+	CodeObsProbeSelf      = "OBS/probe-self"      // an effect probe that re-reads the step with the step's own inputs
+	CodeObsIllegalOption  = "OBS/illegal-option"  // an effect choice the hole does not offer
+	CodePreIllegalOption  = "PRE/illegal-option"  // a Precondition choice the hole does not offer
+	CodeRunAsMissing      = "RUNAS/missing"       // a call run as a principal key the plan does not have
+	CodeRunAsDelegation   = "RUNAS/delegation"    // an agent without its delegator, or a delegator on a non-agent
+)
+
+// RecordHole locates a finding on the record's own fields (its contract, its digest, a field the record
+// does not have), which are no hole of the form.
+const RecordHole HoleID = "record"
+
+// CheckOptions tunes Check.
+type CheckOptions struct {
+	// Partial collapses every STALE/missing and every missing-hole VALUE/shape finding into one finding
+	// that counts them, so a large form can be filled scenario by scenario.
+	Partial bool
+	// Tier1 is phase 7, injected (Task 6.5): it runs only on a fill phases 1–5 find clean.
+	Tier1 func(f PlanForm, r TestPlanRecord) []Finding
+}
+
+// Check judges a filled plan form, raw (the wire form of .phaseArtifacts.testPlan[contract]), against the
+// contract's current form. It is checkTestPlan and the recordPhaseArtifact gate alike (SPEC §5.8). It runs
+// the phases in order and every phase reports all of its findings, so one call shows the engineer
+// everything to fix:
+//  1. Decode: the strict codec (DecodePlan); a part that does not decode is VALUE/shape at its hole, and
+//     every other part is still judged.
+//  2. STALE: when the fill's digest is not the form's, a hole of the form the fill lacks is STALE/missing
+//     and a hole the form no longer has is STALE/extra (a Warning).
+//  3. Shape: every hole present (unless Partial), none extra, each fill of a kind the hole accepts, each
+//     setup call and environment step from the hole's catalog with its inputs, expect and principal.
+//  4. VALUE: every Literal and Returns valid against its schema (Returns as a subset, and non-empty); a Ref
+//     names a target of the hole, a probe result whose option the step chose, or an earlier setup call's
+//     result that fits; UI targets resolve in the surface's UI design; a Fails is in the error model.
+//  5. OBS, PRE, RUNAS: each chosen option is one the hole offers, and its own holes pass 3–4; a probe never
+//     re-reads the step's own op with the step's own inputs; every call runs as a principal of the form or
+//     a declared extra subject; an agent's principal names its delegator, and only an agent's does.
+func Check(p methodcheck.Project, contract string, raw json.RawMessage, o CheckOptions) []Finding {
+	r, dec := decodeForCheck(raw)
+	d := newDesign(p)
+	f, err := formWith(d, contract, d.capabilities())
+	if err != nil {
+		return append(dec.findings, platformFinding(STALE, CodeStaleNoForm, ContractLocus{Contract: contract},
+			fmt.Sprintf("the plan form of %s cannot be derived (%v), so no fill can be judged against it", contract, err),
+			PlatformGap{Capability: "plan-form"}))
+	}
+	if dec.unreadable {
+		return dec.findings
+	}
+	obs, err := obligations(d, contract)
+	if err != nil { // Form derived the same obligations; a failure here is a programming error
+		panic(fmt.Sprintf("testplan: obligations of %s after its form: %v", contract, err))
+	}
+	c := newChecker(d, contract, f, r, dec, obs)
+	c.run()
+	fs := append(dec.findings, c.result(o.Partial)...)
+	if len(fs) == 0 && o.Tier1 != nil {
+		return o.Tier1(f, r)
+	}
+	return fs
+}
+
+// ---- phase 1: decode ----
+
+// decoded is what phase 1 found: its findings, and the parts that did not decode (present, already
+// reported, so never also missing).
+type decoded struct {
+	findings      []Finding
+	badHoles      map[HoleID]bool
+	badPrincipals map[string]bool
+	unreadable    bool // the record is not even an object: nothing else can be judged
+}
+
+func (d *decoded) refuse(h HoleID, what string, err error) {
+	d.findings = append(d.findings, planFinding(VALUE, CodeValueShape, h,
+		fmt.Sprintf("%s does not decode: %v", what, err),
+		FillHole{Hole: h, Constraint: "a fill in the {\"kind\",\"model\"} envelope, with exactly the fields of its kind"}))
+}
+
+// decodeForCheck decodes raw strictly (DecodePlan). When that fails it decodes the record part by part
+// with the same codec, so every part that does not decode is located and reported, and the parts that do
+// decode are still judged by the later phases.
+func decodeForCheck(raw json.RawMessage) (TestPlanRecord, decoded) {
+	r, whole := DecodePlan(raw)
+	if whole == nil {
+		return r, decoded{}
+	}
+	d := decoded{badHoles: map[HoleID]bool{}, badPrincipals: map[string]bool{}}
+	r = TestPlanRecord{Principals: map[string]Principal{}, Subjects: map[string]ExtraSubject{}, Holes: map[HoleID]Fill{}}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil || top == nil {
+		d.unreadable = true
+		d.refuse(RecordHole, "the record", whole)
+		return r, d
+	}
+	decodeRecordFields(top, &r, &d)
+	decodeParts(top, "principals", &d, func(k string, v json.RawMessage) {
+		pr, err := decodePrincipalValue(v)
+		if err != nil {
+			d.badPrincipals[k] = true
+			d.refuse(PrincipalHole(k), "the principal of "+k, err)
+			return
+		}
+		r.Principals[k] = pr
+	})
+	decodeParts(top, "subjects", &d, func(k string, v json.RawMessage) {
+		es, err := decodeExtraSubject(v)
+		if err != nil {
+			d.refuse(SubjectsHole, "extra subject "+k, err)
+			return
+		}
+		r.Subjects[k] = es
+	})
+	decodeParts(top, "holes", &d, func(k string, v json.RawMessage) {
+		f, err := UnmarshalFill(v)
+		if err != nil {
+			d.badHoles[HoleID(k)] = true
+			d.refuse(HoleID(k), "the fill of hole "+k, err)
+			return
+		}
+		r.Holes[HoleID(k)] = f
+	})
+	if len(d.findings) == 0 { // a defect the parts alone do not show (a key written twice at the top)
+		d.refuse(RecordHole, "the record", whole)
+	}
+	return r, d
+}
+
+// decodeRecordFields decodes the record with its maps emptied, so the codec judges its own fields
+// (contract, formDigest, an unknown field) once; the maps are decoded part by part.
+func decodeRecordFields(top map[string]json.RawMessage, r *TestPlanRecord, d *decoded) {
+	skeleton := maps.Clone(top)
+	for _, k := range []string{"principals", "subjects", "holes"} {
+		if _, ok := skeleton[k]; ok {
+			skeleton[k] = json.RawMessage(`{}`)
+		}
+	}
+	raw, err := json.Marshal(skeleton)
+	if err == nil {
+		var rec TestPlanRecord
+		if rec, err = DecodePlan(raw); err == nil {
+			r.Contract, r.FormDigest, r.AuthoredAt = rec.Contract, rec.FormDigest, rec.AuthoredAt
+			return
+		}
+	}
+	d.refuse(RecordHole, "the record", err)
+	_ = json.Unmarshal(top["contract"], &r.Contract)     // best effort: the later phases still judge the holes
+	_ = json.Unmarshal(top["formDigest"], &r.FormDigest) // a wrong digest only makes missing holes STALE
+}
+
+// decodeParts decodes each entry of the record's map field, in key order, through part.
+func decodeParts(top map[string]json.RawMessage, field string, d *decoded, part func(string, json.RawMessage)) {
+	raw, ok := top[field]
+	if !ok || !present(raw) {
+		return // the record's own decode reported it missing
+	}
+	var entries map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		d.refuse(RecordHole, "the record's "+field, err)
+		return
+	}
+	for _, k := range slices.Sorted(maps.Keys(entries)) {
+		part(k, entries[k])
+	}
+}
+
+// ---- the checker: phases 2–5 over one decoded fill ----
+
+// phase is a SPEC §5.8 phase; findings are reported in phase order.
+type phase int
+
+const (
+	phaseStale phase = iota
+	phaseShape
+	phaseValue
+	phaseRules // OBS, PRE, RUNAS
+	phaseCount
+)
+
+// entry is one finding of a phase. A missing hole, which Partial collapses, carries its fix (and whether
+// it is STALE).
+type entry struct {
+	f     Finding
+	fix   *FillHole
+	stale bool
+}
+
+type checker struct {
+	key       string
+	f         PlanForm
+	r         TestPlanRecord
+	dec       decoded
+	stale     bool // the fill answers another form than the current one
+	catalog   map[OptionID]Option
+	actors    map[string]bool // the form's RunAs actors: its principal keys
+	agents    map[string]bool
+	component string // the subject's System component id
+	designs   []methodcheck.UIDesignRecord
+	out       [phaseCount][]entry
+}
+
+func newChecker(d design, key string, f PlanForm, r TestPlanRecord, dec decoded, obs []Obligation) *checker {
+	c := &checker{
+		key: key, f: f, r: r, dec: dec, stale: r.FormDigest != f.Digest,
+		catalog: map[OptionID]Option{}, actors: map[string]bool{}, agents: map[string]bool{},
+		component: subjectComponentID(d, key), designs: surfaceDesigns(d, key),
+	}
+	for _, o := range f.Catalog {
+		c.catalog[o.ID] = o
+	}
+	for _, h := range f.Principals {
+		if actor, ok := principalActor(h.ID); ok {
+			c.actors[actor] = true
+		}
+	}
+	for _, o := range obs {
+		if ra, ok := o.(RunAs); ok && ra.Agent {
+			c.agents[ra.Actor] = true
+		}
+	}
+	return c
+}
+
+// site is where a fill sits: its scenario, how many setup calls its refs may name, and, inside a setup
+// list (whose calls are no holes of their own), the setup hole its findings sit at and a label naming the
+// call and part.
+type site struct {
+	scn     *scenarioState
+	setups  int // a ref may name setup<j> for j <= setups
+	inSetup bool
+	loc     HoleID
+	label   string
+}
+
+// at is where a finding about hole h sits.
+func (s site) at(h HoleID) HoleID {
+	if s.loc != "" {
+		return s.loc
+	}
+	return h
+}
+
+func (s site) with(label string) site {
+	s.label += label
+	return s
+}
+
+// scenarioState is what the fills of one scenario may reference: its setup calls and each step's effect.
+type scenarioState struct {
+	calls   []SetupCall
+	steps   map[HoleID]StepForm // by effect hole
+	effects map[int]effectState // by step seq
+}
+
+type effectState struct {
+	options []Option
+	chosen  OptionID
+}
+
+func (c *checker) scenarioState(sf ScenarioForm) *scenarioState {
+	st := &scenarioState{steps: map[HoleID]StepForm{}, effects: map[int]effectState{}}
+	if s, ok := c.r.Holes[sf.Setup.ID].(Setup); ok {
+		st.calls = s.Calls
+	}
+	for _, step := range sf.Steps {
+		if step.Effect == nil {
+			continue
+		}
+		st.steps[step.Effect.ID] = step
+		e := effectState{options: step.Effect.Options}
+		if ch, ok := c.r.Holes[step.Effect.ID].(Choose); ok {
+			e.chosen = ch.Option
+		}
+		st.effects[step.Seq] = e
+	}
+	return st
+}
+
+// add records a plan finding in phase ph.
+func (c *checker) add(ph phase, fam Family, code string, s site, h HoleID, msg string, r PlanRemedy, more ...PlanRemedy) {
+	c.out[ph] = append(c.out[ph], entry{f: planFinding(fam, code, s.at(h), s.label+msg, r, more...)})
+}
+
+func (c *checker) shape(s site, h HoleID, msg string, r PlanRemedy, more ...PlanRemedy) {
+	c.add(phaseShape, VALUE, CodeValueShape, s, h, msg, r, more...)
+}
+
+func (c *checker) value(code string, s site, h HoleID, msg string, r PlanRemedy, more ...PlanRemedy) {
+	c.add(phaseValue, VALUE, code, s, h, msg, r, more...)
+}
+
+func (c *checker) run() {
+	if c.r.Contract != "" && c.r.Contract != c.key {
+		c.shape(site{}, RecordHole, fmt.Sprintf("the record names contract %q, but it is the plan of %q", c.r.Contract, c.key),
+			FillHole{Hole: RecordHole, Constraint: "contract " + c.key})
+	}
+	c.principals()
+	c.subjects()
+	inForm := map[HoleID]bool{}
+	for _, sf := range c.f.Scenarios {
+		c.scenario(sf, inForm)
+	}
+	for _, id := range slices.Sorted(maps.Keys(c.r.Holes)) {
+		if !inForm[id] {
+			c.extraTop(id)
+		}
+	}
+}
+
+// scenario judges every top-level hole of one scenario, marking each in inForm.
+func (c *checker) scenario(sf ScenarioForm, inForm map[HoleID]bool) {
+	st := c.scenarioState(sf)
+	for _, h := range scenarioHoles(sf) {
+		inForm[h.ID] = true
+		fill, ok := c.r.Holes[h.ID]
+		switch {
+		case ok:
+			c.hole(site{scn: st, setups: len(st.calls)}, h, fill)
+		case !c.dec.badHoles[h.ID]:
+			c.missingTop(h)
+		}
+	}
+}
+
+// missingTop is a hole of the form the fill lacks: STALE/missing when the fill answers an older form,
+// else the shape phase's.
+func (c *checker) missingTop(h Hole) {
+	ph, fam, code := phaseShape, VALUE, CodeValueShape
+	if c.stale {
+		ph, fam, code = phaseStale, STALE, CodeStaleMissing
+	}
+	msg := fmt.Sprintf("hole %s is not filled; it takes %s", h.ID, acceptsText(h))
+	fix := FillHole{Hole: h.ID, Constraint: acceptsText(h)}
+	c.out[ph] = append(c.out[ph], entry{f: planFinding(fam, code, h.ID, msg, fix), fix: &fix, stale: c.stale})
+}
+
+// missingIn is a hole of a chosen option, or a part of a setup call (named by the site's label), the fill
+// lacks.
+func (c *checker) missingIn(s site, h Hole, of string) {
+	msg := fmt.Sprintf("hole %s of %s is not filled; it takes %s", h.ID, of, acceptsText(h))
+	if s.loc != "" {
+		msg = "not filled; it takes " + acceptsText(h)
+	}
+	fix := FillHole{Hole: s.at(h.ID), Constraint: acceptsText(h)}
+	c.out[phaseShape] = append(c.out[phaseShape], entry{f: planFinding(VALUE, CodeValueShape, s.at(h.ID), s.label+msg, fix), fix: &fix})
+}
+
+// extraTop is a hole the form does not have: STALE/extra (a Warning, dropped on the next record) when the
+// fill answers an older form, else the shape phase's.
+func (c *checker) extraTop(id HoleID) {
+	remove := FillHole{Hole: id, Constraint: "nothing: the form has no such hole; remove it"}
+	if c.stale {
+		c.out[phaseStale] = append(c.out[phaseStale], entry{f: planFinding(STALE, CodeStaleExtra, id,
+			fmt.Sprintf("hole %s is not in the current form; it is dropped on the next record", id), remove)})
+		return
+	}
+	c.shape(site{}, id, fmt.Sprintf("hole %s is not a hole of this form", id), remove)
+}
+
+func acceptsText(h Hole) string {
+	if len(h.Accepts) == 0 {
+		return "nothing (the hole accepts no fill)"
+	}
+	ks := make([]string, 0, len(h.Accepts))
+	for _, k := range h.Accepts {
+		ks = append(ks, string(k))
+	}
+	return "one of: " + strings.Join(ks, " | ")
+}
+
+// result is the findings in phase order; with partial, the missing holes collapse into one finding.
+func (c *checker) result(partial bool) []Finding {
+	var all []entry
+	for ph := range phaseCount {
+		all = append(all, c.out[ph]...)
+	}
+	out := make([]Finding, 0, len(all))
+	var missing []entry
+	at := -1
+	for _, e := range all {
+		if !partial || e.fix == nil {
+			out = append(out, e.f)
+			continue
+		}
+		if at < 0 {
+			at = len(out)
+		}
+		missing = append(missing, e)
+	}
+	if at < 0 {
+		return out
+	}
+	return slices.Insert(out, at, missingSummary(missing))
+}
+
+// missingSummary is the one finding a partial check makes of its missing holes: their count, and a
+// FillHole per hole. It is STALE/missing when any of them is.
+func missingSummary(missing []entry) Finding {
+	var rs []PlanRemedy
+	seen := map[HoleID]bool{}
+	var ids []string
+	stale := false
+	for _, e := range missing {
+		stale = stale || e.stale
+		if !seen[e.fix.Hole] {
+			seen[e.fix.Hole] = true
+			ids = append(ids, string(e.fix.Hole))
+			rs = append(rs, *e.fix)
+		}
+	}
+	shown := ids[:min(5, len(ids))]
+	if len(ids) > len(shown) {
+		shown = append(slices.Clone(shown), "…")
+	}
+	msg := fmt.Sprintf("%d holes are not filled yet (a partial check counts them): %s", len(missing), strings.Join(shown, ", "))
+	fam, code := VALUE, CodeValueShape
+	if stale {
+		fam, code = STALE, CodeStaleMissing
+	}
+	return planFinding(fam, code, missing[0].fix.Hole, msg, rs[0], rs[1:]...)
+}
+
+// ---- principals and subjects ----
+
+// principals judges each RunAs principal of the record against the form's actors.
+func (c *checker) principals() {
+	for _, h := range c.f.Principals {
+		actor, _ := principalActor(h.ID)
+		pr, ok := c.r.Principals[actor]
+		switch {
+		case ok:
+			c.principal(h.ID, actor, pr)
+		case !c.dec.badPrincipals[actor]:
+			c.missingTop(h)
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(c.r.Principals)) {
+		if !c.actors[k] {
+			c.extraTop(PrincipalHole(k))
+		}
+	}
+}
+
+// principal: the record's schema (VALUE), then the delegation rule (RUNAS): OnBehalfOf iff the actor is
+// an agent, and intents only with it.
+func (c *checker) principal(h HoleID, actor string, pr Principal) {
+	raw, err := json.Marshal(pr)
+	if err == nil {
+		if v, bad := validateValue(principalSchema(false), raw, false); bad {
+			c.value(CodeValueSchema, site{}, h, v.text(), FillHole{Hole: h, Constraint: "a subject and its roles, each non-empty"})
+		}
+	}
+	fix := func(msg, constraint string) {
+		c.add(phaseRules, RUNAS, CodeRunAsDelegation, site{}, h, msg, FillHole{Hole: h, Constraint: constraint})
+	}
+	switch {
+	case c.agents[actor] && pr.OnBehalfOf == "":
+		fix(fmt.Sprintf("%s is an agent: its principal must name, in onBehalfOf, the subject it acts for", actor),
+			"onBehalfOf: the subject of the principal the agent acts for")
+	case !c.agents[actor] && pr.OnBehalfOf != "":
+		fix(fmt.Sprintf("%s is not an agent: it acts for itself, so its principal takes no onBehalfOf (%q)", actor, pr.OnBehalfOf),
+			"no onBehalfOf and no intents")
+	case pr.OnBehalfOf == "" && len(pr.Intents) > 0:
+		fix(fmt.Sprintf("the principal of %s names intents but no onBehalfOf: intents are a delegation's", actor),
+			"no intents without onBehalfOf")
+	}
+}
+
+var subjectKeyRE = regexp.MustCompile(`^` + subjectKeyFrag + `$`)
+
+// subjects judges the extra subjects: each key is a well-formed key no actor has, and each names an actor
+// of the form.
+func (c *checker) subjects() {
+	for _, k := range slices.Sorted(maps.Keys(c.r.Subjects)) {
+		es := c.r.Subjects[k]
+		fix := FillHole{Hole: SubjectsHole, Constraint: "a key that is no actor's, for an identity of one of the form's actors"}
+		switch {
+		case !subjectKeyRE.MatchString(k):
+			c.shape(site{}, SubjectsHole, fmt.Sprintf("extra subject key %q is not a key (%s)", k, subjectKeyFrag), fix)
+		case c.actors[k] || c.hasPrincipal(k):
+			c.shape(site{}, SubjectsHole, fmt.Sprintf("extra subject key %q is also the actor %q: a call run as %q would name both; rename the subject", k, k, k), fix)
+		case !c.actors[es.Actor]:
+			c.shape(site{}, SubjectsHole, fmt.Sprintf("extra subject %q is an identity of %q, which is no actor of this form (%s)", k, es.Actor, strings.Join(slices.Sorted(maps.Keys(c.actors)), ", ")), fix)
+		}
+	}
+}
+
+func (c *checker) hasPrincipal(k string) bool {
+	_, ok := c.r.Principals[k]
+	return ok
+}
+
+// ---- one hole ----
+
+// hole judges one fill: its kind (shape), then its value (VALUE) and its choice (OBS, PRE, RUNAS).
+func (c *checker) hole(s site, h Hole, fill Fill) {
+	if k := fill.kind(); !slices.Contains(h.Accepts, k) {
+		c.wrongKind(s, h, k)
+		return
+	}
+	switch v := fill.(type) {
+	case Literal, Ref, Returns, Fails:
+		c.valueFill(s, h, fill)
+	case Choose:
+		c.choose(s, h, v)
+	case UIActions:
+		c.uiActions(s, h, v)
+	case UIObservations:
+		c.uiObservations(s, h, v)
+	case Setup:
+		c.setup(s, h, v)
+	case Env:
+		c.env(s, h, v)
+	case Omit, Succeeds, Principal, Subjects:
+	}
+}
+
+// valueFill judges a value or an outcome (VALUE).
+func (c *checker) valueFill(s site, h Hole, fill Fill) {
+	switch v := fill.(type) {
+	case Literal:
+		c.literal(s, h, v)
+	case Ref:
+		c.ref(s, h, v)
+	case Returns:
+		c.returns(s, h, v)
+	case Fails:
+		if strings.TrimSpace(v.Code) == "" {
+			c.value(CodeValueFailsCode, s, h.ID, "a Fails must name the error code the call fails with",
+				FillHole{Hole: s.at(h.ID), Constraint: "a non-empty error code"})
+		}
+	case Omit, Succeeds, Choose, Principal, UIActions, UIObservations, Setup, Env, Subjects:
+	}
+}
+
+// wrongKind is a fill of a kind the hole does not accept. A Fails on a step's or probe's expect of an op
+// that declares no error is outside the op's error model: the contracts declare no error codes, so the
+// model of an op is "it can fail" (error: true) or nothing.
+func (c *checker) wrongKind(s site, h Hole, k FillKind) {
+	fix := FillHole{Hole: s.at(h.ID), Constraint: acceptsText(h)}
+	if k == FillFails && h.Kind == HoleKindExpect && !s.inSetup {
+		c.value(CodeValueFailsCode, s, h.ID, "the op declares no error (error: false), so no call of it fails; state its outcome as "+acceptsText(h), fix)
+		return
+	}
+	msg := fmt.Sprintf("hole %s takes %s, not %s", h.ID, acceptsText(h), k)
+	if s.loc != "" { // a part of a setup call, named by the label
+		msg = fmt.Sprintf("takes %s, not %s", acceptsText(h), k)
+	}
+	if k == FillFails && s.inSetup {
+		msg += " (a setup call that fails sets nothing up)"
+	}
+	c.shape(s, h.ID, msg, fix)
+}
+
+func (c *checker) literal(s site, h Hole, v Literal) {
+	if vi, bad := validateValue(c.f.Schemas[h.Schema], v.JSON, false); bad {
+		c.value(CodeValueSchema, s, h.ID, vi.text(), FillHole{Hole: s.at(h.ID), Constraint: "a value valid against " + c.schemaText(h.Schema)})
+	}
+}
+
+// schemaText names a schema of the form for a constraint: its key, and the schema itself when short.
+func (c *checker) schemaText(key SchemaKey) string {
+	if key == "" {
+		return "the hole's schema (any value)"
+	}
+	if raw := c.f.Schemas[key]; len(raw) <= 160 {
+		return fmt.Sprintf("schema %s %s", key, raw)
+	}
+	return fmt.Sprintf("schema %s (the form's schemas)", key)
+}
+
+func (c *checker) returns(s site, h Hole, v Returns) {
+	fix := FillHole{Hole: s.at(h.ID), Constraint: "a non-empty subset of the result, valid against " + c.schemaText(h.Schema)}
+	if methodcheck.EmptyValue(v.Value) {
+		c.value(CodeValueEmptyReturns, s, h.ID, fmt.Sprintf("Returns %s asserts nothing: state a part of the result the call must answer", v.Value), fix)
+		return
+	}
+	if vi, bad := validateValue(c.f.Schemas[h.Schema], v.Value, true); bad {
+		c.value(CodeValueSchema, s, h.ID, vi.text(), fix)
+	}
+}
+
+// ---- refs ----
+
+// ref judges a Ref: its id is canonical, and it names a target of the hole (a probe result only when the
+// step's effect chose that probe) or the result of an earlier setup call of the scenario, which fits.
+func (c *checker) ref(s site, h Hole, v Ref) {
+	fix := FillHole{Hole: s.at(h.ID), Constraint: refConstraint(h)}
+	from, path, err := ParseRefTargetID(v.Target)
+	if err != nil {
+		msg := err.Error()
+		if canonical, ok := canonicalRef(v.Target); ok {
+			msg = fmt.Sprintf("%s is not the canonical spelling of a ref target; write %s", v.Target, canonical)
+		}
+		c.value(CodeValueRefTarget, s, h.ID, msg, fix)
+		return
+	}
+	switch src := from.(type) {
+	case SetupResult:
+		c.setupRef(s, h, v.Target, src, path, fix)
+	case ProbeResult:
+		if c.listedRef(s, h, v.Target, fix) {
+			c.probeRef(s, h, v.Target, src, fix)
+		}
+	case StepResult, PlanLiteral:
+		c.listedRef(s, h, v.Target, fix)
+	}
+}
+
+// quotedIdent is a bracketed, quoted member whose name is an ident: the one non-canonical spelling the
+// setup-ref pattern admits that the parser refuses.
+var quotedIdent = regexp.MustCompile(`\["(` + identFrag + `)"\]`)
+
+// canonicalRef is the canonical spelling of a ref written with ident members in brackets, when that
+// spelling parses.
+func canonicalRef(id RefTargetID) (RefTargetID, bool) {
+	canonical := RefTargetID(quotedIdent.ReplaceAllString(string(id), ".$1"))
+	if canonical == id {
+		return "", false
+	}
+	_, _, err := ParseRefTargetID(canonical)
+	return canonical, err == nil
+}
+
+func refConstraint(h Hole) string {
+	if len(h.RefTargets) == 0 {
+		return "setup<i>.result… of an earlier setup call whose result fits"
+	}
+	ts := make([]string, 0, len(h.RefTargets))
+	for _, t := range h.RefTargets {
+		ts = append(ts, string(t))
+	}
+	return "one of " + strings.Join(ts, ", ") + ", or setup<i>.result… of a setup call whose result fits"
+}
+
+// listedRef: the target is one of the hole's ref targets.
+func (c *checker) listedRef(s site, h Hole, id RefTargetID, fix FillHole) bool {
+	if slices.Contains(h.RefTargets, id) {
+		return true
+	}
+	c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s is not a result this input may reference (an earlier result whose schema fits)", id), fix)
+	return false
+}
+
+// probeRef: probe<k>.<n> exists only when step s<k>'s effect chose its n-th option.
+func (c *checker) probeRef(s site, h Hole, id RefTargetID, pr ProbeResult, fix FillHole) {
+	e := s.scn.effects[pr.Seq]
+	if pr.N > len(e.options) {
+		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s: step s%d's effect has %d options", id, pr.Seq, len(e.options)), fix)
+		return
+	}
+	if want := e.options[pr.N-1].ID; e.chosen != want {
+		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s is the result of probe %s, which step s%d's effect does not choose (it chooses %q)", id, want, pr.Seq, e.chosen), fix)
+	}
+}
+
+// setupRef: setup<j>.result… names the j-th call of the scenario's own setup list, earlier than the call
+// the ref sits in, whose op has a result that has the path, and whose schema there fits the hole.
+func (c *checker) setupRef(s site, h Hole, id RefTargetID, src SetupResult, path []PathSeg, fix FillHole) {
+	fail := func(format string, args ...any) {
+		c.value(CodeValueRefTarget, s, h.ID, string(id)+": "+fmt.Sprintf(format, args...), fix)
+	}
+	switch {
+	case src.Index > len(s.scn.calls):
+		fail("the scenario's setup list has %d calls", len(s.scn.calls))
+		return
+	case src.Index > s.setups && s.setups == 0:
+		fail("the first setup call has no earlier call whose result it may reference")
+		return
+	case src.Index > s.setups:
+		fail("a setup call may reference only an earlier call's result (setup1…setup%d)", s.setups)
+		return
+	}
+	call := s.scn.calls[src.Index-1]
+	o, ok := c.catalog[call.Op]
+	if !ok {
+		fail("setup%d calls %s, which is no setup op of this form", src.Index, call.Op)
+		return
+	}
+	expect, ok := optionExpect(o)
+	if !ok || !slices.Contains(expect.Accepts, FillReturns) {
+		fail("setup%d calls %s, which has no result", src.Index, call.Op)
+		return
+	}
+	target, ok := schemaAt(c.f.Schemas[expect.Schema], path)
+	if !ok {
+		fail("the result of %s has no %s", call.Op, renderPath(path))
+		return
+	}
+	if !schemaFits(c.f.Schemas[h.Schema], target) {
+		fail("its schema %s does not fit the input's %s", target, c.f.Schemas[h.Schema])
+	}
+}
+
+// optionExpect is the expect hole of a call option.
+func optionExpect(o Option) (Hole, bool) {
+	i := slices.IndexFunc(o.Holes, func(h Hole) bool { return h.Kind == HoleKindExpect })
+	if i < 0 {
+		return Hole{}, false
+	}
+	return o.Holes[i], true
+}
+
+// schemaAt is the schema at path in an inlined schema: a member through properties, an index through
+// items.
+func schemaAt(schema json.RawMessage, path []PathSeg) (json.RawMessage, bool) {
+	n := decodeOrEmpty(schema)
+	for _, seg := range path {
+		var ok bool
+		if n, ok = schemaStep(n, seg); !ok {
+			return nil, false
+		}
+	}
+	raw, err := json.Marshal(n)
+	return raw, err == nil
+}
+
+// schemaStep is the sub-schema one path segment names.
+func schemaStep(n any, seg PathSeg) (any, bool) {
+	m, ok := n.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	var sub any
+	switch sg := seg.(type) {
+	case Member:
+		props, _ := m["properties"].(map[string]any)
+		sub, ok = props[sg.Name]
+	case Index:
+		sub, ok = m["items"]
+	}
+	return sub, ok
+}
+
+// ---- choices ----
+
+// choose judges a Choose by the hole it answers: the principal a call runs as (RUNAS), an effect probe
+// (OBS), a Precondition mint (PRE).
+func (c *checker) choose(s site, h Hole, v Choose) {
+	switch h.Kind {
+	case HoleKindPrincipal:
+		c.as(s, h, v)
+	case HoleKindEffect:
+		c.effect(s, h, v)
+	case HoleKindPre:
+		if o, ok := optionIn(h.Options, v.Option); ok {
+			c.optionHoles(s, o, v.Holes)
+			return
+		}
+		c.add(phaseRules, PRE, CodePreIllegalOption, s, h.ID, fmt.Sprintf("%s is not a mint option of hole %s", v.Option, h.ID),
+			PickOption{Hole: s.at(h.ID), Options: optionIDs(h.Options)})
+	default:
+		c.shape(s, h.ID, fmt.Sprintf("hole %s is no choice", h.ID), FillHole{Hole: s.at(h.ID), Constraint: acceptsText(h)})
+	}
+}
+
+func optionIn(os []Option, id OptionID) (Option, bool) {
+	i := slices.IndexFunc(os, func(o Option) bool { return o.ID == id })
+	if i < 0 {
+		return Option{}, false
+	}
+	return os[i], true
+}
+
+func optionIDs(os []Option) []OptionID {
+	out := make([]OptionID, 0, len(os))
+	for _, o := range os {
+		out = append(out, o.ID)
+	}
+	return out
+}
+
+// optionHoles judges the chosen option's own holes: all present, none extra, each by hole.
+func (c *checker) optionHoles(s site, o Option, fills map[HoleID]Fill) {
+	own := map[HoleID]bool{}
+	for _, oh := range o.Holes {
+		own[oh.ID] = true
+		if f, ok := fills[oh.ID]; ok {
+			c.hole(s, oh, f)
+		} else {
+			c.missingIn(s, oh, "option "+string(o.ID))
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(fills)) {
+		if !own[id] {
+			c.shape(s, id, fmt.Sprintf("option %s has no hole %s", o.ID, id),
+				FillHole{Hole: s.at(id), Constraint: "nothing: the option has no such hole; remove it"})
+		}
+	}
+}
+
+// effect: a probe that re-reads the step (its own op on its own inputs) is OBS/probe-self; any other
+// option the hole does not offer is OBS/illegal-option.
+func (c *checker) effect(s site, h Hole, v Choose) {
+	pick := PickOption{Hole: s.at(h.ID), Options: optionIDs(h.Options)}
+	if step, ok := s.scn.steps[h.ID]; ok && c.probesSelf(step, h.ID, v) {
+		c.add(phaseRules, OBS, CodeObsProbeSelf, s, h.ID, fmt.Sprintf("probe %s calls the step's own op with the step's own inputs, so it re-reads the step's result and cannot disagree with it; probe a read that shows the step's effect", v.Option), pick)
+		return
+	}
+	o, ok := optionIn(h.Options, v.Option)
+	if !ok {
+		c.add(phaseRules, OBS, CodeObsIllegalOption, s, h.ID, fmt.Sprintf("%s is not a probe option of hole %s", v.Option, h.ID), pick)
+		return
+	}
+	c.optionHoles(s, o, v.Holes)
+}
+
+// probesSelf: the probe is the step's own op on the subject, with the step's inputs, parameter by
+// parameter.
+func (c *checker) probesSelf(step StepForm, effect HoleID, v Choose) bool {
+	if v.Option != probeOption(c.component, step.Op) {
+		return false
+	}
+	stepIn := map[string]Fill{}
+	for _, h := range step.Inputs {
+		param, ok := inputParam(h.ID)
+		if !ok {
+			return false // a browser step's act: no inputs to repeat
+		}
+		stepIn[param] = c.r.Holes[h.ID]
+	}
+	probeIn := map[string]Fill{}
+	for id, f := range v.Holes {
+		if param, ok := strings.CutPrefix(string(id), string(effect)+"/in/"); ok {
+			probeIn[param] = f
+		}
+	}
+	return maps.EqualFunc(stepIn, probeIn, sameFill)
+}
+
+// sameFill: two fills with the same wire form, compared as JSON documents.
+func sameFill(a, b Fill) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	ra, errA := MarshalFill(a)
+	rb, errB := MarshalFill(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	x, errX := decodeJSON(ra)
+	y, errY := decodeJSON(rb)
+	return errX == nil && errY == nil && jsonEqual(x, y)
+}
+
+// as judges the principal a probe or a mint runs as: a principal option of the form, or subject:<key> of
+// a declared extra subject. The option has no holes.
+func (c *checker) as(s site, h Hole, v Choose) {
+	key, isSubject := strings.CutPrefix(string(v.Option), "subject:")
+	if !slices.Contains(h.Catalog, v.Option) && (!isSubject || !c.hasSubject(key)) {
+		c.runAsMissing(s, h, string(v.Option), false)
+	}
+	for _, id := range slices.Sorted(maps.Keys(v.Holes)) {
+		c.shape(s, id, fmt.Sprintf("principal %s has no hole %s", v.Option, id), FillHole{Hole: s.at(id), Constraint: "nothing: remove it"})
+	}
+}
+
+func (c *checker) hasSubject(k string) bool {
+	_, ok := c.r.Subjects[k]
+	return ok
+}
+
+// asKey judges a setup call's "as": a principal key of the form or a declared extra subject's key.
+func (c *checker) asKey(s site, h Hole, key string) {
+	if slices.Contains(h.Catalog, principalOption(key)) || c.hasSubject(key) {
+		return
+	}
+	c.runAsMissing(s, h, key, true)
+}
+
+// runAsMissing is a call run as no principal of the plan. The message lists the legal names as the call
+// spells them: a setup call's bare key, a probe's or mint's principal:<key> or subject:<key>.
+func (c *checker) runAsMissing(s site, h Hole, named string, bare bool) {
+	declare := FillHole{Hole: SubjectsHole, Constraint: "declare the extra subject the call runs as"}
+	var legal []string
+	for _, id := range h.Catalog {
+		if bare {
+			legal = append(legal, principalKey(id))
+		} else {
+			legal = append(legal, string(id))
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(c.r.Subjects)) {
+		if bare {
+			legal = append(legal, k)
+		} else {
+			legal = append(legal, "subject:"+k)
+		}
+	}
+	msg := fmt.Sprintf("%s is no principal of this plan (it may run as: %s); declare an extra subject in subjects to run as another identity", named, strings.Join(legal, ", "))
+	if len(h.Catalog) == 0 {
+		c.add(phaseRules, RUNAS, CodeRunAsMissing, s, h.ID, msg, declare)
+		return
+	}
+	c.add(phaseRules, RUNAS, CodeRunAsMissing, s, h.ID, msg, PickOption{Hole: s.at(h.ID), Options: h.Catalog}, declare)
+}
+
+// ---- the setup and environment lists ----
+
+// setup judges each call of a scenario's setup list against its catalog option: its inputs (by
+// parameter, each a hole of the option), its expect (Succeeds or Returns, never Fails) and the principal
+// it runs as (exactly when the callee authorizes). A call may reference only earlier calls' results.
+func (c *checker) setup(s site, h Hole, v Setup) {
+	for i, call := range v.Calls {
+		cs := site{scn: s.scn, setups: i, inSetup: true, loc: h.ID, label: fmt.Sprintf("setup call %d (%s): ", i+1, call.Op)}
+		o, ok := c.catalog[call.Op]
+		if !ok || !slices.Contains(h.Catalog, call.Op) {
+			c.shape(cs, h.ID, "not a setup op of this form", PickOption{Hole: h.ID, Options: h.Catalog})
+			continue
+		}
+		c.setupCall(cs, o, call)
+	}
+}
+
+func (c *checker) setupCall(s site, o Option, call SetupCall) {
+	params := map[string]bool{}
+	var asHole *Hole
+	for _, oh := range o.Holes {
+		switch oh.Kind {
+		case HoleKindInput:
+			param, _ := inputParam(oh.ID)
+			params[param] = true
+			c.setupInput(s.with("input "+param+": "), oh, call.Inputs[param])
+		case HoleKindExpect:
+			c.hole(s.with("expect: "), oh, call.Expect)
+		case HoleKindPrincipal:
+			asHole = &oh
+		}
+	}
+	for _, param := range slices.Sorted(maps.Keys(call.Inputs)) {
+		if !params[param] {
+			c.shape(s, s.loc, fmt.Sprintf("%s takes no parameter %s", o.ID, param), FillHole{Hole: s.loc, Constraint: "the op's parameters only"})
+		}
+	}
+	c.setupAs(s, asHole, call.As)
+}
+
+// setupInput judges one input of a setup call; nil is a missing one.
+func (c *checker) setupInput(s site, h Hole, f Fill) {
+	if f == nil {
+		c.missingIn(s, h, "")
+		return
+	}
+	c.hole(s, h, f)
+}
+
+// setupAs judges the principal a setup call runs as: required, and a principal of the plan, exactly when
+// the callee authorizes (asHole).
+func (c *checker) setupAs(s site, asHole *Hole, as string) {
+	switch {
+	case asHole != nil && as == "":
+		c.missingIn(s.with("as: "), *asHole, "")
+	case asHole != nil:
+		c.asKey(s, *asHole, as)
+	case as != "":
+		c.shape(s, s.loc, fmt.Sprintf("the callee does not authorize its caller, so the call runs as no principal (as %q)", as), FillHole{Hole: s.loc, Constraint: "no as"})
+	}
+}
+
+// env judges each environment step against the hole's catalog: a FailNext of a seamed callee's op with
+// an error, named with a code; an AdvanceClock only where the harness controls the clock.
+func (c *checker) env(s site, h Hole, v Env) {
+	pick := PickOption{Hole: h.ID, Options: h.Catalog}
+	for i, step := range v.Steps {
+		es := s.with(fmt.Sprintf("env step %d: ", i+1))
+		switch e := step.(type) {
+		case AdvanceClock:
+			if !slices.Contains(h.Catalog, advanceClockOption) {
+				c.shape(es, h.ID, "the harness does not control the clock", pick)
+			}
+		case FailNext:
+			switch {
+			case !slices.Contains(h.Catalog, failNextOption(e.Component, e.Op)):
+				c.shape(es, h.ID, fmt.Sprintf("%s.%s is no call the subject makes into a component with a fault seam on an op with an error", e.Component, e.Op), pick)
+			case strings.TrimSpace(e.Code) == "":
+				c.value(CodeValueFailsCode, es, h.ID, "a FailNext must name the error code the call fails with", FillHole{Hole: h.ID, Constraint: "a non-empty error code"})
+			}
+		}
+	}
+}
+
+// ---- UI targets ----
+
+func (c *checker) uiActions(s site, h Hole, v UIActions) {
+	if len(v.Items) == 0 {
+		c.shape(s, h.ID, "a browser step needs at least one action", FillHole{Hole: s.at(h.ID), Constraint: "at least one UI action"})
+		return
+	}
+	for i, a := range v.Items {
+		if why, bad := c.actionTarget(a); bad {
+			c.uiTarget(s, h, fmt.Sprintf("action %d (%s): %s", i+1, a.Kind(), why))
+		}
+	}
+}
+
+func (c *checker) uiObservations(s site, h Hole, v UIObservations) {
+	if len(v.Items) == 0 {
+		c.shape(s, h.ID, "a reply needs at least one observation", FillHole{Hole: s.at(h.ID), Constraint: "at least one UI observable"})
+		return
+	}
+	for i, o := range v.Items {
+		if why, bad := c.observableTarget(o); bad {
+			c.uiTarget(s, h, fmt.Sprintf("observation %d (%s): %s", i+1, o.Kind(), why))
+		}
+	}
+}
+
+func (c *checker) uiTarget(s site, h Hole, msg string) {
+	c.value(CodeValueUITarget, s, h.ID, msg, FillHole{Hole: s.at(h.ID), Constraint: "targets that are elements (or routes) of the surface's UI design: " + c.designElements()})
+}
+
+// actionTarget: a navigate names a screen route; any other action names an element of the design whose
+// role the action can act on (methodcheck.ActionRoles).
+func (c *checker) actionTarget(a methodcheck.UIAction) (string, bool) {
+	if nav, ok := a.(methodcheck.UINavigate); ok {
+		return c.route(nav.Route)
+	}
+	t, ok := methodcheck.ActionTarget(a)
+	if !ok {
+		return "", false
+	}
+	el, why, bad := c.element(t.Element)
+	if bad {
+		return why, true
+	}
+	if roles := methodcheck.ActionRoles(a.Kind()); roles != nil && !slices.Contains(roles, el.Role) {
+		return fmt.Sprintf("element %q is a %s; %s acts on %s", t.Element, el.Role, a.Kind(), joinRoles(roles)), true
+	}
+	return "", false
+}
+
+// observableTarget: a url names a screen route; any other observable names an element of the design, and
+// a count a repeating one.
+func (c *checker) observableTarget(o methodcheck.UIObservable) (string, bool) {
+	if u, ok := o.(methodcheck.UIURL); ok {
+		return c.route(u.Route)
+	}
+	t, ok := methodcheck.ObservableTarget(o)
+	if !ok {
+		return "", false
+	}
+	el, why, bad := c.element(t.Element)
+	if bad {
+		return why, true
+	}
+	if _, isCount := o.(methodcheck.UICount); isCount && !el.Repeats {
+		return fmt.Sprintf("count observes element %q, which does not repeat", t.Element), true
+	}
+	return "", false
+}
+
+func (c *checker) route(route string) (string, bool) {
+	if len(c.designs) == 0 {
+		return "the surface has no UI design", true
+	}
+	for _, d := range c.designs {
+		if d.HasRoute(route) {
+			return "", false
+		}
+	}
+	return fmt.Sprintf("%q is no screen route of the surface's UI design", route), true
+}
+
+func (c *checker) element(id string) (methodcheck.UIElement, string, bool) {
+	if len(c.designs) == 0 {
+		return methodcheck.UIElement{}, "the surface has no UI design", true
+	}
+	for _, d := range c.designs {
+		if el, _, ok := d.Element(id); ok {
+			return el, "", false
+		}
+	}
+	return methodcheck.UIElement{}, fmt.Sprintf("element %q is not in the surface's UI design", id), true
+}
+
+// designElements lists the design's routes and element ids (with their roles).
+func (c *checker) designElements() string {
+	var out []string
+	for _, d := range c.designs {
+		for _, s := range d.Screens {
+			out = append(out, "route "+s.Route)
+			for _, e := range s.Elements {
+				out = append(out, fmt.Sprintf("%s (%s)", e.ID, e.Role))
+			}
+		}
+	}
+	if len(out) == 0 {
+		return "none: the surface has no UI design"
+	}
+	return strings.Join(out, ", ")
+}
+
+func joinRoles(rs []methodcheck.UIRole) string {
+	out := make([]string, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, string(r))
+	}
+	return strings.Join(out, " or ")
+}
+
+// ---- schema validation (github.com/google/jsonschema-go) ----
+
+// violation is where a value breaks its schema: the JSON pointer of the deepest failing part, the part,
+// and why.
+type violation struct {
+	pointer string
+	value   any
+	reason  string
+}
+
+// text renders the violation for the engineer; a string holding a JSON object or array is named as a
+// JSON-in-a-string, with the members it would have had.
+func (v violation) text() string {
+	where := "the value"
+	if v.pointer != "" {
+		where = fmt.Sprintf("the value at %q", v.pointer)
+	}
+	msg := fmt.Sprintf("%s breaks the hole's schema: %s", where, v.reason)
+	s, ok := v.value.(string)
+	if !ok {
+		return msg
+	}
+	var inner any
+	if json.Unmarshal([]byte(s), &inner) != nil {
+		return msg
+	}
+	switch x := inner.(type) {
+	case map[string]any:
+		members := make([]string, 0, len(x))
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			members = append(members, v.pointer+"/"+pointerToken(k))
+		}
+		return msg + fmt.Sprintf("; it is a string holding a JSON object (members %s): write the object itself, not a JSON-in-a-string", strings.Join(members, ", "))
+	case []any:
+		return msg + "; it is a string holding a JSON array: write the array itself, not a JSON-in-a-string"
+	}
+	return msg
+}
+
+// validateValue validates value against a hole's schema, closed as FormSchema closes it (and with its
+// required members dropped for a subset: a Returns), and locates the deepest failing part.
+func validateValue(schema, value json.RawMessage, subset bool) (violation, bool) {
+	s := decodeOrEmpty(schema)
+	if subset {
+		s = stripRequired(s)
+	}
+	var inst any
+	if err := json.Unmarshal(value, &inst); err != nil {
+		return violation{reason: err.Error()}, true
+	}
+	return locate(closeSchema(s), inst, "")
+}
+
+// locate is the deepest member or item of inst that its own sub-schema refuses, else inst itself when
+// the schema refuses it.
+func locate(schema, inst any, pointer string) (violation, bool) {
+	err := validateOne(schema, inst)
+	if err == nil {
+		return violation{}, false
+	}
+	for _, ch := range children(schema, inst, pointer) {
+		if vi, bad := locate(ch.schema, ch.inst, ch.pointer); bad {
+			return vi, true
+		}
+	}
+	return violation{pointer: pointer, value: inst, reason: innermost(err)}, true
+}
+
+// child is a member or item of a value with its own sub-schema.
+type child struct {
+	schema, inst any
+	pointer      string
+}
+
+// children is each member of an object value that the schema's properties describe (by name), or each
+// item of an array value when the schema has items.
+func children(schema, inst any, pointer string) []child {
+	m, _ := schema.(map[string]any)
+	switch v := inst.(type) {
+	case map[string]any:
+		return memberChildren(m, v, pointer)
+	case []any:
+		items, ok := m["items"]
+		if !ok {
+			return nil
+		}
+		out := make([]child, 0, len(v))
+		for i, x := range v {
+			out = append(out, child{schema: items, inst: x, pointer: fmt.Sprintf("%s/%d", pointer, i)})
+		}
+		return out
+	}
+	return nil
+}
+
+// memberChildren is each member of an object value the schema's properties describe, by name.
+func memberChildren(m, v map[string]any, pointer string) []child {
+	props, _ := m["properties"].(map[string]any)
+	var out []child
+	for _, k := range slices.Sorted(maps.Keys(v)) {
+		if sub, ok := props[k]; ok {
+			out = append(out, child{schema: sub, inst: v[k], pointer: pointer + "/" + pointerToken(k)})
+		}
+	}
+	return out
+}
+
+// validateOne validates inst against one (inlined, $ref-free) schema.
+func validateOne(schema, inst any) error {
+	raw, err := json.Marshal(schema)
+	if err != nil {
+		return err
+	}
+	var js jsonschema.Schema
+	if err := json.Unmarshal(raw, &js); err != nil {
+		return fmt.Errorf("the hole's schema does not load: %w", err)
+	}
+	rs, err := js.Resolve(nil)
+	if err != nil {
+		return fmt.Errorf("the hole's schema does not resolve: %w", err)
+	}
+	return rs.Validate(inst)
+}
+
+// innermost is the message of the innermost wrapped error: the validator wraps its reason in the schema
+// locations it passed through.
+func innermost(err error) string {
+	for {
+		next := errors.Unwrap(err)
+		if next == nil {
+			return err.Error()
+		}
+		err = next
+	}
+}

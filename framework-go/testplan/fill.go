@@ -13,6 +13,8 @@ import (
 //sumtype:decl
 type Fill interface {
 	fill()
+	// kind is the variant's FillKind (its wire kind).
+	kind() FillKind
 	// wire writes the variant's {"kind","model"} envelope (MarshalFill).
 	wire() ([]byte, error)
 }
@@ -99,6 +101,20 @@ func (UIObservations) fill() {}
 func (Setup) fill()          {}
 func (Env) fill()            {}
 func (Subjects) fill()       {}
+
+func (Literal) kind() FillKind        { return FillLiteral }
+func (Ref) kind() FillKind            { return FillRef }
+func (Omit) kind() FillKind           { return FillOmit }
+func (Returns) kind() FillKind        { return FillReturns }
+func (Fails) kind() FillKind          { return FillFails }
+func (Succeeds) kind() FillKind       { return FillSucceeds }
+func (Choose) kind() FillKind         { return FillChoose }
+func (Principal) kind() FillKind      { return FillPrincipal }
+func (UIActions) kind() FillKind      { return FillUIActions }
+func (UIObservations) kind() FillKind { return FillUIObservations }
+func (Setup) kind() FillKind          { return FillSetup }
+func (Env) kind() FillKind            { return FillEnv }
+func (Subjects) kind() FillKind       { return FillSubjects }
 
 // ExtraSubject is one other identity of an actor role.
 type ExtraSubject struct {

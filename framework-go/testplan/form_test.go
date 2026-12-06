@@ -274,14 +274,6 @@ func TestForm_OneInputHolePerUnfixedParam(t *testing.T) {
 	}
 }
 
-func optionIDs(os []Option) []OptionID {
-	out := make([]OptionID, 0, len(os))
-	for _, o := range os {
-		out = append(out, o.ID)
-	}
-	return out
-}
-
 // checkEarlierFitting: target rt of hole h, read before step seq, comes from a step or probe result
 // earlier than seq, and its schema fits the hole's.
 func checkEarlierFitting(t *testing.T, f PlanForm, k string, h Hole, seq int, rt RefTarget) {

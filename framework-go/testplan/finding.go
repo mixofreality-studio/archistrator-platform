@@ -9,7 +9,7 @@ import (
 
 // CodeStaleExtra is the one finding code that is a Warning: a hole in the fill but not in the form,
 // dropped on the next record (SPEC §5.9).
-const CodeStaleExtra = "STALE-EXTRA"
+const CodeStaleExtra = "STALE/extra"
 
 // Finding is one violation of the test-plan rules (SPEC §5.10). Family is a plan family (∀: OBS, PRE,
 // RUNAS, DISC, VALUE, STALE) or a design twin (∃: OBS-E, PRE-E, RUNAS-E, DISC-E); Code is a sub-code such
@@ -130,7 +130,7 @@ func platformFinding(f Family, code string, at Locus, message string, r Platform
 }
 
 // ToMethodcheck renders f as a methodcheck finding: RuleID is the family (waivers key on it), the code
-// leads the message, and the severity is Error except for STALE-EXTRA (Warning).
+// leads the message, and the severity is Error except for STALE/extra (Warning).
 func (f Finding) ToMethodcheck() methodcheck.Finding {
 	sev := methodcheck.SeverityError
 	if f.Code == CodeStaleExtra {

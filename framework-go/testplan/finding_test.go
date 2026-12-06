@@ -91,7 +91,7 @@ func TestFinding_ToMethodcheck(t *testing.T) {
 	}
 	w := planFinding(STALE, CodeStaleExtra, "h2", "extra", FillHole{Hole: "h2"}).ToMethodcheck()
 	if w.Severity != methodcheck.SeverityWarning {
-		t.Fatalf("STALE-EXTRA severity = %v, want Warning", w.Severity)
+		t.Fatalf("STALE/extra severity = %v, want Warning", w.Severity)
 	}
 }
 
