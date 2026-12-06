@@ -1144,3 +1144,40 @@ func TestForm_BrowserEntryAndStepPrincipal(t *testing.T) {
 		t.Fatal("todomvc has no browser surface with a scenario; the test proves nothing")
 	}
 }
+
+// The setup catalog offers only calls a test of the surface can make: never a browser surface's UI op (it
+// has no route), and, for a machine client, nothing through another client. A browser surface still sets
+// up through its machine siblings, and a machine client through its own tools.
+func TestForm_SetupOnlyWhatTheHarnessCanCall(t *testing.T) {
+	p := loadProjectFile(t, todomvcPath)
+	sys, _, err := p.System()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{"todoWebApp": "todo-api", "todoMcpApp": "todo-api", "todoMcpServer": "todo-mcp-server", "todoApi": "todo-api"} {
+		f := formOf(t, p, key)
+		self, _ := findComponent(sys, key)
+		offered := false
+		for _, o := range f.Catalog {
+			rest, isSetup := strings.CutPrefix(string(o.ID), "setup:")
+			if !isSetup {
+				continue
+			}
+			component, _, _ := strings.Cut(rest, ".")
+			c, found := findComponent(sys, component)
+			if !found {
+				t.Fatalf("%s: setup option %s names no component", key, o.ID)
+			}
+			if isBrowserSurface(c) {
+				t.Errorf("%s offers setup %s on a browser surface's UI op", key, o.ID)
+			}
+			if isMachineSurface(self) && c.Kind == "client" && !sameComponent(c, self) {
+				t.Errorf("machine client %s offers setup %s through another client", key, o.ID)
+			}
+			offered = offered || component == want
+		}
+		if !offered {
+			t.Errorf("%s offers no setup through %s", key, want)
+		}
+	}
+}

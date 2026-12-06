@@ -520,7 +520,7 @@ func TestCheck_UITargetsResolveInTheDesign(t *testing.T) {
 		"a route the design lacks":     methodcheck.UINavigate{Route: "/no-such-route"},
 	} {
 		r.Holes[act] = UIActions{Items: []methodcheck.UIAction{a}}
-		fs := checkRecord(t, p, web, r, CheckOptions{})
+		fs := withCode(checkRecord(t, p, web, r, CheckOptions{}), CodeValueUITarget) // the gesture no longer kills: DISC too
 		if len(fs) != 1 {
 			t.Fatalf("%s: %s, want one VALUE/ui-target", name, renderFindings(fs))
 		}
@@ -864,7 +864,7 @@ func TestCheck_UIObservationsResolveInTheDesign(t *testing.T) {
 		"a url the design has no route": methodcheck.UIURL{Route: "/no-such-route"},
 	} {
 		r.Holes[reply] = UIObservations{Items: []methodcheck.UIObservable{o}}
-		fs := checkRecord(t, p, web, r, CheckOptions{})
+		fs := withCode(checkRecord(t, p, web, r, CheckOptions{}), CodeValueUITarget) // the reply no longer kills: DISC too
 		if len(fs) != 1 {
 			t.Fatalf("%s: %s, want one VALUE/ui-target", name, renderFindings(fs))
 		}

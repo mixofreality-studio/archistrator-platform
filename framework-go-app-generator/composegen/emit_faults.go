@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
 )
 
 // FaultsFile is the generated fault wrapper of a container that serves web-exposed Managers, beside
@@ -123,7 +124,7 @@ func applyFaultsSource(r *resolved) string {
 	return b.String()
 }
 
-const faultsSource = faultTakerSource + managerFaultSource
+var faultsSource = faultTakerSource + managerFaultSource
 
 const faultTakerSource = `// faultTimeout bounds one question to the scenario host.
 const faultTimeout = 2 * time.Second
@@ -159,22 +160,26 @@ func faultTaker(base string) func(component, op string) (string, bool) {
 
 `
 
-const managerFaultSource = `// faultKinds is the Manager error kind of each error code a plan may name: the kind's own name or the
-// wire code a generated handler answers it with. A code of no kind is an infrastructure failure.
-var faultKinds = map[string]fwm.Kind{
-	"ContractMisuse":     fwm.ContractMisuse,
-	"contract_misuse":    fwm.ContractMisuse,
-	"NotFound":           fwm.NotFound,
-	"not_found":          fwm.NotFound,
-	"Unauthorized":       fwm.Unauthorized,
-	"forbidden":          fwm.Unauthorized,
-	"FailedPrecondition": fwm.FailedPrecondition,
-	"failed_precondition": fwm.FailedPrecondition,
-	"Infrastructure":     fwm.Infrastructure,
-	"infrastructure":     fwm.Infrastructure,
+// managerFaultSource is the Manager fault helpers: faultKinds, rendered from errorcode (the one table of
+// Manager error kind and wire code httpgen's handlers and testgen's REST dialect read too), and
+// faultError.
+var managerFaultSource = faultKindsSource() + managerFaultErrorSource
+
+// faultKindsSource is the generated faultKinds: each Manager error kind by its own name and by the wire
+// code a generated handler answers it with.
+func faultKindsSource() string {
+	var b strings.Builder
+	b.WriteString("// faultKinds is the Manager error kind of each error code a plan may name: the kind's own name or the\n")
+	b.WriteString("// wire code a generated handler answers it with. A code of no kind is an infrastructure failure.\n")
+	b.WriteString("var faultKinds = map[string]fwm.Kind{\n")
+	for _, k := range errorcode.Kinds() {
+		fmt.Fprintf(&b, "\t%q: fwm.%s,\n\t%q: fwm.%s,\n", k.Name, k.Name, k.Wire, k.Name)
+	}
+	b.WriteString("}\n\n")
+	return b.String()
 }
 
-// faultError is the error an operation told to fail with code answers with; its detail names the
+const managerFaultErrorSource = `// faultError is the error an operation told to fail with code answers with; its detail names the
 // code, so the refusal a client sees says the failure was arranged.
 func faultError(code string) error {
 	kind, ok := faultKinds[code]

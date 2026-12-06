@@ -319,13 +319,14 @@ func TestPlaywright_AdvanceClockRefused(t *testing.T) {
 	}
 }
 
-// A browser setup call through a component no route reaches is refused, naming it.
+// A browser surface's own UI ops have no route, so its form offers no setup through one, and Lower
+// refuses a setup call the form does not offer.
 func TestPlaywright_ArrangeRefusesWhatHasNoRoute(t *testing.T) {
 	doc := shopDoc(t)
 	setHole(t, doc, "shopClient", shopScenario+"/setup", setupFill(setupCallFill("setup:shop-client.OpenOrders", "customer",
 		map[string]any{"action": litFill(map[string]any{"kind": "click", "model": map[string]any{"target": map[string]any{"element": "orders-tab"}}})}, succeedsFill())))
-	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "shop-client.OpenOrders") || !strings.Contains(err.Error(), "route") {
-		t.Errorf("err %v, want a refusal naming the call with no route", err)
+	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "setup:shop-client.OpenOrders is not one of the setup options") {
+		t.Errorf("err %v, want a refusal naming the setup call the form does not offer", err)
 	}
 }
 
@@ -494,16 +495,50 @@ func TestPlaywright_EntryScreenOpensExactlyOnce(t *testing.T) {
 	}
 }
 
-// A browser plan whose surface records no entry route opens nothing: its steps navigate themselves.
-func TestPlaywright_NoEntryRouteOpensNothing(t *testing.T) {
+// A browser scenario opens its surface's entry screen first (SPEC §8): a surface whose UI design records
+// no route gives it none to open, which is a generation error, never a spec that starts on a blank page.
+func TestPlaywright_NoEntryRouteIsRefused(t *testing.T) {
 	doc := shopDoc(t)
 	design := doc["phaseArtifacts"].(map[string]any)["uiDesign"].(map[string]any)["shopClient"].(map[string]any)
 	design["screens"].([]any)[0].(map[string]any)["route"] = ""
-	setShopStep(t, doc, []string{act("navigate", `{"route":"/orders"}`)}, `[`+act("url", `{"route":"/orders"}`)+`]`)
-	spec := string(mustGenerate(t, doc).Generated[shopSpec])
-	requireAbsent(t, "spec", spec, "// the entry screen")
-	if n := strings.Count(spec, "page.goto("); n != 1 {
-		t.Errorf("only the gesture's navigate opens the page, got %d:\n%s", n, spec)
+	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "entry screen") || !strings.Contains(err.Error(), "browse-orders-P1") {
+		t.Errorf("err %v, want a refusal naming the scenario with no entry screen", err)
+	}
+}
+
+// A browser step states no outcome of its own: its expect hole accepts nothing, and Lower refuses an
+// answer there (the page never returns the op's result or error).
+func TestPlaywright_BrowserExpectTakesNoAnswer(t *testing.T) {
+	doc := shopDoc(t)
+	setHole(t, doc, "shopClient", shopScenario+"/s1/expect", succeedsFill())
+	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), shopScenario+"/s1/expect") || !strings.Contains(err.Error(), "takes []") {
+		t.Errorf("err %v, want a refusal of the answer at the browser step's expect", err)
+	}
+}
+
+// An Immediate reply's observables (the step's own answer to the asker) are asserted first, right after
+// the gesture under the immediate timeout; the rest follow under the default timeout.
+func TestPlaywright_ImmediateObservationsFirst(t *testing.T) {
+	w := &specWriter{plan: componentPlan{Key: "shopClient"}, uses: map[string]bool{}, byID: map[string]methodcheck.UIElement{}}
+	for _, id := range []string{"orders-tab", "orders-list", "order-count"} {
+		w.byID[id] = methodcheck.UIElement{ID: id}
+	}
+	visible := func(el string) methodcheck.UIObservable {
+		return methodcheck.UIVisible{Target: methodcheck.UITarget{Element: el}}
+	}
+	err := w.ui(&LoweredUI{
+		Actions:      []methodcheck.UIAction{methodcheck.UIClick{Target: methodcheck.UITarget{Element: "orders-tab"}}},
+		Observations: []methodcheck.UIObservable{visible("order-count"), visible("orders-list")},
+		Immediate:    []bool{false, true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "  await locate(page, 'orders-tab').click();\n" +
+		"  await expect(locate(page, 'orders-list')).toBeVisible(immediate);\n" +
+		"  await expect(locate(page, 'order-count')).toBeVisible();\n"
+	if got := w.b.String(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
 

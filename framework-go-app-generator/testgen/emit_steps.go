@@ -25,6 +25,10 @@ type stepDialect interface {
 // before it, and a probe after a step expected to fail asserts the state it leaves unchanged.
 func (g *goEmit) emitStep(d stepDialect, plan componentPlan, bs boundScenario, st boundStep) {
 	id, seq := bs.Scenario.ID, st.Low.Seq
+	if st.Low.Expect == nil {
+		g.fail(fmt.Errorf("testgen: %s scenario %q step %d: %s states no outcome (its expect hole accepts nothing), so the step asserts nothing", plan.Key, id, seq, st.Op.Name))
+		return
+	}
 	line := func(format string, args ...any) { fmt.Fprintf(&g.body, "\t\t"+format+"\n", args...) }
 	line("// %s", d.stepComment(st, bs))
 	line("var out%d any", seq)

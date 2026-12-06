@@ -664,16 +664,10 @@ func (u unsat) killFindings(o Kill) []Finding {
 	if !ok {
 		return nil
 	}
-	changes := []ContractChange{WidenResult{}}
-	if !op.ReadOnly && !u.s.isKind("engine") && !u.s.isKind("client") {
-		read, certain := u.readDeclaredAsWrite(o.Op)
-		if read {
-			changes = append(changes, MarkReadOnly{Op: op.Name})
-		}
-		if !read || !certain { // a leaf's read is a structural guess: the reader remedy stays
-			changes = append(changes, AddReadOp{Over: u.stateOver(o.Op)})
-		}
+	if u.s.browser {
+		return u.browserKillFindings(op)
 	}
+	changes := u.killChanges(op)
 	if !outcomeStatable(u.s.contract, op, true) {
 		return []Finding{u.finding(DISCE, CodeDiscNoOutcome, o.Op, o.Op+" cannot state its outcome: no error, and its result admits no non-empty value", u.amend(o.Op, changes...))}
 	}
@@ -683,13 +677,43 @@ func (u unsat) killFindings(o Kill) []Finding {
 	return []Finding{u.finding(DISCE, CodeDiscNoKill, o.Op, o.Op+" admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply", u.amend(o.Op, changes...))}
 }
 
+// killChanges is the contract changes that can make op killable: a result the null decidably fails, and,
+// for a write that is no Engine's or Client's, a read of its state (or, for a read declared as a write,
+// its readOnly flag).
+func (u unsat) killChanges(op methodcheck.ContractOperation) []ContractChange {
+	changes := []ContractChange{WidenResult{}}
+	if op.ReadOnly || u.s.isKind("engine") || u.s.isKind("client") {
+		return changes
+	}
+	read, certain := u.readDeclaredAsWrite(op.Name)
+	if read {
+		changes = append(changes, MarkReadOnly{Op: op.Name})
+	}
+	if !read || !certain { // a leaf's read is a structural guess: the reader remedy stays
+		changes = append(changes, AddReadOp{Over: u.stateOver(op.Name)})
+	}
+	return changes
+}
+
+// browserKillFindings is killFindings on a browser surface, whose step states no outcome of its own (its
+// expect accepts nothing): the op is killed only by an observation past the gesture (k4) or an effect
+// probe (k3), so an error or a result never makes it killable.
+func (u unsat) browserKillFindings(op methodcheck.ContractOperation) []Finding {
+	if u.observedKill(op) {
+		return nil
+	}
+	return []Finding{u.finding(DISCE, CodeDiscNoKill, op.Name, op.Name+" admits no kill: a browser step states no outcome of its own, and no reply's observation past the gesture and no effect probe observes it", u.amend(op.Name, AddEntryRoute{}))}
+}
+
 // killable: some assertion on op can fail under its null (SPEC §5.11): an error (k1), a Returns the null
 // decidably fails (k2, resultKills), or a step on op with an effect probe (k3) or a browser reply whose
 // UI design admits an observation past the gesture (k4, browserKills).
 func (u unsat) killable(op methodcheck.ContractOperation) bool {
-	if op.Error || resultKills(u.s.contract, op) {
-		return true
-	}
+	return op.Error || resultKills(u.s.contract, op) || u.observedKill(op)
+}
+
+// observedKill: a step on op has an effect probe (k3) or a browser reply that can kill (k4).
+func (u unsat) observedKill(op methodcheck.ContractOperation) bool {
 	return slices.ContainsFunc(u.obs, func(o Obligation) bool {
 		at, ok := u.observedAt(o)
 		return ok && u.steps[at] == op.Name
@@ -755,7 +779,7 @@ func (u unsat) separateFindings(sp Separate) []Finding {
 // an effect with a usable probe whose own outcome can differ (both scenarios choose that probe), or an
 // observable browser reply (its text varies on one element).
 func (u unsat) canDiffer(at StepRef, op string) bool {
-	if o, ok := contractOp(u.s.contract, op); ok && (o.Error || resultVaries(u.s.contract, o)) {
+	if o, ok := contractOp(u.s.contract, op); ok && !u.s.browser && (o.Error || resultVaries(u.s.contract, o)) {
 		return true
 	}
 	return slices.ContainsFunc(u.obs, func(o Obligation) bool {

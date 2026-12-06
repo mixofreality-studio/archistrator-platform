@@ -20,7 +20,8 @@ const (
 // killed reports Kill(op) over a filled plan (SPEC §5.11): some step on op, in some scenario, has a
 // decidable kill. An assertion the evaluator cannot decide (absent, of a kind its hole does not accept, an
 // undecidable zero) kills nothing.
-//   - k1: the step's expect is a Fails (the null returns a nil error).
+//   - k1: the step's expect is a Fails (the null returns a nil error). A browser step's expect accepts
+//     nothing (the page never returns), so k1 and k2 never kill a browser op.
 //   - k2: the step's expect is a Returns its null result does not satisfy (returnsKill: the one predicate
 //     DISC-E's ∃ shares).
 //   - k3: the step's effect chooses one of its probes (the differential reads the unchanged state).
@@ -140,18 +141,22 @@ func assertionsConflict(r TestPlanRecord, a, b StepForm) bool {
 	if okA && okB && pa.ID == pb.ID && fillsConflict(chosenProbeExpect(r, a, pa), chosenProbeExpect(r, b, pb)) {
 		return true
 	}
-	for _, ha := range a.Replies { // the same reply node: the same suffix after each step's prefix
-		suffix := strings.TrimPrefix(string(ha.ID), stepHolePrefix(a))
-		i := slices.IndexFunc(b.Replies, func(hb Hole) bool { return string(hb.ID) == stepHolePrefix(b)+suffix })
-		if i >= 0 && fillsConflict(r.Holes[ha.ID], r.Holes[b.Replies[i].ID]) {
-			return true
-		}
-	}
-	return false
+	// What the user is shown at the step is every reply's observations at once (one page), whichever reply
+	// node each scenario reaches: the steps conflict when the two pages cannot be one.
+	oa, ob := shownAt(r, a), shownAt(r, b)
+	return len(oa) > 0 && len(ob) > 0 && observationsConflict(oa, ob)
 }
 
-// stepHolePrefix is the hole-id prefix of step st (<scenario>/s<seq>), read off its expect hole.
-func stepHolePrefix(st StepForm) string { return strings.TrimSuffix(string(st.Expect.ID), "/expect") }
+// shownAt is every observation the replies of step st state.
+func shownAt(r TestPlanRecord, st StepForm) []methodcheck.UIObservable {
+	var out []methodcheck.UIObservable
+	for _, h := range st.Replies {
+		if obs, ok := r.Holes[h.ID].(UIObservations); ok {
+			out = append(out, obs.Items...)
+		}
+	}
+	return out
+}
 
 // chosenProbeExpect is the fill of probe option o's expect, chosen at step st's effect.
 func chosenProbeExpect(r TestPlanRecord, st StepForm, o Option) Fill {

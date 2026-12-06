@@ -107,7 +107,13 @@ func checkWitness(t *testing.T, p methodcheck.Project, key string) {
 	}
 	var top []Hole
 	for _, sf := range f.Scenarios {
-		top = append(top, scenarioHoles(sf)...)
+		for _, h := range scenarioHoles(sf) {
+			if len(h.Accepts) > 0 { // a hole that accepts nothing (a browser step's expect) takes no answer
+				top = append(top, h)
+			} else if _, answered := r.Holes[h.ID]; answered {
+				t.Errorf("hole %s accepts nothing, yet the witness answers it", h.ID)
+			}
+		}
 	}
 	if len(r.Holes) != len(top) {
 		t.Errorf("record has %d holes, form has %d top-level holes", len(r.Holes), len(top))
@@ -223,7 +229,10 @@ func assertionsFrom(t *testing.T, f PlanForm, r TestPlanRecord, scn string, from
 		if st.Seq < from {
 			continue
 		}
-		ids := []HoleID{st.Expect.ID}
+		var ids []HoleID
+		if len(st.Expect.Accepts) > 0 { // a browser step's expect takes no answer
+			ids = append(ids, st.Expect.ID)
+		}
 		if st.Effect != nil {
 			ids = append(ids, st.Effect.ID)
 		}

@@ -448,7 +448,7 @@ func (b formBuilder) stepForm(scn string, st scenario.Stimulus, earlier []result
 	}
 	var responseIsReply bool
 	step.Replies, responseIsReply = b.stepReplies(at)
-	if step.Expect, err = b.expectHole(ExpectHole(scn, st.Seq), b.s.contract, op, hasOp, !responseIsReply); err != nil {
+	if step.Expect, err = b.stepExpect(at, op, hasOp, !responseIsReply); err != nil {
 		return StepForm{}, nil, nil, err
 	}
 
@@ -470,6 +470,16 @@ func (b formBuilder) stepForm(scn string, st scenario.Stimulus, earlier []result
 		results = append(results, probes...)
 	}
 	return step, pres, results, nil
+}
+
+// stepExpect is a step's own outcome. A browser step's accepts nothing: the page shows what the user sees
+// and never returns the operation's result or error, so a browser op is asserted (and killed) only
+// through its replies' observations past the gesture (k4) and its effect probe (k3), never its expect.
+func (b formBuilder) stepExpect(at StepRef, op methodcheck.ContractOperation, hasOp, allowSucceeds bool) (Hole, error) {
+	if b.s.browser {
+		return newHole(ExpectHole(at.Scenario, at.Seq), HoleKindExpect, nil), nil
+	}
+	return b.expectHole(ExpectHole(at.Scenario, at.Seq), b.s.contract, op, hasOp, allowSucceeds)
 }
 
 // stepPrincipal is the principal key a step runs as: its PrincipalKey (the actor behind the stimulus),
@@ -632,7 +642,7 @@ func (b formBuilder) setupOptions() ([]Option, error) {
 	var out []Option
 	for _, so := range b.s.surface {
 		sc, op, ok := declaredContractOp(b.s.p, so.Component, so.Op)
-		if !ok || !setupCallable(so) {
+		if !ok || !setupCallable(so) || !b.setupEmittable(so) {
 			continue
 		}
 		holes, err := b.callHoles(catalogSetupParent, so.Component, sc, op, nil, nil, setupExpect)
@@ -642,6 +652,29 @@ func (b formBuilder) setupOptions() ([]Option, error) {
 		out = append(out, Option{ID: setupOption(so.Component, so.Op), Holes: holes})
 	}
 	return out, nil
+}
+
+// setupEmittable: the harness can make the setup call from the subject's test. A browser surface's
+// operations are UI gestures with no route, so no test sets state up through one (the subject's own or
+// another surface's); a machine client's test reaches the components below the clients through its own
+// tools only, so it sets nothing up through another client.
+func (b formBuilder) setupEmittable(so SurfaceOp) bool {
+	sys, committed, err := b.s.p.System()
+	if err != nil || !committed {
+		return true
+	}
+	c, found := findComponent(sys, so.Component)
+	if !found {
+		return true
+	}
+	if isBrowserSurface(c) {
+		return false
+	}
+	if b.s.browser || !b.s.isKind("client") || c.Kind != "client" {
+		return true
+	}
+	self, found := findComponent(sys, b.s.component)
+	return !found || sameComponent(c, self)
 }
 
 // setupCallable: a declared Writes operation, or a declared non-blocking Reads operation (to fetch an

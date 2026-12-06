@@ -33,7 +33,8 @@ type LoweredScenario struct {
 	// Entry is the route a browser scenario opens before its first step (ScenarioForm.Entry, the form's
 	// generated precondition), "" for any other contract.
 	Entry string
-	// Env is the environment list, taken after the setup and before the first step.
+	// Env is the environment list, taken after the setup and before the first step (setup before the
+	// environment: a SPEC §5.7 addition, controller ruling at the 6.4 fix round 1).
 	Env []testplan.EnvStep
 	// Setup is the free setup calls in the fill's order, then one mint per Precondition in the form's
 	// order, each nested mint before the mint it feeds. SetupResult{Index: i} is Setup[i-1]'s result.
@@ -54,7 +55,9 @@ type LoweredStep struct {
 	// Inputs are the step's arguments: an answer per input hole, then a generated ref to the mint for
 	// each parameter a Precondition fixes. An omitted parameter has none.
 	Inputs []LoweredArg
-	Expect testplan.Fill // Returns | Fails | Succeeds; nil when the form's expect hole accepts nothing
+	// Expect is Returns | Fails | Succeeds, of a kind the form's expect hole takes; nil when the hole
+	// accepts nothing (a browser step: the page shows, it never returns).
+	Expect testplan.Fill
 	Probes []LoweredProbe
 	UI     *LoweredUI // a browser step's gesture and observations; nil for any other step
 }
@@ -180,6 +183,9 @@ type lowering struct {
 
 func (l lowering) scenario(sf testplan.ScenarioForm) (LoweredScenario, error) {
 	ls := LoweredScenario{ID: sf.ID, Entry: sf.Entry}
+	if sf.Entry == "" && browserScenario(sf) {
+		return ls, fmt.Errorf("a browser scenario opens its surface's entry screen first (SPEC §8), and the surface's uiDesign records no screen route")
+	}
 	if err := l.setup(sf, &ls); err != nil {
 		return ls, err
 	}
@@ -251,25 +257,47 @@ func (l lowering) setupCall(h testplan.Hole, n int, call testplan.SetupCall) (Lo
 	if !ok {
 		return LoweredCall{}, fmt.Errorf("%s names no operation", call.Op)
 	}
-	if call.Expect == nil {
-		return LoweredCall{}, fmt.Errorf("no expect")
-	}
 	lc := LoweredCall{Component: component, Op: op, As: call.As, Expect: call.Expect}
-	for _, ih := range l.catalog[call.Op].Holes {
-		if ih.Kind != testplan.HoleKindInput {
-			continue
-		}
-		param := lastSegment(ih.ID)
-		f, ok := call.Inputs[param]
-		if !ok {
-			return lc, fmt.Errorf("no input %s", param)
-		}
-		var err error
-		if lc.Inputs, err = appendArg(lc.Inputs, param, f, setupOnly(n)); err != nil {
+	holes := l.catalog[call.Op].Holes
+	if call.As != "" && !slices.ContainsFunc(holes, func(h testplan.Hole) bool { return h.Kind == testplan.HoleKindPrincipal }) {
+		return lc, fmt.Errorf("the callee carries no principal, so the call runs as none, not %q", call.As)
+	}
+	for _, ih := range holes {
+		if err := l.setupHole(ih, call, n, &lc); err != nil {
 			return lc, err
 		}
 	}
 	return lc, nil
+}
+
+// setupInput appends free setup call n's answer to input hole ih of its catalog option.
+func setupInput(args []LoweredArg, ih testplan.Hole, call testplan.SetupCall, n int) ([]LoweredArg, error) {
+	param := lastSegment(ih.ID)
+	f, ok := call.Inputs[param]
+	if !ok {
+		return nil, fmt.Errorf("no input %s", param)
+	}
+	return appendArg(args, param, f, setupOnly(n))
+}
+
+// setupHole judges free setup call n against one hole of its catalog option, lowering it into lc: an
+// input is answered, its expect is of a kind the hole takes, and it runs as one of the principals (or a
+// declared extra subject) its "as" hole offers. A call whose option has no "as" hole (its callee
+// carries no principal) runs as none.
+func (l lowering) setupHole(h testplan.Hole, call testplan.SetupCall, n int, lc *LoweredCall) error {
+	switch h.Kind {
+	case testplan.HoleKindInput:
+		var err error
+		lc.Inputs, err = setupInput(lc.Inputs, h, call, n)
+		return err
+	case testplan.HoleKindExpect:
+		return answers(h, call.Expect)
+	case testplan.HoleKindPrincipal:
+		return l.asKey(h, call.As)
+	case testplan.HoleKindEffect, testplan.HoleKindReply, testplan.HoleKindAct, testplan.HoleKindPre,
+		testplan.HoleKindSetup, testplan.HoleKindEnv, testplan.HoleKindSubjects:
+	}
+	return nil
 }
 
 // mint lowers a Precondition choice: its nested mints first, then the mint call, appended to the setup.
@@ -334,12 +362,15 @@ func (l lowering) step(sf testplan.ScenarioForm, st testplan.StepForm, fixed []L
 		return ls, err
 	}
 	ls.Inputs = append(ls.Inputs, fixed...)
-	if len(st.Expect.Accepts) > 0 {
-		f, ok := l.rec.Holes[st.Expect.ID]
-		if !ok {
-			return ls, fmt.Errorf("%s: no answer", st.Expect.ID)
+	f, answered := l.rec.Holes[st.Expect.ID]
+	switch {
+	case answered:
+		if err := answers(st.Expect, f); err != nil {
+			return ls, err
 		}
 		ls.Expect = f
+	case len(st.Expect.Accepts) > 0:
+		return ls, fmt.Errorf("%s: no answer", st.Expect.ID)
 	}
 	if err := l.replies(sf, st, &ls); err != nil {
 		return ls, err
@@ -466,7 +497,7 @@ func (l lowering) probeHole(oh testplan.Hole, ch testplan.Choose, seq int, pr *L
 		}
 		if oh.Kind == testplan.HoleKindExpect {
 			pr.Expect = f
-			return nil
+			return answers(oh, f)
 		}
 		pr.Inputs, err = appendArg(pr.Inputs, lastSegment(oh.ID), f, afterStep(seq))
 		return err
@@ -494,6 +525,51 @@ func (l lowering) as(holes map[testplan.HoleID]testplan.Fill, h testplan.Hole) (
 		}
 	}
 	return "", fmt.Errorf("%s: %s is neither one of its principals nor a declared extra subject", h.ID, ch.Option)
+}
+
+// asKey judges a setup call's As (a key, not a choice) against its option's "as" hole, as l.as judges a
+// choice: one of the hole's principals or a declared extra subject.
+func (l lowering) asKey(h testplan.Hole, key string) error {
+	if key == "" {
+		return fmt.Errorf("%s: the callee carries a principal, so the call names who it runs as", h.ID)
+	}
+	if _, declared := l.rec.Subjects[key]; declared || slices.Contains(h.Catalog, testplan.OptionID("principal:"+key)) {
+		return nil
+	}
+	return fmt.Errorf("%s: %q is neither one of its principals nor a declared extra subject", h.ID, key)
+}
+
+// answers: fill f is of a kind hole h accepts (a hole that accepts nothing takes no answer).
+func answers(h testplan.Hole, f testplan.Fill) error {
+	if f == nil {
+		return fmt.Errorf("%s: no answer", h.ID)
+	}
+	if k := fillKind(f); !slices.Contains(h.Accepts, k) {
+		return fmt.Errorf("%s: a %s answer, but the hole takes %v", h.ID, k, h.Accepts)
+	}
+	return nil
+}
+
+// fillKind is the wire kind of fill f: its envelope's kind (testplan.MarshalFill).
+func fillKind(f testplan.Fill) testplan.FillKind {
+	raw, err := testplan.MarshalFill(f)
+	if err != nil {
+		return ""
+	}
+	var env struct {
+		Kind testplan.FillKind `json:"kind"`
+	}
+	if json.Unmarshal(raw, &env) != nil {
+		return ""
+	}
+	return env.Kind
+}
+
+// browserScenario: a step of the scenario is a browser gesture (its input is an act hole).
+func browserScenario(sf testplan.ScenarioForm) bool {
+	return slices.ContainsFunc(sf.Steps, func(st testplan.StepForm) bool {
+		return slices.ContainsFunc(st.Inputs, func(h testplan.Hole) bool { return h.Kind == testplan.HoleKindAct })
+	})
 }
 
 // derivedSkip is the scenario's skip: the first setup call, then probe, that calls a component whose

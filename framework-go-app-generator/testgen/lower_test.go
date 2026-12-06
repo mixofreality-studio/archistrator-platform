@@ -609,6 +609,55 @@ func TestEmit_NoBeforeField(t *testing.T) {
 	}
 }
 
+// Every expectation Lower carries is of a kind its hole takes: a step's, a probe's and a setup call's.
+func TestLower_ExpectKindMustBeAccepted(t *testing.T) {
+	for name, edit := range map[string]func(doc map[string]any){
+		"step": func(doc map[string]any) { // RecordPayment has no result: fails | succeeds
+			setHole(t, doc, "billingManager", "process-order-P2/s1/expect", returnsFill(map[string]any{"id": "x"}))
+		},
+		"probe": func(doc map[string]any) { // GetInvoice has a result: returns | fails
+			effectHoles(t, doc, "billingManager", "process-order-P2/s1/effect")["process-order-P2/s1/effect/expect"] = succeedsFill()
+		},
+		"setup": func(doc map[string]any) { // a setup call never fails
+			setHole(t, doc, "billingManager", "process-order-P2/setup", setupFill(setupCallFill("setup:billing-manager.GetInvoice", "customer",
+				map[string]any{"invoiceId": litFill("inv-o-2")}, failsFill("NotFound"))))
+		},
+	} {
+		doc := fixtureDoc(t)
+		edit(doc)
+		if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "but the hole takes") {
+			t.Errorf("%s: err %v, want a refusal of an expectation the hole does not take", name, err)
+		}
+	}
+}
+
+// A step whose expectation is missing where the emitter needs one is a generation error, never a test
+// that asserts nothing about the step.
+func TestEmit_NilExpectIsAGenerationError(t *testing.T) {
+	raw, err := os.ReadFile("testdata/project_tp.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := designOfDoc(t, raw)
+	all, err := methodcheck.DeriveScenarios(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, err := testPlans(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := planOf(p, all, "billingManager", plans["billingManager"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.Scenarios[0].Steps[0].Low.Expect = nil
+	err = emitGo(&Output{Generated: map[string][]byte{}}, Config{ModulePath: "example.com/app/server"}, "internal/manager/billing", "manager", []componentPlan{plan}, p.ServiceContracts)
+	if err == nil || !strings.Contains(err.Error(), "states no outcome") {
+		t.Fatalf("err %v, want a generation error for a step with no expectation", err)
+	}
+}
+
 // loweredArgNamed is the lowered argument of parameter name.
 func loweredArgNamed(args []LoweredArg, name string) (LoweredArg, bool) {
 	for _, a := range args {

@@ -307,22 +307,15 @@ func tsExpect(e testplan.Fill) (string, error) {
 }
 
 // step emits one browser step: its actions, each followed by what the user sees the instant it lands
-// (Layer A), the replies it observes, the call's own outcome where the page cannot show it, and its
-// probes.
+// (Layer A), then the replies it observes. A browser step states no outcome of its own (its expect hole
+// accepts nothing) and has no probe (a Client has no effect hole).
 func (w *specWriter) step(st boundStep) error {
 	w.line("// step %d: %s (node %s)", st.Low.Seq, st.Op.Name, st.Stim.Node)
 	if err := w.ui(st.Low.UI); err != nil {
 		return err
 	}
-	w.outcomeNote(st.Low.Expect)
-	for _, pr := range st.Low.Probes {
-		call, err := w.contractCall(pr.Component, pr.Op, pr.Inputs, pr.Expect)
-		if err != nil {
-			return fmt.Errorf("probe %s.%s: %w", pr.Component, pr.Op, err)
-		}
-		w.use("probe")
-		w.line("// probe: %s.%s", pr.Component, pr.Op)
-		w.line("await probe(testInfo, { %s%s });", call, w.callAs(pr.As))
+	if len(st.Low.Probes) > 0 {
+		return fmt.Errorf("a browser step has no probe: the form gives a Client no effect hole")
 	}
 	return nil
 }
@@ -337,27 +330,25 @@ func (w *specWriter) ui(ui *LoweredUI) error {
 			return err
 		}
 	}
+	// The step's own answer to the asker (an Immediate reply's observables) first, right after the
+	// gesture; then what follows from the server's work, under the default timeout.
+	if err := w.observables(ui, true); err != nil {
+		return err
+	}
+	return w.observables(ui, false)
+}
+
+// observables emits the step's observables whose Immediate flag is immediate, in order.
+func (w *specWriter) observables(ui *LoweredUI, immediate bool) error {
 	for i, o := range ui.Observations {
-		if err := w.observable(o, ui.Immediate[i]); err != nil {
+		if ui.Immediate[i] != immediate {
+			continue
+		}
+		if err := w.observable(o, immediate); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// outcomeNote names a browser step's own expected outcome: the page shows what the user sees, not the
-// operation's result or error, so the outcome is asserted through the replies and probes, and stated
-// here for the reader.
-func (w *specWriter) outcomeNote(e testplan.Fill) {
-	switch v := e.(type) {
-	case testplan.Fails:
-		w.line("// expected error: %s", v.Code)
-	case testplan.Returns:
-		w.line("// expected result: %s", v.Value)
-	case testplan.Succeeds, nil:
-	case testplan.Literal, testplan.Ref, testplan.Omit, testplan.Choose, testplan.Principal, testplan.UIActions,
-		testplan.UIObservations, testplan.Setup, testplan.Env, testplan.Subjects:
-	}
 }
 
 // preparePage readies the page for one browser act of an acceptance spec, before the act is emitted

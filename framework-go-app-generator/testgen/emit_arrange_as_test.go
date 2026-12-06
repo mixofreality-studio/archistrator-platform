@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/composegen"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/internal/testfixtures"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
@@ -42,14 +43,25 @@ func TestArrange_ManagerCallRunsAsItsPrincipal(t *testing.T) {
 	)
 }
 
-func TestArrange_ManagerCallWithoutAsRunsAnonymously(t *testing.T) {
-	out := generateMutated(t, func(doc map[string]any) {
-		setHole(t, doc, "billingManager", "process-order-P2/setup", getInvoiceSetup(""))
-	})
-	src := string(out.Generated[billingGen])
-	if !strings.Contains(src, "realBillingManager.GetInvoice(h.ManagerContext(t), in.InvoiceId)") {
-		t.Errorf("a call that names no principal is anonymous:\n%s", src)
+// A setup call into a component that carries a principal names who it runs as: one of the principals
+// its "as" hole offers, or a declared extra subject. Lower refuses none, an undeclared key, and a key on a
+// callee that carries no principal.
+func TestArrange_SetupAsIsJudgedLikeAChoice(t *testing.T) {
+	for as, want := range map[string]string{
+		"":         "names who it runs as",
+		"stranger": `"stranger" is neither one of its principals nor a declared extra subject`,
+	} {
+		doc := fixtureDoc(t)
+		setHole(t, doc, "billingManager", "process-order-P2/setup", getInvoiceSetup(as))
+		if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("as %q: err %v, want one saying %q", as, err, want)
+		}
 	}
+	doc := fixtureDoc(t)
+	planOfDoc(t, doc, "billingManager")["subjects"] = map[string]any{"another": map[string]any{"actor": "customer", "subject": "user-2", "roles": []any{"customer"}}}
+	setHole(t, doc, "billingManager", "process-order-P2/setup", getInvoiceSetup("another"))
+	src := string(mustGenerate(t, doc).Generated[billingGen])
+	requireContains(t, "billing scenarios", src, `realBillingManager.GetInvoice(h.ManagerContextAs(t, principal("another")), in.InvoiceId)`, `{Subject: "user-2", Roles: []string{"customer"}}`)
 }
 
 // todomvcFillDoc is todomvc with the witness of contract key as its one test plan and every activity
@@ -97,6 +109,13 @@ func TestArrange_ResourceAccessCallCarriesNoPrincipal(t *testing.T) {
 	if !strings.Contains(src, `h.ResourceAccessContext(t, "setup-1")`) || strings.Contains(src, "ResourceAccessContextAs") {
 		t.Errorf("a ResourceAccess setup runs on ResourceAccessContext with no principal:\n%s", src)
 	}
+	// a call naming a principal on a callee that carries none is refused
+	sf := form.Scenarios[0]
+	call := holesOf(t, doc, key)[string(sf.Setup.ID)].(map[string]any)["model"].(map[string]any)["calls"].([]any)[0].(map[string]any)
+	call["as"] = "team-member"
+	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "carries no principal") {
+		t.Errorf("err %v, want a refusal of a principal on a callee that carries none", err)
+	}
 }
 
 // A browser plan's setup call is made as the principal's subject, the X-Dev-Principal the launch
@@ -112,22 +131,29 @@ func TestArrange_PlaywrightLiteralCarriesAs(t *testing.T) {
 	requireContains(t, "spec", spec, "await arrange(testInfo, { kind: 'contractCall',", "as: '"+subject+"' }")
 }
 
-// A machine client's setup on its own tool is a tool call over the session of the principal it names,
-// on a launch that allowlists it.
+// A machine client's setup on its own tool runs against the real components (SPEC §5.7), not the
+// launched process's operations a null-subject run nulls: it requests the Manager route the tool fronts
+// under the arrange prefix, the mount outside the null-operation middleware, as the principal it names.
+// The stimulus still goes through the client's own session.
 func TestArrange_MachineClientRunsAsThatPrincipal(t *testing.T) {
 	doc := fixtureDoc(t)
 	withShopTools(t, doc)
-	setHole(t, doc, "shopTools", "track-order-P1/setup", setupFill(setupCallFill("setup:shop-tools.OrderCancelOrder", "customer",
+	setHole(t, doc, "shopTools", "track-order-P1/setup", setupFill(setupCallFill("setup:shop-tools.OrderGetOrder", "customer",
 		map[string]any{"orderId": litFill("o-9")}, succeedsFill())))
 	out, err := generateDoc(t, doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireContains(t, "tools scenarios", string(out.Generated[toolsGen]),
+	src := string(out.Generated[toolsGen])
+	requireContains(t, "tools scenarios", src,
 		`app := h.LaunchDevstack(t, "", principal("customer"))`,
 		"setupArgs1 := `{\"orderId\":\"o-9\"}`",
-		`aout, aerr = subjectAsCustomer.Call(h.Context(t), "orderCancelOrder", setupArgs1)`,
+		`aout, aerr = scenariohost.RESTClient(t, app, principal("customer"), setupRoutes).Call(h.Context(t), "orderGetOrder", setupArgs1)`,
+		"var setupRoutes = map[string]scenariohost.Route{",
+		`"orderGetOrder": {Verb: "GET", Path: "`+composegen.ArrangeContractPrefix+`/`,
+		`out1, err1 = subjectAsCustomer.Call(h.Context(t), "orderCancelOrder", args1)`,
 	)
+	requireAbsent(t, "tools scenarios", src, `subjectAsCustomer.Call(h.Context(t), "orderGetOrder"`)
 }
 
 // An acceptance spec resolves an arrange call's principal as it resolves a step's or a probe's: the

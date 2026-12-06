@@ -83,7 +83,9 @@ type WidenResult struct{}
 type WidenParam struct{ Param string }
 
 // AddEntryRoute gives a browser surface's UI design (its frontend's detailed design) a screen with a route
-// a test can enter at and observe replies on.
+// a test can enter at and observe replies on: a route, and an element the page shows when the design has
+// none. A browser step states no outcome of its own, so this is also how a browser op becomes killable
+// (a navigate to the route, then that element's text: killGesture).
 type AddEntryRoute struct{}
 
 // MarkReadOnly flags Op readOnly: it is a read the contract declares as a write (a SPEC §5.10 erratum:

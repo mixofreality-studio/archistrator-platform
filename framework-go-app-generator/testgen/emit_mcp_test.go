@@ -269,35 +269,43 @@ func TestClientDialect(t *testing.T) {
 	}
 }
 
-// TestGenerate_MCPClientSkippedScenarioNeedsNoHooks: a package whose MCP scenarios are all skipped (each
-// sets up through a peer whose activity has not integrated) still gets its generated file (TestMain + the
-// skipped tests, so the gap stays visible) but no hooks file, and imports nothing a runnable scenario
-// would need.
+// TestGenerate_MCPClientSkippedScenarioNeedsNoHooks: a package whose MCP scenarios are all skipped still
+// gets its generated file (TestMain + the skipped tests, so the gap stays visible) but no hooks file, and
+// imports nothing a runnable scenario would need. A machine client's form offers no call through another
+// component (its setup is its own tools; a Client has no probe), so no fill of one derives a skip: the
+// lowered plan's skips are set here.
 func TestGenerate_MCPClientSkippedScenarioNeedsNoHooks(t *testing.T) {
 	const key = "todoMcpServer"
 	raw := witnessPlans(t, testfixtures.Fixture(t, "todomvc"), key)
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	form, err := testplan.Form(designOfDoc(t, raw), key)
+	p := designOfDoc(t, raw)
+	all, err := methodcheck.DeriveScenarios(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opt, call := setupCallOn(t, form, "todo-api")
-	blocked := form.Blocking["todo-api"]
-	for _, sf := range form.Scenarios {
-		setHole(t, doc, key, string(sf.Setup.ID), setupFill(setupCallFill(string(opt), call.As, map[string]any{"owner": litFill("x"), "wording": litFill("x"), "requestId": litFill("x")}, succeedsFill())))
-	}
-	pkg := doc["serviceContracts"].(map[string]any)[key].(map[string]any)["goPackage"].(string)
-	out, err := generateDoc(t, doc)
+	plans, err := testPlans(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := string(out.Generated[pkg+"/client_scenarios.gen_test.go"])
+	plan, err := planOf(p, all, key, plans[key])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range plan.Scenarios {
+		plan.Scenarios[i].Low.Skip = &testplan.DerivedSkip{Blocking: "C-list-manager", Component: "list-manager"}
+		plan.Scenarios[i].skip = derivedSkipReason(plan.Scenarios[i].Low.Skip)
+	}
+	routes, err := managerRoutes(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := Output{Generated: map[string][]byte{}}
+	if err := emitMCP(&out, Config{ModulePath: "example.com/app/server"}, plan.Contract.GoPackage, "client", []componentPlan{plan}, routes, p.ServiceContracts); err != nil {
+		t.Fatal(err)
+	}
+	src := string(out.Generated[plan.Contract.GoPackage+"/client_scenarios.gen_test.go"])
 	for _, want := range []string{
 		"func TestMain(m *testing.M) { scenariohost.Main(m, \"todoMcpServer\") }",
-		"t.Skip(\"waits on activity " + blocked + ", which builds todo-api and has not integrated\")",
+		"t.Skip(\"waits on activity C-list-manager, which builds list-manager and has not integrated\")",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("missing %q in\n%s", want, src)
@@ -308,7 +316,7 @@ func TestGenerate_MCPClientSkippedScenarioNeedsNoHooks(t *testing.T) {
 			t.Errorf("an all-skipped MCP file must not carry %q:\n%s", bad, src)
 		}
 	}
-	if _, ok := out.Generated[pkg+"/client_hooks_test.go"]; ok {
+	if _, ok := out.Generated[plan.Contract.GoPackage+"/client_hooks_test.go"]; ok {
 		t.Errorf("an all-skipped MCP package must not get a hooks file")
 	}
 }

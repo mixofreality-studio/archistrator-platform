@@ -218,8 +218,8 @@ func testPlans(projectJSON []byte) (map[string]testplan.TestPlanRecord, error) {
 	if doc.PhaseArtifacts == nil {
 		return out, nil
 	}
-	for key, raw := range doc.PhaseArtifacts.TestPlan {
-		rec, err := testplan.DecodePlan(raw)
+	for _, key := range sortedKeys(doc.PhaseArtifacts.TestPlan) {
+		rec, err := testplan.DecodePlan(doc.PhaseArtifacts.TestPlan[key])
 		if err != nil {
 			return nil, fmt.Errorf("testgen: test plan %s: %w", key, err)
 		}

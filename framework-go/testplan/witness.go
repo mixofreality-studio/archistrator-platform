@@ -224,11 +224,9 @@ func (w witness) step(scn string, st StepForm, holes map[HoleID]Fill) error {
 		}
 		holes[st.Effect.ID] = f
 	}
-	f, err := w.expect(st.Expect, call{w.u.s.contract, op}, v, observed)
-	if err != nil {
+	if err := w.stepExpect(st.Expect, call{w.u.s.contract, op}, v, observed, holes); err != nil {
 		return err
 	}
-	holes[st.Expect.ID] = f
 	for _, h := range st.Replies {
 		f, err := w.observations(h, v)
 		if err != nil {
@@ -236,6 +234,19 @@ func (w witness) step(scn string, st StepForm, holes map[HoleID]Fill) error {
 		}
 		holes[h.ID] = f
 	}
+	return nil
+}
+
+// stepExpect fills a step's expect hole into holes, unless it accepts nothing (a browser step's).
+func (w witness) stepExpect(h Hole, c call, v int, observed bool, holes map[HoleID]Fill) error {
+	if len(h.Accepts) == 0 {
+		return nil
+	}
+	f, err := w.expect(h, c, v, observed)
+	if err != nil {
+		return err
+	}
+	holes[h.ID] = f
 	return nil
 }
 

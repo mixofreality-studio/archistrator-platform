@@ -733,3 +733,70 @@ func TestDisc_URLRouteResolvesRelativeAgainstRoot(t *testing.T) {
 		}
 	}
 }
+
+// A browser step states no outcome of its own: its expect accepts nothing, so k1/k2 never kill a browser
+// op (the page never returns the op's error or result). browser_surface's webApp ops have an error, which
+// killed them through k1 alone; its witness is still clean, now through a reply observed past the gesture
+// (k4). With every reply reduced to the gesture's own state, nothing kills the ops, and an answer at the
+// expect neither is admitted nor kills.
+func TestDisc_BrowserExpectNeverKills(t *testing.T) {
+	const key = "webApp"
+	p := loadKit(t, "browser_surface.json")
+	f := formOf(t, p, key)
+	r, err := Witness(p, key)
+	if err != nil {
+		t.Fatalf("Witness: %v", err)
+	}
+	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(fs) != 0 {
+		t.Fatalf("Check(witness) = %s, want none", renderFindings(fs))
+	}
+	if gaps := withCode(Unsatisfiable(p, ContractScope{Contract: key}), CodeDiscNoKill); len(gaps) != 0 {
+		t.Fatalf("DISC-E = %s, want none: the design admits a killing reply", renderFindings(gaps))
+	}
+	entry := DefaultCapabilities(p).BrowserEntry[key]
+	steps := 0
+	for _, sf := range f.Scenarios {
+		for _, st := range sf.Steps {
+			steps++
+			if len(st.Expect.Accepts) != 0 {
+				t.Fatalf("%s step %d: a browser step's expect accepts %v, want nothing", sf.ID, st.Seq, st.Expect.Accepts)
+			}
+			if _, answered := r.Holes[st.Expect.ID]; answered {
+				t.Fatalf("%s step %d: the witness answers a browser step's expect", sf.ID, st.Seq)
+			}
+			killed := false
+			for _, h := range st.Replies {
+				if obs, ok := r.Holes[h.ID].(UIObservations); ok && slices.ContainsFunc(obs.Items, func(o methodcheck.UIObservable) bool { return !ownState(gesture(r, st), o) }) {
+					killed = true
+				}
+				// the gesture's own state: what the page shows under the null too
+				r.Holes[h.ID] = UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIURL{Route: entry}}}
+			}
+			if !killed {
+				t.Errorf("%s step %d: the witness kills no browser op through a reply past the gesture", sf.ID, st.Seq)
+			}
+			for _, h := range st.Inputs {
+				r.Holes[h.ID] = UIActions{Items: []methodcheck.UIAction{methodcheck.UINavigate{Route: entry}}}
+			}
+		}
+	}
+	if steps == 0 {
+		t.Fatal("webApp has no step; the test proves nothing")
+	}
+	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(withCode(fs, CodeDiscKill)) == 0 {
+		t.Errorf("an op whose replies observe only the gesture's own state is still killed: %s", renderFindings(fs))
+	}
+	for _, sf := range f.Scenarios {
+		for _, st := range sf.Steps {
+			r.Holes[st.Expect.ID] = Fails{Code: "Refused"}
+		}
+	}
+	fs := checkRecord(t, p, key, r, CheckOptions{})
+	for _, sf := range f.Scenarios {
+		for _, st := range sf.Steps {
+			if !slices.ContainsFunc(fs, func(x Finding) bool { return reflect.DeepEqual(x.At(), HoleLocus{Hole: st.Expect.ID}) }) {
+				t.Errorf("%s step %d: an answer at a browser step's expect is admitted: %s", sf.ID, st.Seq, renderFindings(fs))
+			}
+		}
+	}
+}

@@ -458,6 +458,9 @@ func TestMCP_GeneratedFileCompiles(t *testing.T) {
 	}
 	doc := fixtureDoc(t)
 	shopToolsConventional(t, doc)
+	// a setup call too: it requests the real component's route on a REST session of the real host
+	setHole(t, doc, "shopTools", "track-order-P1/setup", setupFill(setupCallFill("setup:shop-tools.OrderGetOrder", "customer",
+		map[string]any{"orderId": litFill("o-9")}, succeedsFill())))
 	out, err := generateDoc(t, doc)
 	if err != nil {
 		t.Fatal(err)

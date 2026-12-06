@@ -70,6 +70,10 @@ type goEmit struct {
 	usesAs     bool                                   // some step runs as a principal
 	usesTime   bool                                   // an arrange call names a duration
 	tools      bool                                   // a machine client package: its subject is a served tools surface
+	// routes is, in a machine client package, every Manager route by the client op that requests it; and
+	// setupRoutes the ones its setup calls request on the real components (toolSetupCall), by tool.
+	routes      map[string]restRoute
+	setupRoutes map[string]restRoute
 }
 
 // newGoEmit starts the emission of goPkg's plans.

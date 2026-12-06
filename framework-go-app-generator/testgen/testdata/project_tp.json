@@ -998,10 +998,6 @@
               ]
             }
           },
-          "browse-orders-P1/s1/expect": {
-            "kind": "succeeds",
-            "model": {}
-          },
           "browse-orders-P1/s1/reply/show-orders": {
             "kind": "uiObservations",
             "model": {

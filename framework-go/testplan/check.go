@@ -369,7 +369,7 @@ func (c *checker) scenario(sf ScenarioForm, inForm map[HoleID]bool) {
 		switch {
 		case ok:
 			c.hole(site{scn: st, setups: len(st.calls)}, h, fill)
-		case !c.dec.badHoles[h.ID]:
+		case !c.dec.badHoles[h.ID] && len(h.Accepts) > 0: // a hole that accepts nothing takes no answer
 			c.missingTop(h)
 		}
 	}

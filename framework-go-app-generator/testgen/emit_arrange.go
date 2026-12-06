@@ -3,13 +3,18 @@ package testgen
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/composegen"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // emitArrange emits the scenario's setup calls, in the lowered order (the fill's free setup, then the
-// Precondition mints), then its environment, ahead of the first step. Every setup call is a real
+// Precondition mints), then its environment, ahead of the first step. Setup before the environment is a
+// SPEC §5.7 addition (controller ruling, 6.4 fix round 1): a clock advances over the state the setup
+// built, and a failNext is armed only once every setup call has run. Every setup call is a real
 // contract call and every environment step is one the scenario host already performs; none is code an
 // agent wrote.
 //
@@ -197,24 +202,38 @@ func (g *goEmit) setupCall(plan componentPlan, label string, n int, c LoweredCal
 	g.body.WriteString("\t\t}\n")
 }
 
-// toolSetupCall is a machine client's setup call on one of its own tools: a tool call (or route request)
-// over the session of the principal it names, on the launched app, outside the stimulus scope, its
-// outcome asserted like a step's.
+// toolSetupCall is a machine client's setup call on one of its own tools. Setup runs against the real
+// components (SPEC §5.7), never the launched process's nulled operations, so it requests the Manager
+// route the tool fronts under the arrange prefix (composegen.ArrangeContractPrefix: the generated routes
+// over the real components, outside the null-operation middleware, the same mount a browser spec's setup
+// calls), as the principal it names, outside the stimulus scope; its outcome is asserted like a step's.
 func (g *goEmit) toolSetupCall(plan componentPlan, label string, n int, c LoweredCall, keep string) {
 	op, ok := operationNamed(plan.Contract, c.Op)
 	if !ok {
 		g.fail(fmt.Errorf("testgen: %s: %s: operation %q is not on the contract", plan.Key, label, c.Op))
 		return
 	}
+	route, ok := g.routes[op.Name]
+	if !ok {
+		g.fail(fmt.Errorf("testgen: %s: %s: %s is no Manager's generated route, so its setup cannot reach the real component", plan.Key, label, op.Name))
+		return
+	}
+	g.setupRoutes[toolName(op)] = route
 	args := fmt.Sprintf("setupArgs%d", n)
 	lines, err := g.toolArgs(plan.Contract, op, c.Inputs, args, label, 0)
 	if err != nil {
 		g.fail(err)
 		return
 	}
+	who := anonymousPrincipal
+	if c.As != "" {
+		g.usesAs = true
+		who = "principal(" + strconv.Quote(c.As) + ")"
+	}
+	call := fmt.Sprintf("aout, aerr = scenariohost.RESTClient(t, app, %s, setupRoutes).Call(h.Context(t), %q, %s)", who, toolName(op), args)
 	g.body.WriteString("\t\t{\n\t\t\tvar aout any\n\t\t\tvar aerr error\n")
 	g.body.WriteString("\t\t\tfunc() {\n\t\t\t\tdefer h.BeginNonStimulus()()\n")
-	for _, l := range append(lines, fmt.Sprintf("aout, aerr = %s.Call(h.Context(t), %q, %s)", sessionVar(c.As), toolName(op), args)) {
+	for _, l := range append(lines, call) {
 		fmt.Fprintf(&g.body, "\t\t\t\t%s\n", l)
 	}
 	g.body.WriteString("\t\t\t}()\n")
@@ -223,6 +242,19 @@ func (g *goEmit) toolSetupCall(plan componentPlan, label string, n int, c Lowere
 		fmt.Fprintf(&g.body, "\t\t\t%s = aout\n", keep)
 	}
 	g.body.WriteString("\t\t}\n")
+}
+
+// setupRouteTable is the generated table of the arrange routes a machine client's setup calls request:
+// each Manager route under composegen.ArrangeContractPrefix, by tool.
+func setupRouteTable(routes map[string]restRoute) string {
+	var b strings.Builder
+	b.WriteString("// setupRoutes is the route each setup call requests: the Manager's generated route over the real\n")
+	b.WriteString("// components, outside the null-operation middleware.\nvar setupRoutes = map[string]scenariohost.Route{\n")
+	for _, tool := range sortedKeys(routes) {
+		fmt.Fprintf(&b, "\t%q: {Verb: %q, Path: %q},\n", tool, routes[tool].Verb, composegen.ArrangeContractPrefix+routes[tool].Path)
+	}
+	b.WriteString("}\n\n")
+	return b.String()
 }
 
 // advanceClock moves the host clock forward; the duration is parsed here so a bad one is a generation

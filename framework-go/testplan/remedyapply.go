@@ -69,7 +69,8 @@ import (
 //   - AddEntryRoute: the UI design of browser surface Contract (a contract of a web or mcpApp component
 //     of the System; anything else is an error) (created, owned by the contract key, when
 //     it has none) gets a route: its first screen without one is routed "/<slug of Contract>", else a
-//     screen "entry" at that route is added.
+//     screen "entry" at that route is added; and, when the design has no element, the routed screen gets a
+//     status element "<slug of Contract>-status" the page shows.
 //   - MarkReadOnly{Op}: op Op is flagged ReadOnly, and not Blocking.
 //   - AmendView changes the committed System's dynamic view of UseCase at node Node:
 //   - DrawRead{Into, Over}: a call "Read<Over>" into Into is drawn right after the node's first call into
@@ -505,10 +506,16 @@ func addEntryRoute(p methodcheck.Project, key string) methodcheck.Project {
 	}
 	d.Screens = slices.Clone(d.Screens)
 	route := "/" + methodcheck.Slug(key)
-	if i := slices.IndexFunc(d.Screens, func(s methodcheck.UIScreen) bool { return s.Route == "" }); i >= 0 {
+	i := slices.IndexFunc(d.Screens, func(s methodcheck.UIScreen) bool { return s.Route == "" })
+	if i >= 0 {
 		d.Screens[i].Route = route
 	} else {
 		d.Screens = append(d.Screens, methodcheck.UIScreen{ID: "entry", Route: route})
+		i = len(d.Screens) - 1
+	}
+	if !slices.ContainsFunc(d.Screens, func(s methodcheck.UIScreen) bool { return len(s.Elements) > 0 }) {
+		el := methodcheck.UIElement{ID: methodcheck.Slug(key) + "-status", Role: methodcheck.UIRoleStatus, Name: "Status"}
+		d.Screens[i].Elements = []methodcheck.UIElement{el}
 	}
 	pa.UIDesign[designKey] = d
 	p.PhaseArtifacts = &pa

@@ -41,14 +41,7 @@ func FormSchema(f PlanForm) json.RawMessage {
 		principals[actor] = g.valueRef(h.Schema, false)
 		actors = append(actors, actor)
 	}
-	holes := map[string]any{}
-	var ids []string
-	for _, sf := range f.Scenarios {
-		for _, h := range scenarioHoles(sf) {
-			holes[string(h.ID)] = g.fillSchema(h)
-			ids = append(ids, string(h.ID))
-		}
-	}
+	holes, ids := g.scenarioHolesSchema(f)
 	root := object(map[string]any{
 		"contract":   map[string]any{"const": f.Contract},
 		"formDigest": map[string]any{"const": f.Digest},
@@ -177,6 +170,22 @@ func catalogRefs(ids []OptionID) any {
 		vs = append(vs, catalogRef(id))
 	}
 	return oneOf(vs)
+}
+
+// scenarioHolesSchema is every top-level hole of the form's scenarios, by id, and the ids a fill must
+// answer: a hole that accepts nothing takes no answer, so it is absent and never required.
+func (g schemaGen) scenarioHolesSchema(f PlanForm) (map[string]any, []string) {
+	holes := map[string]any{}
+	var ids []string
+	for _, sf := range f.Scenarios {
+		for _, h := range scenarioHoles(sf) {
+			holes[string(h.ID)] = g.fillSchema(h)
+			if len(h.Accepts) > 0 {
+				ids = append(ids, string(h.ID))
+			}
+		}
+	}
+	return holes, ids
 }
 
 // fillSchema is the schema of a fill of hole h: one envelope per accepted kind.
