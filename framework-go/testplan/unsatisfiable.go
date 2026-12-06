@@ -773,10 +773,7 @@ func (u unsat) canDiffer(at StepRef, op string) bool {
 // probesCanDiffer: a usable probe whose outcome can differ (a read to come can be designed to). Two
 // different probes do not separate on their own: a pair separates on one probe's two expectations.
 func (u unsat) probesCanDiffer(o ObserveEffect) bool {
-	return slices.ContainsFunc(u.usableProbes(o), func(pv ProbeVia) bool {
-		sc, op, declared := declaredContractOp(u.s.p, pv.Component, pv.Op)
-		return !declared || op.Error || resultVaries(sc, op)
-	})
+	return slices.ContainsFunc(u.usableProbes(o), func(pv ProbeVia) bool { return probeOutcomeVaries(u.s.p, pv) })
 }
 
 // unresolvedFindings is one finding per drawn call into the contract whose label names no operation the

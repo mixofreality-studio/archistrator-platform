@@ -169,7 +169,7 @@ func fillsConflict(a, b Fill) bool {
 	fb, bFails := b.(Fails)
 	switch {
 	case aFails && bFails:
-		return fa.Code != fb.Code
+		return codesConflict(fa.Code, fb.Code)
 	case aFails:
 		return isSuccess(b)
 	case bFails:

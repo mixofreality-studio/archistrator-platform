@@ -1,6 +1,7 @@
 package testplan
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 
@@ -101,7 +102,9 @@ func surfaceDesigns(p design, key string) []methodcheck.UIDesignRecord {
 	}
 	var out []methodcheck.UIDesignRecord
 	for _, name := range candidates {
-		if d, ok := methodcheck.FindUIDesign(p.Project, name); ok {
+		d, ok := methodcheck.FindUIDesign(p.Project, name)
+		// The candidates may name one design (FindUIDesign matches loosely): each design is listed once.
+		if ok && !slices.ContainsFunc(out, func(x methodcheck.UIDesignRecord) bool { return reflect.DeepEqual(x, d) }) {
 			out = append(out, d)
 		}
 	}

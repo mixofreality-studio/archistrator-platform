@@ -297,8 +297,7 @@ func (w witness) probeVaries(o Option) bool {
 	if !ok {
 		return false
 	}
-	sc, op, declared := declaredContractOp(w.u.s.p, pv.Component, pv.Op)
-	return declared && (op.Error || resultVaries(sc, op))
+	return probeOutcomeVaries(w.u.s.p, pv)
 }
 
 func cmpOr(a, b error) error {
@@ -395,7 +394,7 @@ func runAs(h Hole) (Fill, error) {
 // (preferSucceeds: it is observed otherwise, or it is a probe) at variant 0, or when it cannot fail.
 func (w witness) expect(h Hole, c call, v int, preferSucceeds bool) (Fill, error) {
 	canFail := slices.Contains(h.Accepts, FillFails)
-	fails := Fails{Code: variantString("w-fail", v)}
+	fails := Fails{Code: failCode(v)}
 	if slices.Contains(h.Accepts, FillReturns) {
 		return w.returnsOrFails(h, c, v, canFail, fails)
 	}

@@ -3,6 +3,7 @@ package testplan
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
@@ -97,11 +98,12 @@ var toggleFamilies = map[methodcheck.UIObservableKind]string{
 	methodcheck.UIObservableEnabled: "enabled", methodcheck.UIObservableDisabled: "enabled",
 }
 
-// uiState is the facet observable o pins and the state it pins it to.
+// uiState is the facet observable o pins and the state it pins it to, as the generated Playwright
+// matcher compares it: text whitespace-normalized (toHaveText), a URL as its route (urlCompatible).
 func uiState(o methodcheck.UIObservable) (uiFacet, string) {
 	switch v := o.(type) {
 	case methodcheck.UIText:
-		return uiFacet{"text", targetKey(v.Target)}, v.Text
+		return uiFacet{"text", targetKey(v.Target)}, strings.Join(strings.Fields(v.Text), " ")
 	case methodcheck.UIValue:
 		return uiFacet{"value", targetKey(v.Target)}, v.Value
 	case methodcheck.UICount:
@@ -127,23 +129,92 @@ func targetKey(t methodcheck.UITarget) string {
 }
 
 // observationsConflict: no one page satisfies both lists: some observation of each pins one facet to
-// incompatible states. Observations of different facets never conflict (conservative: a pair this misses
-// is reported, never admitted).
+// incompatible states, or one observes an element absent that the other observes present (absentConflict).
+// Other observations of different facets never conflict (conservative: a pair this misses is reported,
+// never admitted).
 func observationsConflict(as, bs []methodcheck.UIObservable) bool {
 	return slices.ContainsFunc(as, func(a methodcheck.UIObservable) bool {
 		fa, sa := uiState(a)
 		return slices.ContainsFunc(bs, func(b methodcheck.UIObservable) bool {
 			fb, sb := uiState(b)
-			return fa == fb && !compatibleStates(fa, sa, sb)
+			return (fa == fb && !compatibleStates(fa, sa, sb)) || absentConflict(a, b) || absentConflict(b, a)
 		})
 	})
 }
 
-// compatibleStates: two states of one facet that one page can show at once: equal ones, or hidden and
-// absent (an absent element is not shown either).
+// compatibleStates: two states of one facet that one page can show at once: equal ones, hidden and
+// absent (an absent element is not shown either), or two URLs one page URL matches (urlCompatible).
 func compatibleStates(f uiFacet, a, b string) bool {
 	notShown := func(s string) bool {
 		return s == string(methodcheck.UIObservableHidden) || s == string(methodcheck.UIObservableAbsent)
 	}
-	return a == b || (f.family == "shown" && notShown(a) && notShown(b))
+	switch f.family {
+	case "shown":
+		return a == b || (notShown(a) && notShown(b))
+	case "url":
+		return urlCompatible(a, b)
+	}
+	return a == b
+}
+
+// absentConflict: a observes an element absent, and b observes something only a present element shows on
+// it: its text, value, check or enabled state, focus, visibility, or a count above zero. An absent target
+// with no index covers every instance of its element.
+func absentConflict(a, b methodcheck.UIObservable) bool {
+	abs, ok := a.(methodcheck.UIAbsent)
+	if !ok {
+		return false
+	}
+	same := func(t methodcheck.UITarget) bool {
+		return t.Element == abs.Target.Element && (abs.Target.Nth == nil || targetKey(t) == targetKey(abs.Target))
+	}
+	switch v := b.(type) {
+	case methodcheck.UICount:
+		return v.N > 0 && same(v.Target)
+	case methodcheck.UIHidden, methodcheck.UIAbsent, methodcheck.UIURL:
+		return false
+	case methodcheck.UIVisible, methodcheck.UIText, methodcheck.UIValue, methodcheck.UIChecked, methodcheck.UIUnchecked,
+		methodcheck.UIEnabled, methodcheck.UIDisabled, methodcheck.UIFocused:
+		t, _ := methodcheck.ObservableTarget(b)
+		return same(t)
+	}
+	return false
+}
+
+// urlCompatible: one page URL satisfies both url observables, as the generated toHaveURL matches them
+// (testgen urlMatcher): a bare root-relative path matches that path with any query or fragment; any other
+// route (one with a query or fragment, or absolute) is matched whole. Origins are the page's own.
+func urlCompatible(a, b string) bool {
+	pa, bareA := urlRoute(a)
+	pb, bareB := urlRoute(b)
+	switch {
+	case bareA && bareB:
+		return pa == pb
+	case bareA:
+		return pa == urlPath(pb)
+	case bareB:
+		return pb == urlPath(pa)
+	}
+	return pa == pb
+}
+
+// urlRoute is a url observable's route without its origin, and whether it is a bare path (matched with
+// any query or fragment).
+func urlRoute(r string) (string, bool) {
+	if i := strings.Index(r, "://"); i >= 0 {
+		rest := r[i+3:]
+		if j := strings.IndexByte(rest, '/'); j >= 0 {
+			return rest[j:], false
+		}
+		return "/", false
+	}
+	return r, strings.HasPrefix(r, "/") && !strings.ContainsAny(r, "?#")
+}
+
+// urlPath is a route's path: the part before its query or fragment.
+func urlPath(r string) string {
+	if i := strings.IndexAny(r, "?#"); i >= 0 {
+		return r[:i]
+	}
+	return r
 }

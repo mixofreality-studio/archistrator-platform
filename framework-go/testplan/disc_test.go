@@ -60,6 +60,34 @@ func controlKit(t *testing.T) methodcheck.Project {
 	})
 }
 
+// twoFlatProbesKit is ra_empty_list with show-list's separated step made a void, infallible write
+// (RecordTodo) whose effect can be probed by two reads (RecallList, PeekList) that each answer one
+// value: the pair's only route to separation would be choosing different probes, which separates
+// nothing.
+func twoFlatProbesKit(t *testing.T) methodcheck.Project {
+	flat := map[string]any{"type": "object", "properties": map[string]any{"k": map[string]any{"const": 1}}, "required": []any{"k"}}
+	return loadKitJSON(t, "ra_empty_list.json", func(doc map[string]any) {
+		rec := opOf(t, doc, "todoListAccess", "RecordTodo")
+		rec["error"] = false
+		delete(rec, "result")
+		recall := opOf(t, doc, "todoListAccess", "RecallList")
+		recall["error"] = false
+		recall["result"] = flat
+		iface := doc["serviceContracts"].(map[string]any)["todoListAccess"].(map[string]any)["interface"].(map[string]any)
+		iface["operations"] = append(iface["operations"].([]any), map[string]any{
+			"name": "PeekList", "params": []any{}, "result": flat, "error": false, "readOnly": true, "blocking": false,
+		})
+		views := systemOf(doc)["dynamicViews"].([]any)
+		for _, v := range views {
+			if v.(map[string]any)["useCaseId"] != "show-list" {
+				continue
+			}
+			calls := v.(map[string]any)["steps"].([]any)[0].(map[string]any)["calls"].([]any)
+			calls[1].(map[string]any)["label"] = "RecordTodo(title)"
+		}
+	})
+}
+
 func discOnly(fs []Finding) []Finding {
 	return slices.DeleteFunc(slices.Clone(fs), func(f Finding) bool { return f.Family != DISC })
 }
@@ -422,7 +450,24 @@ func TestDisc_SeparateNeedsAConflict(t *testing.T) {
 		{"hidden and absent", obs(methodcheck.UIHidden{Target: status}), obs(methodcheck.UIAbsent{Target: status}), false},
 		{"two successes", Succeeds{}, Succeeds{}, false},
 		{"the same error", Fails{Code: "x"}, Fails{Code: "x"}, false},
+		// Round 2: as the generated comparators match (errorHasCode: the text contains the code or a
+		// kind's wire code; toHaveText: whitespace normalized; toHaveURL: a bare path takes any query).
+		{"one code containing the other", Fails{Code: "invalid"}, Fails{Code: "invalid title"}, false},
+		{"a kind and its wire code", Fails{Code: "NotFound"}, Fails{Code: "not_found"}, false},
+		{"a kind and a code holding its wire code", Fails{Code: "NotFound"}, Fails{Code: "list not_found"}, false},
+		{"texts that differ in whitespace", obs(methodcheck.UIText{Target: status, Text: " Hello \n world"}), obs(methodcheck.UIText{Target: status, Text: "Hello world"}), false},
+		{"a bare path and its query", obs(methodcheck.UIURL{Route: "/a"}), obs(methodcheck.UIURL{Route: "/a?x=1"}), false},
+		{"a bare path and an absolute URL of it", obs(methodcheck.UIURL{Route: "/a"}), obs(methodcheck.UIURL{Route: "http://h/a#f"}), false},
+		{"absent and none counted", obs(methodcheck.UIAbsent{Target: status}), obs(methodcheck.UICount{Target: status, N: 0}), false},
+		{"absent and another element's text", obs(methodcheck.UIAbsent{Target: status}), obs(methodcheck.UIText{Target: urgent, Text: "x"}), false},
 		// True conflicts.
+		{"two error kinds", Fails{Code: "NotFound"}, Fails{Code: "Unauthorized"}, true},
+		{"a bare path and another path's query", obs(methodcheck.UIURL{Route: "/a"}), obs(methodcheck.UIURL{Route: "/b?x=1"}), true},
+		{"two queries", obs(methodcheck.UIURL{Route: "/a?x=1"}), obs(methodcheck.UIURL{Route: "/a?x=2"}), true},
+		{"absent and its text", obs(methodcheck.UIAbsent{Target: status}), obs(methodcheck.UIText{Target: status, Text: "x"}), true},
+		{"absent and its check", obs(methodcheck.UIAbsent{Target: urgent}), obs(methodcheck.UIChecked{Target: urgent}), true},
+		{"absent and its focus", obs(methodcheck.UIAbsent{Target: urgent}), obs(methodcheck.UIFocused{Target: urgent}), true},
+		{"absent and some counted", obs(methodcheck.UIAbsent{Target: status}), obs(methodcheck.UICount{Target: status, N: 1}), true},
 		{"a scalar at a shared member", returnsOf(`{"permitted":true}`), returnsOf(`{"permitted":false,"reason":"x"}`), true},
 		{"an array of another length", returnsOf(`{"todos":[1]}`), returnsOf(`{"todos":[1,2]}`), true},
 		{"an array element", returnsOf(`[1,2]`), returnsOf(`[1,3]`), true},
@@ -465,6 +510,62 @@ func TestDisc_SeparateNeedsAConflict(t *testing.T) {
 	r.Holes[ExpectHole(refused, 1)] = returnsOf(`{"permitted":false,"reason":"policy"}`)
 	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(fs) != 0 {
 		t.Fatalf("a conflicting pair: %s, want none", renderFindings(fs))
+	}
+}
+
+// The witness's error codes meet the code rule: two variants' codes never contain one another.
+func TestDisc_WitnessFailCodesConflict(t *testing.T) {
+	for a := range 25 {
+		for b := range 25 {
+			if a != b && !codesConflict(failCode(a), failCode(b)) {
+				t.Fatalf("failCode(%d) %q and failCode(%d) %q do not conflict", a, failCode(a), b, failCode(b))
+			}
+		}
+	}
+	// A pair separated only by Fails (RUN-039's engine with an error and a result that cannot vary):
+	// DISC-E clean, and the witness separates it.
+	p := loadKitJSON(t, "engine_zero_refusal.json", func(doc map[string]any) {
+		o := opOf(t, doc, "policyEngine", "Evaluate")
+		o["error"] = true
+		o["result"] = map[string]any{"type": "object", "properties": map[string]any{"permitted": map[string]any{"const": true}}, "required": []any{"permitted"}}
+	})
+	if fs := Unsatisfiable(p, ContractScope{Contract: "policyEngine"}); len(fs) != 0 {
+		t.Fatalf("Unsatisfiable = %s, want none", renderFindings(fs))
+	}
+	r := witnessOf(t, p, "policyEngine")
+	if fs := checkRecord(t, p, "policyEngine", r, CheckOptions{}); len(fs) != 0 {
+		t.Fatalf("Check(witness) = %s, want none", renderFindings(fs))
+	}
+}
+
+// A pair whose only route to separation is choosing between two probes that each answer one value
+// cannot separate: DISC-E says so (probesCanDiffer counts one probe's varying outcome, never two probes).
+func TestDisc_TwoFlatProbesDoNotSeparateAtDesign(t *testing.T) {
+	p := twoFlatProbesKit(t)
+	fs := withCode(Unsatisfiable(p, ContractScope{Contract: "todoListAccess"}), CodeDiscSeparate)
+	if len(fs) != 1 {
+		t.Fatalf("DISC-E/separate = %s, want one for show-list-P1/P2", renderFindings(fs))
+	}
+	// An undeclared probe is a read to come, which can be designed to vary: DISC-E and the witness read
+	// one predicate.
+	if !probeOutcomeVaries(newDesign(p), ProbeVia{Component: "todo-list-access", Op: "NotYetDeclared"}) {
+		t.Fatal("an undeclared probe's outcome cannot vary, want it can")
+	}
+}
+
+// One design found under several names of its surface is listed once, so a remedy naming the design's
+// elements names each once.
+func TestDisc_SurfaceDesignListedOnce(t *testing.T) {
+	const key, scn = "webApp", "request-P1"
+	p := controlKit(t)
+	if ds := surfaceDesigns(newDesign(p), key); len(ds) != 1 {
+		t.Fatalf("surfaceDesigns = %d designs, want 1", len(ds))
+	}
+	r := witnessOf(t, p, key)
+	r.Holes[ReplyHole(scn, 1, "r")] = UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIText{Target: methodcheck.UITarget{Element: "nope"}, Text: "x"}}}
+	f := onlyFinding(t, checkRecord(t, p, key, r, CheckOptions{}), CodeValueUITarget, ReplyHole(scn, 1, "r"))
+	if c := f.Remedies()[0].(FillHole).Constraint; strings.Count(c, "request-status (") != 1 {
+		t.Fatalf("remedy %q: want each element named once", c)
 	}
 }
 
