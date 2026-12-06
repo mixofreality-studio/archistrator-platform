@@ -11,7 +11,11 @@ import (
 // Task 6.1's fillwire.go). Every switch over it is exhaustive (gochecksumtype).
 //
 //sumtype:decl
-type Fill interface{ fill() }
+type Fill interface {
+	fill()
+	// wire writes the variant's {"kind","model"} envelope (MarshalFill).
+	wire() ([]byte, error)
+}
 
 // Literal is a value written out, validated against the hole's schema with full JSON Schema.
 type Literal struct {
