@@ -645,3 +645,65 @@ func TestApplyRemedy_DoesNotMutateInput(t *testing.T) {
 		t.Fatal("no remedy applied: vacuous")
 	}
 }
+
+// TestHalts_NoDesignCauseReachesStp replays the six halted runs (testdata/halts, never edited): no design
+// cause may reach the stp. Every contract a fixture carries has a non-empty Unsatisfiable at ContractScope
+// (the stp is never dispatched) or a Witness that succeeds. Most halt fixtures do not carry the halting
+// contract (task 5.2 carry), so the architecture scope over the drawn ops is read too, and the log names,
+// per fixture, which scope caught it. The spec (section 14, S5 table) reads run039, run040, run041 and
+// run043 as satisfiable designs whose halt was the stp's (a Kill scenario, a legal arrangement), so their
+// carried contracts must witness; run044's design cause is architectural and must be caught there; run042
+// (a PRE-E class cause) carries no contract, so no scope of its fixture can show it, and the test says so
+// rather than pass it silently (the PRE-E kits prove that class). A fixture with neither a finding nor a
+// witnessed contract proves nothing and fails, except those two named fixtures.
+func TestHalts_NoDesignCauseReachesStp(t *testing.T) {
+	const (
+		witnessed = "carried contracts witness"
+		arch      = "architecture"
+		unproven  = "no contract carried, architecture clean: the fixture cannot show its cause"
+	)
+	want := map[string]string{
+		"run039": witnessed, "run040": witnessed, "run041": witnessed,
+		"run042": unproven, "run043": unproven, "run044": arch,
+	}
+	for _, n := range slices.Sorted(maps.Keys(want)) {
+		t.Run(n, func(t *testing.T) {
+			p := loadHalt(t, n+".json")
+			a := NewAnalysis(p)
+			caught := map[string]bool{}
+			if fs := a.Unsatisfiable(ArchitectureScope{}); len(fs) > 0 {
+				caught[arch] = true
+				t.Logf("ArchitectureScope: %s", renderFindings(fs))
+			}
+			for _, k := range sortedKeys(p.ServiceContracts) {
+				if fs := a.Unsatisfiable(ContractScope{Contract: k}); len(fs) > 0 {
+					caught["contract:"+k] = true
+					t.Logf("ContractScope %s: %s", k, renderFindings(fs))
+					continue
+				}
+				if _, err := Witness(p, k); err != nil {
+					t.Errorf("contract %s: no finding at ContractScope and Witness fails: %v", k, err)
+					continue
+				}
+				caught[witnessed] = true
+				t.Logf("contract %s: satisfiable, Witness succeeds", k)
+			}
+			got := unproven
+			switch {
+			case caught[arch]:
+				got = arch
+			case len(caught) > 0:
+				got = witnessed
+				for k := range caught {
+					if k != witnessed {
+						got = "contract finding"
+					}
+				}
+			}
+			t.Logf("%s: caught by %q", n, got)
+			if got != want[n] {
+				t.Errorf("%s: caught by %q, want %q", n, got, want[n])
+			}
+		})
+	}
+}
