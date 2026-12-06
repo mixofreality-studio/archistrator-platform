@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -17,19 +18,20 @@ import (
 // The sub-codes of the findings Check reports (SPEC §5.8 phases 1–5). STALE/extra is the one Warning
 // (CodeStaleExtra, finding.go); every other is an Error.
 const (
-	CodeStaleMissing      = "STALE/missing"       // a hole of the current form the fill (of an older form) lacks
-	CodeStaleNoForm       = "STALE/no-form"       // the contract's form cannot be derived: nothing to judge the fill against
-	CodeValueShape        = "VALUE/shape"         // a fill that does not decode, a missing or extra hole, a kind the hole does not accept
-	CodeValueSchema       = "VALUE/schema"        // a Literal or Returns its schema refuses
-	CodeValueEmptyReturns = "VALUE/empty-returns" // a Returns that asserts nothing
-	CodeValueRefTarget    = "VALUE/ref-target"    // a Ref to no legal earlier result
-	CodeValueUITarget     = "VALUE/ui-target"     // a UI action or observable on nothing the UI design has
-	CodeValueFailsCode    = "VALUE/fails-code"    // a Fails outside the op's error model
-	CodeObsProbeSelf      = "OBS/probe-self"      // an effect probe that re-reads the step with the step's own inputs
-	CodeObsIllegalOption  = "OBS/illegal-option"  // an effect choice the hole does not offer
-	CodePreIllegalOption  = "PRE/illegal-option"  // a Precondition choice the hole does not offer
-	CodeRunAsMissing      = "RUNAS/missing"       // a call run as a principal key the plan does not have
-	CodeRunAsDelegation   = "RUNAS/delegation"    // an agent without its delegator, or a delegator on a non-agent
+	CodeStaleMissing         = "STALE/missing"          // a hole of the current form the fill (of an older form) lacks
+	CodeStaleNoForm          = "STALE/no-form"          // a known contract whose form cannot be derived: nothing to judge the fill against
+	CodeValueUnknownContract = "VALUE/unknown-contract" // the plan is checked against a key that names no contract
+	CodeValueShape           = "VALUE/shape"            // a fill that does not decode, a missing or extra hole, a kind the hole does not accept
+	CodeValueSchema          = "VALUE/schema"           // a Literal or Returns its schema refuses
+	CodeValueEmptyReturns    = "VALUE/empty-returns"    // a Returns that asserts nothing
+	CodeValueRefTarget       = "VALUE/ref-target"       // a Ref to no legal earlier result
+	CodeValueUITarget        = "VALUE/ui-target"        // a UI action or observable on nothing the UI design has
+	CodeValueFailsCode       = "VALUE/fails-code"       // a Fails outside the op's error model
+	CodeObsProbeSelf         = "OBS/probe-self"         // an effect probe that re-reads the step with the step's own inputs
+	CodeObsIllegalOption     = "OBS/illegal-option"     // an effect choice the hole does not offer
+	CodePreIllegalOption     = "PRE/illegal-option"     // a Precondition choice the hole does not offer
+	CodeRunAsMissing         = "RUNAS/missing"          // a call run as a principal key the plan does not have
+	CodeRunAsDelegation      = "RUNAS/delegation"       // an agent without its delegator, or a delegator on a non-agent
 )
 
 // RecordHole locates a finding on the record's own fields (its contract, its digest, a field the record
@@ -41,7 +43,8 @@ type CheckOptions struct {
 	// Partial collapses every STALE/missing and every missing-hole VALUE/shape finding into one finding
 	// that counts them, so a large form can be filled scenario by scenario.
 	Partial bool
-	// Tier1 is phase 7, injected (Task 6.5): it runs only on a fill phases 1–5 find clean.
+	// Tier1 is phase 7, injected (Task 6.5): it runs on a fill phases 1–5 find no Error in (Warnings do
+	// not stop it), and its findings are appended.
 	Tier1 func(f PlanForm, r TestPlanRecord) []Finding
 }
 
@@ -63,9 +66,15 @@ type CheckOptions struct {
 //     a declared extra subject; an agent's principal names its delegator, and only an agent's does.
 func Check(p methodcheck.Project, contract string, raw json.RawMessage, o CheckOptions) []Finding {
 	r, dec := decodeForCheck(raw)
+	if _, ok := p.ServiceContracts[contract]; !ok { // checkTestPlan takes the contract from its caller
+		keys := slices.Sorted(maps.Keys(p.ServiceContracts))
+		return append(dec.findings, planFinding(VALUE, CodeValueUnknownContract, RecordHole,
+			fmt.Sprintf("%q is no contract of the project; a plan is checked against one of: %s", contract, strings.Join(keys, ", ")),
+			FillHole{Hole: RecordHole, Constraint: "the plan of a contract key of the project"}))
+	}
 	d := newDesign(p)
 	f, err := formWith(d, contract, d.capabilities())
-	if err != nil {
+	if err != nil { // a known contract whose form the design cannot derive: the design's to cure, not the plan's
 		return append(dec.findings, platformFinding(STALE, CodeStaleNoForm, ContractLocus{Contract: contract},
 			fmt.Sprintf("the plan form of %s cannot be derived (%v), so no fill can be judged against it", contract, err),
 			PlatformGap{Capability: "plan-form"}))
@@ -80,11 +89,14 @@ func Check(p methodcheck.Project, contract string, raw json.RawMessage, o CheckO
 	c := newChecker(d, contract, f, r, dec, obs)
 	c.run()
 	fs := append(dec.findings, c.result(o.Partial)...)
-	if len(fs) == 0 && o.Tier1 != nil {
-		return o.Tier1(f, r)
+	if o.Tier1 != nil && !slices.ContainsFunc(fs, isError) {
+		fs = append(fs, o.Tier1(f, r)...)
 	}
 	return fs
 }
+
+// isError: the finding fails the gate (every finding but a STALE/extra Warning).
+func isError(f Finding) bool { return f.ToMethodcheck().Severity == methodcheck.SeverityError }
 
 // ---- phase 1: decode ----
 
@@ -94,13 +106,21 @@ type decoded struct {
 	findings      []Finding
 	badHoles      map[HoleID]bool
 	badPrincipals map[string]bool
-	unreadable    bool // the record is not even an object: nothing else can be judged
+	badSubjects   map[string]bool // declared, but not decodable: a call may still name them
+	unreadable    bool            // the record is not even an object: nothing else can be judged
 }
 
-func (d *decoded) refuse(h HoleID, what string, err error) {
+// The constraints a refused part must meet, by part.
+const (
+	recordConstraint    = "a record with exactly contract, formDigest, principals, subjects and holes (principals, subjects and holes objects, empty when there are none), and optionally authoredAt"
+	principalConstraint = "a principal: subject and roles, and onBehalfOf and intents for an agent only"
+	subjectConstraint   = "an extra subject: actor, subject and roles"
+	fillConstraint      = "a fill in the {\"kind\",\"model\"} envelope, with exactly the fields of its kind"
+)
+
+func (d *decoded) refuse(h HoleID, what string, err error, constraint string) {
 	d.findings = append(d.findings, planFinding(VALUE, CodeValueShape, h,
-		fmt.Sprintf("%s does not decode: %v", what, err),
-		FillHole{Hole: h, Constraint: "a fill in the {\"kind\",\"model\"} envelope, with exactly the fields of its kind"}))
+		fmt.Sprintf("%s does not decode: %v", what, err), FillHole{Hole: h, Constraint: constraint}))
 }
 
 // decodeForCheck decodes raw strictly (DecodePlan). When that fails it decodes the record part by part
@@ -111,12 +131,12 @@ func decodeForCheck(raw json.RawMessage) (TestPlanRecord, decoded) {
 	if whole == nil {
 		return r, decoded{}
 	}
-	d := decoded{badHoles: map[HoleID]bool{}, badPrincipals: map[string]bool{}}
+	d := decoded{badHoles: map[HoleID]bool{}, badPrincipals: map[string]bool{}, badSubjects: map[string]bool{}}
 	r = TestPlanRecord{Principals: map[string]Principal{}, Subjects: map[string]ExtraSubject{}, Holes: map[HoleID]Fill{}}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil || top == nil {
 		d.unreadable = true
-		d.refuse(RecordHole, "the record", whole)
+		d.refuse(RecordHole, "the record", whole, recordConstraint)
 		return r, d
 	}
 	decodeRecordFields(top, &r, &d)
@@ -124,7 +144,7 @@ func decodeForCheck(raw json.RawMessage) (TestPlanRecord, decoded) {
 		pr, err := decodePrincipalValue(v)
 		if err != nil {
 			d.badPrincipals[k] = true
-			d.refuse(PrincipalHole(k), "the principal of "+k, err)
+			d.refuse(PrincipalHole(k), "the principal of "+k, err, principalConstraint)
 			return
 		}
 		r.Principals[k] = pr
@@ -132,7 +152,8 @@ func decodeForCheck(raw json.RawMessage) (TestPlanRecord, decoded) {
 	decodeParts(top, "subjects", &d, func(k string, v json.RawMessage) {
 		es, err := decodeExtraSubject(v)
 		if err != nil {
-			d.refuse(SubjectsHole, "extra subject "+k, err)
+			d.badSubjects[k] = true
+			d.refuse(SubjectsHole, "extra subject "+k, err, subjectConstraint)
 			return
 		}
 		r.Subjects[k] = es
@@ -141,13 +162,13 @@ func decodeForCheck(raw json.RawMessage) (TestPlanRecord, decoded) {
 		f, err := UnmarshalFill(v)
 		if err != nil {
 			d.badHoles[HoleID(k)] = true
-			d.refuse(HoleID(k), "the fill of hole "+k, err)
+			d.refuse(HoleID(k), "the fill of hole "+k, err, fillConstraint)
 			return
 		}
 		r.Holes[HoleID(k)] = f
 	})
 	if len(d.findings) == 0 { // a defect the parts alone do not show (a key written twice at the top)
-		d.refuse(RecordHole, "the record", whole)
+		d.refuse(RecordHole, "the record", whole, recordConstraint)
 	}
 	return r, d
 }
@@ -169,7 +190,7 @@ func decodeRecordFields(top map[string]json.RawMessage, r *TestPlanRecord, d *de
 			return
 		}
 	}
-	d.refuse(RecordHole, "the record", err)
+	d.refuse(RecordHole, "the record", err, recordConstraint)
 	_ = json.Unmarshal(top["contract"], &r.Contract)     // best effort: the later phases still judge the holes
 	_ = json.Unmarshal(top["formDigest"], &r.FormDigest) // a wrong digest only makes missing holes STALE
 }
@@ -182,7 +203,7 @@ func decodeParts(top map[string]json.RawMessage, field string, d *decoded, part 
 	}
 	var entries map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &entries); err != nil {
-		d.refuse(RecordHole, "the record's "+field, err)
+		d.refuse(RecordHole, "the record's "+field, err, recordConstraint)
 		return
 	}
 	for _, k := range slices.Sorted(maps.Keys(entries)) {
@@ -364,8 +385,9 @@ func (c *checker) missingTop(h Hole) {
 // lacks.
 func (c *checker) missingIn(s site, h Hole, of string) {
 	msg := fmt.Sprintf("hole %s of %s is not filled; it takes %s", h.ID, of, acceptsText(h))
-	if s.loc != "" {
-		msg = "not filled; it takes " + acceptsText(h)
+	if s.loc != "" { // a part of a setup call the engineer wrote: always its own finding, never collapsed
+		c.shape(s, h.ID, "not filled; it takes "+acceptsText(h), FillHole{Hole: s.loc, Constraint: acceptsText(h)})
+		return
 	}
 	fix := FillHole{Hole: s.at(h.ID), Constraint: acceptsText(h)}
 	c.out[phaseShape] = append(c.out[phaseShape], entry{f: planFinding(VALUE, CodeValueShape, s.at(h.ID), s.label+msg, fix), fix: &fix})
@@ -420,25 +442,22 @@ func (c *checker) result(partial bool) []Finding {
 }
 
 // missingSummary is the one finding a partial check makes of its missing holes: their count, and a
-// FillHole per hole. It is STALE/missing when any of them is.
+// FillHole per hole. It is STALE/missing when any of them is. Only holes of the form collapse (a setup
+// call's parts never do), and each is missing once, so the count is the list's.
 func missingSummary(missing []entry) Finding {
-	var rs []PlanRemedy
-	seen := map[HoleID]bool{}
-	var ids []string
+	rs := make([]PlanRemedy, 0, len(missing))
+	ids := make([]string, 0, len(missing))
 	stale := false
 	for _, e := range missing {
 		stale = stale || e.stale
-		if !seen[e.fix.Hole] {
-			seen[e.fix.Hole] = true
-			ids = append(ids, string(e.fix.Hole))
-			rs = append(rs, *e.fix)
-		}
+		ids = append(ids, string(e.fix.Hole))
+		rs = append(rs, *e.fix)
 	}
 	shown := ids[:min(5, len(ids))]
 	if len(ids) > len(shown) {
 		shown = append(slices.Clone(shown), "…")
 	}
-	msg := fmt.Sprintf("%d holes are not filled yet (a partial check counts them): %s", len(missing), strings.Join(shown, ", "))
+	msg := fmt.Sprintf("%d holes are not filled yet (a partial check counts them): %s", len(ids), strings.Join(shown, ", "))
 	fam, code := VALUE, CodeValueShape
 	if stale {
 		fam, code = STALE, CodeStaleMissing
@@ -675,7 +694,12 @@ func (c *checker) probeRef(s site, h Hole, id RefTargetID, pr ProbeResult, fix F
 		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s: step s%d's effect has %d options", id, pr.Seq, len(e.options)), fix)
 		return
 	}
-	if want := e.options[pr.N-1].ID; e.chosen != want {
+	want := e.options[pr.N-1].ID
+	switch e.chosen {
+	case want:
+	case "":
+		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s is the result of probe %s, but step s%d's effect is not filled with a choice", id, want, pr.Seq), fix)
+	default:
 		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s is the result of probe %s, which step s%d's effect does not choose (it chooses %q)", id, want, pr.Seq, e.chosen), fix)
 	}
 }
@@ -881,9 +905,11 @@ func (c *checker) as(s site, h Hole, v Choose) {
 	}
 }
 
+// hasSubject: the fill declares extra subject k (one that did not decode is declared too, and reported
+// once, by phase 1).
 func (c *checker) hasSubject(k string) bool {
 	_, ok := c.r.Subjects[k]
-	return ok
+	return ok || c.dec.badSubjects[k]
 }
 
 // asKey judges a setup call's "as": a principal key of the form or a declared extra subject's key.
@@ -991,9 +1017,7 @@ func (c *checker) env(s site, h Hole, v Env) {
 		es := s.with(fmt.Sprintf("env step %d: ", i+1))
 		switch e := step.(type) {
 		case AdvanceClock:
-			if !slices.Contains(h.Catalog, advanceClockOption) {
-				c.shape(es, h.ID, "the harness does not control the clock", pick)
-			}
+			c.advanceClock(es, h, e, pick)
 		case FailNext:
 			switch {
 			case !slices.Contains(h.Catalog, failNextOption(e.Component, e.Op)):
@@ -1002,6 +1026,18 @@ func (c *checker) env(s site, h Hole, v Env) {
 				c.value(CodeValueFailsCode, es, h.ID, "a FailNext must name the error code the call fails with", FillHole{Hole: h.ID, Constraint: "a non-empty error code"})
 			}
 		}
+	}
+}
+
+// advanceClock: offered only where the harness controls the clock, by a positive Go duration.
+func (c *checker) advanceClock(s site, h Hole, e AdvanceClock, pick PickOption) {
+	if !slices.Contains(h.Catalog, advanceClockOption) {
+		c.shape(s, h.ID, "the harness does not control the clock", pick)
+		return
+	}
+	if d, err := time.ParseDuration(e.Duration); err != nil || d <= 0 {
+		c.value(CodeValueSchema, s, h.ID, fmt.Sprintf("duration %q is not a positive duration", e.Duration),
+			FillHole{Hole: h.ID, Constraint: "a positive Go duration, such as 90s, 15m or 2h"})
 	}
 }
 
@@ -1163,33 +1199,77 @@ func (v violation) text() string {
 	return msg
 }
 
+// violations are every place a value breaks its schema, in pointer order (a node before its parts).
+type violations []violation
+
+// text renders them all, so the engineer sees every defect of the value in one finding.
+func (vs violations) text() string {
+	if len(vs) == 1 {
+		return vs[0].text()
+	}
+	parts := make([]string, 0, len(vs))
+	for _, v := range vs {
+		parts = append(parts, v.text())
+	}
+	return fmt.Sprintf("%d parts of the value break the hole's schema: %s", len(vs), strings.Join(parts, "; "))
+}
+
 // validateValue validates value against a hole's schema, closed as FormSchema closes it (and with its
-// required members dropped for a subset: a Returns), and locates the deepest failing part.
-func validateValue(schema, value json.RawMessage, subset bool) (violation, bool) {
+// required members dropped for a subset: a Returns), and locates every failing part.
+func validateValue(schema, value json.RawMessage, subset bool) (violations, bool) {
 	s := decodeOrEmpty(schema)
 	if subset {
 		s = stripRequired(s)
 	}
 	var inst any
 	if err := json.Unmarshal(value, &inst); err != nil {
-		return violation{reason: err.Error()}, true
+		return violations{{reason: err.Error()}}, true
 	}
-	return locate(closeSchema(s), inst, "")
+	vs := locate(closeSchema(s), inst, "")
+	return vs, len(vs) > 0
 }
 
-// locate is the deepest member or item of inst that its own sub-schema refuses, else inst itself when
-// the schema refuses it.
-func locate(schema, inst any, pointer string) (violation, bool) {
+// locate is every failing part of inst: each member or item its own sub-schema refuses, at its deepest
+// failing parts, and inst itself when the schema refuses it for a reason of its own (a missing required
+// member, a member the schema does not have, a bound on its size), judged with its parts' schemas
+// relaxed. A refused value with no failing part is itself the violation.
+func locate(schema, inst any, pointer string) violations {
 	err := validateOne(schema, inst)
 	if err == nil {
-		return violation{}, false
+		return nil
 	}
+	var parts violations
 	for _, ch := range children(schema, inst, pointer) {
-		if vi, bad := locate(ch.schema, ch.inst, ch.pointer); bad {
-			return vi, true
-		}
+		parts = append(parts, locate(ch.schema, ch.inst, ch.pointer)...)
 	}
-	return violation{pointer: pointer, value: inst, reason: innermost(err)}, true
+	if len(parts) == 0 {
+		return violations{{pointer: pointer, value: inst, reason: innermost(err)}}
+	}
+	if own := validateOne(relaxParts(schema), inst); own != nil {
+		return append(violations{{pointer: pointer, value: inst, reason: innermost(own)}}, parts...)
+	}
+	return parts
+}
+
+// relaxParts is schema with every property's and the items' schema replaced by true: what the node
+// demands of itself, its parts aside.
+func relaxParts(schema any) any {
+	m, ok := schema.(map[string]any)
+	if !ok {
+		return schema
+	}
+	out := maps.Clone(m)
+	if props, ok := m["properties"].(map[string]any); ok {
+		relaxed := make(map[string]any, len(props))
+		for k := range props {
+			relaxed[k] = true
+		}
+		out["properties"] = relaxed
+	}
+	if _, ok := m["items"]; ok {
+		out["items"] = true
+	}
+	return out
 }
 
 // child is a member or item of a value with its own sub-schema.

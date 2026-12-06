@@ -2,6 +2,7 @@ package testplan
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -615,10 +616,130 @@ func TestCheck_Tier1RunsOnACleanFill(t *testing.T) {
 func TestCheck_UnknownContract(t *testing.T) {
 	p := todomvc(t)
 	r := witnessOf(t, p, lm)
-	fs := checkRecord(t, p, "noSuchContract", r, CheckOptions{})
-	if len(fs) != 1 || fs[0].Code != CodeStaleNoForm || fs[0].At() != Locus(ContractLocus{Contract: "noSuchContract"}) {
-		t.Fatalf("findings = %s, want one %s", renderFindings(fs), CodeStaleNoForm)
+	// The caller of checkTestPlan names the contract: a key that names none is the plan's to fix.
+	f := onlyFinding(t, checkRecord(t, p, "noSuchContract", r, CheckOptions{}), CodeValueUnknownContract, RecordHole)
+	if !strings.Contains(f.Message(), "noSuchContract") || !strings.Contains(f.Message(), lm) {
+		t.Fatalf("message %q: want the key and the project's contracts", f.Message())
 	}
+
+	// A known contract whose form the design cannot derive (a recursive $def) is the platform's.
+	sc := p.ServiceContracts[lm]
+	sc.Defs = maps.Clone(sc.Defs)
+	sc.Defs["Loop"] = json.RawMessage(`{"type":"object","properties":{"next":{"$ref":"#/$defs/Loop"}}}`)
+	p.ServiceContracts[lm] = sc
+	editOps(p, lm, func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+		ops[0].Params[0].Schema = json.RawMessage(`{"$ref":"#/$defs/Loop"}`)
+		return ops
+	})
+	fs := checkRecord(t, p, lm, r, CheckOptions{})
+	if len(fs) != 1 || fs[0].Code != CodeStaleNoForm || fs[0].At() != Locus(ContractLocus{Contract: lm}) || fs[0].Owner() != Owner(Platform{Capability: "plan-form"}) {
+		t.Fatalf("findings = %s, want one platform %s", renderFindings(fs), CodeStaleNoForm)
+	}
+}
+
+// TestCheck_FixRound1 covers the first review's fixes.
+func TestCheck_FixRound1(t *testing.T) {
+	p := todomvc(t)
+	setup, env := SetupHole(addScn), EnvHole(addScn)
+
+	t.Run("Tier1 runs past a Warning and its findings are appended", func(t *testing.T) {
+		r := witnessOf(t, p, lm)
+		r.FormDigest = "an-older-form"
+		r.Holes[ExpectHole("a-scenario-that-is-gone-P1", 1)] = Succeeds{}
+		tier1 := func(PlanForm, TestPlanRecord) []Finding {
+			return []Finding{planFinding(DISC, "DISC/tier1", ExpectHole(addScn, 1), "the generated test does not compile", FillHole{Hole: ExpectHole(addScn, 1)})}
+		}
+		fs := checkRecord(t, p, lm, r, CheckOptions{Tier1: tier1})
+		if len(fs) != 2 || fs[0].Code != CodeStaleExtra || fs[1].Code != "DISC/tier1" {
+			t.Fatalf("findings = %s, want the STALE/extra warning, then Tier1's error", renderFindings(fs))
+		}
+	})
+
+	t.Run("a written setup call's missing parts are never collapsed", func(t *testing.T) {
+		r := witnessOf(t, p, lm)
+		call := addTodoCall("", lit(`"ann"`), Succeeds{})
+		delete(call.Inputs, "wording")
+		r.Holes[setup] = Setup{Calls: []SetupCall{call}}
+		delete(r.Holes, ExpectHole(addScn, 1))
+		fs := checkRecord(t, p, lm, r, CheckOptions{Partial: true})
+		if len(fs) != 3 {
+			t.Fatalf("findings = %s, want the summary of the one unfilled hole and the call's two missing parts", renderFindings(fs))
+		}
+		for _, want := range []string{"setup call 1 (setup:list-manager.AddTodo): input wording: not filled", "setup call 1 (setup:list-manager.AddTodo): as: not filled"} {
+			if !slices.ContainsFunc(fs, func(f Finding) bool {
+				return f.Code == CodeValueShape && f.At() == Locus(HoleLocus{Hole: setup}) && strings.HasPrefix(f.Message(), want)
+			}) {
+				t.Fatalf("findings = %s, want one starting %q", renderFindings(fs), want)
+			}
+		}
+		if !slices.ContainsFunc(fs, func(f Finding) bool { return strings.HasPrefix(f.Message(), "1 holes are not filled") }) {
+			t.Fatalf("findings = %s, want a summary counting 1 hole", renderFindings(fs))
+		}
+	})
+
+	t.Run("every failing part of a value is reported", func(t *testing.T) {
+		const engine = "accessGrantingEngine"
+		hole := InputHole(addScn, 1, "question")
+		r := witnessOf(t, p, engine)
+		r.Holes[hole] = lit(`{"requesterSubject":7,"requesterKind":"robot","owner":"ann","intent":"add","bogus":true}`)
+		f := onlyFinding(t, checkRecord(t, p, engine, r, CheckOptions{}), CodeValueSchema, hole)
+		for _, want := range []string{"3 parts", `"/requesterSubject"`, `"/requesterKind"`, "bogus"} {
+			if !strings.Contains(f.Message(), want) {
+				t.Fatalf("message %q: want it to name %s", f.Message(), want)
+			}
+		}
+	})
+
+	t.Run("AdvanceClock takes a positive duration", func(t *testing.T) {
+		for _, d := range []string{"soon", "0s", "-5m"} {
+			r := witnessOf(t, p, lm)
+			r.Holes[env] = Env{Steps: []EnvStep{AdvanceClock{Duration: d}}}
+			onlyFinding(t, checkRecord(t, p, lm, r, CheckOptions{}), CodeValueSchema, env)
+		}
+		r := witnessOf(t, p, lm)
+		r.Holes[env] = Env{Steps: []EnvStep{AdvanceClock{Duration: "90s"}}}
+		if fs := checkRecord(t, p, lm, r, CheckOptions{}); len(fs) != 0 {
+			t.Fatalf("90s: %s", renderFindings(fs))
+		}
+	})
+
+	t.Run("a record-level refusal says what a record is", func(t *testing.T) {
+		r := witnessOf(t, p, lm)
+		var doc map[string]any
+		if err := json.Unmarshal(mustJSON(t, r), &doc); err != nil {
+			t.Fatal(err)
+		}
+		doc["extra"] = true
+		f := onlyFinding(t, Check(p, lm, mustJSON(t, doc), CheckOptions{}), CodeValueShape, RecordHole)
+		if c := f.Remedies()[0].(FillHole).Constraint; c != recordConstraint {
+			t.Fatalf("constraint %q, want the record's", c)
+		}
+	})
+
+	t.Run("an extra subject that does not decode is still declared", func(t *testing.T) {
+		r := witnessOf(t, p, lm)
+		r.Holes[setup] = Setup{Calls: []SetupCall{addTodoCall("other", lit(`"ann"`), Succeeds{})}}
+		var doc map[string]any
+		if err := json.Unmarshal(mustJSON(t, r), &doc); err != nil {
+			t.Fatal(err)
+		}
+		doc["subjects"] = map[string]any{"other": map[string]any{"actor": "team-member"}}
+		f := onlyFinding(t, Check(p, lm, mustJSON(t, doc), CheckOptions{}), CodeValueShape, SubjectsHole)
+		if c := f.Remedies()[0].(FillHole).Constraint; c != subjectConstraint {
+			t.Fatalf("constraint %q, want the extra subject's", c)
+		}
+	})
+
+	t.Run("a probe ref whose effect is not filled says so", func(t *testing.T) {
+		r := witnessOf(t, p, lm)
+		owner := InputHole(agentScn, 2, "owner")
+		r.Holes[owner] = Ref{Target: "probe1.1.result.owner"}
+		delete(r.Holes, EffectHole(agentScn, 1))
+		fs := withCode(checkRecord(t, p, lm, r, CheckOptions{}), CodeValueRefTarget)
+		if len(fs) != 1 || !strings.Contains(fs[0].Message(), "effect is not filled") {
+			t.Fatalf("findings = %s, want one VALUE/ref-target saying the effect is not filled", renderFindings(fs))
+		}
+	})
 }
 
 // TestCheck_EveryRefusalIsReported drives each remaining refusal of phases 2–5 on its own: one defect,
