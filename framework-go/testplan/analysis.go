@@ -20,6 +20,12 @@ func NewAnalysis(p methodcheck.Project) *Analysis { return &Analysis{d: newDesig
 // Unsatisfiable is Unsatisfiable(p, scope) over the analysis's shared derivation.
 func (a *Analysis) Unsatisfiable(scope Scope) []Finding { return unsatisfiable(a.d, scope) }
 
+// Form is Form(p, key) over the analysis's shared derivation, the acceptance plan's key included: a
+// reader forming every plan of one project (its stale plans) derives the project once.
+func (a *Analysis) Form(key string) (PlanForm, error) {
+	return planFormWith(a.d, key, a.d.capabilities())
+}
+
 // Acceptance is the acceptance plan's design findings, whether or not a plan is recorded: a variant whose
 // browser steps two actors make (RUNAS-E/browser-actors, the use cases'), an outcome told elsewhere that no
 // read observes (OBS-E/no-reader, the contract's detailed design), and the variants the platform skips

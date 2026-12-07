@@ -74,3 +74,29 @@ func TestUIDesignScope_OnlyABrowserSurfaceHasFindings(t *testing.T) {
 		t.Fatal("no fixture's browser surface has a UI-design finding: the skip is untested")
 	}
 }
+
+// TestAnalysis_FormIsForm: one Analysis forming every plan of a project in turn (the derivation shared,
+// the acceptance plan's included) gives exactly the form a fresh Form gives, or the same error.
+func TestAnalysis_FormIsForm(t *testing.T) {
+	formed := 0
+	for name, p := range analysisFixtures(t) {
+		a := NewAnalysis(p)
+		for _, k := range append(sortedKeys(p.ServiceContracts), AcceptanceKey) {
+			got, gerr := a.Form(k)
+			want, werr := Form(p, k)
+			if (gerr == nil) != (werr == nil) || (gerr != nil && gerr.Error() != werr.Error()) {
+				t.Errorf("%s/%s: shared analysis error = %v; fresh = %v", name, k, gerr, werr)
+				continue
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s/%s: shared analysis form (digest %s) differs from the fresh form (digest %s)", name, k, got.Digest, want.Digest)
+			}
+			if gerr == nil {
+				formed++
+			}
+		}
+	}
+	if formed == 0 {
+		t.Fatal("no fixture formed a plan: the comparison is vacuous")
+	}
+}
