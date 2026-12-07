@@ -571,6 +571,11 @@ func (s subject) separatingDecision(a, b scenario.Scenario) (string, int, bool) 
 //     it reached makes, goes into the decider (a Client or a Manager upstream of the decision);
 //   - (iii) the decider's last drawn call before n goes into the subject (the answer it decides on).
 //
+// (iii) reads a drawing convention, which use-case authors (and the 6.13 prompt) must keep: the call
+// whose answer a decision reads is drawn last before it. A decider that calls the subject and then
+// some other component before deciding is read as deciding on that other component's answer, so the
+// subject owes no Separate there; draw the read call last, or the decision is not held to it.
+//
 // A decision whose decider resolves to no component fails closed: the subject is bound.
 func (s subject) affects(scn string, n scenario.Node, k int) bool {
 	decider := s.decider(n)
