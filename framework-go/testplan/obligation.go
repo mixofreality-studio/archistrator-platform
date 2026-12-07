@@ -233,7 +233,7 @@ func (s subject) stepObligations(sn scenario.Scenario, i int) []Obligation {
 	st := sn.Stimuli[i]
 	at := StepRef{Scenario: sn.ID, Seq: st.Seq}
 	var out []Obligation
-	if s.observesEffect(st) {
+	if s.observesEffect(sn.ID, st) {
 		out = append(out, ObserveEffect{At: at})
 	}
 	for _, r := range s.observedReplies(st) {
@@ -246,19 +246,40 @@ func (s subject) stepObligations(sn scenario.Scenario, i int) []Obligation {
 	return out
 }
 
-// observesEffect: a resolved Writes stimulus of a stateful component. A Client's obligation is
-// ObserveReply instead, and an Engine holds no state.
-func (s subject) observesEffect(st scenario.Stimulus) bool {
+// observesEffect: a resolved Writes stimulus of a stateful component, on a path that writes. A Client's
+// obligation is ObserveReply instead, and an Engine holds no state. An effect is owed per path: a
+// Manager's stimulus owes one unless the segment it opens on this scenario's path (its calls up to the
+// next actor stimulus: the access chain's walk) is determined to write nothing, e.g. the branch that
+// keeps nothing. A segment with no drawn call, or one the chain does not decide, fails closed: the
+// effect is owed (a ResourceAccess or Utility subject draws no calls of its own, so it always owes one).
+func (s subject) observesEffect(scn string, st scenario.Stimulus) bool {
 	if st.Input.Op == "" || s.isKind("engine") || s.isKind("client") {
 		return false
 	}
 	a, _ := accessOf(s.p, s.component, st.Input.Op, nil)
 	switch a.(type) {
 	case Writes:
-		return true
+		return s.pathWrites(scn, st)
 	case Reads:
 	}
 	return false
+}
+
+// pathWrites: the segment st opens on scenario scn writes, or is not determined to write nothing.
+func (s subject) pathWrites(scn string, st scenario.Stimulus) bool {
+	if !s.isKind("manager") {
+		return true
+	}
+	sys, committed, err := s.p.System()
+	if err != nil || !committed {
+		return true
+	}
+	c, ok := findComponent(sys, s.component)
+	if !ok {
+		return true
+	}
+	writes, determined := s.p.managerChains().segmentWrites(c, scn, st)
+	return writes || !determined
 }
 
 // observedReplies is, on a Client projection, the replies of an actor-originated stimulus that are

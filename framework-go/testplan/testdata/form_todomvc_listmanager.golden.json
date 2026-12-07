@@ -1,6 +1,6 @@
 {
   "contract": "listManager",
-  "digest": "85924c941921acf24ae137dec30dfe8cfd00bbc76e12648d6ca675d4e7cedc38",
+  "digest": "38a4a6b6e66a95bdf5844c5c15e28d35902099cd5fa1262d932db4f3c3fb2da8",
   "context": {
     "contract": {
       "component": "",
@@ -891,87 +891,10 @@
             ],
             "schema": "ChangeOutcome"
           },
-          "effect": {
-            "id": "add-a-todo-P2/s1/effect",
-            "kind": "effect",
-            "accepts": [
-              "choose"
-            ],
-            "options": [
-              {
-                "id": "probe:list-manager.OpenList",
-                "discharge": {
-                  "kind": "probeVia",
-                  "model": {
-                    "component": "list-manager",
-                    "op": "OpenList"
-                  }
-                },
-                "holes": [
-                  {
-                    "id": "add-a-todo-P2/s1/effect/in/owner",
-                    "kind": "input",
-                    "accepts": [
-                      "literal",
-                      "ref"
-                    ],
-                    "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
-                  },
-                  {
-                    "id": "add-a-todo-P2/s1/effect/in/view",
-                    "kind": "input",
-                    "accepts": [
-                      "literal",
-                      "ref"
-                    ],
-                    "schema": "View"
-                  },
-                  {
-                    "id": "add-a-todo-P2/s1/effect/expect",
-                    "kind": "expect",
-                    "accepts": [
-                      "returns",
-                      "fails"
-                    ],
-                    "schema": "ListView"
-                  },
-                  {
-                    "id": "add-a-todo-P2/s1/effect/as",
-                    "kind": "principal",
-                    "accepts": [
-                      "choose"
-                    ],
-                    "catalog": [
-                      "principal:team-agent",
-                      "principal:team-member"
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
           "replies": []
         }
       ],
-      "targets": [
-        {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
-          "id": "s1.result.todo.id",
-          "schema": "sha256:00404e686415"
-        },
-        {
-          "id": "s1.result.todo.title",
-          "schema": "sha256:00404e686415"
-        }
-      ]
+      "targets": []
     },
     {
       "id": "clear-completed-todos-P1",
@@ -3594,112 +3517,6 @@
             ],
             "schema": "ChangeOutcome"
           },
-          "effect": {
-            "id": "drive-the-list-from-agent-tooling-P2/s6/effect",
-            "kind": "effect",
-            "accepts": [
-              "choose"
-            ],
-            "options": [
-              {
-                "id": "probe:list-manager.OpenList",
-                "discharge": {
-                  "kind": "probeVia",
-                  "model": {
-                    "component": "list-manager",
-                    "op": "OpenList"
-                  }
-                },
-                "holes": [
-                  {
-                    "id": "drive-the-list-from-agent-tooling-P2/s6/effect/in/owner",
-                    "kind": "input",
-                    "accepts": [
-                      "literal",
-                      "ref"
-                    ],
-                    "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title",
-                      "probe4.1.result.owner",
-                      "probe4.1.result.todos[0].id",
-                      "probe4.1.result.todos[0].title",
-                      "probe4.1.result.view",
-                      "s5.result.outcome",
-                      "s5.result.todo.id",
-                      "s5.result.todo.title",
-                      "probe5.1.result.owner",
-                      "probe5.1.result.todos[0].id",
-                      "probe5.1.result.todos[0].title",
-                      "probe5.1.result.view",
-                      "s6.result.outcome",
-                      "s6.result.todo.id",
-                      "s6.result.todo.title"
-                    ]
-                  },
-                  {
-                    "id": "drive-the-list-from-agent-tooling-P2/s6/effect/in/view",
-                    "kind": "input",
-                    "accepts": [
-                      "literal",
-                      "ref"
-                    ],
-                    "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view",
-                      "probe4.1.result.view",
-                      "probe5.1.result.view"
-                    ]
-                  },
-                  {
-                    "id": "drive-the-list-from-agent-tooling-P2/s6/effect/expect",
-                    "kind": "expect",
-                    "accepts": [
-                      "returns",
-                      "fails"
-                    ],
-                    "schema": "ListView"
-                  },
-                  {
-                    "id": "drive-the-list-from-agent-tooling-P2/s6/effect/as",
-                    "kind": "principal",
-                    "accepts": [
-                      "choose"
-                    ],
-                    "catalog": [
-                      "principal:team-agent",
-                      "principal:team-member"
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
           "replies": []
         }
       ],
@@ -3867,18 +3684,6 @@
         {
           "id": "probe5.1.result.view",
           "schema": "View"
-        },
-        {
-          "id": "s6.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
-          "id": "s6.result.todo.id",
-          "schema": "sha256:00404e686415"
-        },
-        {
-          "id": "s6.result.todo.title",
-          "schema": "sha256:00404e686415"
         }
       ]
     },
@@ -9053,112 +8858,6 @@
             ],
             "schema": "ChangeOutcome"
           },
-          "effect": {
-            "id": "work-the-list-P3/s6/effect",
-            "kind": "effect",
-            "accepts": [
-              "choose"
-            ],
-            "options": [
-              {
-                "id": "probe:list-manager.OpenList",
-                "discharge": {
-                  "kind": "probeVia",
-                  "model": {
-                    "component": "list-manager",
-                    "op": "OpenList"
-                  }
-                },
-                "holes": [
-                  {
-                    "id": "work-the-list-P3/s6/effect/in/owner",
-                    "kind": "input",
-                    "accepts": [
-                      "literal",
-                      "ref"
-                    ],
-                    "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title",
-                      "probe4.1.result.owner",
-                      "probe4.1.result.todos[0].id",
-                      "probe4.1.result.todos[0].title",
-                      "probe4.1.result.view",
-                      "s5.result.outcome",
-                      "s5.result.todo.id",
-                      "s5.result.todo.title",
-                      "probe5.1.result.owner",
-                      "probe5.1.result.todos[0].id",
-                      "probe5.1.result.todos[0].title",
-                      "probe5.1.result.view",
-                      "s6.result.outcome",
-                      "s6.result.todo.id",
-                      "s6.result.todo.title"
-                    ]
-                  },
-                  {
-                    "id": "work-the-list-P3/s6/effect/in/view",
-                    "kind": "input",
-                    "accepts": [
-                      "literal",
-                      "ref"
-                    ],
-                    "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view",
-                      "probe4.1.result.view",
-                      "probe5.1.result.view"
-                    ]
-                  },
-                  {
-                    "id": "work-the-list-P3/s6/effect/expect",
-                    "kind": "expect",
-                    "accepts": [
-                      "returns",
-                      "fails"
-                    ],
-                    "schema": "ListView"
-                  },
-                  {
-                    "id": "work-the-list-P3/s6/effect/as",
-                    "kind": "principal",
-                    "accepts": [
-                      "choose"
-                    ],
-                    "catalog": [
-                      "principal:team-agent",
-                      "principal:team-member"
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
           "replies": []
         }
       ],
@@ -9326,18 +9025,6 @@
         {
           "id": "probe5.1.result.view",
           "schema": "View"
-        },
-        {
-          "id": "s6.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
-          "id": "s6.result.todo.id",
-          "schema": "sha256:00404e686415"
-        },
-        {
-          "id": "s6.result.todo.title",
-          "schema": "sha256:00404e686415"
         }
       ]
     }

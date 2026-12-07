@@ -1,9 +1,11 @@
 package testplan
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -218,6 +220,7 @@ func (u unsat) findings() []Finding {
 		}
 		fs = append(fs, u.obligationFindings(o)...)
 	}
+	fs = append(fs, u.readAsWriteFindings()...)
 	fs = append(fs, u.unresolvedFindings()...)
 	fs = append(fs, runAs...)
 	fs = append(fs, u.noWriterFindings()...)
@@ -305,6 +308,31 @@ func (u unsat) noReaderFinding(op string) Finding {
 		msg += ", which may be a read declared as a write (its component holds no state)"
 	}
 	return u.finding(OBSE, CodeObsNoReader, op, msg, rs)
+}
+
+// readAsWriteFindings is OBS-E no-reader, remedied by MarkReadOnly alone, for each stimulated op declared
+// a write whose drawn call chain determines a read. Since an effect is owed per path (observesEffect), no
+// ObserveEffect obligation reaches such an op, so the declaration is judged here directly (Merge drops
+// the copy an ObserveEffect of a path the chain does not decide also raises).
+func (u unsat) readAsWriteFindings() []Finding {
+	var out []Finding
+	seen := map[string]bool{}
+	for _, at := range slices.SortedFunc(maps.Keys(u.steps), func(a, b StepRef) int {
+		return cmp.Or(cmp.Compare(a.Scenario, b.Scenario), cmp.Compare(a.Seq, b.Seq))
+	}) {
+		op := u.steps[at]
+		if seen[op] {
+			continue
+		}
+		seen[op] = true
+		if len(u.usableProbes(ObserveEffect{At: at})) > 0 {
+			continue // as before per-path OBS: a stated read on the surface leaves the declaration be
+		}
+		if read, certain := u.readDeclaredAsWrite(op); read && certain {
+			out = append(out, u.noReaderFinding(op))
+		}
+	}
+	return out
 }
 
 // contractFinding is a finding owned by this contract's detailed design, at op, with one AmendContract per

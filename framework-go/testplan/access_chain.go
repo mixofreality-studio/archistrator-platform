@@ -128,6 +128,17 @@ func (m *managerChains) verdictsOf(c methodcheck.Component) (map[string]*chainVe
 	if !m.derive() {
 		return nil, false
 	}
+	w := m.walkOf(key)
+	for _, s := range m.scns {
+		w.walk(s)
+	}
+	m.verdicts[key] = w.out
+	return w.out, true
+}
+
+// walkOf is the chain walk of the Manager key (Normalize of its id): the stimuli into it are those into
+// its id and into every contract key that answers for it.
+func (m *managerChains) walkOf(key string) chainWalk {
 	w := chainWalk{m: m, mgr: key, owned: map[string]bool{key: true}, out: map[string]*chainVerdict{}}
 	for _, k := range sortedContractKeys(m.p) {
 		sc := m.p.ServiceContracts[k]
@@ -135,11 +146,64 @@ func (m *managerChains) verdictsOf(c methodcheck.Component) (map[string]*chainVe
 			w.owned[scenario.Normalize(k)] = true
 		}
 	}
-	for _, s := range m.scns {
-		w.walk(s)
+	return w
+}
+
+// segmentWrites is what the one segment a stimulus into Manager c opens shows, on drawn scenario scn:
+// the stimulus at st's node calling st's op (by its call provenance when it has one). writes: some call
+// of the segment goes into a leaf op AccessOf classifies as a write. determined: the segment was found,
+// calls something, and either writes or classifies every call as a read; a segment that is not (no
+// drawn call, a call into a Manager or a Client, an op on no path) is undetermined, and an obligation
+// read off it fails closed.
+func (m *managerChains) segmentWrites(c methodcheck.Component, scn string, st scenario.Stimulus) (writes, determined bool) {
+	if !m.derive() {
+		return false, false
 	}
-	m.verdicts[key] = w.out
-	return w.out, true
+	w := m.walkOf(scenario.Normalize(c.ID))
+	i := slices.IndexFunc(m.scns, func(s scenario.Scenario) bool { return s.ID == scn })
+	if i < 0 {
+		return false, false
+	}
+	seg := w.segmentOf(m.scns[i].Stimuli, st)
+	if seg == nil {
+		return false, false
+	}
+	return seg.write, seg.calls > 0 && (seg.write || seg.allRead)
+}
+
+// segmentOf is the segment the drawn stimulus st projects opens among stimuli, with its calls walked,
+// or nil when no stimulus opens it.
+func (w *chainWalk) segmentOf(stimuli []scenario.Stimulus, st scenario.Stimulus) *chainSegment {
+	var seg *chainSegment
+	for _, x := range stimuli {
+		switch {
+		case seg == nil:
+			if w.opens(x, st) {
+				seg = &chainSegment{ops: w.m.callOps(x), allRead: true, down: map[string]bool{w.mgr: true}}
+			}
+		case w.closes(seg, x):
+			return seg
+		case seg.down[scenario.Normalize(x.Input.From)]:
+			w.call(seg, x)
+		}
+	}
+	return seg
+}
+
+// opens: drawn stimulus x is the one st projects (into the Manager, at st's node, by st's call when it
+// has one, calling st's op).
+func (w *chainWalk) opens(x, st scenario.Stimulus) bool {
+	return w.owned[x.Input.To] && x.Node == st.Node && (st.Input.Call == "" || x.Input.Call == st.Input.Call) &&
+		slices.Contains(w.m.callOps(x), st.Input.Op)
+}
+
+// closes: x ends the open segment (step's rule): another call into the Manager (but a sibling caller of
+// the same op drawn side by side), or an actor's or an un-called stimulus.
+func (w *chainWalk) closes(seg *chainSegment, x scenario.Stimulus) bool {
+	if w.owned[x.Input.To] {
+		return seg.calls > 0 || !slices.Equal(seg.ops, w.m.callOps(x))
+	}
+	return x.Input.From == "" || w.m.in.Actors[x.Input.From]
 }
 
 // chainSegment is the calls one stimulus into the Manager makes.

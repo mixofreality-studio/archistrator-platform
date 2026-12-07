@@ -6740,7 +6740,7 @@
       },
       "listManager": {
         "contract": "listManager",
-        "formDigest": "85924c941921acf24ae137dec30dfe8cfd00bbc76e12648d6ca675d4e7cedc38",
+        "formDigest": "38a4a6b6e66a95bdf5844c5c15e28d35902099cd5fa1262d932db4f3c3fb2da8",
         "principals": {
           "team-agent": {
             "subject": "agent-1",
@@ -8081,50 +8081,6 @@
               ]
             }
           },
-          "add-a-todo-P2/s1/effect": {
-            "kind": "choose",
-            "model": {
-              "option": "probe:list-manager.OpenList",
-              "holes": {
-                "add-a-todo-P2/s1/effect/in/owner": {
-                  "kind": "literal",
-                  "model": {
-                    "json": "alice"
-                  }
-                },
-                "add-a-todo-P2/s1/effect/in/view": {
-                  "kind": "literal",
-                  "model": {
-                    "json": "all"
-                  }
-                },
-                "add-a-todo-P2/s1/effect/expect": {
-                  "kind": "returns",
-                  "model": {
-                    "value": {
-                      "owner": "alice",
-                      "view": "all",
-                      "todos": [
-                        {
-                          "title": "Walk dog",
-                          "completed": false
-                        }
-                      ],
-                      "itemsLeft": 1,
-                      "totalCount": 1
-                    }
-                  }
-                },
-                "add-a-todo-P2/s1/effect/as": {
-                  "kind": "choose",
-                  "model": {
-                    "option": "principal:team-member",
-                    "holes": {}
-                  }
-                }
-              }
-            }
-          },
           "clear-completed-todos-P1/setup": {
             "kind": "setup",
             "model": {
@@ -9198,50 +9154,6 @@
                   }
                 },
                 "drive-the-list-from-agent-tooling-P2/s5/effect/as": {
-                  "kind": "choose",
-                  "model": {
-                    "option": "subject:bob",
-                    "holes": {}
-                  }
-                }
-              }
-            }
-          },
-          "drive-the-list-from-agent-tooling-P2/s6/effect": {
-            "kind": "choose",
-            "model": {
-              "option": "probe:list-manager.OpenList",
-              "holes": {
-                "drive-the-list-from-agent-tooling-P2/s6/effect/in/owner": {
-                  "kind": "literal",
-                  "model": {
-                    "json": "bob"
-                  }
-                },
-                "drive-the-list-from-agent-tooling-P2/s6/effect/in/view": {
-                  "kind": "literal",
-                  "model": {
-                    "json": "all"
-                  }
-                },
-                "drive-the-list-from-agent-tooling-P2/s6/effect/expect": {
-                  "kind": "returns",
-                  "model": {
-                    "value": {
-                      "owner": "bob",
-                      "view": "all",
-                      "todos": [
-                        {
-                          "title": "Secret",
-                          "completed": false
-                        }
-                      ],
-                      "itemsLeft": 1,
-                      "totalCount": 1
-                    }
-                  }
-                },
-                "drive-the-list-from-agent-tooling-P2/s6/effect/as": {
                   "kind": "choose",
                   "model": {
                     "option": "subject:bob",
@@ -11578,50 +11490,6 @@
                   }
                 },
                 "work-the-list-P3/s5/effect/as": {
-                  "kind": "choose",
-                  "model": {
-                    "option": "subject:bob",
-                    "holes": {}
-                  }
-                }
-              }
-            }
-          },
-          "work-the-list-P3/s6/effect": {
-            "kind": "choose",
-            "model": {
-              "option": "probe:list-manager.OpenList",
-              "holes": {
-                "work-the-list-P3/s6/effect/in/owner": {
-                  "kind": "literal",
-                  "model": {
-                    "json": "bob"
-                  }
-                },
-                "work-the-list-P3/s6/effect/in/view": {
-                  "kind": "literal",
-                  "model": {
-                    "json": "all"
-                  }
-                },
-                "work-the-list-P3/s6/effect/expect": {
-                  "kind": "returns",
-                  "model": {
-                    "value": {
-                      "owner": "bob",
-                      "view": "all",
-                      "todos": [
-                        {
-                          "title": "Secret",
-                          "completed": false
-                        }
-                      ],
-                      "itemsLeft": 1,
-                      "totalCount": 1
-                    }
-                  }
-                },
-                "work-the-list-P3/s6/effect/as": {
                   "kind": "choose",
                   "model": {
                     "option": "subject:bob",
