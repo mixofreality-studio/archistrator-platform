@@ -189,6 +189,9 @@ func TestArrangeServer_CloseUndoesWhatItArranged(t *testing.T) {
 // host's arrange server listens (<PREFIX>_SCENARIOHOST_URL), the process principal and every
 // principal of the plan allowlisted, and a Stop that gives back everything the launch took.
 func TestLaunchWeb_HandsTheLauncherTheArrangeURL(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots a Temporal dev server and Postgres")
+	}
 	h := Start(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
