@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -949,5 +950,22 @@ func TestCUCActorID_ProperIDsPass(t *testing.T) {
 	res, _ := validateCoreUseCases(c)
 	if hasRuleFindings(res.Findings, ruleCucActorID) {
 		t.Fatalf("distinct non-empty actor ids must stay silent, got %+v", res.Findings)
+	}
+}
+
+// TestRegistry_NoStructuralTPIds pins the S6 deletion: the plan families (testplan: STALE, VALUE, OBS, PRE,
+// RUNAS, DISC) judge every plan, so the registry carries no structural TP-/ATP- id; the design rules over
+// contracts it keeps lead with CONTRACT-, beside CLIENT-MACHINE-MIRROR.
+func TestRegistry_NoStructuralTPIds(t *testing.T) {
+	set := emittedRuleIDs()
+	for id := range set {
+		if strings.HasPrefix(string(id), "TP-") || strings.HasPrefix(string(id), "ATP-") {
+			t.Errorf("registry still has the structural plan rule %q", id)
+		}
+	}
+	for _, want := range []RuleID{"CONTRACT-OP-REACHED", "CONTRACT-CLIENT", "CONTRACT-LABEL-OP", "CONTRACT-CLIENT-OPS", "CLIENT-MACHINE-MIRROR"} {
+		if !set[want] {
+			t.Errorf("registry lacks %q", want)
+		}
 	}
 }

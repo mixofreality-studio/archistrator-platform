@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestJSONValueFollowsMethodcheck pins jsonValue to TP-ARG-TYPE's reading of a
+// TestJSONValueFollowsMethodcheck pins jsonValue to the reading methodcheck gave a
 // binding value: a string-typed parameter's value is embedded as-is when it is
 // already a JSON string literal, and quoted when it is raw text — even raw text
 // that happens to be valid JSON of another kind (a number, an object).

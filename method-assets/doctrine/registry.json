@@ -49,7 +49,7 @@
       "statement": "An agent writes no test code: the binding is a typed record and the subject comes from the generated scenariocompose package.",
       "scope": "builtApp",
       "enforcedBy": [
-        {"kind": "methodcheck", "rule": "TP-HOOK", "firedBy": "TestTP_Arrange_FiresOnSelfStimulus"},
+        {"kind": "generatorInvariant", "module": "framework-go", "package": "testplan", "test": "TestCheck_DecodeFindsEveryBadHole"},
         {"kind": "arch", "rule": "ARCH-TEST-COMPOSE", "firedBy": "TestFileLayout_HooksFileIsViolation"}
       ],
       "promptRefs": ["claude/commands/service-test-plan.md#there are no hooks and no escape hatches"]
@@ -59,7 +59,7 @@
       "statement": "A UI step targets an element of the approved design whose role takes the action.",
       "scope": "builtApp",
       "enforcedBy": [
-        {"kind": "methodcheck", "rule": "TP-UI-TARGET", "firedBy": "TestTP_UITarget_RoleAgreement"}
+        {"kind": "generatorInvariant", "module": "framework-go", "package": "testplan", "test": "TestCheck_UITargetsResolveInTheDesign"}
       ],
       "promptRefs": ["claude/commands/frontend-test-plan.md#Targets are design element ids"]
     },

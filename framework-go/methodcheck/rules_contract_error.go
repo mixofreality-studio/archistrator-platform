@@ -49,7 +49,7 @@ func contractOpErrorFindings(p Project) ([]Finding, error) {
 			if op.Error {
 				continue
 			}
-			out = append(out, tpFinding(ruleContractOpError, loc(0, "serviceContracts."+key),
+			out = append(out, errorFinding(ruleContractOpError, loc(0, "serviceContracts."+key),
 				"%s.%s does not declare error:true, and every %s operation returns an error as its last result (its generated port does, and the construction gate refuses one that does not); declare error:true, and a total operation simply returns nil",
 				key, op.Name, layer))
 		}

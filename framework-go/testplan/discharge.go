@@ -17,7 +17,7 @@ type Discharge interface{ discharge() }
 
 // ProbeVia discharges an ObserveEffect: a non-blocking Reads operation of the Surface, read after the
 // step, whose answer the engineer states. The step's own op with the step's own inputs is refused on the
-// fill (the old TP-PROBE-SELF). Offered own contract first.
+// fill (OBS). Offered own contract first.
 type ProbeVia struct {
 	Component string `json:"component"`
 	Op        string `json:"op"`
@@ -190,7 +190,7 @@ func preconditionDischarges(p design, contractKey string, o Precondition) []Disc
 }
 
 // mintPaths is every path at which a result schema of contract sc carries Def d, by the structural walk
-// methodcheck.DefsReached makes ($ref, properties, items): a $ref to d ends a path; a $ref to another Def
+// defsReached makes ($ref, properties, items): a $ref to d ends a path; a $ref to another Def
 // is followed into it, once per path (a Def already on the path closes a cycle and is not re-entered);
 // properties step by Member in name order; items step by Index{0}. The order is depth first, so it is
 // deterministic. Only branches that reach d are walked.
@@ -243,12 +243,12 @@ func (w *pathWalk) walk(node json.RawMessage, path []PathSeg) {
 	w.walk(n.Items, append(slices.Clone(path), Index{N: 0}))
 }
 
-// defReaches: the Def's own schema reaches want (methodcheck.DefsReached), memoised.
+// defReaches: the Def's own schema reaches want (defsReached), memoised.
 func (w *pathWalk) defReaches(name string) bool {
 	if r, ok := w.reaches[name]; ok {
 		return r
 	}
-	r := slices.Contains(methodcheck.DefsReached(w.defs[name], w.defs), w.want)
+	r := slices.Contains(defsReached(w.defs[name], w.defs), w.want)
 	w.reaches[name] = r
 	return r
 }

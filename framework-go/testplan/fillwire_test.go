@@ -5,8 +5,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
 // fillFixtures is one wire fixture per FillKind, each with every field the variant carries.
@@ -172,20 +170,19 @@ func TestFillWire_FailsEmptyCodeDecodes(t *testing.T) {
 	}
 }
 
+// The S1 expect envelope (methodcheck's Returns, Fails and Succeeds, deleted in S6) wrote exactly these
+// bytes: a recorded expect decodes unchanged as a fill and re-marshals to them.
 func TestFillWire_ExpectKindsUnchanged(t *testing.T) {
 	cases := []struct {
-		s1   methodcheck.Expect
+		s1   string
 		want Fill
 	}{
-		{methodcheck.Returns{Value: json.RawMessage(`{"done":true}`)}, Returns{Value: json.RawMessage(`{"done":true}`)}},
-		{methodcheck.Fails{Code: "NOT_FOUND"}, Fails{Code: "NOT_FOUND"}},
-		{methodcheck.Succeeds{}, Succeeds{}},
+		{`{"kind":"returns","model":{"value":{"done":true}}}`, Returns{Value: json.RawMessage(`{"done":true}`)}},
+		{`{"kind":"fails","model":{"code":"NOT_FOUND"}}`, Fails{Code: "NOT_FOUND"}},
+		{`{"kind":"succeeds","model":{}}`, Succeeds{}},
 	}
 	for _, c := range cases {
-		raw, err := json.Marshal(c.s1)
-		if err != nil {
-			t.Fatal(err)
-		}
+		raw := []byte(c.s1)
 		got, err := UnmarshalFill(raw)
 		if err != nil {
 			t.Fatalf("%s: %v", raw, err)

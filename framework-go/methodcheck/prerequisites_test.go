@@ -40,12 +40,12 @@ func TestValidateProject_RUN025_CoreUseCasesSlotBeforeArchitecture(t *testing.T)
 }
 
 // The scenario-derivation rules are not weakened: once the contracts they read are recorded they
-// fire on their violating fixtures exactly as before. tp_clean.json's abandon path carries an
+// fire on their violating fixtures exactly as before. contract_design.json's abandon path carries an
 // actor's input that reaches no Client (SCN-ACTOR-PATH-CLIENT); removing one contract of a design
 // that has others leaves the calls into that component unaddressed (SCN-UNADDRESSED). With no
 // contract recorded at all, neither runs.
 func TestScenarioRules_RunOnceContractsAreRecorded(t *testing.T) {
-	p := loadProject(t, "tp_clean.json")
+	p := loadProject(t, "contract_design.json")
 	fs, err := ValidateProject(p, ValidateOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestScenarioRules_RunOnceContractsAreRecorded(t *testing.T) {
 		t.Errorf("SCN-ACTOR-PATH-CLIENT must fire with the contracts recorded: %s", dumpFindings(fs))
 	}
 
-	partial := loadProject(t, "tp_clean.json")
+	partial := loadProject(t, "contract_design.json")
 	delete(partial.ServiceContracts, "orderManager")
 	fs, err = ValidateProject(partial, ValidateOptions{})
 	if err != nil {
@@ -64,7 +64,7 @@ func TestScenarioRules_RunOnceContractsAreRecorded(t *testing.T) {
 		t.Errorf("SCN-UNADDRESSED must fire on a call into an uncontracted component once contracts are recorded: %s", dumpFindings(fs))
 	}
 
-	none := loadProject(t, "tp_clean.json")
+	none := loadProject(t, "contract_design.json")
 	none.ServiceContracts = nil
 	none.PhaseArtifacts = nil
 	fs, err = ValidateProject(none, ValidateOptions{})
@@ -187,7 +187,7 @@ func TestPrerequisiteRecorded(t *testing.T) {
 		},
 		ServiceContracts: map[string]ServiceContract{"a": {}},
 		PhaseArtifacts: &PhaseArtifacts{
-			TestPlan: map[string]TestPlanRecord{"a": {}},
+			TestPlan: map[string]json.RawMessage{"a": json.RawMessage(`{}`)},
 			UIDesign: map[string]UIDesignRecord{"web": {}},
 		},
 	}
@@ -368,7 +368,7 @@ func TestDowngradeUntilFullyRecorded(t *testing.T) {
 	}
 }
 
-// ValidateProject applies the window end to end: tp_clean.json's SCN-ACTOR-PATH-CLIENT finding is
+// ValidateProject applies the window end to end: contract_design.json's SCN-ACTOR-PATH-CLIENT finding is
 // an Error with every contract of its System recorded and a Warning once one is withdrawn.
 func TestValidateProject_ContractWindowSeverity(t *testing.T) {
 	sev := func(p Project) []Severity {
@@ -385,16 +385,16 @@ func TestValidateProject_ContractWindowSeverity(t *testing.T) {
 		return out
 	}
 	ids := []string{"shop-client", "order-manager", "billing-manager"}
-	full := loadProject(t, "tp_clean.json")
+	full := loadProject(t, "contract_design.json")
 	if pending := UncontractedComponents(full); len(pending) != 0 {
-		t.Skipf("tp_clean.json leaves %v uncontracted; the complete case needs a complete fixture", pending)
+		t.Skipf("contract_design.json leaves %v uncontracted; the complete case needs a complete fixture", pending)
 	}
 	got := sev(withActivities(t, full, ids))
 	if len(got) == 0 || slices.Contains(got, SeverityWarning) {
 		t.Errorf("complete contracts: severities %v, want only Error", got)
 	}
 	// A contract withdrawn while its component's construction is still to come: advisory.
-	partial := loadProject(t, "tp_clean.json")
+	partial := loadProject(t, "contract_design.json")
 	delete(partial.ServiceContracts, "orderManager")
 	got = sev(withActivities(t, partial, ids))
 	if len(got) == 0 || slices.Contains(got, SeverityError) {

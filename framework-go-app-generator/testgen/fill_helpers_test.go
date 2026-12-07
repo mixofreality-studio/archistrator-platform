@@ -101,15 +101,10 @@ func effectHoles(t *testing.T, doc map[string]any, key, id string) map[string]an
 	return ch["model"].(map[string]any)["holes"].(map[string]any)
 }
 
-// designOfDoc decodes doc's design: the document without its test plans (a fill is no methodcheck
-// binding record until Task 6.7).
+// designOfDoc decodes doc's design (methodcheck carries the recorded plans raw).
 func designOfDoc(t *testing.T, raw []byte) methodcheck.Project {
 	t.Helper()
-	design, err := WithoutTestPlans(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, _, err := methodcheck.DecodeProject(design)
+	p, _, err := methodcheck.DecodeProject(raw)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -48,7 +48,7 @@ diagrams (`listComponentScenarios`) and never stored; the tests are
 **generated** from your bindings by the platform's `testgen` (see
 [[the-method-testing]] § Deterministic component scenarios).
 
-Before recording, call `checkTestPlan` with the plan until it reports nothing, then `recordPhaseArtifact` once `[TP-EXPECT-REQUIRED]`. Your `recordPhaseArtifact` writes are `testPlan` (the bindings for a service or
+Before recording, call `checkTestPlan` with the plan until it reports nothing, then `recordPhaseArtifact` once `[VALUE]`. Your `recordPhaseArtifact` writes are `testPlan` (the bindings for a service or
 frontend component) and the design-phase notes of the testing activities that
 remain (the Harness Design, the Perf Scenario Design) — never a service contract
 or a Phase-1/2 slot. A perf *rig* still goes through `recordTestingState`
@@ -57,28 +57,28 @@ or a Phase-1/2 slot. A perf *rig* still goes through `recordTestingState`
 ## Responsibilities
 
 1. **Bind each component's derived scenarios** on its test-plan task. The binding is
-   a typed record, never code, and there are no hooks `[TP-HOOK]` (and under the same rule
-   an arrange call may not perform a MUTATING stimulus of the scenario, while a read-only stimulus MAY be arranged with inputs that differ from every step of it, for example for another subject, as the null-killing evidence `TP-NULL-SATISFIED` names when the branch fixes the step's answer to zero `[TP-HOOK]`): for every
+   a typed record, never code, and there are no hooks `[VALUE]` (and under the same rule
+   an arrange call may not perform a MUTATING stimulus of the scenario, while a read-only stimulus MAY be arranged with inputs that differ from every step of it, for example for another subject, as the null-killing evidence the plan check names when the branch fixes the step's answer to zero `[VALUE]`): for every
    scenario `listComponentScenarios` returns, one binding — per stimulus the
    operation, `inputs` that are literals satisfying the param schemas or `ref`s to
-   an earlier result, the `expect`ed outcome (`{"kind":"returns","model":{"value":<json>}}`, `{"kind":"fails","model":{"code":"<code>"}}` or `{"kind":"succeeds","model":{}}` `[TP-EXPECT]`), `probes` (read-only
+   an earlier result, the `expect`ed outcome (`{"kind":"returns","model":{"value":<json>}}`, `{"kind":"fails","model":{"code":"<code>"}}` or `{"kind":"succeeds","model":{}}` `[VALUE]`), `probes` (read-only
    operations) proving each expected state and observable output, an `arrange`
-   from the three typed kinds (`contractCall`, `advanceClock`, `failNext`) `[TP-ARRANGE]`;
-   state is reached only through the contract's designed operations, never by writing to a store `[TP-ARRANGE]`; into a
+   from the three typed kinds (`contractCall`, `advanceClock`, `failNext`) `[PRE]`;
+   state is reached only through the contract's designed operations, never by writing to a store `[PRE]`; into a
    Manager or a Client it carries `as`, one of the plan's principals, since those
    layers authorize their caller, and into an Engine or a ResourceAccess it
-   carries none `[TP-ARRANGE]`; where no principal may do it, report the gap to the contract's owner;
-   when a stimulus acts on a minted id and no earlier step mints it (the scenario's first stimulus removes or edits an existing entity, say), arrange a `contractCall` to the designed operation that creates it and pass the id with `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}` `[TP-ARG-REF]`), and a
+   carries none `[PRE]`; where no principal may do it, report the gap to the contract's owner;
+   when a stimulus acts on a minted id and no earlier step mints it (the scenario's first stimulus removes or edits an existing entity, say), arrange a `contractCall` to the designed operation that creates it and pass the id with `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}` `[VALUE]`), and a
    `principal` per actor that originates a stimulus. Every
    projected scenario is bound; the TP-* rules decide completeness, not you. The
    rules do not decide correctness, so hold yourself to these: a value the
    component mints at run time (an id an earlier step returned) is a `ref`
-   `[TP-ARG-REF]`, never a literal or prose; every step asserts a real value, never a blank placeholder `[TP-EXPECT-REQUIRED]`; a value the contract's error model
-   refuses is bound as a `fails` expect with its code `[TP-EXPECT]`; and observe what the stimulus
+   `[VALUE]`, never a literal or prose; every step asserts a real value, never a blank placeholder `[VALUE]`; a value the contract's error model
+   refuses is bound as a `fails` expect with its code `[VALUE]`; and observe what the stimulus
    changes, because a step whose every probe already held before it ran fails as
-   vacuous. A probe never repeats the step's own stimulus on the same component with the same inputs `[TP-PROBE-SELF]`, and never reads a long poll (`Subscribe`, `Await`, `Wait*`) `[TP-PROBE-POLLING]` (`TP-PROBE-POLLING` is an Error); probe a non-blocking read, since every probe runs under a deadline. An agent actor's principal declares `onBehalfOf`, the delegating human's subject `[TP-PRINCIPAL-DELEGATION]`. An expectation equal to the operation's zero result is almost certainly vacuous `[TP-EXPECT-ZERO]`: bind the discriminating fields. A mutating operation whose steps all expect its zero result, with nothing observed after it that differs from before, is what a null subject already passes `[TP-NULL-SATISFIED]`: create the target in an earlier step and `ref` it, expect the non-zero result, or add a later read that differs. A read-only operation whose every step expects its zero result (`false`, `0`, `""`, or an object of only those) is refused too `[TP-NULL-SATISFIED]`: never add a step (`TP-STEP` fixes one step per projected stimulus); bind an existing step of it to inputs whose contract answer is non-zero, `ref` its answer from a later step or probe input, or add an own-component arrange call of it whose expectation the null fails (a probe is an outlet only on a mutating step: `TP-FALSIFIABLE` refuses a probe on a read-only step, and when every step is a call of that read there is neither a mutating step to probe nor a later step that is not the same read, so `ref` is no outlet either). When every stimulus is that read and the branch fixes its answer to zero, the arrange call is the cure: build the state for another subject (with an operation that is no stimulus of the scenario), then arrange the read for that subject, with inputs no step of it has `[TP-HOOK]`, expecting the non-zero answer. Only when no input of the contract can make the read answer non-zero or fail, report a contract defect for detailedDesign `[DISC-E]` (an outcome enum with no empty member, or the refusal as a contract error code). A read-only step asserts its result and carries no probe `[TP-FALSIFIABLE]`: a read cannot change state, so a probe could never pass the generated differential, and its result discharges what the actor sees `[TP-STATE, TP-ACTOR-OBSERVED]`. A mutating step on a branch that leaves the state unchanged (a rename to the same title) keeps its probe and states `before` equal to the probe's expectation. A mutating stimulus needs a probe per expected state or output. An output no probe can observe has no escape hatch — it is a
-   design defect (`[TP-STATE]`) to flag. A browser surface's steps target design
-   element ids and observe what the user sees `[TP-UI-TARGET]`.
+   vacuous. A probe never repeats the step's own stimulus on the same component with the same inputs `[OBS]`, and never reads a long poll (`Subscribe`, `Await`, `Wait*`) `[OBS]`, which is an Error; probe a non-blocking read, since every probe runs under a deadline. An agent actor's principal declares `onBehalfOf`, the delegating human's subject `[RUNAS]`. An expectation equal to the operation's zero result is almost certainly vacuous `[DISC]`: bind the discriminating fields. A mutating operation whose steps all expect its zero result, with nothing observed after it that differs from before, is what a null subject already passes `[DISC]`: create the target in an earlier step and `ref` it, expect the non-zero result, or add a later read that differs. A read-only operation whose every step expects its zero result (`false`, `0`, `""`, or an object of only those) is refused too `[DISC]`: never add a step (the form fixes one step per projected stimulus); bind an existing step of it to inputs whose contract answer is non-zero, `ref` its answer from a later step or probe input, or add an own-component arrange call of it whose expectation the null fails (a probe is an outlet only on a mutating step: the plan check refuses a probe on a read-only step, and when every step is a call of that read there is neither a mutating step to probe nor a later step that is not the same read, so `ref` is no outlet either). When every stimulus is that read and the branch fixes its answer to zero, the arrange call is the cure: build the state for another subject (with an operation that is no stimulus of the scenario), then arrange the read for that subject, with inputs no step of it has `[VALUE]`, expecting the non-zero answer. Only when no input of the contract can make the read answer non-zero or fail, report a contract defect for detailedDesign `[DISC-E]` (an outcome enum with no empty member, or the refusal as a contract error code). A read-only step asserts its result and carries no probe `[OBS]`: a read cannot change state, so a probe could never pass the generated differential, and its result discharges what the actor sees `[OBS]`. A mutating step on a branch that leaves the state unchanged (a rename to the same title) keeps its probe and states `before` equal to the probe's expectation. A mutating stimulus needs a probe per expected state or output. An output no probe can observe has no escape hatch — it is a
+   design defect (`[OBS]`) to flag. A browser surface's steps target design
+   element ids and observe what the user sees `[VALUE]`.
 2. **The tests are not an activity.** The platform generates the scenario tests
    from the bindings and the integration task runs them against the real
    downstream stack.
@@ -89,13 +89,13 @@ or a Phase-1/2 slot. A perf *rig* still goes through `recordTestingState`
    `.testingState.perfHarness`.
 4. **Skips are rare and named.** A scenario may be skipped only with
    `skip: {reason, until: <activityId>}` naming an upstream activity not yet
-   integrated. The activity must be one the component's own activity depends on, not a dependent or a parallel one, because the integration gate refuses every skip `[TP-SKIP]`. A skipped scenario is not a pass.
+   integrated. The activity must be one the component's own activity depends on, not a dependent or a parallel one, because the integration gate refuses every skip `[VALUE]`. A skipped scenario is not a pass.
 
 ## Boundaries
 
 **CAN:** bind the service/frontend scenarios; build a performance rig when a
 justified additive calls for one; state fault injection and clock control as typed `arrange`
-calls (`failNext`, `advanceClock`); `failNext` targets a ResourceAccess, a Utility reached through an activity, or a Manager, never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed); an Engine-verdict branch is driven by the input the Engine decides on, and when no designed input reaches it, report the design defect upstream instead of planning it `[TP-ARRANGE]`. Flag untestable contracts back to the
+calls (`failNext`, `advanceClock`); `failNext` targets a ResourceAccess, a Utility reached through an activity, or a Manager, never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed); an Engine-verdict branch is driven by the input the Engine decides on, and when no designed input reaches it, report the design defect upstream instead of planning it `[PRE]`. Flag untestable contracts back to the
 senior-developer.
 **CANNOT:** invent, add or drop scenarios (they derive from the use cases);
 change the committed `.systemDesign` architecture artifact; design component

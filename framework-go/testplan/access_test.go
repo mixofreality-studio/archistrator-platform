@@ -102,7 +102,7 @@ func TestAccessOf_DeclaredWriteIgnoresBlocking(t *testing.T) {
 	}
 }
 
-// A nullable type array must not stop the Def walk: Mints and methodcheck's mintedDefs agree on it.
+// A nullable type array must not stop the Def walk Mints reads (defsReached).
 func TestMints_NullableTypeArray(t *testing.T) {
 	p := loadKit(t, "nullable_minted.json")
 	got := Mints(p, "listManager")

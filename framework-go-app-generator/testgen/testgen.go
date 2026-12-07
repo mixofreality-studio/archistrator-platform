@@ -169,44 +169,11 @@ func designOf(p methodcheck.Project, key string, sc methodcheck.ServiceContract)
 // a fill that does not lower against its form is an error (Lower). A contract
 // without a goPackage that is not a client is skipped with a warning.
 func Generate(projectJSON []byte, cfg Config) (Output, error) {
-	design, err := WithoutTestPlans(projectJSON)
-	if err != nil {
-		return Output{}, err
-	}
-	p, _, err := methodcheck.DecodeProject(design)
+	p, _, err := methodcheck.DecodeProject(projectJSON)
 	if err != nil {
 		return Output{}, err
 	}
 	return GenerateDecoded(projectJSON, p, cfg)
-}
-
-// WithoutTestPlans is projectJSON without .phaseArtifacts.testPlan and .phaseArtifacts.acceptancePlan:
-// the document methodcheck decodes. It still decodes them as its own binding records, which a fill is
-// not, until Task 6.7 retypes them to raw JSON; testgen reads the plans from projectJSON itself
-// (recordedPlans) and decodes each through testplan.DecodePlan (DecodeAcceptancePlan), and every other
-// generator reads none.
-// TRANSITIONAL: deleted in Task 6.7 with methodcheck's binding model.
-func WithoutTestPlans(projectJSON []byte) ([]byte, error) {
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(projectJSON, &doc); err != nil {
-		return nil, fmt.Errorf("testgen: decode project.json: %w", err)
-	}
-	raw, ok := doc["phaseArtifacts"]
-	if !ok || string(raw) == "null" {
-		return projectJSON, nil
-	}
-	var pa map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &pa); err != nil {
-		return nil, fmt.Errorf("testgen: decode phaseArtifacts: %w", err)
-	}
-	delete(pa, "testPlan")
-	delete(pa, "acceptancePlan")
-	b, err := json.Marshal(pa)
-	if err != nil {
-		return nil, err
-	}
-	doc["phaseArtifacts"] = b
-	return json.Marshal(doc)
 }
 
 // recorded is the plans of the raw document, each decoded strictly as a fill: the only reader of the

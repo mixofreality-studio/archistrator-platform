@@ -222,8 +222,8 @@ func refsIn(node any) []string {
 // validateIdentifiers holds every name the contract hands to the generators to Go's rules.
 // Nothing downstream can repair a bad one: a lowercase operation still generates, and then
 // no fake or caller can implement or reach it, while a keyword stops generation for the
-// whole project. The generators must not repair it either, because the plan's TP-STEP-OP
-// compares operation names exactly, so one spelling has to be recorded.
+// whole project. The generators must not repair it either, because a plan's form names
+// operations exactly, so one spelling has to be recorded.
 func validateIdentifiers(key, name string, ops []contractOpShape) error {
 	if !token.IsIdentifier(name) || !token.IsExported(name) {
 		return fmt.Errorf("contract %q: interface.name %q must be an exported Go identifier, because it names the generated interface and its constructor; rename it (a capital first letter, then letters and digits)", key, name)

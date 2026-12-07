@@ -290,7 +290,6 @@ var (
 	onDeployment    = []Prerequisite{RequiresOperationalConcepts{}, RequiresMission{}, RequiresSystem{}}
 	onStandardCheck = []Prerequisite{RequiresStandardCheck{}}
 	onContracts     = []Prerequisite{RequiresCoreUseCases{}, RequiresSystem{}, RequiresContracts{}}
-	onTestPlan      = []Prerequisite{RequiresTestPlan{}}
 	onUIDesign      = []Prerequisite{RequiresUIDesign{}}
 )
 
@@ -374,19 +373,6 @@ var rulePrerequisites = func() map[RuleID][]Prerequisite {
 	add([]Prerequisite{RequiresContracts{}}, ruleContractOpError, ruleContractKeyReserved)
 
 	// ---- UI designs ----
-	add(onUIDesign, ruleUIDRole, ruleUIDName, ruleUIDIDUnique, ruleUIDWithin, ruleUIDRoute)
-
-	// ---- test plans and the acceptance plan: each judges its own record against the derived
-	// scenarios and the contracts, which are upstream of every plan ----
-	add(onContracts,
-		ruleTPBound, ruleTPStep, ruleTPStepOp, ruleTPArgName, ruleTPArgType,
-		ruleTPExpect, ruleTPProbe, ruleTPState, ruleTPSkip,
-		ruleTPHook, ruleTPExpectRequired, ruleTPArgRef, ruleTPArrange, ruleTPActorObserved, ruleTPPrincipal, ruleTPPrincipalResolves,
-		ruleTPProbeSelf, ruleTPProbePolling, ruleTPPrincipalDelegation, ruleTPExpectZero, ruleTPNullSatisfied, ruleTPFalsifiable,
-		ruleTPUITarget, ruleTPUIAction,
-		ruleATPBound, ruleATPRef, ruleATPBrowser, ruleATPProbeAs)
-	// TP-KEY's defect is a plan filed under no contract key, including one filed before any
-	// contract exists: the plan alone is what it needs.
-	add(onTestPlan, ruleTPKey)
+	add(onUIDesign, ruleUIDRole, ruleUIDName, ruleUIDIDUnique, ruleUIDWithin)
 	return m
 }()

@@ -443,7 +443,7 @@ func (w witness) returnsOrFails(h Hole, c call, v int, canFail bool, fails Fails
 	if err != nil {
 		return nil, err
 	}
-	statable := !methodcheck.EmptyValue(val)
+	statable := !emptyValue(val)
 	if statable && (!canFail || (returnsKills(c.sc, c.op, val) && (v == 0 || w.varies(h)))) {
 		return Returns{Value: val}, nil
 	}

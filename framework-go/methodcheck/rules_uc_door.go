@@ -208,7 +208,7 @@ func outcomeShownTo(n ActivityNode, a Actor) bool {
 // nothing through a surface; it is a lane by roleName alone, never linked (UC-SYSTEM-ACTOR
 // holds it to that; a sendSignal may address it, an outbound notification), so neither a
 // door nor an outcome can be asked of it. An
-// agent actor (isAgentActor) acts on a principal's behalf (TP-PRINCIPAL-DELEGATION): its
+// agent actor (isAgentActor) acts on a principal's behalf (testplan RUNAS/delegation): its
 // request enters through the principal's own act, so it is asked only for the outcome it
 // is told; a decoration agent still fails for want of one. Human actors need both.
 func actorServedFindings(ordinal int, uc UseCase) []Finding {

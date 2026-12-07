@@ -154,7 +154,7 @@ func TestAcceptanceForm_OneFormPerResidualVariant(t *testing.T) {
 // A step the acceptance variant shares with a client plan (the same stimulus of the same source scenario,
 // in the plan of the contract it lands on) offers, on each input hole, a PlanLiteral ref target naming
 // that plan's input hole: the acceptance plan reuses the client plan's literal instead of restating it
-// (it replaces planRef and ATP-REF). Check resolves it against the recorded plans: a ref to a hole the
+// (it replaces the binding model's planRef). Check resolves it against the recorded plans: a ref to a hole the
 // client plan answers with a Literal is clean; to a hole it does not answer, a VALUE/ref-target finding.
 func TestAcceptanceForm_SharedStepOffersPlanLiteral(t *testing.T) {
 	p := todomvc(t)
@@ -203,8 +203,8 @@ func TestAcceptanceForm_SharedStepOffersPlanLiteral(t *testing.T) {
 
 // A variant's browser serves one identity per launch: which principal it runs as is the variant's RunAs
 // choice hole, <variant>/principal/browser, over exactly the principals of the actors its browser steps are
-// made by (ATP-BROWSER, merged into RUNAS). Running the member's browser as the agent is refused. A probe's
-// "as" is a principal-key choice over the form's principals (it replaces ATP-PROBE-AS).
+// made by (RUNAS). Running the member's browser as the agent is refused. A probe's "as" is a principal-key
+// choice over the form's principals.
 func TestAcceptanceForm_BrowserActorIsAChoice(t *testing.T) {
 	p := todomvc(t)
 	f := acceptanceFormOf(t, p)

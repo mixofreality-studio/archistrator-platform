@@ -25,13 +25,13 @@ import (
 //     exists to prove. The probe of a read is not differential (the state is the same before and after);
 //     an effect with no probe to offer is the design's to cure (OBS-E/no-reader), not a hole;
 //   - a step the variant shares with that contract's own plan offers, on each input, a PlanLiteral ref
-//     target naming the same input of that plan, so the literal is reused, not restated (replaces planRef
-//     and ATP-REF);
+//     target naming the same input of that plan, so the literal is reused, not restated (replaces the
+//     binding model's planRef);
 //   - the principal a variant's browser runs as is a choice hole of the variant, BrowserHole(variant), over
-//     the principals of the actors its browser steps are made by (ATP-BROWSER, merged into RUNAS: a variant
+//     the principals of the actors its browser steps are made by (RUNAS: a variant
 //     whose browser steps are made by two actors is RUNAS-E/browser-actors, the use case's to cure, since a
 //     browser is one identity per launch); a probe's "as" is the same principal choice every probe of every
-//     form has (replaces ATP-PROBE-AS);
+//     form has;
 //   - a variant through an MCP App, when the harness has no MCP host to drive one (MCPAppAcceptanceHost),
 //     is skipped by the platform (NoHost) and has no holes; Check warns of it (OBS/no-host).
 //

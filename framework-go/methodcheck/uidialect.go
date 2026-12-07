@@ -574,8 +574,3 @@ func ParseUIObservation(raw string) ([]UIObservable, error) {
 	}
 	return out, nil
 }
-
-// hasRole reports whether role is in roles; nil roles admit any role.
-func hasRole(roles []UIRole, role UIRole) bool {
-	return roles == nil || slices.Contains(roles, role)
-}

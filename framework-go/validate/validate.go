@@ -10,7 +10,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
@@ -54,7 +53,7 @@ type Result struct {
 // cause raised at several scopes is one finding, first occurrence kept, its remedies unioned
 // (testplan.Merge). Empty bytes are no project: nothing to validate.
 func Run(raw []byte, o Options) (Result, error) {
-	p, ok, err := decodeDesign(raw)
+	p, ok, err := methodcheck.DecodeProject(raw)
 	if err != nil || !ok {
 		return Result{}, err
 	}
@@ -163,7 +162,7 @@ func planSection(c string) string {
 // supported surfaces, then the spec's FindingPolicy when set. A caller that must predict a built app's
 // gate runs this and nothing else.
 func GateFindings(raw []byte, spec methodcheck.ProjectSpec) ([]methodcheck.Finding, error) {
-	p, ok, err := decodeDesign(raw)
+	p, ok, err := methodcheck.DecodeProject(raw)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -202,10 +201,10 @@ var ErrUnloadable = errors.New("validate: the test plan does not load")
 // plan under phaseArtifacts.testPlan[contract] (under phaseArtifacts.acceptancePlan for
 // testplan.AcceptanceKey, the acceptance plan), and the findings returned are only those located in that
 // plan: testplan.Check over it (Plans[contract], each at its HoleLocus; phase 7 with Options.Tier1 bound
-// to raw; the recorded fills resolve the acceptance plan's PlanLiterals), and the methodcheck TP-* and
-// ATP-* findings whose location is the plan (planSection). A design finding (the ∃ families, or a methodcheck rule over the
-// design) is the design's to clear, so it never blocks a plan write, and the whole-document gate reports
-// it: Plan is empty.
+// to raw; the recorded fills resolve the acceptance plan's PlanLiterals). No methodcheck rule judges a
+// plan, so Method is empty. A design finding (the ∃ families, or a methodcheck rule over the design) is
+// the design's to clear, so it never blocks a plan write, and the whole-document gate reports it: Plan is
+// empty.
 //
 // A document that does not load is an error wrapping ErrUnloadable; a coherence fault of the methodcheck
 // rules (a dependent artifact committed without its prerequisite) is an error that does not. A plan the
@@ -222,32 +221,18 @@ func PlanWriteGate(raw []byte, contract string, o Options) (Result, error) {
 	if !ok {
 		return Result{}, fmt.Errorf("%w: the document holds no test plan for %s", ErrUnloadable, contract)
 	}
-	p, _, err := decodeDesign(raw)
+	p, _, err := methodcheck.DecodeProject(raw)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %s: %w", ErrUnloadable, contract, err)
 	}
-	method, err := methodcheck.ValidateProject(p, o.Method)
-	if err != nil {
+	if _, err := methodcheck.ValidateProject(p, o.Method); err != nil {
 		return Result{}, fmt.Errorf("validate: the methodcheck rules refuse the document holding the %s test plan: %w", contract, err)
 	}
-	r := Result{Method: locatedIn(method, contract)}
+	var r Result
 	if fs := planOwned(testplan.Check(p, contract, plan, testplan.CheckOptions{Tier1: o.tier1(raw), Plans: testplan.RecordedFills(raw)}), nil); len(fs) > 0 {
 		r.Plans = map[string][]testplan.Finding{contract: fs}
 	}
 	return r, nil
-}
-
-// locatedIn is the methodcheck TP-* and ATP-* findings whose location is contract's plan.
-func locatedIn(method []methodcheck.Finding, contract string) []methodcheck.Finding {
-	at := planSection(contract)
-	var located []methodcheck.Finding
-	for _, f := range method {
-		id := string(f.RuleID)
-		if (strings.HasPrefix(id, "TP-") || strings.HasPrefix(id, "ATP-")) && f.Location != nil && f.Location.Section == at {
-			located = append(located, f)
-		}
-	}
-	return located
 }
 
 // recorded is the plans of a raw document, read without decoding any plan: phaseArtifacts.testPlan by
@@ -292,56 +277,4 @@ func (r recorded) judged() map[string]json.RawMessage {
 		out[testplan.AcceptanceKey] = r.acceptance
 	}
 	return out
-}
-
-// decodeDesign is methodcheck.DecodeProject over raw without the recorded plans methodcheck's binding
-// model does not decode: a fill (or any plan that is no binding record), the acceptance plan's included, is
-// testplan.Check's to judge (Plans), and methodcheck's strict record decode would otherwise refuse the
-// whole document. Binding records stay, for the TP-* and ATP-* rules.
-// TRANSITIONAL: back to methodcheck.DecodeProject in Task 6.7, when methodcheck stops decoding plans.
-func decodeDesign(raw []byte) (methodcheck.Project, bool, error) {
-	rec, err := readPlans(raw)
-	if err != nil || (len(rec.plans) == 0 && rec.acceptance == nil) {
-		return methodcheck.DecodeProject(raw) // nothing to drop; DecodeProject reports what does not decode
-	}
-	kept := map[string]json.RawMessage{}
-	for c, plan := range rec.plans {
-		var binding methodcheck.TestPlanRecord
-		if json.Unmarshal(plan, &binding) == nil {
-			kept[c] = plan
-		}
-	}
-	var acc methodcheck.AcceptancePlanRecord
-	keepAcceptance := rec.acceptance == nil || json.Unmarshal(rec.acceptance, &acc) == nil
-	if len(kept) == len(rec.plans) && keepAcceptance {
-		return methodcheck.DecodeProject(raw)
-	}
-	design, err := withPlans(raw, kept, keepAcceptance)
-	if err != nil {
-		return methodcheck.Project{}, false, err
-	}
-	return methodcheck.DecodeProject(design)
-}
-
-// withPlans is raw with phaseArtifacts.testPlan replaced by plans and, unless keepAcceptance,
-// phaseArtifacts.acceptancePlan dropped (raw holds a phaseArtifacts object).
-func withPlans(raw []byte, plans map[string]json.RawMessage, keepAcceptance bool) ([]byte, error) {
-	var doc, pa map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(doc["phaseArtifacts"], &pa); err != nil {
-		return nil, err
-	}
-	var err error
-	if pa["testPlan"], err = json.Marshal(plans); err != nil {
-		return nil, err
-	}
-	if !keepAcceptance {
-		delete(pa, "acceptancePlan")
-	}
-	if doc["phaseArtifacts"], err = json.Marshal(pa); err != nil {
-		return nil, err
-	}
-	return json.Marshal(doc)
 }

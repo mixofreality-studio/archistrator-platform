@@ -88,20 +88,15 @@ func emittedRuleIDs() map[RuleID]bool {
 		// ---- Code↔model conformance (rules_conformance.go) ----
 		ruleCodeEdgeNotInModel, ruleModelEdgeNotInCode,
 
-		// ---- Per-component test plans (rules_testplan.go) ----
-		ruleTPKey, ruleTPBound, ruleTPStep, ruleTPStepOp, ruleTPArgName, ruleTPArgType,
-		ruleTPExpect, ruleTPProbe, ruleTPState, ruleContractOpReached, ruleTPSkip,
-		ruleTPHook, ruleTPExpectRequired, ruleTPArgRef, ruleTPArrange, ruleTPActorObserved, ruleTPPrincipal, ruleTPPrincipalResolves,
-		ruleContractClientOps, ruleContractLabelOp, ruleClientMachineMirror, ruleContractOpError, // rules_contract_error.go
-		ruleContractKeyReserved, // rules_contract_key.go
-		ruleTPProbeSelf, ruleTPProbePolling, ruleTPPrincipalDelegation, ruleTPExpectZero, ruleTPNullSatisfied, ruleTPFalsifiable,
+		// ---- Design rules over the contracts (rules_contract.go, rules_contract_error.go, rules_contract_key.go) ----
+		ruleContractOpReached, ruleContractClient, ruleContractClientOps, ruleContractLabelOp, ruleClientMachineMirror,
+		ruleContractOpError, ruleContractKeyReserved,
 
 		// ---- Use-case I/O kinds (rules_usecase_io.go) ----
 		ruleUCIOKinds, ruleUCNoIO, ruleUCStartRedundant,
-		ruleContractClient,
 	}
 	set := make(map[RuleID]bool, len(ids))
-	for _, id := range append(append(append(append(ids, uiDesignRuleIDs...), acceptanceRuleIDs...), surfaceRuleIDs...), ucPathRuleIDs...) {
+	for _, id := range append(append(append(ids, uiDesignRuleIDs...), surfaceRuleIDs...), ucPathRuleIDs...) {
 		set[id] = true
 	}
 	return set

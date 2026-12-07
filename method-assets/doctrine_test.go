@@ -201,8 +201,9 @@ func TestRegistry_PromptRefsResolve(t *testing.T) {
 
 var (
 	normativeWord = regexp.MustCompile(`(?i)\b(must|never|always|every|required)\b`)
-	// A rule citation is `[RULE-ID]` or `[RULE-ID, note]`: an upper-case id with at least one dash.
-	ruleCitation = regexp.MustCompile(`\[[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+[\],]`)
+	// A rule citation is `[RULE-ID]` or `[RULE-ID, note]`: an upper-case id with at least one dash, or
+	// one of the testplan plan families (STALE, VALUE, OBS, PRE, RUNAS, DISC), whose ids have none.
+	ruleCitation = regexp.MustCompile(`\[(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+|STALE|VALUE|OBS|PRE|RUNAS|DISC)[\],]`)
 	sentenceEnd  = regexp.MustCompile(`[.!?]\s+`)
 )
 
@@ -252,6 +253,11 @@ func TestPromptLint_Counter(t *testing.T) {
 	got := uncitedNormativeSentences(body)
 	if len(got) != 2 {
 		t.Fatalf("want 2 uncited sentences (You must do it.; Always.), got %d: %q", len(got), got)
+	}
+	// A plan family cites its rule; an upper-case word that is no family and has no dash does not.
+	families := "Every probe is cited `[OBS]`. Every value is cited [VALUE, note]. Every word [NOTE] is not."
+	if got := uncitedNormativeSentences(families); len(got) != 1 || !strings.Contains(got[0], "[NOTE]") {
+		t.Fatalf("want only the [NOTE] sentence uncited, got %q", got)
 	}
 }
 

@@ -11,7 +11,7 @@ import (
 )
 
 // A drawn Manager operation is classified by its drawn call chain, never by its name
-// (methodcheck.OperationReadOnly's own doc): the platform mirror of APP's ManagerOpsReadOnly, over the
+// (operationReadOnly's own doc): the platform mirror of APP's ManagerOpsReadOnly, over the
 // drawn segments. Every stimulus into the Manager opens a segment for the ops its call names; the
 // segment's calls are the call stimuli from the Manager, or from an Engine the segment has reached, until
 // the next actor stimulus (or un-called event) or the next call into the Manager. Callers of the same op

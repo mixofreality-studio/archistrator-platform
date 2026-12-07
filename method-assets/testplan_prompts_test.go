@@ -50,7 +50,7 @@ func TestTestPlanAndContractPromptsCarryTheirRules(t *testing.T) {
 		{testEngineer, "it carries `as`, one of the plan's principals"},
 		{serviceTestPlan, "into an Engine or a ResourceAccess it carries none"},
 		{frontendTestPlan, "into an Engine or a ResourceAccess it carries none"},
-		{testEngineer, "carries none `[TP-ARRANGE]`"},
+		{testEngineer, "carries none `[PRE]`"},
 		// Setup reaches state only through designed operations; a gap goes back to the contract's owner.
 		{serviceTestPlan, "never by writing to a store"},
 		{frontendTestPlan, "never by writing to a store"},
@@ -97,7 +97,7 @@ func TestTestPlanAndContractPromptsCarryTheirRules(t *testing.T) {
 // The binding is a typed record the platform turns into tests (FPC plan 2): an agent never
 // writes a hook, a fill-in, or test code. The words that described the retired escape hatches
 // must be in no prompt, skill, agent or doc the platform ships, because a prompt that still
-// names `hook: true` invites the record the schema now refuses (TP-HOOK).
+// names `hook: true` invites the record the schema now refuses (VALUE: the fill codec has no hook field).
 func TestPrompts_NoHookOrUnobservableMentions(t *testing.T) {
 	files, err := ClaudeFiles()
 	if err != nil {
@@ -129,14 +129,16 @@ func TestPrompts_NoRetiredSurfaceFields(t *testing.T) {
 	}
 }
 
-// readOnlyZeroPhrase pins the TP-NULL-SATISFIED c3 sentence: a read-only operation whose every step
+// readOnlyZeroPhrase pins the null-subject c3 sentence (DISC): a read-only operation whose every step
 // expects its zero result is what a null subject (zero result, nil error) already passes.
 const readOnlyZeroPhrase = "read-only operation whose every step expects its zero result"
 
 // Every sentence that states a rule of the declarative test model names the rule id that
 // enforces it, so a prompt can never promise what no gate holds and a rule can be found from
 // the prompt that explains it. The ids are the ones framework-go/methodcheck emits
-// (emitters.go), framework-go/scenario/problems.go and framework-go/arch (ARCH-TEST-COMPOSE).
+// (emitters.go), framework-go/scenario/problems.go, framework-go/arch (ARCH-TEST-COMPOSE) and the
+// testplan plan families. The structural plan rules are deleted (S6): each citation of one names the
+// family that replaced it (SPEC §6), and the plan procedure itself is Task 6.13's.
 func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 	files, err := ClaudeFiles()
 	if err != nil {
@@ -145,22 +147,17 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 	cmd := func(slug string) string { return ".claude/commands/" + slug + ".md" }
 	for path, wants := range map[string][]string{
 		cmd("service-test-plan"): {
-			"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-ARG-REF", "TP-ARRANGE", "TP-PROBE", "TP-STATE",
-			"TP-ACTOR-OBSERVED", "TP-PRINCIPAL", "TP-PRINCIPAL-RESOLVES", "input.actor", "input.viaActors", "never its `input.from`", "vacuous",
-			"TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", "onBehalfOf", "read-only", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign",
+			"[VALUE]", "[OBS]", "[PRE]", "[RUNAS]", "[DISC]",
+			"input.actor", "input.viaActors", "never its `input.from`", "vacuous",
+			"onBehalfOf", "read-only", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign",
 		},
 		cmd("frontend-test-plan"): {
-			"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-UI-TARGET", "TP-UI-ACTION", "UID-ROUTE", "TP-ARG-REF",
-			"TP-ARRANGE", "TP-ACTOR-OBSERVED", "TP-PRINCIPAL",
-			"TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", "onBehalfOf",
+			"[VALUE]", "[OBS]", "[PRE]", "[RUNAS]", "[DISC]", "onBehalfOf",
 			// a step carries the stimulus's whole gesture: one or more actions, in order
-			"whole gesture", "one or more inputs named `action`", "`fill` then `press` Enter", "`dblclick` the label", "TP-STEP", "after the last action",
+			"whole gesture", "one or more inputs named `action`", "`fill` then `press` Enter", "`dblclick` the label", "after the last action",
 		},
-		cmd("acceptance-test-plan"): {
-			"ATP-BOUND", "ATP-REF", "ATP-PROBE-AS", "ATP-BROWSER", "TP-PRINCIPAL", "TP-EXPECT-REQUIRED", "TP-STATE",
-			"TP-ARG-REF", "TP-SKIP", "onBehalfOf", "planRef",
-		},
-		cmd("frontend-detailed-design"):                       {"UID-ROLE", "UID-NAME", "UID-ID-UNIQUE", "UID-WITHIN", "UID-ROUTE", "surface check", "latency"},
+		cmd("acceptance-test-plan"):                           {"[STALE]", "[VALUE]", "[OBS]", "[RUNAS]", "onBehalfOf", "planRef"},
+		cmd("frontend-detailed-design"):                       {"UID-ROLE", "UID-NAME", "UID-ID-UNIQUE", "UID-WITHIN", "[VALUE]", "surface check", "latency"},
 		cmd("system-draft"):                                   {"surface", "SYS-CLIENT-SURFACE", "mcpApp", "SYS-SURFACE-REQUIRED", "SYS-SURFACE-ENTRY", "GEN-SURFACE-SUPPORTED", "UC-OUTCOME-AT-ASKING-SURFACE", "OBS-E", "read verb"},
 		cmd("system-critique"):                                {"OBS-E", "read verb"},
 		cmd("service-detailed-design"):                        {"CONTRACT-OP-REACHED", "OBS-E", "DISC-E", "readOnly"},
@@ -178,9 +175,9 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 		cmd("core-use-cases-draft"):                         {"UC-OUTCOME-TO-ASKER"},
 		".claude/skills/the-method-core-use-cases/SKILL.md": {"UC-OUTCOME-TO-ASKER"},
 		".claude/skills/the-method-architecture/SKILL.md":   {"UC-LANE-RESOLVES", "UC-OUTCOME-AT-ASKING-SURFACE", "OBS-E", "read verb"},
-		".claude/skills/the-method-testing/SKILL.md":        {"writes no test code", "ARCH-TEST-COMPOSE", "TP-DISCRIMINATE", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-STATE", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign"},
-		".claude/skills/the-method-review-routing/SKILL.md": {"TP-HOOK", "vacuous"},
-		".claude/agents/test-engineer.md":                   {"TP-HOOK", "TP-EXPECT-REQUIRED", "TP-PROBE-SELF", "TP-PROBE-POLLING", "TP-PRINCIPAL-DELEGATION", "TP-EXPECT-ZERO", "TP-NULL-SATISFIED", "TP-FALSIFIABLE", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign"},
+		".claude/skills/the-method-testing/SKILL.md":        {"writes no test code", "ARCH-TEST-COMPOSE", "TP-DISCRIMINATE", "[VALUE]", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign"},
+		".claude/skills/the-method-review-routing/SKILL.md": {"[VALUE]", "vacuous"},
+		".claude/agents/test-engineer.md":                   {"[VALUE]", "[OBS]", "[PRE]", "[RUNAS]", "[DISC]", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign"},
 	} {
 		body := string(files[path])
 		for _, want := range wants {
@@ -188,25 +185,25 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 				t.Errorf("%s does not cite %q", path, want)
 			}
 		}
-		// TP-STEP fixes the steps to the projected stimuli: no surface may tell a plan to add one.
+		// The form fixes the steps to the projected stimuli: no surface may tell a plan to add one.
 		if strings.Contains(body, "add a step of") {
-			t.Errorf("%s tells the plan to add a step; TP-STEP refuses an extra step", path)
+			t.Errorf("%s tells the plan to add a step; the form has no hole for an extra step", path)
 		}
-		// Every outlet named for the read-only c3 must survive TP-FALSIFIABLE (no probe on a read-only
-		// step): the probe is offered only on a mutating step, the arrange call without qualification.
+		// Every outlet named for the read-only c3 must survive the plan check's refusal of a probe on a
+		// read-only step: the probe is offered only on a mutating step, the arrange call without qualification.
 		if strings.Contains(body, readOnlyZeroPhrase) {
 			if strings.Contains(body, "arrange call or probe of it") {
-				t.Errorf("%s offers a probe of the read as an outlet, which TP-FALSIFIABLE refuses on a read-only step", path)
+				t.Errorf("%s offers a probe of the read as an outlet, which the plan check refuses on a read-only step", path)
 			}
-			if !strings.Contains(body, "arrange call of it whose expectation the null fails") || !strings.Contains(body, "`TP-FALSIFIABLE` refuses a probe on a read-only step") {
+			if !strings.Contains(body, "arrange call of it whose expectation the null fails") || !strings.Contains(body, "the plan check refuses a probe on a read-only step") {
 				t.Errorf("%s does not name the arrange-call outlet and why a probe is no outlet on a read-only step", path)
 			}
 		}
 	}
 }
 
-// TP-HOOK's arrange form refuses a mutating stimulus only: a read-only stimulus may be arranged with
-// inputs no step of it has, which is the outlet TP-NULL-SATISFIED names. A prompt that says every
+// The arrange form refuses a mutating stimulus only: a read-only stimulus may be arranged with
+// inputs no step of it has, which is the outlet the null-subject check names. A prompt that says every
 // arranged stimulus is refused leaves an empty-state read scenario unbindable.
 func TestPrompts_ArrangeOfAStimulus(t *testing.T) {
 	files, err := ClaudeFiles()
@@ -219,7 +216,7 @@ func TestPrompts_ArrangeOfAStimulus(t *testing.T) {
 			"an arrange call may not perform a MUTATING stimulus of the scenario",
 			"a read-only stimulus MAY be arranged with inputs that differ from every step of it",
 			"for another subject",
-			"`TP-NULL-SATISFIED`",
+			"as the null-killing evidence the plan check names",
 			"the arrange call is the cure",
 			"Only when no input of the contract can make the read answer non-zero or fail",
 		} {
@@ -268,7 +265,7 @@ func TestCoreUseCasesCritique_ReadsTheCoverageTable(t *testing.T) {
 
 // A long poll is no observer (ISS-044-2): every surface that teaches the cure for an unobserved write
 // asks for a non-blocking read and says a long poll does not count, none offers subscribe(...), and
-// every surface that describes TP-PROBE-POLLING calls it an Error.
+// every surface that describes the refusal of a long-poll probe calls it an Error.
 func TestPrompts_LongPollIsNotAReader(t *testing.T) {
 	files, err := ClaudeFiles()
 	if err != nil {
@@ -288,24 +285,19 @@ func TestPrompts_LongPollIsNotAReader(t *testing.T) {
 				t.Errorf("%s does not say %q", path, want)
 			}
 		}
-		// A system critique may ask for a revision only on rules its slot can judge, and no test plan
-		// exists there, so it states the reason without the TP-PROBE-POLLING tag.
-		if path != ".claude/commands/system-critique.md" && !strings.Contains(body, "TP-PROBE-POLLING") {
-			t.Errorf("%s does not cite TP-PROBE-POLLING", path)
-		}
 		for _, banned := range []string{"subscribe(...)", "read (subscribe...", "Client's receive or delivered read"} {
 			if strings.Contains(body, banned) {
 				t.Errorf("%s still offers a long poll as the reader: %q", path, banned)
 			}
 		}
 	}
-	for _, path := range []string{
-		".claude/agents/test-engineer.md",
-		".claude/commands/service-test-plan.md",
-		".claude/skills/the-method-testing/SKILL.md",
+	for path, says := range map[string]string{
+		".claude/agents/test-engineer.md":            "`Wait*`) `[OBS]`, which is an Error",
+		".claude/commands/service-test-plan.md":      "`Wait*`) `[OBS]`, which is an Error",
+		".claude/skills/the-method-testing/SKILL.md": "it refuses, as an Error, a probe on a long-polling read",
 	} {
-		if !strings.Contains(string(files[path]), "`TP-PROBE-POLLING` is an Error") {
-			t.Errorf("%s does not say TP-PROBE-POLLING is an Error", path)
+		if !strings.Contains(string(files[path]), says) {
+			t.Errorf("%s does not say a long-poll probe is an Error (%q)", path, says)
 		}
 	}
 }

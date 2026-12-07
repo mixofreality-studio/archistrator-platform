@@ -15,7 +15,7 @@ func contractKeyReservedFindings(p Project) ([]Finding, error) {
 	if _, taken := p.ServiceContracts[AcceptancePlanKey]; !taken {
 		return nil, nil
 	}
-	return []Finding{tpFinding(ruleContractKeyReserved, loc(0, "serviceContracts."+AcceptancePlanKey),
+	return []Finding{errorFinding(ruleContractKeyReserved, loc(0, "serviceContracts."+AcceptancePlanKey),
 		"serviceContracts key %q is reserved: the acceptance plan answers to it wherever a plan is named by key (its form, its check, its write gate); file the contract under another key",
 		AcceptancePlanKey)}, nil
 }

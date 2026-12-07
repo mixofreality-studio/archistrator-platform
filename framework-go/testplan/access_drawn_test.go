@@ -1,20 +1,13 @@
-package methodcheck
+package testplan
 
-import (
-	"slices"
-	"testing"
+import "testing"
 
-	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
-)
-
-// OperationReadOnly classifies an op as a read by its layer and name, and LabelOpNames reads the ops a
-// dynamic-view label names.
-
+// operationReadOnly classifies a drawn leaf op as a read by its layer and name.
 func TestOperationReadOnly(t *testing.T) {
 	verbs := []string{"Get", "Read", "List", "Query", "Observe", "Retrieve", "Fetch", "Describe"}
 	for _, layer := range []string{"resourceaccess", "utility", "manager", "client", "ResourceAccess", "engine"} {
 		for _, v := range verbs {
-			if !OperationReadOnly(layer, v+"Thing") {
+			if !operationReadOnly(layer, v+"Thing") {
 				t.Errorf("%s %sThing want read-only", layer, v)
 			}
 		}
@@ -39,26 +32,23 @@ func TestOperationReadOnly(t *testing.T) {
 		{"resourceaccess", "getThing", false},
 	}
 	for _, tc := range cases {
-		if got := OperationReadOnly(tc.layer, tc.op); got != tc.want {
-			t.Errorf("OperationReadOnly(%q, %q) = %v, want %v", tc.layer, tc.op, got, tc.want)
+		if got := operationReadOnly(tc.layer, tc.op); got != tc.want {
+			t.Errorf("operationReadOnly(%q, %q) = %v, want %v", tc.layer, tc.op, got, tc.want)
 		}
 	}
 }
 
-func TestLabelOpNames(t *testing.T) {
-	cases := []struct {
-		label string
-		want  []string
-	}{
-		{"getTodo(owner) → y", []string{"GetTodo"}},
-		{"GetTodo(owner)", []string{"GetTodo"}},
-		{"markTodo(owner) | listTodos(owner) → y", []string{"MarkTodo", "ListTodos"}},
-		{"requests one list action", nil},
-		{"", nil},
+// pollingOperation: a leading long-poll verb, alone or before a capitalised word; a name that merely
+// contains the verb is not a long poll.
+func TestPollingOperation(t *testing.T) {
+	for _, name := range []string{"Subscribe", "SubscribeInvoice", "WaitForInvoice", "AwaitPayment"} {
+		if !pollingOperation(name) {
+			t.Errorf("%s is a long poll", name)
+		}
 	}
-	for _, tc := range cases {
-		if got := scenario.LabelOpNames(tc.label); !slices.Equal(got, tc.want) {
-			t.Errorf("LabelOpNames(%q) = %v, want %v", tc.label, got, tc.want)
+	for _, name := range []string{"GetAwaitedInvoice", "Subscriptions", "Waiter", "Awaiting"} {
+		if pollingOperation(name) {
+			t.Errorf("%s is not a long-poll verb", name)
 		}
 	}
 }

@@ -10,7 +10,7 @@ import (
 // scenario_adapter.go projects the methodcheck structural mirror of project.json onto
 // the adapter-neutral scenario.Input the derivation reads (deterministic-component-
 // testing design §2). It is the ONLY place methodcheck touches framework-go/scenario:
-// the TP-* rule family and the platform's testgen both consume DeriveScenarios so the
+// the contract rules, the testplan forms and the platform's testgen all consume DeriveScenarios so the
 // scenario ids a test plan binds and the ids the emitter generates against are the
 // same canonical set.
 

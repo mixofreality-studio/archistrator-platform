@@ -104,7 +104,7 @@ func TestDischarges_PreconditionWithoutMintOptionIsEmpty(t *testing.T) {
 }
 
 // TestDischarges_MintPathForEveryMintedDef holds the path walk to the one structural Def walk
-// (methodcheck.DefsReached) both ways: every Def an operation mints has at least one path in its result,
+// (defsReached) both ways: every Def an operation mints has at least one path in its result,
 // every path resolves in the result schema to a `$ref` to that Def, and a Def the result does not reach
 // has no path. The walk is deterministic.
 func TestDischarges_MintPathForEveryMintedDef(t *testing.T) {
@@ -126,7 +126,7 @@ func TestDischarges_MintPathForEveryMintedDef(t *testing.T) {
 						t.Errorf("%s %s.%s: path walk not deterministic: %v vs %v", kit, key, op.Name, paths, again)
 					}
 				}
-				reached := methodcheck.DefsReached(op.Result, sc.Defs)
+				reached := defsReached(op.Result, sc.Defs)
 				for d := range sc.Defs {
 					if !slices.Contains(reached, d) {
 						if paths := mintPaths(sc, op.Result, Def(d)); len(paths) != 0 {

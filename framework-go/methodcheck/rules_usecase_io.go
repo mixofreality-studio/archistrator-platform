@@ -79,7 +79,7 @@ func yieldsInput(n ActivityNode, actors map[string]bool) bool {
 
 // startRedundantFindings is UC-START-REDUNDANT: one Warning per use case whose
 // start-family paths scenario.DeriveReport dropped (Amendment A3). It reads the
-// same derivation TP-* and testgen read, so the paths it names as dropped are
+// same derivation the testplan forms and testgen read, so the paths it names as dropped are
 // exactly the scenarios no plan can bind. A Warning: it describes the design
 // (the start node duplicates an event entry), never a binding being written.
 func startRedundantFindings(p Project, dropped []scenario.StartRedundancy) ([]Finding, error) {

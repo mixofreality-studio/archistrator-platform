@@ -4,14 +4,6 @@ APPC-SVC-STRIVE|0|component 5 (ListManager) has 0 ops; App-C §6.2b strives for 
 APPC-SVC-STRIVE|0|component 6 (AccessGrantingEngine) has 0 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:6, Section:"component 6 (AccessGrantingEngine)", UseCase:"", Scenario:""}
 APPC-SVC-STRIVE|0|component 7 (ListRulingEngine) has 0 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:7, Section:"component 7 (ListRulingEngine)", UseCase:"", Scenario:""}
 APPC-SVC-STRIVE|0|component 8 (TodoListAccess) has 7 ops; App-C §6.2b strives for 3–5 operations per contract|methodcheck.Location{Ordinal:8, Section:"component 8 (TodoListAccess)", UseCase:"", Scenario:""}
-TP-EXPECT-ZERO|1|todoapi work-the-list-P1@todoApi step 6 probe todoApi.ListOpenList: the expected result {
-                        "itemsLeft": 0,
-                        "totalCount": 0
-                      } is what ListOpenList returns when it does nothing (its zero result), so a null subject satisfies it; assert a value the operation has to produce, or pair the step with evidence TP-NULL-SATISFIED accepts (a read that differs from the state before it, a call that targets something an earlier step created)|methodcheck.Location{Ordinal:0, Section:"phaseArtifacts.acceptancePlan", UseCase:"", Scenario:""}
-TP-EXPECT-ZERO|1|todoapi work-the-list-P2@todoApi step 6 probe todoApi.ListOpenList: the expected result {
-                        "itemsLeft": 0,
-                        "totalCount": 0
-                      } is what ListOpenList returns when it does nothing (its zero result), so a null subject satisfies it; assert a value the operation has to produce, or pair the step with evidence TP-NULL-SATISFIED accepts (a read that differs from the state before it, a call that targets something an earlier step created)|methodcheck.Location{Ordinal:0, Section:"phaseArtifacts.acceptancePlan", UseCase:"", Scenario:""}
 GEN-SURFACE-SUPPORTED|2|Client "todo-web-app" states surface web, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:1, Section:"component todo-web-app", UseCase:"", Scenario:""}
 GEN-SURFACE-SUPPORTED|2|Client "todo-mcp-app" states surface mcpApp, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:2, Section:"component todo-mcp-app", UseCase:"", Scenario:""}
 GEN-SURFACE-SUPPORTED|2|Client "todo-mcp-server" states surface mcpTools, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:3, Section:"component todo-mcp-server", UseCase:"", Scenario:""}

@@ -102,27 +102,21 @@ func (in Input) load() (*projectmodel.Model, error) {
 	return in.memo.model, in.memo.modelErr
 }
 
-// decode is methodcheck.DecodeProject over in.Project's design (testgen.WithoutTestPlans: the test plans
-// are fills, which testgen alone reads), once per pass when the pass has a memo.
+// decode is methodcheck.DecodeProject over in.Project, once per pass when the pass has a memo.
 func (in Input) decode() (methodcheck.Project, error) {
 	if in.memo == nil {
-		return decodeDesign(in.Project)
+		return decodeProject(in.Project)
 	}
 	if !in.memo.decodedDone {
-		in.memo.decoded, in.memo.decodedErr = decodeDesign(in.Project)
+		in.memo.decoded, in.memo.decodedErr = decodeProject(in.Project)
 		in.memo.decodedDone = true
 	}
 	return in.memo.decoded, in.memo.decodedErr
 }
 
-// decodeDesign is methodcheck.DecodeProject over raw without its test plans.
-// TRANSITIONAL: with testgen.WithoutTestPlans, back to methodcheck.DecodeProject in Task 6.7.
-func decodeDesign(raw []byte) (methodcheck.Project, error) {
-	design, err := testgen.WithoutTestPlans(raw)
-	if err != nil {
-		return methodcheck.Project{}, err
-	}
-	p, _, err := methodcheck.DecodeProject(design)
+// decodeProject is methodcheck.DecodeProject over raw, without its presence flag.
+func decodeProject(raw []byte) (methodcheck.Project, error) {
+	p, _, err := methodcheck.DecodeProject(raw)
 	return p, err
 }
 

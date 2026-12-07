@@ -24,7 +24,7 @@ func TestEmittedRuleIDs_ExportsTheRegistrySorted(t *testing.T) {
 			t.Errorf("EmittedRuleIDs lists %q twice", id)
 		}
 	}
-	for _, want := range []RuleID{"UID-ROLE", "UID-NAME", "TP-HOOK", "TP-UI-TARGET", "CONTRACT-CLIENT", "SYS-SURFACE-ENTRY", "SYS-SURFACE-REQUIRED"} {
+	for _, want := range []RuleID{"UID-ROLE", "UID-NAME", "CONTRACT-CLIENT", "SYS-SURFACE-ENTRY", "SYS-SURFACE-REQUIRED"} {
 		if !set[want] {
 			t.Errorf("registry lacks %q, which the doctrine registry cites", want)
 		}

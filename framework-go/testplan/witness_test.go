@@ -430,7 +430,7 @@ func TestWitness_KillsEveryOp(t *testing.T) {
 
 func assertNoEmptyReturns(t *testing.T, at string, fill Fill) {
 	t.Helper()
-	if f, ok := fill.(Returns); ok && methodcheck.EmptyValue(f.Value) {
+	if f, ok := fill.(Returns); ok && emptyValue(f.Value) {
 		t.Errorf("%s: Returns %s asserts nothing", at, f.Value)
 	}
 	if f, ok := fill.(Choose); ok {

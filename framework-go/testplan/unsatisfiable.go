@@ -425,7 +425,7 @@ func stateDef(sc methodcheck.ServiceContract, op string) (string, bool) {
 		if isAbsent(raw) {
 			continue
 		}
-		for _, d := range methodcheck.DefsReached(raw, sc.Defs) {
+		for _, d := range defsReached(raw, sc.Defs) {
 			if !isIDSchema(sc.Defs[d]) {
 				return d, true
 			}
@@ -937,7 +937,7 @@ func returnsStatable(sc methodcheck.ServiceContract, op methodcheck.ContractOper
 	}
 	val, err := canonicalResult(sc, op, "w", 0)
 	var noValue ErrNoCanonicalValue
-	return errors.As(err, &noValue) || (err == nil && !methodcheck.EmptyValue(val))
+	return errors.As(err, &noValue) || (err == nil && !emptyValue(val))
 }
 
 // outcomeStatable: a call's expect can be filled: Fails (an error), a non-empty Returns, or Succeeds (no

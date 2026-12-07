@@ -44,8 +44,8 @@ func ValidateProject(p Project, o ValidateOptions) ([]Finding, error) {
 
 // scenarioFindings derives the project's scenarios ONCE and runs the rules that
 // read the derivation: UC-START-REDUNDANT over the start families it dropped, then
-// the TP-* family over the scenarios it kept, then the ATP-* family over the acceptance variants
-// no single client plan covers.
+// the contract rules over the scenarios it kept, then the UID rules over the recorded UI designs.
+// The recorded plans are testplan's to judge (testplan.Check, through validate.Run).
 func scenarioFindings(p Project) ([]Finding, error) {
 	r, err := deriveReport(p)
 	if err != nil {
@@ -56,8 +56,8 @@ func scenarioFindings(p Project) ([]Finding, error) {
 		return nil, err
 	}
 	out = append(out, scenarioProblemFindings(r)...)
-	out = append(out, testPlanFindings(p, r.Scenarios)...)
-	return append(out, acceptancePlanFindings(p, newTPEnv(p), r.Scenarios)...), nil
+	out = append(out, contractFindings(p, r.Scenarios)...)
+	return append(out, uiDesignRecordFindings(p)...), nil
 }
 
 // glossaryFindings runs the GLOSS-FOURQ twin. It fires only when the Glossary slot is

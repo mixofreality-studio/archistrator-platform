@@ -65,11 +65,7 @@ type tier1Env struct {
 }
 
 func newTier1Env(projectJSON []byte) (tier1Env, error) {
-	design, err := WithoutTestPlans(projectJSON)
-	if err != nil {
-		return tier1Env{}, err
-	}
-	p, _, err := methodcheck.DecodeProject(design)
+	p, _, err := methodcheck.DecodeProject(projectJSON)
 	if err != nil {
 		return tier1Env{}, err
 	}

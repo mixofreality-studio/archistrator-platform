@@ -54,7 +54,6 @@ import (
 	"syscall"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/devstack"
-	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/testgen"
 	scenariohost "github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
@@ -288,13 +287,7 @@ func mcpAppSurface(module, config string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	// The recorded plans are fills, which methodcheck's binding model does not decode; the System is all
-	// this reads. TRANSITIONAL: back to methodcheck.DecodeProject(raw) in Task 6.7.
-	design, err := testgen.WithoutTestPlans(raw)
-	if err != nil {
-		return "", false, fmt.Errorf("project.json: %w", err)
-	}
-	p, ok, err := methodcheck.DecodeProject(design)
+	p, ok, err := methodcheck.DecodeProject(raw)
 	if err != nil {
 		return "", false, fmt.Errorf("project.json: %w", err)
 	}

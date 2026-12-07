@@ -56,7 +56,7 @@ holds the result to zero Error findings, with no waiver. Every judgement made:
 ### Test plans
 
 - `principals`: `team-member` runs as subject `alice` (role `member`), `team-agent` as
-  `agent-1` (role `agent`, `onBehalfOf` `alice`: TP-PRINCIPAL-DELEGATION, Task 2.13c), on
+  `agent-1` (role `agent`, `onBehalfOf` `alice`: the retired principal-delegation rule, Task 2.13c), on
   every plan whose Client an actor calls.
 - Browser steps are `{kind, model}` UIAction envelopes over design element ids; the
   observations are UIObservable envelopes. `MarkTodo` is a `check` (it was a `click`),
@@ -68,7 +68,7 @@ holds the result to zero Error findings, with no waiver. Every judgement made:
   `todoListAccess.RecordTodo`/`SetCompletion` contract calls; browser plans, which can call
   only Manager routes, build it with `ListManager.AddTodo` and `ToggleAll`.
 - Probes for what an actor is shown: each new `sendSignal` is an expected output of the last
-  stimulus open (TP-STATE) and of the actor's stimulus (TP-ACTOR-OBSERVED), so the plan that
+  stimulus open (the retired state rule) and of the actor's stimulus (the retired actor-observed rule), so the plan that
   owns that stimulus carries a probe `for` the signal node. They are copies of the
   binding's own state read (`RecallList`, `Subscribe`, `OpenList`). A pure Engine has nothing
   to read but its own operation, so it probes itself, with `before` equal to the expectation
@@ -108,11 +108,11 @@ Run over the harvested bodies, the 2.13 bindings failed for reasons the null bui
 change, by cause:
 
 - Engines carry `expect` only. A pure Engine's step probed its own operation with its own inputs
-  (TP-PROBE-SELF), so those probes are gone; a step on a read-only operation that asserts a result
-  discharges the outputs it reaches (TP-STATE), and its falsifiability is the null run's.
+  (the retired probe-self rule), so those probes are gone; a step on a read-only operation that asserts a result
+  discharges the outputs it reaches (the retired state rule), and its falsifiability is the null run's.
 - The store is shared by every scenario of a package. `todoListAccess` scenarios assumed seeded
   state that no longer exists (no hooks): each builds it with `RecordTodo`/`SetCompletion`
-  arranges (an operation that is the scenario's own stimulus cannot be arranged, TP-HOOK, so
+  arranges (an operation that is the scenario's own stimulus cannot be arranged, the retired hook rule, so
   `add-a-todo-P1` starts from an empty list) and the `RecallList` read steps no longer probe
   themselves. The three chains (`drive-the-list-from-agent-tooling-P1`, `work-the-list-P1/P2`)
   remove the todo that exists (`true`), then complete the removed one (refused, `NotFound`); the
@@ -124,7 +124,7 @@ change, by cause:
 - A `listManager` stimulus is called by a Client, not an actor. The plan's principals are keyed by
   the originating actor (the stimulus's `input.actor` / `input.viaActors`), as every plan's are:
   `team-member` and `team-agent`, never the calling component. A key naming a Client
-  (`todo-web-app`) is refused (TP-PRINCIPAL-RESOLVES), and an actor with no principal runs
+  (`todo-web-app`) is refused (the retired principal-resolves rule), and an actor with no principal runs
   anonymously, which the access engine refuses as `incompleteQuestion`. The harvested
   ListManager reads its agent's delegation from `Claims["delegations"]` (grantor and intents).
   The scenario host (FPC plan 3, Task 3.0) now writes the claim in exactly that shape: a
@@ -184,13 +184,13 @@ Adaptations to the harvest (the complete list):
   declared as `enum` in `serviceContracts.listRulingEngine.$defs`, like `View` and `Intent`.
 - Owed to the app (Task 2.11's follow-up; this task does not edit the app): the `$defs` mirror of
   `TestPrincipal.onBehalfOf`, an `enum` (`agent`) for `methodcheck.Actor.kind`, the two agent
-  principals in archistrator's own `project.json`, and the prompt updates for TP-EXPECT-ZERO,
-  TP-PRINCIPAL-DELEGATION, TP-PROBE-SELF and the relaxed TP-STATE.
-- Needs a lead ruling: TP-STATE is relaxed for any read-only operation whose step asserts a result
+  principals in archistrator's own `project.json`, and the prompt updates for the retired expect-zero rule,
+  the retired principal-delegation rule, the retired probe-self rule and the relaxed, now retired, state rule.
+- Needs a lead ruling: the retired state rule is relaxed for any read-only operation whose step asserts a result
   or error (Managers and ResourceAccess reads as well as Engines), while decision 2 scoped the
   probe-less proof to pure Engines. Narrowing it to Engine-layer contracts plus ResourceAccess reads
   is the alternative. The `ListRulingEngine` body and contract change (`reason`, `basis`) widens the
-  plan's "fix the binding or the harness, never the body"; TP-EXPECT-ZERO is the justification.
+  plan's "fix the binding or the harness, never the body"; the retired expect-zero rule is the justification.
 - `TestGo_TypeChecksAgainstTheRealHost` (framework-go-app-generator/testgen) fails for a cause that
   is not the module cache: the realHost module replaces only `../framework-go-scenariohost`, whose
   HEAD consumes `projectmodel.Substrate`, `SubstrateTemporal` and `InfraEnvName`, which the released
@@ -241,9 +241,9 @@ the outcome one actor sees on a client the other did not call through belongs to
   the agent shows the same list) and `reword-a-todo-P2/P3@todoMcpServer` (the member starts a reword in
   the browser, the commit is an MCP call, and the browser, which leaves edit mode, shows it).
 - The 4 variants the plan skips, each with `until: 2026-12-31` (the programme's waiver horizon, as the
-  ATP-BOUND waiver; no activity unblocks them, since a skip that waited on the SPA's activity would become
-  an Error the day that activity integrates, TP-SKIP, though the path is no more drivable; the date is
-  bounded so the skip expires into TP-SKIP rather than hiding for good) and a reason the generated Go file reports as the verdict `skip`:
+  the retired acceptance bound rule waiver; no activity unblocks them, since a skip that waited on the SPA's activity would become
+  an Error the day that activity integrates, the retired skip rule, though the path is no more drivable; the date is
+  bounded so the skip expires into the retired skip rule rather than hiding for good) and a reason the generated Go file reports as the verdict `skip`:
   `work-the-list-P1/P2@todoWebApp` (the dialect has no type-and-submit, and a reword is three browser acts
   where the path has one stimulus: the browser cannot drive these paths in the steps the use case has;
   earmark E25, the dialect's missing type-and-submit act and multi-act steps) and
@@ -325,12 +325,12 @@ contract key `todoMcpApp`) beside `todo-web-app`:
   its call into `list-manager`. `SYS-SURFACE-ENTRY` (core use cases only: `work-the-list`,
   `resume-the-list`) holds with no waiver, so none is recorded. `reword-a-todo` (not core) gets no
   `todo-mcp-app` calls: its web calls carry no alt, so a second un-alted client would add a stimulus to
-  every `reword` variant (`TP-STEP`), and the double-click and fill that make a commit meaningful are the
+  every `reword` variant (the retired step rule), and the double-click and fill that make a commit meaningful are the
   browser editor's.
 - `serviceContracts.todoMcpApp`: `todoWebApp`'s contract under the new component and interface name.
 - `phaseArtifacts.uiDesign["todo-mcp-app"]`: `todo-web-app`'s design with `surface: "todo-mcp-app"`;
   `phaseArtifacts.testPlan.todoMcpApp`: `todoWebApp`'s principals and bindings, less the three `reword`
-  bindings (the MCP App has no stimulus on those paths: `TP-BOUND`) and less every `url` observable (four
+  bindings (the MCP App has no stimulus on those paths: the retired bound rule) and less every `url` observable (four
   bindings: an MCP App has no address bar, and testgen refuses the observable). The remaining `visible`
   and `text` observables still assert what the user sees.
 - `phaseArtifacts.acceptancePlan`: the six residual variants `resume-the-list-P{1,2,3}@todoMcpApp` and
@@ -374,7 +374,7 @@ shown moved off the trailing `publish(ListChanged)`, the entry step's `Subscribe
   `reword-a-todo-P2/P3` and `toggle-all-todos-P1/P2`, and step 6 of `drive-the-list-from-agent-tooling-P1/P2`
   and `work-the-list-P1/P2/P3`.
 - `messageBus`: a `Publish` stimulus no longer carries any output. Its `Subscribe` probe still observes the
-  publish (without it the void operation is `TP-NULL-SATISFIED`), so each step keeps exactly one, `for` the node
+  publish (without it the void operation is the retired null-satisfied rule), so each step keeps exactly one, `for` the node
   whose call opens the stimulus; the identical copies `for` the `out-<actor>` signals are removed
   (`add-a-todo-P1`, `clear-completed-todos-P1`, `discard-a-todo-P1`, `drive-the-list-from-agent-tooling-P1`,
   `mark-a-todo-completed-or-active-P1`, `reword-a-todo-P2/P3`, `toggle-all-todos-P1/P2`, and
@@ -382,9 +382,9 @@ shown moved off the trailing `publish(ListChanged)`, the entry step's `Subscribe
 
 ## A long poll is no observer (ISS-044-2)
 
-`TP-PROBE-POLLING` is now an Error, and the design gate `OBS-E` does not count a long poll as
+The plan rule against a long-poll probe (now OBS) is an Error, and the design gate `OBS-E` does not count a long poll as
 a reader. The design rules it replaced did not fire on this fixture: since the performer rule its `publish` calls owe no effect.
-`TP-PROBE-POLLING` did, on the ten `messageBus` bindings that probed `Publish` with `Subscribe`. The design now has
+that rule did, on the ten `messageBus` bindings that probed `Publish` with `Subscribe`. The design now has
 the non-blocking read the rules ask for:
 
 - Contract: `MessageBus.GetSequence(owner) → integer`, `readOnly`, the owner's change counter now (0 before the

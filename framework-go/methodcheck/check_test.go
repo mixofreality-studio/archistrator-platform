@@ -265,7 +265,7 @@ const opReachedSubprocessEnv = "METHODCHECK_OPREACHED_SUBPROCESS"
 // TestCheck_UnreachedOpFailsCheck proves the A5 ruling is enforced in every app repo:
 // Check (the entry point of the scaffolded internal/aiarch_arch_test.go) FAILS a project carrying a
 // contract operation no use case's dynamic view calls. The child drives Check over
-// tp_clean.json plus one unreached op; the parent asserts the child failed on
+// contract_design.json plus one unreached op; the parent asserts the child failed on
 // CONTRACT-OP-REACHED as an ERROR naming the op.
 func TestCheck_UnreachedOpFailsCheck(t *testing.T) {
 	if os.Getenv(opReachedSubprocessEnv) == "1" {
@@ -284,12 +284,12 @@ func TestCheck_UnreachedOpFailsCheck(t *testing.T) {
 }
 
 // writeUnreachedOpState materializes repoRoot/.aiarch/state/project.json from
-// tp_clean.json with one extra billingManager op no dynamic view calls, and returns
+// contract_design.json with one extra billingManager op no dynamic view calls, and returns
 // repoRoot.
 func writeUnreachedOpState(t *testing.T) string {
 	t.Helper()
 	var doc map[string]any
-	if err := json.Unmarshal(readFixture(t, "tp_clean.json"), &doc); err != nil {
+	if err := json.Unmarshal(readFixture(t, "contract_design.json"), &doc); err != nil {
 		t.Fatalf("decode fixture: %v", err)
 	}
 	iface := doc["serviceContracts"].(map[string]any)["billingManager"].(map[string]any)["interface"].(map[string]any)

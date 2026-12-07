@@ -91,7 +91,7 @@ func (h *Host) advanceClock(d time.Duration) (undo func(), err error) {
 // the generated scenariocompose package (every Manager built by New<Iface>, and
 // every ResourceAccess and Utility built by New<Iface> or handed to a Manager's
 // activity worker), and, over HTTP, the web Managers of faults.gen.go. An Engine
-// has no seam (TP-ARRANGE refuses it), and neither does Workflows().
+// has no seam (a failNext on it is no legal Env step: PRE), and neither does Workflows().
 //
 // A failNext is consumed only by the stimulus: setup calls and probes run in the
 // non-stimulus scope (BeginNonStimulus), where TakeFault leaves it pending. A fault

@@ -213,8 +213,7 @@ func webAcceptance(t *testing.T, ctx context.Context, dir, grep string) (string,
 	return run(t, ctx, dir, "go", args...)
 }
 
-// Every residual variant of the fixture's design is bound, and ATP-BOUND is clean under the whole
-// rule set. The built app, launched with every principal of the plan, is then driven by each variant:
+// Every residual variant of the fixture's design is bound, and the whole rule set is clean. The built app, launched with every principal of the plan, is then driven by each variant:
 // the machine-only ones as Go tests over the wire, the browser-bearing ones as Playwright specs
 // (a fresh page load as the member shows the agent's write; an MCP read as the agent shows what the
 // member's browser did). A variant that passes is a verdict "pass"; one the plan skips (the SPA cannot
@@ -226,7 +225,7 @@ func TestConformance_Acceptance(t *testing.T) {
 	}
 	for _, id := range fx.residual {
 		if !fx.bound[id] {
-			t.Errorf("residual variant %s has no binding in the acceptance plan (ATP-BOUND)", id)
+			t.Errorf("residual variant %s has no binding in the acceptance plan", id)
 		}
 	}
 	raw, err := Fixture(run021Fixture)

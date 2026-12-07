@@ -228,13 +228,13 @@ func TestRun_DedupesAcrossScopes(t *testing.T) {
 	}
 }
 
-// emptyPlan is a test plan record that decodes and binds nothing.
-const emptyPlan = `{"component": "todoListAccess", "principals": {}, "bindings": []}`
+// emptyPlan is a fill of todoListAccess's plan that answers no hole.
+const emptyPlan = `{"contract": "todoListAccess", "formDigest": "", "principals": {}, "subjects": {}, "holes": {}}`
 
 // TestPlanWriteGate_IgnoresOtherContracts: the plan write gate holds a plan to the findings located in it.
 // RUN-044's OBS-E on the message bus is the design's (the whole-document gate reports it), and a plan
-// for todoListAccess cannot clear it, so it does not refuse that plan; the plan's own unbound
-// scenarios do.
+// for todoListAccess cannot clear it, so it does not refuse that plan; the plan's own unanswered holes
+// do. No methodcheck rule judges a plan, so Method is empty.
 func TestPlanWriteGate_IgnoresOtherContracts(t *testing.T) {
 	raw := withTestPlan(t, readKit(t, filepath.Join("halts", "run044.json")), "todoListAccess", emptyPlan)
 	if whole := run(t, raw); len(withCode(whole.Plan, testplan.CodeObsNoReader)) == 0 {
@@ -247,16 +247,16 @@ func TestPlanWriteGate_IgnoresOtherContracts(t *testing.T) {
 	if len(r.Plan) != 0 {
 		t.Errorf("PlanWriteGate(todoListAccess).Plan = %s, want none: design findings never block a plan write", render(r.Plan))
 	}
-	if len(r.Method) == 0 {
-		t.Fatalf("PlanWriteGate(todoListAccess) has no finding: an empty plan binds none of its scenarios")
+	if len(r.Method) != 0 {
+		t.Errorf("PlanWriteGate(todoListAccess).Method = %+v, want none: no methodcheck rule judges a plan", r.Method)
 	}
-	for _, f := range r.Method {
-		id := string(f.RuleID)
-		if !strings.HasPrefix(id, "TP-") && !strings.HasPrefix(id, "ATP-") || f.Location == nil || f.Location.Section != "phaseArtifacts.testPlan.todoListAccess" {
-			t.Errorf("PlanWriteGate(todoListAccess) reports a finding not located in its plan: %+v", f)
-		}
-		if strings.Contains(f.Message, "message-bus") || strings.Contains(f.Message, "messageBus") {
-			t.Errorf("PlanWriteGate(todoListAccess) reports the message bus: %+v", f)
+	own := r.Plans["todoListAccess"]
+	if len(own) == 0 || len(r.Plans) != 1 {
+		t.Fatalf("PlanWriteGate(todoListAccess).Plans = %v, want the plan's own findings only: an empty fill answers none of its holes", r.Plans)
+	}
+	for _, f := range own {
+		if strings.Contains(f.Message(), "message-bus") || strings.Contains(f.Message(), "messageBus") {
+			t.Errorf("PlanWriteGate(todoListAccess) reports the message bus: %s: %s", f.Code, f.Message())
 		}
 	}
 }

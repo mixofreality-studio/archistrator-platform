@@ -98,7 +98,7 @@ func literal(name string, v any) map[string]any {
 }
 
 // addTodoCall is the arrange contract call of listManager.AddTodo, made as the plan's team-member and
-// expecting want: a Manager authorizes its caller, so the call names the principal it runs as (TP-ARRANGE).
+// expecting want: a Manager authorizes its caller, so the call names the principal it runs as (RUNAS).
 func addTodoCall(want map[string]any) map[string]any {
 	return map[string]any{"kind": "contractCall", "model": map[string]any{
 		"component": "listManager", "operation": "AddTodo", "as": "team-member",

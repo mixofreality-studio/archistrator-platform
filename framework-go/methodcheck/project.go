@@ -252,7 +252,7 @@ type Actor struct {
 	ID   string `json:"id"`
 	Role string `json:"role"`
 	// Kind classifies the actor ("agent" for an automated actor that acts on someone's behalf, "system" for an external system that is a lane only);
-	// empty is a human. TP-PRINCIPAL-DELEGATION reads it, and the actor's role when it is empty.
+	// empty is a human. AgentActors reads it, and the actor's role when it is empty.
 	Kind string `json:"kind,omitempty"`
 }
 
@@ -465,7 +465,7 @@ type TraceCall struct {
 }
 
 // relationship projects a trace call onto the plain directed edge the WHOLE-VIEW
-// suites reason about (DV-*, App-C, TP-*). Those rules ask "which endpoints, which
+// suites reason about (DV-*, App-C, CONTRACT-*). Those rules ask "which endpoints, which
 // mode" — per edge, and in aggregate per view — and neither question reads the
 // alternative-group tag: an alternative is checked exactly like any other call, which
 // is what makes an alt group subject to the per-view cardinality rules (see
@@ -662,8 +662,9 @@ type Project struct {
 	TestingState *TestingState `json:"testingState,omitempty"`
 
 	// ActivityExecution mirrors the per-activity execution rows (`.activityExecution`,
-	// keyed by activity id) MINIMALLY: only the facts TP-SKIP reads to decide whether
-	// an activity has integrated. LegacyActivityConstruction is the pre-rename
+	// keyed by activity id) MINIMALLY: only the facts the alignment rules and
+	// UnintegratedComponents read to decide whether an activity completed or was skipped
+	// (ActivityRow.completed, ActivityRow.skipped). LegacyActivityConstruction is the pre-rename
 	// `.activityConstruction` map a document committed before the rename still
 	// carries; it is consulted only when ActivityExecution is absent, exactly as the
 	// server's decoder falls back (activityExecutionOrLegacy).
@@ -676,7 +677,8 @@ type Project struct {
 // and the two stored roll-ups a legacy row carries (projectstateaccess.go). The mirror
 // is ONE struct for both members because a current row simply never carries the two
 // legacy members (they decode to zero, which is what the server's carry-forward reads
-// them as too) — see integrated() for the derivation.
+// them as too). completed() and skipped() read it; the legacy roll-ups and the tail
+// failure are carried so a row the server wrote decodes.
 //
 // Every field is in the server's WIRE form. The legacy roll-ups are the integer
 // ordinals the server stores (LegacyActivityConstructionRow: ActivityBuildStatus and
@@ -702,22 +704,6 @@ type TaskAttempt struct {
 	Attempt int    `json:"attempt"`
 	Outcome string `json:"outcome,omitempty"`
 }
-
-// Legacy-row ordinals, mirrored from projectstate (LegacyCoarsePhase and
-// ActivityBuildStatus). Wire-visible ordinals are never renumbered.
-const (
-	legacyPhaseDone       = 2
-	legacyPhaseFailed     = 3
-	legacyBuildIntegrated = 2
-)
-
-// attemptPassed is the server's TaskOutcome wire name for a passed attempt, and
-// taskIntegrationGate the Integration phase's gate task — the final gate of every
-// construction lifecycle that carries an Integration phase (lifecycles.json).
-const (
-	attemptPassed       = "passed"
-	taskIntegrationGate = "testing"
-)
 
 // ---- service-contract corpus (mirror projectstate/servicecontract.go) ----
 
@@ -774,102 +760,36 @@ type ContractParam struct {
 	Schema  json.RawMessage `json:"schema"`
 }
 
-// ---- per-component test plans (mirror projectstate/phaseartifacts.go) ----
+// ---- phase artifacts (mirror projectstate/phaseartifacts.go) ----
 
-// PhaseArtifacts mirrors the top-level `.phaseArtifacts` record. Only the test plans
-// are carried: the component-granular bindings the TP-* rule family validates and
-// the testgen emitter consumes (deterministic-component-testing design §3).
+// PhaseArtifacts mirrors the top-level `.phaseArtifacts` record. The test plans are carried raw: each
+// is a fill of its plan's form, which testplan alone decodes and judges (testplan.DecodePlan,
+// testplan.Check); methodcheck reads only whether one is recorded.
 type PhaseArtifacts struct {
-	TestPlan map[string]TestPlanRecord `json:"testPlan"`
+	// TestPlan is each contract's recorded plan, by serviceContracts key, undecoded.
+	TestPlan map[string]json.RawMessage `json:"testPlan"`
 	// UIDesign is each browser surface's typed UI design (uidesign.go); UI test steps
 	// target its elements.
 	UIDesign map[string]UIDesignRecord `json:"uiDesign"`
-	// AcceptancePlan is the one residual use-case plan (Amendment C): it binds the acceptance
-	// variants no single client plan covers. It belongs to no component, so it is a singleton.
-	AcceptancePlan *AcceptancePlanRecord `json:"acceptancePlan,omitempty"`
+	// AcceptancePlan is the one residual use-case plan (Amendment C), undecoded: it fills the
+	// acceptance variants no single client plan covers. It belongs to no component, so it is a singleton.
+	AcceptancePlan json.RawMessage `json:"acceptancePlan,omitempty"`
 	// SRS is each component's requirements note (`.phaseArtifacts.srs[<component>]`), kept raw: the
 	// test-plan form attaches it as context for the engineer and never reads it.
 	SRS map[string]json.RawMessage `json:"srs,omitempty"`
 }
 
-// AcceptancePlanRecord is the acceptance plan: a binding per residual acceptance variant
-// ("<scenario>@<client>", scenario.AcceptanceResidual) plus the principals the bindings act
-// as. It decodes as strictly as TestPlanRecord (bindings.go).
-type AcceptancePlanRecord struct {
-	Principals map[string]TestPrincipal `json:"principals"`
-	Bindings   []ScenarioBinding        `json:"bindings"` // keyed by variant id
-	// BrowserActor is the actor whose browser every web step and web probe runs in: one
-	// browser identity per launch (ATP-BROWSER).
-	BrowserActor string `json:"browserActor,omitempty"`
-	// AuthoredAt is stamped by the recording verb; nothing reads it.
-	AuthoredAt string `json:"authoredAt,omitempty"`
-}
-
-// TestPlanRecord is one component's test plan: a binding per derived scenario
-// (scenario ids come from framework-go/scenario — see DeriveScenarios) plus the
-// principals the bindings act as. The record decodes strictly (bindings.go): a
-// field the model does not carry — the removed `hook` and `unobservable` — is a
-// decode error naming the field.
-type TestPlanRecord struct {
-	Component  string                   `json:"component"`
-	Principals map[string]TestPrincipal `json:"principals"`
-	Bindings   []ScenarioBinding        `json:"bindings"`
-	// AuthoredAt is the time the recording verb stamped on the record (RFC 3339). Nothing reads
-	// it; the record decodes strictly, so a stamp the model did not carry would refuse every
-	// plan an app recorded.
-	AuthoredAt string `json:"authoredAt,omitempty"`
-}
-
-// TestPrincipal is one named actor identity a binding runs as.
+// TestPrincipal is one named actor identity a plan's calls run as (testplan lowers a fill's principals
+// to it for the generators).
 type TestPrincipal struct {
 	Subject string   `json:"subject"`
 	Roles   []string `json:"roles"`
 	// OnBehalfOf is the subject of the human this identity acts for: the delegation claim an
-	// agent's calls carry. TP-PRINCIPAL-DELEGATION requires it of every agent actor.
+	// agent's calls carry. RUNAS/delegation requires it of every agent actor.
 	OnBehalfOf string `json:"onBehalfOf,omitempty"`
 	// Intents is what the delegating human lets this agent do, in the app's own vocabulary. It is
-	// read only when OnBehalfOf is set: TP-PRINCIPAL-DELEGATION refuses intents with no delegator.
+	// read only when OnBehalfOf is set: RUNAS/delegation refuses intents with no delegator.
 	Intents []string `json:"intents,omitempty"`
-}
-
-// ScenarioBinding binds one derived scenario to concrete steps, or skips it until a
-// named activity lands. Arrange is the typed setup run before the first step.
-type ScenarioBinding struct {
-	Scenario string        `json:"scenario"`
-	Arrange  []ArrangeCall `json:"arrange"`
-	Steps    []StepBinding `json:"steps"`
-	Skip     *SkipReason   `json:"skip"`
-}
-
-// SkipReason is why a scenario is not yet bound and which activity unblocks it.
-type SkipReason struct {
-	Reason string `json:"reason"`
-	Until  string `json:"until"` // activity id, or a calendar day (YYYY-MM-DD) after which the skip is an Error
-}
-
-// StepBinding is one bound stimulus: the operation it drives, its concrete inputs
-// and expected outcome, the probes that observe downstream effects, and, when set,
-// the state asserted before the action (the differential's pre-state).
-type StepBinding struct {
-	Seq       int       `json:"seq"`
-	Operation string    `json:"operation"`
-	Inputs    []TestArg `json:"inputs"`
-	Expect    Expect    `json:"expect,omitempty"`
-	Probes    []Probe   `json:"probes"`
-	Before    Expect    `json:"before,omitempty"`
-}
-
-// Probe observes the step's effect (For = a node on the scenario's path) by calling a
-// read-only component operation after the step.
-type Probe struct {
-	For       string    `json:"for"`
-	Component string    `json:"component"`
-	Operation string    `json:"operation"`
-	Inputs    []TestArg `json:"inputs"`
-	Expect    Expect    `json:"expect,omitempty"`
-	// As is the actor the probe runs as (an acceptance plan's cross-actor observation); the
-	// step's own actor when empty. ATP-PROBE-AS holds it to the plan's principals.
-	As string `json:"as,omitempty"`
 }
 
 // ---- check runs (mirror projectstate/phaseartifacts.go TestingState; the Go type

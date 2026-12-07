@@ -863,7 +863,7 @@ func (c *checker) schemaText(key SchemaKey) string {
 
 func (c *checker) returns(s site, h Hole, v Returns) {
 	fix := FillHole{Hole: s.at(h.ID), Constraint: "a non-empty subset of the result, valid against " + c.schemaText(h.Schema)}
-	if methodcheck.EmptyValue(v.Value) {
+	if emptyValue(v.Value) {
 		c.value(CodeValueEmptyReturns, s, h.ID, fmt.Sprintf("Returns %s asserts nothing: state a part of the result the call must answer", v.Value), fix)
 		return
 	}
