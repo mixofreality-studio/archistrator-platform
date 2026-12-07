@@ -187,13 +187,14 @@ export type ArrangeCall =
   | { readonly kind: 'failNext'; readonly component: string; readonly operation: string; readonly errorCode: string };
 
 /**
- * Runs one arrange step; the switch is exhaustive over ArrangeCall. A setup contract call answers with
- * its result (what a later call's argument may read, resultAt); a host step answers nothing.
+ * Runs one arrange step; the switch is exhaustive over ArrangeCall. A setup contract call whose result a
+ * later call's argument reads (keep) answers with it (resultAt reads it); otherwise, and for a host step,
+ * it answers nothing.
  */
-export async function arrange(testInfo: TestInfo, call: ArrangeCall): Promise<unknown> {
+export async function arrange(testInfo: TestInfo, call: ArrangeCall, keep = false): Promise<unknown> {
   switch (call.kind) {
     case 'contractCall':
-      return callContract(testInfo, call, 'arrange', arrangeContractPath);
+      return callContract(testInfo, call, 'arrange', arrangeContractPath, keep);
     case 'advanceClock':
     case 'failNext':
       await callHost(testInfo, call);
@@ -330,7 +331,7 @@ const wireCodes: Readonly<Record<string, string>> = {
   Infrastructure: 'infrastructure',
 };
 
-async function callContract(testInfo: TestInfo, call: ContractCall, label: string, prefix = ''): Promise<unknown> {
+async function callContract(testInfo: TestInfo, call: ContractCall, label: string, prefix = '', keep = false): Promise<unknown> {
   const { url, init } = requestFor(baseURL(testInfo), call, prefix);
   const res = await fetch(url, init);
   const text = await res.text();
@@ -348,12 +349,12 @@ async function callContract(testInfo: TestInfo, call: ContractCall, label: strin
     }
     case 'succeeds':
       expect(res.status, where + ' failed: ' + text).toBeLessThan(400);
-      return text === '' ? null : JSON.parse(text);
+      return keep && text !== '' ? JSON.parse(text) : undefined;
     case 'returns': {
       expect(res.status, where + ' failed: ' + text).toBeLessThan(400);
       const actual: unknown = text === '' ? null : JSON.parse(text);
       matchResult(where, actual, want.value);
-      return actual;
+      return keep ? actual : undefined;
     }
     default:
       return assertNever(want);

@@ -28,9 +28,9 @@ func TestAcceptance_SetupThroughAMachineClientIsItsTool(t *testing.T) {
 	src := string(out.Generated[accGoFile])
 	requireContains(t, accGoVariant, goTestOf(t, src, accGoVariant),
 		"setupArgs1 := `{\"owner\":\"alice\",\"wording\":\"Walk dog\",\"requestId\":\"r1\"}`",
-		`aout, aerr = scenariohost.RESTClient(t, app, principal("team-agent"), setupRoutes).Call(h.Context(t), "listAddTodo", setupArgs1)`,
+		`aout, aerr = scenariohost.RESTClient(t, app, principal("team-agent"), setupRoutes).Call(h.Context(t), "todoApi.listAddTodo", setupArgs1)`,
 	)
-	requireContains(t, "acceptance Go", src, "var setupRoutes = map[string]scenariohost.Route{", `"listAddTodo": {Verb: "POST"`)
+	requireContains(t, "acceptance Go", src, "var setupRoutes = map[string]scenariohost.Route{", `"todoApi.listAddTodo": {Verb: "POST"`)
 	// The REST client's tool answers with the Manager's result as it is.
 	requireAbsent(t, accGoVariant, goTestOf(t, src, accGoVariant), `map[string]any{"result": aout}`)
 }
@@ -82,6 +82,7 @@ func TestPlaywright_SetupResultIsThreaded(t *testing.T) {
 	spec := string(mustGenerate(t, doc).Generated["uitests/generated/"+key+"/"+sf.ID+".spec.gen.ts"])
 	requireContains(t, "spec", spec,
 		"const setup1 = await arrange(testInfo, { kind: 'contractCall',",
+		"as: 'w-team-member' }, true);",
 		"resultAt(setup1, ['outcome'], 'setup 1')",
 		"import { arrange, atRest, installLatency, resultAt, settled } from './runtime.gen';",
 	)

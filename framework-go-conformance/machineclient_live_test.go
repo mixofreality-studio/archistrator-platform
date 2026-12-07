@@ -144,8 +144,8 @@ func TestMachineClient_LiveSetupFailNextAndNull(t *testing.T) {
 		regenerate(t, ctx, dir, served)
 		gen := src()
 		for _, want := range []string{
-			`scenariohost.RESTClient(t, app, principal("team-agent"), setupRoutes).Call(h.Context(t), "listAddTodo", setupArgs1)`,
-			`scenariohost.RESTClient(t, app, principal("team-agent"), setupRoutes).Call(h.Context(t), "listOpenList", setupArgs5)`,
+			`scenariohost.RESTClient(t, app, principal("team-agent"), setupRoutes).Call(h.Context(t), "todoApi.listAddTodo", setupArgs1)`,
+			`scenariohost.RESTClient(t, app, principal("team-agent"), setupRoutes).Call(h.Context(t), "todoApi.listOpenList", setupArgs5)`,
 			`Path: "/__scenariohost/contractCall/`,
 		} {
 			if !strings.Contains(gen, want) {

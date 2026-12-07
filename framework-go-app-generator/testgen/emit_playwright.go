@@ -201,11 +201,11 @@ func (w *specWriter) arrange(bs boundScenario) error {
 			return fmt.Errorf("setup %d: %w", n, err)
 		}
 		w.use("arrange")
-		keep := ""
 		if read[n] {
-			keep = "const " + setupVar(n) + " = "
+			w.line("const %s = await arrange(testInfo, { kind: 'contractCall', %s%s }, true);", setupVar(n), call, w.callAs(c.As))
+			continue
 		}
-		w.line("%sawait arrange(testInfo, { kind: 'contractCall', %s%s });", keep, call, w.callAs(c.As))
+		w.line("await arrange(testInfo, { kind: 'contractCall', %s%s });", call, w.callAs(c.As))
 	}
 	for _, e := range bs.Low.Env {
 		literal, err := w.envLiteral(e)

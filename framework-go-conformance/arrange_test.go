@@ -224,6 +224,11 @@ func TestPlaywright_ArrangeFailNextRoundTrip(t *testing.T) {
 		case 3:
 			t.Fatalf("the scenario host left something behind:\n%s", out)
 		}
+		// It fails where the page shows the add refused: the row it expected is never shown (todo-item /
+		// todo-title), and the field keeps the wording the served page would have cleared.
+		if !strings.Contains(out, "todo-item") && !strings.Contains(out, "todo-title") && !strings.Contains(out, "new-todo-input") {
+			t.Errorf("the scenario failed (exit %d), but not at the page the served add shows:\n%s", code, out)
+		}
 	})
 
 	after, err := DockerInventory(ctx)

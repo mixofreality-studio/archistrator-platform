@@ -34,7 +34,7 @@ import type { TestInfo } from '@playwright/test';
 import { arrange, contractCall, mcpCall, probe, resultAt, type ContractCall, type ToolCall } from './runtime';
 
 export async function usage(testInfo: TestInfo): Promise<unknown> {
-  const setup1 = await arrange(testInfo, { kind: 'contractCall', verb: 'POST', path: '/api/v1/list/add-todo', args: {}, expect: { kind: 'succeeds' } });
+  const setup1 = await arrange(testInfo, { kind: 'contractCall', verb: 'POST', path: '/api/v1/list/add-todo', args: {}, expect: { kind: 'succeeds' } }, true);
   await arrange(testInfo, { kind: 'contractCall', verb: 'POST', path: '/api/v1/list/mark-todo', args: { ...{"owner":"alice"}, 'todoId': resultAt(setup1, ['todo', 'id'], 'setup 1') }, expect: { kind: 'succeeds' } });
   const as: ContractCall = { verb: 'GET', path: '/api/v1/list/openList', args: {}, expect: { kind: 'succeeds' }, as: 'agent-1' };
   await probe(testInfo, as);

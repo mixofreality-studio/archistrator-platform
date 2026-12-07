@@ -324,6 +324,12 @@
             "blocking": false
           }
         ]
+      },
+      "errorKinds": {
+        "InvalidRequest": "ContractMisuse",
+        "Refused": "Unauthorized",
+        "TodoNotFound": "NotFound",
+        "Unavailable": "Infrastructure"
       }
     },
     "glossary": {

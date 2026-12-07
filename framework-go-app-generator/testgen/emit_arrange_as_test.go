@@ -135,9 +135,9 @@ func TestArrange_MachineClientRunsAsThatPrincipal(t *testing.T) {
 	requireContains(t, "tools scenarios", src,
 		`app := h.LaunchDevstack(t, "", principal("customer"))`,
 		"setupArgs1 := `{\"orderId\":\"o-9\"}`",
-		`aout, aerr = scenariohost.RESTClient(t, app, principal("customer"), setupRoutes).Call(h.Context(t), "orderGetOrder", setupArgs1)`,
+		`aout, aerr = scenariohost.RESTClient(t, app, principal("customer"), setupRoutes).Call(h.Context(t), "shopTools.orderGetOrder", setupArgs1)`,
 		"var setupRoutes = map[string]scenariohost.Route{",
-		`"orderGetOrder": {Verb: "GET", Path: "`+composegen.ArrangeContractPrefix+`/`,
+		`"shopTools.orderGetOrder": {Verb: "GET", Path: "`+composegen.ArrangeContractPrefix+`/`,
 		`out1, err1 = subjectAsCustomer.Call(h.Context(t), "orderCancelOrder", args1)`,
 	)
 	requireAbsent(t, "tools scenarios", src, `subjectAsCustomer.Call(h.Context(t), "orderGetOrder"`)

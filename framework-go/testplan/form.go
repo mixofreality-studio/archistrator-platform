@@ -739,14 +739,23 @@ func (b formBuilder) setupEmittable(so SurfaceOp) bool {
 	if !found {
 		return true
 	}
-	if isBrowserSurface(c) {
+	if isBrowserSurface(c) || (b.s.browser && isMCPTools(c)) {
 		return false
 	}
-	if b.s.browser || !b.s.isKind("client") || c.Kind != "client" {
-		return true
-	}
+	return b.s.browser || !b.s.isKind("client") || c.Kind != "client" || b.isSelf(sys, c)
+}
+
+// isSelf: c is the subject's own component (or no System component answers for the subject).
+func (b formBuilder) isSelf(sys methodcheck.System, c methodcheck.Component) bool {
 	self, found := findComponent(sys, b.s.component)
 	return !found || sameComponent(c, self)
+}
+
+// isMCPTools: c is an MCP tools client. A browser spec makes its setup calls on the routes beside the
+// page: an MCP client's tool answers its result under "result", which the route a browser spec requests
+// does not, so a browser plan sets up through its REST sibling, which answers the Manager's result as is.
+func isMCPTools(c methodcheck.Component) bool {
+	return c.Kind == "client" && c.Surface == methodcheck.SurfaceMCPTools
 }
 
 // setupCallable: a declared Writes operation, or a declared non-blocking Reads operation (to fetch an

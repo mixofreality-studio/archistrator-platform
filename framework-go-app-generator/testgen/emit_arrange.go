@@ -234,7 +234,9 @@ func (g *goEmit) toolSetupCall(key string, sc methodcheck.ServiceContract, label
 		g.fail(err)
 		return
 	}
-	g.setupRoutes[toolName(op)] = route
+	// Keyed by the client and the tool: two clients' tools of one name front their own routes.
+	name := key + "." + toolName(op)
+	g.setupRoutes[name] = route
 	args := fmt.Sprintf("setupArgs%d", n)
 	lines, err := g.toolArgs(sc, op, c.Inputs, args, label, 0)
 	if err != nil {
@@ -246,7 +248,7 @@ func (g *goEmit) toolSetupCall(key string, sc methodcheck.ServiceContract, label
 		g.usesAs = true
 		who = "principal(" + strconv.Quote(c.As) + ")"
 	}
-	call := fmt.Sprintf("aout, aerr = scenariohost.RESTClient(t, app, %s, setupRoutes).Call(h.Context(t), %q, %s)", who, toolName(op), args)
+	call := fmt.Sprintf("aout, aerr = scenariohost.RESTClient(t, app, %s, setupRoutes).Call(h.Context(t), %q, %s)", who, name, args)
 	g.body.WriteString("\t\t{\n\t\t\tvar aout any\n\t\t\tvar aerr error\n")
 	g.body.WriteString("\t\t\tfunc() {\n\t\t\t\tdefer h.BeginNonStimulus()()\n")
 	lines = append(lines, call)

@@ -31,6 +31,32 @@ import (
 // browserPassing is a scenario both surfaces run against the harvested SPA and pass (webPasses).
 const browserPassing = "come-back-to-an-intact-list-P1"
 
+// sseProbe is the stream probe's scenario id: a spec the test adds to the MCP App's generated specs.
+const sseProbe = "sse-probe"
+
+// sseProbeSpec opens the MCP App in the harness host, as its scenarios do, and waits on settled: it
+// counts the GETs accepting text/event-stream the page has open (begun, not finished) when settled
+// returns, and requires at least one, so the settle is shown to return with the stream still open.
+const sseProbeSpec = `import { test, expect } from '@playwright/test';
+import type { Request } from '@playwright/test';
+import { installLatency, openApp, settled } from './runtime.gen';
+
+test('sse-probe — settled returns with an event stream open', async ({ page }, testInfo) => {
+  testInfo.annotations.push({ type: 'scenario', description: 'sse-probe' });
+  const streams = new Set<Request>();
+  page.on('request', (r) => {
+    if (r.method() === 'GET' && (r.headers()['accept'] ?? '').includes('text/event-stream')) streams.add(r);
+  });
+  page.on('requestfinished', (r) => streams.delete(r));
+  page.on('requestfailed', (r) => streams.delete(r));
+  await installLatency(page, 0);
+  await openApp(page, '#/');
+  await expect.poll(() => streams.size, { timeout: 30_000, message: 'the host opens an event stream' }).toBeGreaterThan(0);
+  await settled(page);
+  expect(streams.size, 'an event stream is still open when settled returns').toBeGreaterThan(0);
+});
+`
+
 // leavePage is the synthetic page: it shows Synced at once, then calls /api/ping (answered after a
 // short delay) and, when the answer lands, shows what the page's mode says: Reverted for "leave", Synced
 // again for "stay".
@@ -192,8 +218,8 @@ func TestChromium_FinalPageAndMcpAppSettle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(string(spec), "await settled(page);") {
-				t.Fatalf("the generated %s spec waits on no settle:\n%s", surface, spec)
+			if !strings.Contains(string(spec), "await settled(page);") || !strings.Contains(string(spec), ", atRest);") {
+				t.Fatalf("the generated %s spec waits on no settle, or asserts no final page at rest:\n%s", surface, spec)
 			}
 			status, took, out := surfaceVerdict(t, ctx, dir, surface, browserPassing)
 			if status != "pass" {
@@ -205,6 +231,22 @@ func TestChromium_FinalPageAndMcpAppSettle(t *testing.T) {
 			t.Logf("%s %s passed in %s (timeout %s)", surface, browserPassing, took.Round(time.Second), timeout)
 		})
 	}
+
+	// (c), the stream: inside the real harness host, the page holds a GET accepting text/event-stream (the
+	// MCP client's standing GET /mcp) open, and settled still returns. The probe is a spec of the MCP App's
+	// own, run with its generated runtime under the scenario host like any of its scenarios.
+	t.Run(mcpAppSurfaceKey+": settled returns with an event stream open", func(t *testing.T) {
+		probe := filepath.Join(dir, "uitests", "generated", mcpAppSurfaceKey, sseProbe+".spec.gen.ts")
+		if err := os.WriteFile(probe, []byte(sseProbeSpec), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = os.Remove(probe) }()
+		status, took, out := surfaceVerdict(t, ctx, dir, mcpAppSurfaceKey, sseProbe)
+		if status != "pass" {
+			t.Fatalf("the stream probe: verdict %q, want pass:\n%s", status, tail(out))
+		}
+		t.Logf("settled returned with an event stream open (probe took %s)", took.Round(time.Second))
+	})
 
 	// (b): the final-page check, with each surface's own generated runtime, over the synthetic page.
 	srv := leaveServer(t)
