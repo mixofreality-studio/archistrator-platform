@@ -348,6 +348,25 @@ func TestLostAssertions(t *testing.T) {
 			t.Errorf("lost = %v (%v)", lost, err)
 		}
 	})
+	t.Run("a binding of a scenario the form lays out no hole for is lost, skipped or not, arrange expects counted", func(t *testing.T) {
+		g := testForm()
+		g.Scenarios = append(slices.Clone(g.Scenarios), testplan.ScenarioForm{ID: "host-P1",
+			Skip:  testplan.NoHost{Capability: "mcpapp-acceptance-host", Surface: "todoMcpApp"},
+			Setup: testplan.Hole{ID: "host-P1/setup", Kind: testplan.HoleKindSetup, Accepts: []testplan.FillKind{}},
+			Env:   testplan.Hole{ID: "host-P1/env", Kind: testplan.HoleKindEnv, Accepts: []testplan.FillKind{}}})
+		arrange := []string{
+			call("listManager", "AddTodo", "team-member", returns(`{"outcome":"added"}`), lit("owner", `"alice"`)),
+			call("listManager", "AddTodo", "team-member", succeeds(), lit("owner", `"alice"`)), // asserts only success
+		}
+		live := binding("host-P1", arrange, addStep())
+		skipped := strings.TrimSuffix(live, "}") + `,"skip":{"reason":"r","until":"A"}}`
+		want := []Lost{{Scenario: "host-P1", What: "binding: 2 assertions; the form lays out no hole for scenario host-P1"}}
+		for _, b := range []string{live, skipped} {
+			if lost, err := LostAssertions(planText(b), g); err != nil || !reflect.DeepEqual(lost, want) {
+				t.Errorf("lost = %v (%v), want %v", lost, err, want)
+			}
+		}
+	})
 	t.Run("a step of another op at the form's seq is lost", func(t *testing.T) {
 		st := addStep()
 		st.op = "ToggleAll"

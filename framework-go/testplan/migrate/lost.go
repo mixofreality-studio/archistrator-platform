@@ -20,14 +20,16 @@ type Lost struct {
 
 // LostAssertions is every assertion of the old plan (decoded as ConvertPlan decodes it) that the form has
 // no hole for, in binding and step order:
-//   - every assertion of a binding whose scenario the form does not have;
+//   - every assertion of a binding whose scenario the form does not have, or lays out no hole for (a
+//     variant the platform skips, NoHost), skipped or not;
 //   - every assertion of a step the form's scenario has no step of (that seq and op);
 //   - a probe or a Before on a step with no effect hole;
 //   - a browser step's shown screen when the step has no observable reply, and a step's expect when its
 //     expect hole takes nothing.
 //
-// A skipped binding, or one of two bindings of a scenario, asserts nothing the conversion drops: the
-// scenario's holes are listed instead.
+// A binding's assertions are its steps' expects, probes and Befores and its arrange calls' Returns and
+// Fails. Otherwise a skipped binding, or one of two bindings of a scenario, asserts nothing the
+// conversion drops: the scenario's holes are listed instead.
 func LostAssertions(old json.RawMessage, form testplan.PlanForm) ([]Lost, error) {
 	plan, err := decodeFor(old, form)
 	if err != nil {
@@ -44,16 +46,34 @@ func LostAssertions(old json.RawMessage, form testplan.PlanForm) ([]Lost, error)
 	var out []Lost
 	for _, b := range plan.Bindings {
 		sf, inForm := scenarios[b.Scenario]
-		switch {
-		case !inForm:
-			if n := bindingAssertions(b); n > 0 {
-				out = append(out, Lost{Scenario: b.Scenario, What: fmt.Sprintf("binding: %d assertions; the form has no scenario %s", n, b.Scenario)})
-			}
-		case b.Skip == nil && count[b.Scenario] == 1:
-			out = append(out, lostInBinding(sf, b)...)
-		}
+		out = append(out, lostOfBinding(sf, inForm, b, count[b.Scenario] == 1)...)
 	}
 	return out, nil
+}
+
+// lostOfBinding is what one binding loses: all of it when the form has no scenario sf or no hole in it;
+// else, for a live binding alone for its scenario, what its steps lose.
+func lostOfBinding(sf testplan.ScenarioForm, inForm bool, b oldBinding, alone bool) []Lost {
+	n := bindingAssertions(b)
+	whole := func(why string) []Lost {
+		return []Lost{{Scenario: b.Scenario, What: fmt.Sprintf("binding: %d assertions; the form %s %s", n, why, b.Scenario)}}
+	}
+	switch {
+	case !inForm && n > 0:
+		return whole("has no scenario")
+	case !inForm:
+		return nil
+	case !hasHoles(sf) && n > 0:
+		return whole("lays out no hole for scenario")
+	case b.Skip == nil && alone: // a holeless scenario's binding here asserts nothing
+		return lostInBinding(sf, b)
+	}
+	return nil
+}
+
+// hasHoles: the scenario has a hole that takes a fill.
+func hasHoles(sf testplan.ScenarioForm) bool {
+	return slices.ContainsFunc(topHoles(sf), func(h testplan.Hole) bool { return len(h.Accepts) > 0 })
 }
 
 func lostInBinding(sf testplan.ScenarioForm, b oldBinding) []Lost {
@@ -99,11 +119,16 @@ func lostInStep(scn string, fs testplan.StepForm, st oldStep) []Lost {
 	return out
 }
 
-// bindingAssertions counts a binding's assertions: its steps'.
+// bindingAssertions counts a binding's assertions: its steps', and each arrange call's Returns or Fails.
 func bindingAssertions(b oldBinding) int {
 	n := 0
 	for _, st := range b.Steps {
 		n += stepAssertions(st)
+	}
+	for _, a := range b.Arrange {
+		if cc, isCall := a.(oldContractCall); isCall && !assertsOnlySuccess(cc.Expect) {
+			n++
+		}
 	}
 	return n
 }

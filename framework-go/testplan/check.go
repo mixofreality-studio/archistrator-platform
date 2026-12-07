@@ -1378,7 +1378,7 @@ func (c *checker) uiActions(s site, h Hole, v UIActions) {
 		return
 	}
 	for i, a := range v.Items {
-		if why, bad := c.actionTarget(c.designsAt(s), a); bad {
+		if why, bad := actionTarget(c.designsAt(s), a); bad {
 			c.uiTarget(s, h, fmt.Sprintf("action %d (%s): %s", i+1, a.Kind(), why))
 		}
 	}
@@ -1390,7 +1390,7 @@ func (c *checker) uiObservations(s site, h Hole, v UIObservations) {
 		return
 	}
 	for i, o := range v.Items {
-		if why, bad := c.observableTarget(c.designsAt(s), o); bad {
+		if why, bad := observableTarget(c.designsAt(s), o); bad {
 			c.uiTarget(s, h, fmt.Sprintf("observation %d (%s): %s", i+1, o.Kind(), why))
 		}
 	}
@@ -1402,7 +1402,7 @@ func (c *checker) uiTarget(s site, h Hole, msg string) {
 
 // actionTarget: a navigate names a screen route; any other action names an element of the design whose
 // role the action can act on (methodcheck.ActionRoles).
-func (c *checker) actionTarget(designs []methodcheck.UIDesignRecord, a methodcheck.UIAction) (string, bool) {
+func actionTarget(designs []methodcheck.UIDesignRecord, a methodcheck.UIAction) (string, bool) {
 	if nav, ok := a.(methodcheck.UINavigate); ok {
 		return route(designs, nav.Route)
 	}
@@ -1422,7 +1422,7 @@ func (c *checker) actionTarget(designs []methodcheck.UIDesignRecord, a methodche
 
 // observableTarget: a url names a screen route; any other observable names an element of the design, and
 // a count a repeating one.
-func (c *checker) observableTarget(designs []methodcheck.UIDesignRecord, o methodcheck.UIObservable) (string, bool) {
+func observableTarget(designs []methodcheck.UIDesignRecord, o methodcheck.UIObservable) (string, bool) {
 	if u, ok := o.(methodcheck.UIURL); ok {
 		return route(designs, u.Route)
 	}

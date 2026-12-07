@@ -294,16 +294,13 @@ func inRunOrder(arranges []oldArrange, mints map[int]bool) bool {
 }
 
 func roleOf(a oldArrange, mint bool) arrangeRole {
-	switch a.(type) {
-	case oldContractCall:
-		if mint {
-			return roleMint
-		}
-		return roleSetup
-	case oldFailNext, oldAdvanceClock:
-		return roleEnv
+	if _, isCall := a.(oldContractCall); !isCall {
+		return roleEnv // failNext, advanceClock
 	}
-	return roleEnv
+	if mint {
+		return roleMint
+	}
+	return roleSetup
 }
 
 // preHoleStep is the step seq and parameter of a top-level pre hole, <scn>/pre/s<seq>/<param>.
@@ -377,16 +374,8 @@ func (c converter) mint(h testplan.Hole, v oldArgValue, arranges []oldArrange) (
 
 // assertsOnlySuccess: the old expect asserts nothing beyond success (absent or Succeeds).
 func assertsOnlySuccess(e oldExpect) bool {
-	if e == nil {
-		return true
-	}
-	switch e.(type) {
-	case oldSucceeds:
-		return true
-	case oldReturns, oldFails:
-		return false
-	}
-	return false
+	_, succeeds := e.(oldSucceeds)
+	return e == nil || succeeds
 }
 
 // mintOption is the one option of pre hole h, mint:<component id>.<op>#/<pointer>, that mints the old

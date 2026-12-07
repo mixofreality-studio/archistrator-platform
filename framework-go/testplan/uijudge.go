@@ -40,9 +40,8 @@ func actionsFault(designs []methodcheck.UIDesignRecord, v UIActions) error {
 	if len(v.Items) == 0 {
 		return errors.New("a browser step needs at least one action")
 	}
-	var c checker
 	for i, a := range v.Items {
-		if why, bad := c.actionTarget(designs, a); bad {
+		if why, bad := actionTarget(designs, a); bad {
 			return fmt.Errorf("action %d (%s): %s", i+1, a.Kind(), why)
 		}
 	}
@@ -54,9 +53,8 @@ func observationsFault(designs []methodcheck.UIDesignRecord, v UIObservations) e
 	if len(v.Items) == 0 {
 		return errors.New("a reply needs at least one observation")
 	}
-	var c checker
 	for i, o := range v.Items {
-		if why, bad := c.observableTarget(designs, o); bad {
+		if why, bad := observableTarget(designs, o); bad {
 			return fmt.Errorf("observation %d (%s): %s", i+1, o.Kind(), why)
 		}
 	}

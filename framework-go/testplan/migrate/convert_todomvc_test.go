@@ -50,6 +50,7 @@ func TestConvert_TodomvcPlans(t *testing.T) {
 			t.Fatalf("%s: LostAssertions: %v", k, err)
 		}
 		filled, total := judgeConversion(t, p, k, form, fill, unfilled, fills)
+		assertPartition(t, k, old, form, fill, unfilled, lost)
 		filledTotal += filled
 		fills[k] = fill
 		report = append(report, fmt.Sprintf("%s: %d unfilled of %d holes, %d lost", k, len(unfilled), total, len(lost)))
@@ -131,6 +132,83 @@ func judgeConversion(t *testing.T, p methodcheck.Project, key string, form testp
 		}
 	}
 	return len(filled), len(all)
+}
+
+// assertPartition: every old assertion (a step's expect, each probe, a Before, an arrange call's Returns
+// or Fails) lands somewhere: its target hole is filled or listed unfilled, or LostAssertions names it at
+// its scenario and seq (or at seq 0, the whole binding). None vanishes.
+func assertPartition(t *testing.T, key string, old json.RawMessage, form testplan.PlanForm, fill testplan.TestPlanRecord, unfilled []testplan.HoleID, lost []Lost) {
+	t.Helper()
+	plan, err := decodeOldPlan(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lostAt := map[string]bool{}
+	for _, l := range lost {
+		lostAt[fmt.Sprintf("%s#%d", l.Scenario, l.Seq)] = true
+	}
+	held := func(id testplan.HoleID) bool {
+		_, filled := fill.Holes[id]
+		return id != "" && (filled || slices.Contains(unfilled, id))
+	}
+	place := func(scn string, seq int, what string, ids ...testplan.HoleID) {
+		if slices.ContainsFunc(ids, held) || lostAt[fmt.Sprintf("%s#%d", scn, seq)] || lostAt[scn+"#0"] {
+			return
+		}
+		t.Errorf("%s: the %s of %s s%d is neither held by a hole (%v) nor lost", key, what, scn, seq, ids)
+	}
+	forms := map[string]testplan.ScenarioForm{}
+	for _, sf := range form.Scenarios {
+		forms[sf.ID] = sf
+	}
+	for _, b := range plan.Bindings {
+		sf := forms[b.Scenario]
+		for _, st := range b.Steps {
+			expect, effect := assertionHoles(sf, st.Seq)
+			if st.Expect != nil {
+				place(b.Scenario, st.Seq, "expect", expect...)
+			}
+			for range st.Probes {
+				place(b.Scenario, st.Seq, "probe", effect)
+			}
+			if st.Before != nil {
+				place(b.Scenario, st.Seq, "before", effect)
+			}
+		}
+		for _, a := range b.Arrange {
+			if cc, isCall := a.(oldContractCall); isCall && !assertsOnlySuccess(cc.Expect) {
+				holes := []testplan.HoleID{sf.Setup.ID}
+				for _, h := range sf.Pre { // a mint's call is a Precondition's
+					holes = append(holes, h.ID)
+				}
+				place(b.Scenario, 0, "arrange expect", holes...)
+			}
+		}
+	}
+}
+
+// assertionHoles is where a step's old expect can land (its expect hole, or a browser step's observable
+// replies) and its probes and Before (its effect hole); "" where the form has none.
+func assertionHoles(sf testplan.ScenarioForm, seq int) ([]testplan.HoleID, testplan.HoleID) {
+	i := slices.IndexFunc(sf.Steps, func(s testplan.StepForm) bool { return s.Seq == seq })
+	if i < 0 {
+		return nil, ""
+	}
+	fs := sf.Steps[i]
+	var effect testplan.HoleID
+	if fs.Effect != nil {
+		effect = fs.Effect.ID
+	}
+	if !slices.ContainsFunc(fs.Inputs, func(h testplan.Hole) bool { return h.Kind == testplan.HoleKindAct }) {
+		return []testplan.HoleID{fs.Expect.ID}, effect
+	}
+	var replies []testplan.HoleID
+	for _, r := range fs.Replies {
+		if slices.Contains(r.Accepts, testplan.FillUIObservations) {
+			replies = append(replies, r.ID)
+		}
+	}
+	return replies, effect
 }
 
 // underFilled: the hole is a filled hole or one of its own (an option's) holes.
