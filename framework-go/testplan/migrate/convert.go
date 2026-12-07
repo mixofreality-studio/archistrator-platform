@@ -84,7 +84,7 @@ func ConvertPlan(old json.RawMessage, form testplan.PlanForm, ui testplan.UIJudg
 			c.scenario(sf, bs[0], fill.Holes)
 		}
 	}
-	return fill, unfilledOf(form, fill), nil
+	return fill, Unfilled(form, fill), nil
 }
 
 // decodeFor decodes the old plan strictly and holds it to the form's contract.
@@ -99,8 +99,11 @@ func decodeFor(old json.RawMessage, form testplan.PlanForm) (oldPlan, error) {
 	return plan, nil
 }
 
-// unfilledOf is every hole of the form the fill does not answer, in form order.
-func unfilledOf(form testplan.PlanForm, fill testplan.TestPlanRecord) []testplan.HoleID {
+// Unfilled is every hole of the form the fill does not answer, in form order: a principal per RunAs
+// actor, then every top-level hole of every scenario that accepts a fill (a Choose answers its option's
+// holes whole, so none of them is listed on its own). ConvertPlan's unfilled is it; a fill completed
+// since is judged by it too.
+func Unfilled(form testplan.PlanForm, fill testplan.TestPlanRecord) []testplan.HoleID {
 	var out []testplan.HoleID
 	for _, id := range formHoles(form) {
 		_, filled := fill.Holes[id]
