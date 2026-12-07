@@ -3,6 +3,7 @@ package validate_test
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -276,28 +277,7 @@ func withoutCode(fs []testplan.Finding, code string) []testplan.Finding {
 // acceptance plan recorded; the platform's skip of the MCP App variants is a design-time Warning too. With a
 // plan recorded, the plan's check does not repeat them, and they never block its write.
 func TestRun_AcceptanceDesignWithoutAPlan(t *testing.T) {
-	var doc map[string]any
-	if err := json.Unmarshal(equivalenceFixtures(t)["todomvc"], &doc); err != nil {
-		t.Fatal(err)
-	}
-	delete(doc["phaseArtifacts"].(map[string]any), "acceptancePlan")
-	uc := doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"].([]any)[3].(map[string]any)["useCase"].(map[string]any)
-	uc["actors"] = append(uc["actors"].([]any), map[string]any{"id": "team-agent", "role": "Team Agent"})
-	for _, n := range uc["activity"].(map[string]any)["nodes"].([]any) {
-		if node := n.(map[string]any); node["id"] == "n2" {
-			node["decidedBy"] = "team-agent"
-		}
-	}
-	view := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)["dynamicViews"].([]any)[3].(map[string]any)
-	for _, st := range view["steps"].([]any) {
-		if step := st.(map[string]any); step["activityNodeId"] == "n2" {
-			step["calls"].([]any)[0].(map[string]any)["from"] = "team-agent"
-		}
-	}
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := twoActorBrowser(t)
 	r := run(t, raw)
 	actors := withCode(r.Plan, testplan.CodeRunAsBrowserActors)
 	if len(actors) == 0 || actors[0].Owner() != testplan.Owner(testplan.UseCases{}) {
@@ -331,4 +311,112 @@ func TestRun_AcceptanceDesignWithoutAPlan(t *testing.T) {
 	if fs := withCode(gate.Plans[testplan.AcceptanceKey], testplan.CodeRunAsBrowserActors); len(fs) != 0 {
 		t.Errorf("a design finding blocks the plan write: %s", render(fs))
 	}
+}
+
+// TestRun_EveryDesignFindingOfCheckIsTheDesignGates: Run drops a design-owned finding from a plan's check
+// (the design gate reports it, and it never blocks a plan write), so every one Check emits must be one the
+// design gate (Analysis.Unsatisfiable at every scope, Analysis.Acceptance) also emits: a design finding
+// only Check raised would otherwise vanish from both. Pinned over every equivalence fixture and the
+// two-actor acceptance design with its witness recorded, whose check does raise design findings.
+func TestRun_EveryDesignFindingOfCheckIsTheDesignGates(t *testing.T) {
+	docs := equivalenceFixtures(t)
+	two := twoActorBrowser(t)
+	docs["two_actor_browser_with_plan"] = withAcceptancePlan(t, two, wire(t, witnessFill(t, two, testplan.AcceptanceKey)))
+	seen := 0
+	for _, name := range slices.Sorted(maps.Keys(docs)) {
+		raw := docs[name]
+		p, ok, err := methodcheck.DecodeProject(raw)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !ok {
+			continue // no design to judge
+		}
+		r := run(t, raw)
+		plans := recordedPlans(t, raw)
+		for _, key := range slices.Sorted(maps.Keys(plans)) {
+			for _, f := range testplan.Check(p, key, plans[key], testplan.CheckOptions{Plans: testplan.RecordedFills(raw)}) {
+				if !designOwned(f) {
+					continue
+				}
+				seen++
+				if !slices.ContainsFunc(r.Plan, func(d testplan.Finding) bool { return sameCause(d, f) }) {
+					t.Errorf("%s: the %s plan's check raises the design finding %s (%s), which the design gate does not: Run would drop it",
+						name, key, f.Code, f.Message())
+				}
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no fixture's check raises a design finding: the pin is vacuous")
+	}
+}
+
+// designOwned: the finding's owner is a design artifact, not the plan or the platform.
+func designOwned(f testplan.Finding) bool {
+	switch f.Owner().(type) {
+	case testplan.UseCases, testplan.DetailedDesign, testplan.Architecture:
+		return true
+	case testplan.ThisPlan, testplan.Platform:
+	}
+	return false
+}
+
+// sameCause: a and b are one design cause as testplan.Merge keys it (family, code and locus; the first
+// occurrence's message is kept and the remedies are unioned), with one owner.
+func sameCause(a, b testplan.Finding) bool {
+	return a.Family == b.Family && a.Code == b.Code && reflect.DeepEqual(a.At(), b.At()) && reflect.DeepEqual(a.Owner(), b.Owner())
+}
+
+// recordedPlans is every plan recorded in raw, by plan key: each contract's, and the acceptance plan's
+// under testplan.AcceptanceKey.
+func recordedPlans(t *testing.T, raw []byte) map[string]json.RawMessage {
+	t.Helper()
+	var doc struct {
+		PhaseArtifacts *struct {
+			TestPlan       map[string]json.RawMessage `json:"testPlan"`
+			AcceptancePlan json.RawMessage            `json:"acceptancePlan"`
+		} `json:"phaseArtifacts"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]json.RawMessage{}
+	if doc.PhaseArtifacts == nil {
+		return out
+	}
+	maps.Copy(out, doc.PhaseArtifacts.TestPlan)
+	if len(doc.PhaseArtifacts.AcceptancePlan) > 0 && string(doc.PhaseArtifacts.AcceptancePlan) != "null" {
+		out[testplan.AcceptanceKey] = doc.PhaseArtifacts.AcceptancePlan
+	}
+	return out
+}
+
+// twoActorBrowser is the todomvc fixture without its acceptance plan, reword-a-todo's decision redrawn as
+// the team agent's: a residual acceptance variant whose browser steps two actors make.
+func twoActorBrowser(t *testing.T) []byte {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(equivalenceFixtures(t)["todomvc"], &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc["phaseArtifacts"].(map[string]any), "acceptancePlan")
+	uc := doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"].([]any)[3].(map[string]any)["useCase"].(map[string]any)
+	uc["actors"] = append(uc["actors"].([]any), map[string]any{"id": "team-agent", "role": "Team Agent"})
+	for _, n := range uc["activity"].(map[string]any)["nodes"].([]any) {
+		if node := n.(map[string]any); node["id"] == "n2" {
+			node["decidedBy"] = "team-agent"
+		}
+	}
+	view := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)["dynamicViews"].([]any)[3].(map[string]any)
+	for _, st := range view["steps"].([]any) {
+		if step := st.(map[string]any); step["activityNodeId"] == "n2" {
+			step["calls"].([]any)[0].(map[string]any)["from"] = "team-agent"
+		}
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }
