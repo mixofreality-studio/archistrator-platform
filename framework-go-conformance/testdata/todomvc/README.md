@@ -430,10 +430,16 @@ plans are kept, for the conversion's own test, in
   a gesture is several actions (fill, Enter), and the two refused browser variants
   (`resume-the-list-P1@todoWebApp`, `work-the-list-P3@todoWebApp`) reach the Manager's refusal through
   the environment (`failNext` with `Refused`, which `errorKinds` makes the wire's Unauthorized): the
-  SPA opens the requester's own list, which the Manager never refuses. A failNext refuses one call and
-  a real refusal every call, so the refused reword (committed on Enter, and again on blur, its field
-  kept open: S-CHANGE-REFUSED) is armed twice. Each browser spec runs on an app launched for it alone
-  (`webscenarios`), so no variant clears what another left.
+  SPA opens the requester's own list, which the Manager never refuses. A refusal is a decision-type
+  code, which the Manager would answer every call the same way, so `work-the-list-P3`'s are armed
+  sticky (`failNext` with `every: true`): the refused reword, committed on Enter and again on blur (its
+  field kept open: S-CHANGE-REFUSED), meets the refusal both times from one arming.
+  `resume-the-list-P1@todoWebApp` keeps the one-shot: its effect probe reads `ListOpenList` through
+  the MCP tool, which the host does not scope out of fault-taking (a known exception), so a sticky
+  `OpenList` refusal would refuse the probe too. Each spec that arms a fault ends
+  with the untaken-fault check (`settleFaults`), so a fault aimed at a call the page never makes fails
+  it. Each browser spec runs on an app launched for it alone (`webscenarios`), so no variant clears
+  what another left.
 - **DISC/separate.** Pairs of scenarios a decision separates assert something their sibling's final
   page contradicts: the browser plans observe the hidden row, refusal notice or status strip the UI
   design names. A component that cannot affect the decision (`accessGrantingEngine`, `messageBus` on

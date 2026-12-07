@@ -176,6 +176,16 @@ func setupAndEnvAllKinds(t *testing.T, doc map[string]any) {
 	setHole(t, doc, "billingManager", "process-order-P2/env", envFill(advanceClockStep("1h"), failNextStep("order-manager", "PlaceOrder", "Down")))
 }
 
+// A sticky failNext arms the host's FailEvery, so every call of the op fails for the rest of the test.
+func TestGo_FailEvery(t *testing.T) {
+	out := generateMutated(t, func(doc map[string]any) {
+		setHole(t, doc, "billingManager", "process-order-P2/env", envFill(failEveryStep("order-manager", "PlaceOrder", "Down")))
+	})
+	if src := string(out.Generated[billingGen]); !strings.Contains(src, "h.FailEvery(t, \"orderManager\", \"PlaceOrder\", \"Down\")") {
+		t.Fatalf("no FailEvery in\n%s", src)
+	}
+}
+
 func TestGo_ArrangeExhaustive(t *testing.T) {
 	out := generateMutated(t, func(doc map[string]any) { setupAndEnvAllKinds(t, doc) })
 	src := string(out.Generated[billingGen])

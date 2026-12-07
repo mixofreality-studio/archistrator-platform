@@ -570,7 +570,7 @@ var teachPlaceholder = map[FillKind]string{
 	FillUIActions:      "uiActions: the browser actions of the step, on UI-design elements of its screen",
 	FillUIObservations: "uiObservations: what the user is shown, on UI-design elements of the asking screen",
 	FillSetup:          "setup: the contract calls, from the hole's catalog (the form's catalog, by id), made before the first step",
-	FillEnv:            "env: the environment steps, from the hole's catalog (the form's catalog, by id), taken before the first step",
+	FillEnv:            "env: the environment steps, from the hole's catalog (the form's catalog, by id), taken before the first step; a failNext fails the op's next call, or with every: true each call for the rest of the scenario (a decision-type code such as a refusal, which the component would answer every time; a transient kind such as Infrastructure is the one-shot)",
 	FillSubjects:       "subjects: other identities of an actor role the plan uses",
 }
 

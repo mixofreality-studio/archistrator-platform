@@ -392,6 +392,7 @@ func envStepSchema(id OptionID) any {
 		"component": map[string]any{"const": component},
 		"op":        map[string]any{"const": op},
 		"code":      map[string]any{"type": "string"},
+		"every":     map[string]any{"type": "boolean"},
 	}, []string{"component", "op", "code"}))
 }
 

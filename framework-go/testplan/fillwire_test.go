@@ -30,7 +30,8 @@ var fillFixtures = map[FillKind]string{
 		`{"op":"setup:listManager.Touch","inputs":{"id":{"kind":"ref","model":{"target":"setup1.result.id"}}},"expect":{"kind":"succeeds","model":{}}}]}}`,
 	FillEnv: `{"kind":"env","model":{"steps":[` +
 		`{"kind":"advanceClock","model":{"duration":"24h"}},` +
-		`{"kind":"failNext","model":{"component":"store","op":"Save","code":"BUSY"}}]}}`,
+		`{"kind":"failNext","model":{"component":"store","op":"Save","code":"BUSY"}},` +
+		`{"kind":"failNext","model":{"component":"store","op":"Save","code":"Refused","every":true}}]}}`,
 	FillSubjects: `{"kind":"subjects","model":{"extra":{"other":{"actor":"member","subject":"u2","roles":["member"]}}}}`,
 }
 
@@ -97,7 +98,7 @@ func TestFillWire_DecodesToTheVariant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := f.(Env); !reflect.DeepEqual(e.Steps, []EnvStep{AdvanceClock{Duration: "24h"}, FailNext{Component: "store", Op: "Save", Code: "BUSY"}}) {
+	if e := f.(Env); !reflect.DeepEqual(e.Steps, []EnvStep{AdvanceClock{Duration: "24h"}, FailNext{Component: "store", Op: "Save", Code: "BUSY"}, FailNext{Component: "store", Op: "Save", Code: "Refused", Every: true}}) {
 		t.Errorf("env steps = %#v", e.Steps)
 	}
 }

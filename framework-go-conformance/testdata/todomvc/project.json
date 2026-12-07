@@ -28750,7 +28750,8 @@
                 "model": {
                   "component": "list-manager",
                   "op": "AddTodo",
-                  "code": "Refused"
+                  "code": "Refused",
+                  "every": true
                 }
               },
               {
@@ -28758,15 +28759,8 @@
                 "model": {
                   "component": "list-manager",
                   "op": "RewordTodo",
-                  "code": "Refused"
-                }
-              },
-              {
-                "kind": "failNext",
-                "model": {
-                  "component": "list-manager",
-                  "op": "RewordTodo",
-                  "code": "Refused"
+                  "code": "Refused",
+                  "every": true
                 }
               },
               {
@@ -28774,7 +28768,8 @@
                 "model": {
                   "component": "list-manager",
                   "op": "DiscardTodo",
-                  "code": "Refused"
+                  "code": "Refused",
+                  "every": true
                 }
               },
               {
@@ -28782,7 +28777,8 @@
                 "model": {
                   "component": "list-manager",
                   "op": "MarkTodo",
-                  "code": "Refused"
+                  "code": "Refused",
+                  "every": true
                 }
               },
               {
@@ -28790,7 +28786,8 @@
                 "model": {
                   "component": "list-manager",
                   "op": "ToggleAll",
-                  "code": "Refused"
+                  "code": "Refused",
+                  "every": true
                 }
               },
               {
@@ -28798,7 +28795,8 @@
                 "model": {
                   "component": "list-manager",
                   "op": "ClearCompleted",
-                  "code": "Refused"
+                  "code": "Refused",
+                  "every": true
                 }
               }
             ]

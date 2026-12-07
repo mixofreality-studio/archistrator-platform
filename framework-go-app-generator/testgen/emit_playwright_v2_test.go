@@ -301,6 +301,31 @@ func TestPlaywright_ArrangeOverRESTAndProbes(t *testing.T) {
 	}
 }
 
+// A sticky failNext reaches the host with every: true, and a spec that armed any fault ends with the
+// untaken-fault check, after its last step; a spec that armed none has no such check.
+func TestPlaywright_StickyFaultAndTheUntakenCheck(t *testing.T) {
+	const key = "todoWebApp"
+	doc, form := todomvcFillDoc(t, key)
+	sf := setupOnFirstScenario(t, doc, form, key, "todo-api", "x")
+	setHole(t, doc, key, string(sf.Env.ID), envFill(failEveryStep("list-manager", "AddTodo", "Refused")))
+	out := mustGenerate(t, doc)
+	spec := string(out.Generated["uitests/generated/"+key+"/"+sf.ID+".spec.gen.ts"])
+	requireContains(t, "spec", spec,
+		"await arrange(testInfo, { kind: 'failNext', component: 'listManager', operation: 'AddTodo', errorCode: 'Refused', every: true });",
+		"await settleFaults(testInfo);",
+		"settleFaults, settled } from './runtime.gen';",
+	)
+	if s, l := strings.Index(spec, "await settleFaults(testInfo);"), strings.LastIndex(spec, "// step "); s < l {
+		t.Errorf("the untaken-fault check precedes the last step:\n%s", spec)
+	}
+	for name, other := range out.Generated {
+		if strings.HasPrefix(name, "uitests/generated/"+key+"/") && strings.HasSuffix(name, ".spec.gen.ts") &&
+			!strings.Contains(string(other), "kind: 'failNext'") && strings.Contains(string(other), "settleFaults") {
+			t.Errorf("%s arms no fault but settles faults", name)
+		}
+	}
+}
+
 // advanceClock moves only the host's clock; the booted server's components read real time, so a browser
 // scenario that takes it cannot do what it says. It is refused at generation, naming the scenario, never
 // skipped and never emitted (earmark E17: a model-declared clock for the composition root).

@@ -135,7 +135,7 @@ func TestStartFlushesResultsOnCleanup(t *testing.T) {
 // A fault armed for the stimulus stays pending while a non-stimulus scope is open.
 func TestHost_NonStimulusScopeLeavesFaultPending(t *testing.T) {
 	h := &Host{}
-	if _, err := h.failNext("c", "o", "Boom"); err != nil {
+	if _, err := h.failNext("c", "o", "Boom", false); err != nil {
 		t.Fatal(err)
 	}
 	end := h.BeginNonStimulus()
@@ -150,7 +150,7 @@ func TestHost_NonStimulusScopeLeavesFaultPending(t *testing.T) {
 
 func TestHost_NonStimulusEndIsIdempotentAndNests(t *testing.T) {
 	h := &Host{}
-	if _, err := h.failNext("c", "o", "Boom"); err != nil {
+	if _, err := h.failNext("c", "o", "Boom", false); err != nil {
 		t.Fatal(err)
 	}
 	outer := h.BeginNonStimulus()

@@ -151,10 +151,19 @@ type AdvanceClock struct {
 // FailNext makes the next call of a component the subject calls (drawn), on an op with Error, fail with
 // Code. Offered only where HarnessCapabilities has a fault seam; never on the subject itself, never on
 // an Engine. It is how a component-decided error branch is reached without touching state.
+//
+// Every makes the fault sticky: every call of the op fails with Code for the rest of the scenario, not
+// just the next. The two modes answer two kinds of failure. A decision-type code (a refusal, a missing
+// todo: the component would answer every call the same way, since the world that decided it does not
+// change) uses Every, so a client that retries or calls again (an edit committed on Enter and again on
+// blur) meets the same answer, as it would in the real system. A transient kind (Infrastructure, an
+// outage that a retry may get past) uses the one-shot. Either way a fault no call takes fails the
+// scenario: it was aimed at a call the path never made.
 type FailNext struct {
 	Component string `json:"component"`
 	Op        string `json:"op"`
 	Code      string `json:"code"`
+	Every     bool   `json:"every,omitempty"`
 }
 
 func (AdvanceClock) envStep() {}

@@ -184,7 +184,14 @@ export type ToolCall = {
 export type ArrangeCall =
   | ({ readonly kind: 'contractCall' } & ContractCall)
   | { readonly kind: 'advanceClock'; readonly duration: string }
-  | { readonly kind: 'failNext'; readonly component: string; readonly operation: string; readonly errorCode: string };
+  | {
+      readonly kind: 'failNext';
+      readonly component: string;
+      readonly operation: string;
+      readonly errorCode: string;
+      /** Sticky: every call of the operation fails for the rest of the scenario, not just the next. */
+      readonly every?: boolean;
+    };
 
 /**
  * Runs one arrange step; the switch is exhaustive over ArrangeCall. A setup contract call whose result a
@@ -252,6 +259,25 @@ async function callHost(testInfo: TestInfo, call: Exclude<ArrangeCall, { kind: '
   });
   const text = await res.text();
   expect(res.status, 'arrange ' + kind + ' failed: ' + res.status + ' ' + text).toBeLessThan(400);
+}
+
+/**
+ * The untaken-fault check of a spec that armed a fault, the browser's counterpart of the t.Cleanup a Go
+ * scenario's failNext registers: POST /__scenariohost/settleFaults drops every fault the run arranged and
+ * answers the ones no call took, and any such fails the spec, naming it. A fault no call took was aimed
+ * at a call the path never made (or at a component with no fault seam), so the spec did not test what
+ * its plan says it does.
+ */
+export async function settleFaults(testInfo: TestInfo): Promise<void> {
+  const res = await fetch(new URL(hostPath + 'settleFaults', baseURL(testInfo)).toString(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const text = await res.text();
+  expect(res.status, 'settleFaults failed: ' + res.status + ' ' + text).toBe(200);
+  const { untaken } = JSON.parse(text) as { untaken: readonly string[] };
+  expect(untaken, 'a fault the scenario arranged was never taken').toEqual([]);
 }
 
 /**

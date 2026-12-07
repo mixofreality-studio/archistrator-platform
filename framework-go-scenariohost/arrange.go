@@ -17,7 +17,7 @@ import (
 // these with the values of a schema-complete ArrangeCall record.
 
 // arrangeState is the mutable part of the host the primitives share: the test
-// clock's offset and the registered one-shot faults.
+// clock's offset and the registered faults (one-shot and sticky).
 type arrangeState struct {
 	mu          sync.Mutex
 	clockOffset time.Duration
@@ -28,10 +28,13 @@ type arrangeState struct {
 	nonStimulus atomic.Int64
 }
 
-// fault is one registered one-shot failure, owned by the test that registered it.
+// fault is one registered failure, owned by the test that registered it: one-shot (consumed by the
+// call that takes it) or every (sticky: every call takes it, and it stays until dropped; taken records
+// that one did).
 type fault struct {
 	id                       int
 	component, op, errorCode string
+	every, taken             bool
 }
 
 // Clock is the time source generated components read in a scenario: real time
@@ -101,40 +104,70 @@ func (h *Host) advanceClock(d time.Duration) (undo func(), err error) {
 // leak into the next scenario.
 func (h *Host) FailNext(t *testing.T, component, op, errorCode string) {
 	t.Helper()
-	undo, err := h.failNext(component, op, errorCode)
+	h.arm(t, "FailNext", component, op, errorCode, false)
+}
+
+// FailEvery registers a sticky fault: every call of component's op fails with errorCode for the rest of
+// t, not just the next (testplan.FailNext with Every). It is the mode of a decision-type code, which the
+// component would answer every call the same way (a refusal); a transient kind is FailNext's. It is
+// taken as FailNext is (only by the stimulus, in registration order with the one-shots of the same
+// operation), and a FailEvery no call took by the time t ends fails t the same way.
+func (h *Host) FailEvery(t *testing.T, component, op, errorCode string) {
+	t.Helper()
+	h.arm(t, "FailEvery", component, op, errorCode, true)
+}
+
+// arm registers a fault for t and fails t, at its end, when no call took it.
+func (h *Host) arm(t *testing.T, name, component, op, errorCode string, every bool) {
+	t.Helper()
+	undo, err := h.failNext(component, op, errorCode, every)
 	if err != nil {
-		t.Fatalf("scenariohost: FailNext: %v", err)
+		t.Fatalf("scenariohost: %s: %v", name, err)
 	}
 	t.Cleanup(func() {
 		if undo() {
-			t.Errorf("scenariohost: failNext %s.%s (%s) was arranged but no call took it: the harness has no fault seam there, the path never reached it, or a setup/probe scope was open and suppressed the take", component, op, errorCode)
+			t.Errorf("scenariohost: %s", untakenMessage(component, op, errorCode, every))
 		}
 	})
 }
 
-// failNext is FailNext without a testing.T (the arrange server's core): it registers the fault and
-// returns what drops it. The returned func reports whether the fault was still pending, that is,
-// whether no call took it.
-func (h *Host) failNext(component, op, errorCode string) (drop func() (pending bool), err error) {
+// untakenMessage says a fault no call took, and why that can be.
+func untakenMessage(component, op, errorCode string, every bool) string {
+	mode := "failNext"
+	if every {
+		mode = "failNext every"
+	}
+	return fmt.Sprintf("%s %s.%s (%s) was arranged but no call took it: the harness has no fault seam there, the path never reached it, or a setup/probe scope was open and suppressed the take", mode, component, op, errorCode)
+}
+
+// failNext is FailNext and FailEvery without a testing.T (the arrange server's core): it registers the
+// fault and returns what drops it. The returned func reports whether the fault was still pending, that
+// is, whether no call took it.
+func (h *Host) failNext(component, op, errorCode string, every bool) (drop func() (pending bool), err error) {
 	if component == "" || op == "" || errorCode == "" {
 		return nil, fmt.Errorf("needs a component, an operation and an error code (got %q, %q, %q)", component, op, errorCode)
 	}
 	h.arrange.mu.Lock()
 	h.arrange.nextFaultID++
 	id := h.arrange.nextFaultID
-	h.arrange.faults = append(h.arrange.faults, fault{id: id, component: component, op: op, errorCode: errorCode})
+	h.arrange.faults = append(h.arrange.faults, fault{id: id, component: component, op: op, errorCode: errorCode, every: every})
 	h.arrange.mu.Unlock()
 	return func() bool {
 		h.arrange.mu.Lock()
 		defer h.arrange.mu.Unlock()
-		n := len(h.arrange.faults)
-		h.arrange.faults = slices.DeleteFunc(h.arrange.faults, func(f fault) bool { return f.id == id })
-		return len(h.arrange.faults) < n
+		i := slices.IndexFunc(h.arrange.faults, func(f fault) bool { return f.id == id })
+		if i < 0 {
+			return false
+		}
+		pending := !h.arrange.faults[i].taken
+		h.arrange.faults = slices.Delete(h.arrange.faults, i, i+1)
+		return pending
 	}, nil
 }
 
-// TakeFault consumes the oldest fault registered for (component, op) and
-// returns its error code; ok is false when none is pending. It is the half of
+// TakeFault takes the oldest fault registered for (component, op) and returns
+// its error code; ok is false when none is pending. A one-shot fault is consumed;
+// a sticky one (FailEvery) stays, so every later call takes it too. It is the half of
 // FailNext a fault seam calls before each operation: scenariocompose's Manager,
 // ResourceAccess and Utility wrappers, and over HTTP the faults.gen.go of the web
 // Managers (GET /faults/take). An Engine has no seam. A fault no seam takes
@@ -160,7 +193,12 @@ func (h *Host) TakeFault(component, op string) (errorCode string, ok bool) {
 	if i < 0 {
 		return "", false
 	}
-	errorCode = h.arrange.faults[i].errorCode
+	f := &h.arrange.faults[i]
+	if f.every {
+		f.taken = true
+		return f.errorCode, true
+	}
+	errorCode = f.errorCode
 	h.arrange.faults = slices.Delete(h.arrange.faults, i, i+1)
 	return errorCode, true
 }

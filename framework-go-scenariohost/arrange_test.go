@@ -128,6 +128,43 @@ func TestFailNext_ConsumedPasses(t *testing.T) {
 	}
 }
 
+// A sticky fault (FailEvery) answers every call of its op, not just the next, and is dropped when its
+// test ends; a one-shot of the same op armed after it never fires, since faults fire in order.
+func TestFailEvery_Sticky(t *testing.T) {
+	h := &Host{}
+	t.Run("scenario", func(t *testing.T) {
+		h.FailEvery(t, "listManager", "RewordTodo", "Refused")
+		for i := range 3 {
+			if code, ok := h.TakeFault("listManager", "RewordTodo"); !ok || code != "Refused" {
+				t.Fatalf("call %d: TakeFault = %q, %v; want Refused, true", i+1, code, ok)
+			}
+		}
+		if _, ok := h.TakeFault("listManager", "AddTodo"); ok {
+			t.Error("a sticky fault on RewordTodo failed AddTodo")
+		}
+	})
+	if t.Failed() {
+		t.Fatal("a taken FailEvery failed the test")
+	}
+	if code, ok := h.TakeFault("listManager", "RewordTodo"); ok {
+		t.Errorf("a sticky fault outlived its test: %q", code)
+	}
+}
+
+// A sticky fault no call took fails its test as a one-shot does.
+func TestFailEvery_UntakenFailsTheTest(t *testing.T) {
+	if os.Getenv("AIARCH_SUBPROCESS") == "failevery-untaken" {
+		(&Host{}).FailEvery(t, "listManager", "RewordTodo", "Refused")
+		return
+	}
+	out := runSubprocess(t, "TestFailEvery_UntakenFailsTheTest", "failevery-untaken")
+	for _, want := range []string{"failNext every listManager.RewordTodo", "Refused", "no call took it"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("an untaken FailEvery must fail the test naming %q, got:\n%s", want, out)
+		}
+	}
+}
+
 // runSubprocess re-runs one test of this binary with AIARCH_SUBPROCESS=mode, to
 // observe a t.Fatalf that would otherwise fail the observing test.
 func runSubprocess(t *testing.T, test, mode string) string {

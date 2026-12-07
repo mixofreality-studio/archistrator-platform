@@ -57,6 +57,11 @@ func failNextStep(component, op, code string) map[string]any {
 	return envelope("failNext", map[string]any{"component": component, "op": op, "code": code})
 }
 
+// failEveryStep is failNextStep made sticky (every: true).
+func failEveryStep(component, op, code string) map[string]any {
+	return envelope("failNext", map[string]any{"component": component, "op": op, "code": code, "every": true})
+}
+
 func advanceClockStep(d string) map[string]any {
 	return envelope("advanceClock", map[string]any{"duration": d})
 }

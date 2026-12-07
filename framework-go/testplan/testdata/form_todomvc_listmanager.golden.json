@@ -8414,7 +8414,7 @@
   },
   "teach": {
     "choose": "choose: one of the hole's options, or of its catalog (the form's catalog, by id), with every one of the option's own holes filled",
-    "env": "env: the environment steps, from the hole's catalog (the form's catalog, by id), taken before the first step",
+    "env": "env: the environment steps, from the hole's catalog (the form's catalog, by id), taken before the first step; a failNext fails the op's next call, or with every: true each call for the rest of the scenario (a decision-type code such as a refusal, which the component would answer every time; a transient kind such as Infrastructure is the one-shot)",
     "fails": "fails: the error code the call must fail with",
     "literal": "literal: a JSON value valid against the hole's schema",
     "omit": "omit: leave the optional parameter out",

@@ -108,6 +108,8 @@ type specWriter struct {
 	asProp func(principal string) string
 	// warnings are conditions the emitter tolerates but names.
 	warnings []string
+	// armsFault: the arrange armed a failNext, so the spec ends with the untaken-fault check.
+	armsFault bool
 }
 
 func (w *specWriter) use(name string) { w.uses[name] = true }
@@ -152,6 +154,7 @@ func playwrightSpec(plan componentPlan, bs boundScenario, design methodcheck.UID
 			return "", nil, fmt.Errorf("step %d: %w", st.Low.Seq, err)
 		}
 	}
+	w.settleFaults()
 	w.b.WriteString("});\n")
 	return w.file(), w.warnings, nil
 }
@@ -231,9 +234,26 @@ func (w *specWriter) envLiteral(e testplan.EnvStep) (string, error) {
 		if !ok {
 			return "", fmt.Errorf("failNext %s.%s: the component has no service contract, so no fault seam takes it", v.Component, v.Op)
 		}
-		return "{ kind: 'failNext', component: " + tsStr(key) + ", operation: " + tsStr(v.Op) + ", errorCode: " + tsStr(v.Code) + " }", nil
+		w.armsFault = true
+		every := ""
+		if v.Every {
+			every = ", every: true"
+		}
+		return "{ kind: 'failNext', component: " + tsStr(key) + ", operation: " + tsStr(v.Op) + ", errorCode: " + tsStr(v.Code) + every + " }", nil
 	}
 	return "", fmt.Errorf("unknown environment step %T", e)
+}
+
+// settleFaults ends a spec that armed a fault with the untaken-fault check (tsruntime's settleFaults, the
+// scenario host's POST /settleFaults): a fault no call took fails the spec, as Host.FailNext fails a Go
+// test, so a fault aimed at a call the path never makes is not a scenario that passed on the side.
+func (w *specWriter) settleFaults() {
+	if !w.armsFault {
+		return
+	}
+	w.use("settleFaults")
+	w.line("// every fault arranged was taken")
+	w.line("await settleFaults(testInfo);")
 }
 
 // openEntry opens the surface's entry screen (the form's generated precondition, from

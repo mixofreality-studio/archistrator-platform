@@ -676,6 +676,7 @@ func decodeFailNext(model json.RawMessage) (EnvStep, error) {
 		Component string  `json:"component"`
 		Op        string  `json:"op"`
 		Code      *string `json:"code"`
+		Every     bool    `json:"every"`
 	}
 	if err := sumwire.StrictDecode(model, &v); err != nil {
 		return nil, err
@@ -683,7 +684,7 @@ func decodeFailNext(model json.RawMessage) (EnvStep, error) {
 	if v.Code == nil {
 		return nil, fmt.Errorf("component, op and code are required")
 	}
-	step := FailNext{Component: v.Component, Op: v.Op, Code: *v.Code}
+	step := FailNext{Component: v.Component, Op: v.Op, Code: *v.Code, Every: v.Every}
 	if err := checkFailNext(step); err != nil {
 		return nil, err
 	}

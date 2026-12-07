@@ -19,23 +19,25 @@ func TestCheck_FailNextCodeIsTheCalleesErrorModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	const scn = "add-a-todo-P1"
-	check := func(code string) []Finding {
+	check := func(code string, every bool) []Finding {
 		t.Helper()
-		w.Holes[EnvHole(scn)] = Env{Steps: []EnvStep{FailNext{Component: "todo-list-access", Op: "RecordTodo", Code: code}}}
+		w.Holes[EnvHole(scn)] = Env{Steps: []EnvStep{FailNext{Component: "todo-list-access", Op: "RecordTodo", Code: code, Every: every}}}
 		raw, err := json.Marshal(w)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return withCode(Check(p, "listManager", raw, CheckOptions{}), CodeValueFailsCode)
 	}
-	if fs := check("StoreUnavailable"); len(fs) != 0 {
-		t.Errorf("StoreUnavailable (AccessError's) refused: %s", renderFindings(fs))
+	for _, every := range []bool{false, true} { // a sticky fault is held to the same codes
+		if fs := check("StoreUnavailable", every); len(fs) != 0 {
+			t.Errorf("every=%v: StoreUnavailable (AccessError's) refused: %s", every, renderFindings(fs))
+		}
+		fs := check("Refused", every)
+		if len(fs) != 1 || fs[0].At() != (HoleLocus{Hole: EnvHole(scn)}) {
+			t.Fatalf("every=%v: Refused (not AccessError's) = %s, want one VALUE/fails-code at the env hole", every, renderFindings(fs))
+		}
+		assertMessage(t, fs[0], "Refused", "StoreUnavailable")
 	}
-	fs := check("Refused")
-	if len(fs) != 1 || fs[0].At() != (HoleLocus{Hole: EnvHole(scn)}) {
-		t.Fatalf("Refused (not AccessError's) = %s, want one VALUE/fails-code at the env hole", renderFindings(fs))
-	}
-	assertMessage(t, fs[0], "Refused", "StoreUnavailable")
 }
 
 // The codes a FailNext may name are the callee's layer's (methodcheck.LayerErrorKinds) unless its

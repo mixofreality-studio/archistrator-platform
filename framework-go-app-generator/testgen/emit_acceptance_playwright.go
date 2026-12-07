@@ -92,6 +92,7 @@ func acceptanceSpec(p methodcheck.Project, web webEnv, routes map[string]restRou
 			return "", nil, fmt.Errorf("step %d: %w", st.Low.Seq, err)
 		}
 	}
+	w.settleFaults()
 	w.b.WriteString("});\n")
 	return a.file(), w.warnings, nil
 }

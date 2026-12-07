@@ -55,6 +55,10 @@ func (g *goEmit) envStep(scenarioID string, e testplan.EnvStep) {
 			g.fail(fmt.Errorf("testgen: %s: failNext %s.%s: the component has no service contract, so no fault seam takes it", scenarioID, v.Component, v.Op))
 			return
 		}
+		if v.Every {
+			fmt.Fprintf(&g.body, "\t\t// env: failNext every\n\t\th.FailEvery(t, %q, %q, %q)\n", key, v.Op, v.Code)
+			return
+		}
 		fmt.Fprintf(&g.body, "\t\t// env: failNext\n\t\th.FailNext(t, %q, %q, %q)\n", key, v.Op, v.Code)
 	}
 }

@@ -136,7 +136,7 @@ func TestArrangeServer_FaultTakeHonorsScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(srv.Close)
-	if _, err := h.failNext("c", "o", "Boom"); err != nil {
+	if _, err := h.failNext("c", "o", "Boom", false); err != nil {
 		t.Fatal(err)
 	}
 	take := func() int {
@@ -182,6 +182,47 @@ func TestArrangeServer_CloseUndoesWhatItArranged(t *testing.T) {
 	}
 	if code, ok := h.TakeFault("c", "o"); ok {
 		t.Errorf("a fault nothing took outlived the server: %q", code)
+	}
+}
+
+// POST /settleFaults is the browser's untaken-fault check: it drops every fault the server armed and
+// answers the ones no call took. A sticky fault (every) a call took is settled as taken.
+func TestArrangeServer_SettleFaultsNamesTheUntaken(t *testing.T) {
+	h := &Host{}
+	srv, err := h.ServeArrange(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	post := func(path, body string) string {
+		t.Helper()
+		res, err := http.Post(srv.URL+path, "application/json", strings.NewReader(body))
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("POST %s: %v %v", path, res, err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		raw, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	post("/failNext", `{"component":"listManager","operation":"RewordTodo","errorCode":"Refused","every":true}`)
+	post("/failNext", `{"component":"listManager","operation":"AddTodo","errorCode":"Refused"}`)
+	for range 2 {
+		if code, ok := h.TakeFault("listManager", "RewordTodo"); !ok || code != "Refused" {
+			t.Fatalf("sticky take = %q, %v", code, ok)
+		}
+	}
+	got := post("/settleFaults", `{}`)
+	if !strings.Contains(got, "listManager.AddTodo (Refused) was arranged but no call took it") || strings.Contains(got, "RewordTodo") {
+		t.Errorf("settleFaults = %s, want only the untaken AddTodo", got)
+	}
+	if _, ok := h.TakeFault("listManager", "RewordTodo"); ok {
+		t.Error("a settled sticky fault still answers")
+	}
+	if got := post("/settleFaults", `{}`); !strings.Contains(got, `"untaken":[]`) {
+		t.Errorf("a second settle = %s, want none untaken", got)
 	}
 }
 
