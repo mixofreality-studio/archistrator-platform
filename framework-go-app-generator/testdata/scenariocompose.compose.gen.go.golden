@@ -133,7 +133,8 @@ func raFaultError(component, code string) error {
 	return e
 }
 
-// contractErrorKinds is the platform error kind each contract's own error codes map to, by contract key.
+// contractErrorKinds is the platform error kind each code of a contract's error model reaches the
+// wire as, by contract key.
 var contractErrorKinds = map[string]map[string]string{}
 
 // temporal is the Temporal client every Manager and Temporal-backed component shares,

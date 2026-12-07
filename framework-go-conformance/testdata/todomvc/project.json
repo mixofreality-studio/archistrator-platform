@@ -4534,6 +4534,10 @@
         "TodoNotFound": "NotFound",
         "InvalidRequest": "ContractMisuse",
         "Unavailable": "Infrastructure"
+      },
+      "errorModel": {
+        "def": "ListError",
+        "discriminator": "kind"
       }
     },
     "listRulingEngine": {
@@ -5371,6 +5375,10 @@
         "TodoNotFound": "NotFound",
         "InvalidRequest": "ContractMisuse",
         "StoreUnavailable": "Infrastructure"
+      },
+      "errorModel": {
+        "def": "AccessError",
+        "discriminator": "kind"
       }
     },
     "todoMcpServer": {

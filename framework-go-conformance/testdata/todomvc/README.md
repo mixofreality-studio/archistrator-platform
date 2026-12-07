@@ -434,8 +434,10 @@ plans are kept, for the conversion's own test, in
   page contradicts: the browser plans observe the hidden row, refusal notice or status strip the UI
   design names. A component that cannot affect the decision (`accessGrantingEngine`, `messageBus` on
   ListManager's title and toggle decisions) owes no Separate, so its fills follow the use-case path.
-- **Error kinds.** `listManager` and `todoListAccess` declare `errorKinds` (CONTRACT-ERROR-KIND), read
-  from their error `$def`s: Refused → Unauthorized, TodoNotFound → NotFound, InvalidRequest →
+- **Error kinds.** `listManager` and `todoListAccess` point at their error model with `errorModel`
+  (`{"def": "ListError" / "AccessError", "discriminator": "kind"}`) and map its codes onto their
+  layer's kinds in `errorKinds` (CONTRACT-ERROR-KIND; a Manager's are errorcode's, a ResourceAccess's
+  resourceaccess's): Refused → Unauthorized, TodoNotFound → NotFound, InvalidRequest →
   ContractMisuse, Unavailable / StoreUnavailable → Infrastructure. A failNext named by such a code
   reaches a client as the component's own refusal would (the harvest's `facadeErr` maps the same).
 - **Activities integrated.** `activityExecution` records every component's building activity as

@@ -330,6 +330,10 @@
         "Refused": "Unauthorized",
         "TodoNotFound": "NotFound",
         "Unavailable": "Infrastructure"
+      },
+      "errorModel": {
+        "def": "ListError",
+        "discriminator": "kind"
       }
     },
     "glossary": {

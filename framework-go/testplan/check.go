@@ -13,7 +13,6 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
-	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
@@ -1364,25 +1363,28 @@ func (c *checker) env(s site, h Hole, v Env) {
 	}
 }
 
-// failNextCodes is the codes a FailNext into component may name: its contracts' error model
-// (methodcheck.ErrorCodes, each of which reaches the wire as its mapped platform kind,
-// CONTRACT-ERROR-KIND), else the platform's own error kinds when it declares none.
+// failNextCodes is the codes a FailNext into component may name, by the layer of each of its contracts
+// (methodcheck.LayerErrorKinds): the codes of the contract's error model when it declares one
+// (methodcheck.ErrorCodes, each of which reaches the wire as its layer's kind, CONTRACT-ERROR-KIND),
+// else its layer's own error kinds. A contract of a layer with no fault seam (an Engine) offers none,
+// so a FailNext into it is refused.
 func failNextCodes(d design, component string) []string {
 	var codes []string
 	for _, sc := range contractsOf(d, component) {
-		for _, code := range methodcheck.ErrorCodes(sc) {
+		kinds, seam := methodcheck.LayerErrorKinds(methodcheck.ContractLayer(sc))
+		if !seam {
+			continue
+		}
+		if sc.ErrorModel != nil {
+			kinds = methodcheck.ErrorCodes(sc)
+		}
+		for _, code := range kinds {
 			if !slices.Contains(codes, code) {
 				codes = append(codes, code)
 			}
 		}
 	}
-	if len(codes) > 0 {
-		slices.Sort(codes)
-		return codes
-	}
-	for _, k := range errorcode.Kinds() {
-		codes = append(codes, k.Name)
-	}
+	slices.Sort(codes)
 	return codes
 }
 

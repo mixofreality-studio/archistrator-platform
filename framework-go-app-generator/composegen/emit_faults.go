@@ -46,7 +46,11 @@ func emitFaults(m *projectmodel.Model, r *resolved) ([]byte, error) {
 	b.WriteString("// transport at once. A test instrument: the local profile only.\n\n")
 	b.WriteString(g.imp.render())
 	b.WriteString(faultsSource)
-	b.WriteString(errorKindsSource(m))
+	kinds, err := errorKindsSource(m)
+	if err != nil {
+		return nil, err
+	}
+	b.WriteString(kinds)
 	b.WriteString(g.body.String())
 	b.WriteString(applyFaultsSource(r))
 	src, err := format.Source([]byte(b.String()))
@@ -200,27 +204,44 @@ func faultError(component, code string) error {
 
 `
 
-// errorKindsSource is the generated contractErrorKinds: each contract's errorKinds (the platform kind
-// each code of its own error model reaches the wire as, CONTRACT-ERROR-KIND), by contract key. The
-// fault seams read it, so an arranged failure named by a contract's code is answered as that kind.
-func errorKindsSource(m *projectmodel.Model) string {
+// errorKindsSource is the generated contractErrorKinds: per contract that declares an errorModel, by
+// contract key, the platform kind each code of that model reaches the wire as (its errorKinds mapping,
+// else the code itself, which CONTRACT-ERROR-KIND holds to be a kind of the contract's layer). The
+// fault seams read it, so an arranged failure named by a contract's code is answered as that kind. A
+// pointer that does not resolve is an error: the seam would answer the model's codes as outages.
+func errorKindsSource(m *projectmodel.Model) (string, error) {
 	var b strings.Builder
-	b.WriteString("// contractErrorKinds is the platform error kind each contract's own error codes map to, by contract key.\n")
+	b.WriteString("// contractErrorKinds is the platform error kind each code of a contract's error model reaches the\n")
+	b.WriteString("// wire as, by contract key.\n")
 	b.WriteString("var contractErrorKinds = map[string]map[string]string{\n")
 	for _, key := range slices.Sorted(maps.Keys(m.Contracts)) {
 		c := m.Contracts[key]
-		if c == nil || len(c.ErrorKinds) == 0 {
+		if c == nil || c.ErrorModel == nil {
 			continue
 		}
-		fmt.Fprintf(&b, "\t%q: {", key)
-		for i, code := range slices.Sorted(maps.Keys(c.ErrorKinds)) {
-			if i > 0 {
-				b.WriteString(", ")
-			}
-			fmt.Fprintf(&b, "%q: %q", code, c.ErrorKinds[code])
+		entries, err := errorKindEntries(c)
+		if err != nil {
+			return "", fmt.Errorf("composegen: contract %s: %w", key, err)
 		}
-		b.WriteString("},\n")
+		fmt.Fprintf(&b, "\t%q: {%s},\n", key, entries)
 	}
 	b.WriteString("}\n\n")
-	return b.String()
+	return b.String(), nil
+}
+
+// errorKindEntries is c's row of contractErrorKinds: each code of its error model by its kind.
+func errorKindEntries(c *projectmodel.Contract) (string, error) {
+	codes, err := c.ErrorCodes()
+	if err != nil {
+		return "", err
+	}
+	entries := make([]string, len(codes))
+	for i, code := range codes {
+		kind, ok := c.ErrorKinds[code]
+		if !ok {
+			kind = code
+		}
+		entries[i] = fmt.Sprintf("%q: %q", code, kind)
+	}
+	return strings.Join(entries, ", "), nil
 }

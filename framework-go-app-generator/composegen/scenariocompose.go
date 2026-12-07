@@ -77,6 +77,8 @@ type scenarioGen struct {
 	// usesMgrFault and usesRAFault record that a fault wrapper of that family was emitted, so the
 	// file declares the error constructor those wrappers call, and only it.
 	usesMgrFault, usesRAFault bool
+	// errorKinds is the rendered contractErrorKinds the fault wrappers read (errorKindsSource).
+	errorKinds string
 }
 
 // EmitScenarioCompose renders internal/scenariocompose/compose.gen.go: for every built
@@ -164,13 +166,23 @@ func (e policyDepError) Error() string {
 // and the workflow list, in that order. A machine client has no constructor here: its scenario runs
 // over the wire against the launched server (Plan 3 Task 3.3).
 func (g *scenarioGen) build() error {
-	steps := []func() error{g.classify, g.refuseUnbuildable, g.emitComponents, g.emitWorkflows}
+	steps := []func() error{g.classify, g.refuseUnbuildable, g.emitComponents, g.emitWorkflows, g.renderErrorKinds}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// renderErrorKinds renders contractErrorKinds when a fault wrapper was emitted to read it.
+func (g *scenarioGen) renderErrorKinds() error {
+	if !g.usesMgrFault && !g.usesRAFault {
+		return nil
+	}
+	kinds, err := errorKindsSource(g.m)
+	g.errorKinds = kinds
+	return err
 }
 
 // scenarioPackages is the sorted, de-duplicated goPackage set of every built non-client
@@ -955,7 +967,7 @@ func (g *scenarioGen) subjectPlumbing() string {
 		b.WriteString(raFaultSource)
 	}
 	if g.usesMgrFault || g.usesRAFault {
-		b.WriteString(errorKindsSource(g.m))
+		b.WriteString(g.errorKinds)
 	}
 	if g.usesTemporal {
 		b.WriteString(temporalSource)

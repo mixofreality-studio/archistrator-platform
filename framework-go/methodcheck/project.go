@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	projectmodel "github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
 )
 
 // project.go holds the LIGHTWEIGHT STRUCTURAL mirror of the committed
@@ -727,6 +729,9 @@ type ServiceContract struct {
 	// ErrorKinds maps each code of the contract's error model that is not a platform error kind to
 	// the kind it reaches a caller as (CONTRACT-ERROR-KIND; projectmodel.Contract.ErrorKinds).
 	ErrorKinds map[string]string `json:"errorKinds,omitempty"`
+	// ErrorModel points at the contract's error model, the $def and discriminator property whose enum
+	// is the codes it fails with (projectmodel.ErrorModel); nil when it declares none.
+	ErrorModel *projectmodel.ErrorModel `json:"errorModel,omitempty"`
 }
 
 // ContractInterface mirrors the contract document's `interface`: the RPC surface's

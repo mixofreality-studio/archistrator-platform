@@ -2,41 +2,101 @@ package methodcheck
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
+
+	projectmodel "github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
 )
 
-// CONTRACT-ERROR-KIND: every code of a contract's error $def that is not a platform kind maps to one in
-// errorKinds; a mapping onto no platform kind, or of a code no error $def declares, is refused too.
+var failingOp = ContractInterface{Operations: []ContractOperation{{Name: "Open", Error: true}}}
+
+// CONTRACT-ERROR-KIND on a Manager: with errorModel declared and an operation that can fail, every code
+// of the model that is not an errorcode kind maps to one in errorKinds; a mapping onto no Manager kind,
+// or of a code the model does not declare, is refused too.
 func TestContractErrorKind(t *testing.T) {
-	listError := json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":["Refused","NotFound","Unavailable"]},"message":{"type":"string"}}}`)
+	listError := json.RawMessage(`{"type":"object","properties":{"kind":{"$ref":"#/$defs/ListErrorKind"},"message":{"type":"string"}}}`)
+	listErrorKind := json.RawMessage(`{"type":"string","enum":["Refused","NotFound","Unavailable"]}`)
 	for _, c := range []struct {
 		name  string
 		kinds map[string]string
 		want  []string // substrings, one per finding
 	}{
-		{"unmapped", nil, []string{"code Refused is no platform error kind", "code Unavailable is no platform error kind"}},
+		{"unmapped", nil, []string{"code Refused is no Manager error kind", "code Unavailable is no Manager error kind"}},
 		{"mapped", map[string]string{"Refused": "Unauthorized", "Unavailable": "Infrastructure"}, nil},
-		{"onto no kind", map[string]string{"Refused": "Denied", "Unavailable": "Infrastructure"}, []string{`maps Refused to "Denied"`}},
-		{"undeclared code", map[string]string{"Refused": "Unauthorized", "Unavailable": "Infrastructure", "Gone": "NotFound"}, []string{"maps Gone, which no error $def"}},
+		{"onto no kind", map[string]string{"Refused": "Denied", "Unavailable": "Infrastructure"}, []string{`maps Refused to "Denied", which is no Manager error kind`}},
+		{"onto an RA kind", map[string]string{"Refused": "Conflict", "Unavailable": "Infrastructure"}, []string{`maps Refused to "Conflict", which is no Manager error kind`}},
+		{"undeclared code", map[string]string{"Refused": "Unauthorized", "Unavailable": "Infrastructure", "Gone": "NotFound"}, []string{"maps Gone, which is no code of its error model ListError.kind"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := Project{ServiceContracts: map[string]ServiceContract{"listManager": {
-				Layer: "Manager", Defs: map[string]json.RawMessage{"ListError": listError, "View": json.RawMessage(`{"type":"string","enum":["all"]}`)},
+				Layer: "Manager", Interface: failingOp, ErrorModel: &projectmodel.ErrorModel{Def: "ListError", Discriminator: "kind"},
+				Defs:       map[string]json.RawMessage{"ListError": listError, "ListErrorKind": listErrorKind, "View": json.RawMessage(`{"type":"string","enum":["all"]}`)},
 				ErrorKinds: c.kinds,
 			}}}
-			got := errorKindFindings(p)
-			if len(got) != len(c.want) {
-				t.Fatalf("findings %v, want %d", got, len(c.want))
-			}
-			for i, f := range got {
-				if f.RuleID != ruleContractErrorKind || f.Severity != SeverityError || !strings.Contains(f.Message, c.want[i]) {
-					t.Errorf("finding %d = %s %v %q, want an Error with %q", i, f.RuleID, f.Severity, f.Message, c.want[i])
-				}
-			}
+			assertErrorKindFindings(t, errorKindFindings(p), SeverityError, c.want)
 		})
 	}
-	if got := ErrorCodes(ServiceContract{Defs: map[string]json.RawMessage{"View": json.RawMessage(`{"enum":["a"]}`)}}); len(got) != 0 {
-		t.Errorf("a $def not named <X>Error is no error model: %v", got)
+}
+
+// The kind table is the contract's layer's: a ResourceAccess maps onto resourceaccess.Kinds(), so
+// Conflict is a kind it may reach a caller as and Unauthorized (a Manager kind) is not.
+func TestContractErrorKind_ByLayer(t *testing.T) {
+	accessError := json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":["Taken","Gone","NotFound"]}}}`)
+	ra := func(kinds map[string]string) Project {
+		return Project{ServiceContracts: map[string]ServiceContract{"todoListAccess": {
+			Layer: "ResourceAccess", Interface: failingOp, ErrorModel: &projectmodel.ErrorModel{Def: "AccessError", Discriminator: "kind"},
+			Defs: map[string]json.RawMessage{"AccessError": accessError}, ErrorKinds: kinds,
+		}}}
+	}
+	assertErrorKindFindings(t, errorKindFindings(ra(map[string]string{"Taken": "Conflict", "Gone": "NotFound"})), SeverityError, nil)
+	assertErrorKindFindings(t, errorKindFindings(ra(map[string]string{"Taken": "Unauthorized", "Gone": "NotFound"})), SeverityError,
+		[]string{`maps Taken to "Unauthorized", which is no ResourceAccess error kind`})
+
+	if kinds, seam := LayerErrorKinds("ResourceAccess"); !seam || !slices.Contains(kinds, "Conflict") || slices.Contains(kinds, "Unknown") {
+		t.Errorf("ResourceAccess kinds = %v, %v", kinds, seam)
+	}
+	if kinds, seam := LayerErrorKinds("Manager"); !seam || !slices.Contains(kinds, "Unauthorized") || slices.Contains(kinds, "Conflict") {
+		t.Errorf("Manager kinds = %v, %v", kinds, seam)
+	}
+	if _, seam := LayerErrorKinds("Engine"); seam {
+		t.Error("an Engine has no fault seam")
+	}
+}
+
+// A contract with no operation that can fail owes no mapping; its errorModel must still resolve.
+func TestContractErrorKind_ModelResolves(t *testing.T) {
+	sc := ServiceContract{Layer: "Manager", Interface: ContractInterface{Operations: []ContractOperation{{Name: "Read"}}},
+		ErrorModel: &projectmodel.ErrorModel{Def: "ListError", Discriminator: "kind"},
+		Defs:       map[string]json.RawMessage{"ListError": json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":["Refused"]}}}`)}}
+	assertErrorKindFindings(t, contractErrorKindFindings("listManager", sc), SeverityError, nil)
+	sc.ErrorModel = &projectmodel.ErrorModel{Def: "ListError", Discriminator: "code"}
+	assertErrorKindFindings(t, contractErrorKindFindings("listManager", sc), SeverityError, []string{`has no property "code"`})
+}
+
+// With no errorModel declared: errorKinds maps codes of no model (Error), and a $def that looks like an
+// error model is only a Warning; ErrorCodes reads the pointer and nothing else.
+func TestContractErrorKind_Undeclared(t *testing.T) {
+	sc := ServiceContract{Layer: "Manager", Interface: failingOp,
+		Defs: map[string]json.RawMessage{"ListError": json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":["Refused"]}}}`)}}
+	assertErrorKindFindings(t, contractErrorKindFindings("listManager", sc), SeverityWarning, []string{"$def ListError looks like an error model but errorModel is not declared"})
+	if got := ErrorCodes(sc); got != nil {
+		t.Errorf("ErrorCodes without errorModel = %v, want none", got)
+	}
+	sc.ErrorKinds = map[string]string{"Refused": "Unauthorized"}
+	if got := contractErrorKindFindings("listManager", sc); len(got) != 2 || got[0].Severity != SeverityError || !strings.Contains(got[0].Message, "declares no errorModel") {
+		t.Errorf("errorKinds without errorModel: %v", got)
+	}
+}
+
+func assertErrorKindFindings(t *testing.T, got []Finding, sev Severity, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("findings %v, want %d", got, len(want))
+	}
+	for i, f := range got {
+		if f.RuleID != ruleContractErrorKind || f.Severity != sev || !strings.Contains(f.Message, want[i]) {
+			t.Errorf("finding %d = %s %v %q, want %v with %q", i, f.RuleID, f.Severity, f.Message, sev, want[i])
+		}
 	}
 }
