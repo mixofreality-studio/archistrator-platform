@@ -165,6 +165,24 @@ func TestFailEvery_UntakenFailsTheTest(t *testing.T) {
 	}
 }
 
+// In a null-subject run (AIARCH_NULL_OPS set) an untaken fault fails nothing, one-shot or sticky: the
+// nulled call cut the path that would take it, and the real run is what proves it aimed. It is still
+// dropped at the end of its test.
+func TestFailNext_UntakenInANullRunFailsNothing(t *testing.T) {
+	t.Setenv(NullOpsEnv, "ListManager.OpenList")
+	h := &Host{}
+	t.Run("scenario", func(t *testing.T) {
+		h.FailNext(t, "todoListAccess", "AppendTodo", "Infrastructure")
+		h.FailEvery(t, "listManager", "OpenList", "Refused")
+	})
+	if t.Failed() {
+		t.Fatal("an untaken fault failed a null-subject run")
+	}
+	if _, ok := h.TakeFault("listManager", "OpenList"); ok {
+		t.Error("the untaken fault outlived its test")
+	}
+}
+
 // runSubprocess re-runs one test of this binary with AIARCH_SUBPROCESS=mode, to
 // observe a t.Fatalf that would otherwise fail the observing test.
 func runSubprocess(t *testing.T, test, mode string) string {

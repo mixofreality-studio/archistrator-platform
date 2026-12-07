@@ -60,13 +60,12 @@ func emitNullWeb(m *projectmodel.Model, r *resolved) ([]byte, error) {
 }
 
 // nullTakeSource is the hook through which a web Null wrapper takes the fault a scenario armed on the
-// operation it nulls. The null wrapper is outermost, so a nulled call never reaches the fault wrapper:
-// left untaken, the fault would fail the null-subject run on the untaken-fault check (Host.FailNext's
-// cleanup, the browser's settleFaults), a kill the scenario's assertions did not earn. applyFaults
-// points it at the scenario host; unset, it does nothing.
+// operation it nulls. The null wrapper is outermost, so a nulled call never reaches the fault wrapper;
+// taking the fault there mirrors what the real call would have done with it. (A null-subject run reports
+// no untaken fault anyway, scenariohost.NullRun, so the kill question does not rest on this.)
+// applyFaults points it at the scenario host; unset, it does nothing.
 const nullTakeSource = `// nullTake takes the fault armed on (component, op) when a Null wrapper nulls that call (applyFaults
-// sets it): the null-subject run is judged by the scenario's assertions, not by a fault the nulled call
-// could no longer take.
+// sets it), as the real call would have.
 var nullTake = func(component, op string) {}
 
 `

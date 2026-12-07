@@ -2,6 +2,7 @@ package scenariohost
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -101,7 +102,10 @@ func (h *Host) advanceClock(d time.Duration) (undo func(), err error) {
 // nothing took by the time t ends FAILS t, naming the component, the
 // operation and the error code: either the harness has no seam there or the
 // path the scenario drove never reached it. It is still dropped, so it cannot
-// leak into the next scenario.
+// leak into the next scenario. In a null-subject run (NullRun) an untaken fault
+// fails nothing: the null wrapper cut the path that would take it, the real run
+// of the same scenario already proves the fault is aimed, and the null run asks
+// only whether the scenario's assertions kill.
 func (h *Host) FailNext(t *testing.T, component, op, errorCode string) {
 	t.Helper()
 	h.arm(t, "FailNext", component, op, errorCode, false)
@@ -117,19 +121,31 @@ func (h *Host) FailEvery(t *testing.T, component, op, errorCode string) {
 	h.arm(t, "FailEvery", component, op, errorCode, true)
 }
 
-// arm registers a fault for t and fails t, at its end, when no call took it.
+// arm registers a fault for t and fails t, at its end, when no call took it (but in a null-subject run).
 func (h *Host) arm(t *testing.T, name, component, op, errorCode string, every bool) {
 	t.Helper()
+	null := NullRun()
 	undo, err := h.failNext(component, op, errorCode, every)
 	if err != nil {
 		t.Fatalf("scenariohost: %s: %v", name, err)
 	}
 	t.Cleanup(func() {
-		if undo() {
+		if undo() && !null {
 			t.Errorf("scenariohost: %s", untakenMessage(component, op, errorCode, every))
 		}
 	})
 }
+
+// NullOpsEnv is the variable a null-subject run (testgen -discriminate) names the operations it nulls
+// in, for the test process, the launched app and webscenarios alike.
+const NullOpsEnv = "AIARCH_NULL_OPS"
+
+// NullRun reports a null-subject run (NullOpsEnv set): the run that asks only whether a scenario's
+// assertions kill a nulled operation. There an untaken fault is not reported, on the Go path
+// (FailNext's cleanup) or the browser's (POST /settleFaults): the nulled call cut the path that would
+// have taken it, and the real run of the same scenario, where an untaken fault still fails, is what
+// proves the fault aimed.
+func NullRun() bool { return os.Getenv(NullOpsEnv) != "" }
 
 // untakenMessage says a fault no call took, and why that can be.
 func untakenMessage(component, op, errorCode string, every bool) string {

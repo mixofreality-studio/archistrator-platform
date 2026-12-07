@@ -226,6 +226,36 @@ func TestArrangeServer_SettleFaultsNamesTheUntaken(t *testing.T) {
 	}
 }
 
+// In a null-subject run (AIARCH_NULL_OPS set in the process serving the arrange endpoint, which
+// webscenarios passes through) settleFaults names no untaken fault, and still drops them all.
+func TestArrangeServer_SettleFaultsInANullRunNamesNone(t *testing.T) {
+	t.Setenv(NullOpsEnv, "ListManager.AddTodo")
+	h := &Host{}
+	srv, err := h.ServeArrange(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	for _, path := range []string{"/failNext", "/settleFaults"} {
+		body := `{"component":"listManager","operation":"AddTodo","errorCode":"Refused"}`
+		if path == "/settleFaults" {
+			body = `{}`
+		}
+		res, err := http.Post(srv.URL+path, "application/json", strings.NewReader(body))
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("POST %s: %v %v", path, res, err)
+		}
+		raw, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if path == "/settleFaults" && !strings.Contains(string(raw), `"untaken":[]`) {
+			t.Errorf("settleFaults in a null run = %s, want none untaken", raw)
+		}
+	}
+	if _, ok := h.TakeFault("listManager", "AddTodo"); ok {
+		t.Error("a settled fault still answers in a null run")
+	}
+}
+
 // LaunchWeb is the launch a web scenario run makes: the app of LaunchDevstack, also told where the
 // host's arrange server listens (<PREFIX>_SCENARIOHOST_URL), the process principal and every
 // principal of the plan allowlisted, and a Stop that gives back everything the launch took.

@@ -190,7 +190,8 @@ func (a *arrangeHandler) failNext(w http.ResponseWriter, r *http.Request) {
 }
 
 // settleFaults answers 200 {"untaken": [...]}: every fault the server armed is dropped, and each no
-// call took is said.
+// call took is said, but in a null-subject run (NullRun), where none is: the nulled call cut the path
+// that would take it.
 func (a *arrangeHandler) settleFaults(w http.ResponseWriter, r *http.Request) {
 	var body struct{}
 	if err := decodeBody(r, &body); err != nil {
@@ -198,7 +199,11 @@ func (a *arrangeHandler) settleFaults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string][]string{"untaken": a.settle()})
+	untaken := a.settle()
+	if NullRun() {
+		untaken = []string{}
+	}
+	_ = json.NewEncoder(w).Encode(map[string][]string{"untaken": untaken})
 }
 
 func (a *arrangeHandler) takeFault(w http.ResponseWriter, r *http.Request) {

@@ -337,4 +337,65 @@ func TestGoScenario_FailNextIsTakenOrFailsTheTest(t *testing.T) {
 			t.Errorf("the scenario failed, but not naming the untaken fault (todoListAccess.PurgeCompleted, no call took it):\n%s", out)
 		}
 	})
+
+	// A null-subject run asks only whether the assertions kill. review-the-list-in-a-chosen-view-P1 reads
+	// the list (OpenList, whose workflow reads todoListAccess.RecallList) and has no effect probe; with
+	// OpenList nulled the callee is never reached, so a fault on RecallList stays untaken, and the host
+	// reports nothing (scenariohost.NullRun). Its step here asserts only what the null answer holds, so
+	// the run survives.
+	t.Run("null run: an untaken fault on a callee earns no kill", func(t *testing.T) {
+		regenerate(t, ctx, dir, withReadFault(t, raw, failNextAccess("RecallList"), map[string]any{"itemsLeft": 0}))
+		out, err := runEnv(t, ctx, dir, []string{"AIARCH_NULL_OPS=ListManager.OpenList"}, "go", "test", "-p", "1", "-count=1", "-v", "-run", "^"+readScenarioTest+"$", goScenarioPkg)
+		if err != nil {
+			t.Fatalf("the vacuous scenario was killed by the null run:\n%s", out)
+		}
+		if strings.Contains(out, "no call took it") {
+			t.Errorf("the untaken-fault check fired in a null-subject run:\n%s", out)
+		}
+	})
+
+	// The real run of the same scenario still proves the fault aimed: one on an op its path never calls
+	// fails it, and only for that (its own assertions hold).
+	t.Run("real run: the same scenario's mis-aimed fault still fails it", func(t *testing.T) {
+		regenerate(t, ctx, dir, withReadFault(t, raw, failNextAccess("PurgeCompleted"), nil))
+		out, err := run(t, ctx, dir, "go", "test", "-p", "1", "-count=1", "-run", "^"+readScenarioTest+"$", goScenarioPkg)
+		if err == nil {
+			t.Fatalf("the real run passed with a failNext nothing took:\n%s", out)
+		}
+		if !strings.Contains(out, "no call took it") || !strings.Contains(out, "todoListAccess.PurgeCompleted") {
+			t.Errorf("the real run failed, but not naming the untaken fault:\n%s", out)
+		}
+		if strings.Contains(out, readScenario+" step 1") {
+			t.Errorf("the real run failed at its step, not only on the untaken fault:\n%s", out)
+		}
+	})
+}
+
+// readScenario is a listManager read scenario with no effect probe (OpenList, whose workflow reads
+// todoListAccess.RecallList), and readScenarioTest its generated test.
+const (
+	readScenario     = "review-the-list-in-a-chosen-view-P1"
+	readScenarioTest = "TestScenario_review_the_list_in_a_chosen_view_P1"
+)
+
+// withReadFault is the fixture with fault as the environment of the listManager fill of readScenario,
+// its step expecting value when given (else the fill's own).
+func withReadFault(t *testing.T, raw []byte, fault, value map[string]any) []byte {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	holes := dig(t, doc, "phaseArtifacts", "testPlan", "listManager", "holes")
+	env := dig(t, holes, readScenario+"/env", "model")
+	steps, _ := env["steps"].([]any)
+	env["steps"] = append(steps, fault)
+	if value != nil {
+		holes[readScenario+"/s1/expect"] = fillOf("returns", map[string]any{"value": value})
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
