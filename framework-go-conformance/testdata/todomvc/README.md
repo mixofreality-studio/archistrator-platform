@@ -425,12 +425,19 @@ plans are kept, for the conversion's own test, in
 - **The browser variants of the acceptance plan run.** The engineer no longer skips (E25/E26 are gone):
   a gesture is several actions (fill, Enter), and the two refused browser variants
   (`resume-the-list-P1@todoWebApp`, `work-the-list-P3@todoWebApp`) reach the Manager's refusal through
-  the environment (`failNext` with `Refused`): the SPA opens the requester's own list, which the
-  Manager never refuses.
+  the environment (`failNext` with `Refused`, which `errorKinds` makes the wire's Unauthorized): the
+  SPA opens the requester's own list, which the Manager never refuses. A failNext refuses one call and
+  a real refusal every call, so the refused reword (committed on Enter, and again on blur, its field
+  kept open: S-CHANGE-REFUSED) is armed twice. Each browser spec runs on an app launched for it alone
+  (`webscenarios`), so no variant clears what another left.
 - **DISC/separate.** Pairs of scenarios a decision separates assert something their sibling's final
   page contradicts: the browser plans observe the hidden row, refusal notice or status strip the UI
   design names. A component that cannot affect the decision (`accessGrantingEngine`, `messageBus` on
   ListManager's title and toggle decisions) owes no Separate, so its fills follow the use-case path.
+- **Error kinds.** `listManager` and `todoListAccess` declare `errorKinds` (CONTRACT-ERROR-KIND), read
+  from their error `$def`s: Refused → Unauthorized, TodoNotFound → NotFound, InvalidRequest →
+  ContractMisuse, Unavailable / StoreUnavailable → Infrastructure. A failNext named by such a code
+  reaches a client as the component's own refusal would (the harvest's `facadeErr` maps the same).
 - **Activities integrated.** `activityExecution` records every component's building activity as
   complete (the harvest is that build): a plan's setup or probe through another component waits on
   nothing (`testplan.DerivedSkip`).

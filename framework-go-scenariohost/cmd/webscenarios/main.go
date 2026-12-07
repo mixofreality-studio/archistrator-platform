@@ -3,7 +3,10 @@
 // the git and GitHub doubles), launches the composed app into them through its generated run
 // contract, serves the arrange endpoint a browser scenario's advanceClock and failNext
 // reach (the app forwards /__scenariohost to it), and runs `npx playwright test` against the launched
-// app. Playwright's own webServer would kill the app with SIGKILL and leak its Postgres container;
+// app. Each generated spec of the config's directory runs against an app launched for it alone (the
+// environment is reset between scenarios, as each Go scenario runs on a database of its own), under an
+// output directory of its own, and the runs' verdicts are merged into the config's results.json; a grep
+// or a project launches only the specs it selects. Playwright's own webServer would kill the app with SIGKILL and leak its Postgres container;
 // here the app and the host are stopped by their owner, and the run fails (exit 3) naming any
 // container or volume it leaves behind.
 //
@@ -174,19 +177,59 @@ func run(ctx context.Context, args, environ []string, d deps, stdout, stderr io.
 		report(stderr, "webscenarios: docker inventory: %v", err)
 		return exitFailure
 	}
+	units := specUnits(o)
+	if len(units) == 0 {
+		return leftoverStatus(cleanup, d, before, launchAndRun(ctx, d, o, environ, nil, stdout, stderr), stderr)
+	}
+	return leftoverStatus(cleanup, d, before, runEach(ctx, d, o, environ, units, stdout, stderr), stderr)
+}
+
+// runEach runs each spec against an app launched for it alone, as each Go scenario runs on a database of
+// its own (SPEC §5.7: the environment is reset between scenarios): what one scenario wrote is never the
+// next one's starting state. Each run writes under its own output directory, so Playwright's clearing of
+// it never takes another run's verdicts, and the runs' indexes are merged into the config's. The status
+// is the first failing run's.
+func runEach(ctx context.Context, d deps, o options, environ, units []string, stdout, stderr io.Writer) int {
+	idx := newResultsIndex(o)
+	code := 0
+	fail := func(c int) {
+		if code == 0 {
+			code = c
+		}
+	}
+	for i, spec := range units {
+		out := idx.runDir(i)
+		fail(launchAndRun(ctx, d, o, environ, []string{"--pass-with-no-tests", "--output", out, spec}, stdout, stderr))
+		if err := idx.merge(out); err != nil {
+			report(stderr, "webscenarios: results of %s: %v", spec, err)
+			fail(exitFailure)
+		}
+	}
+	if err := idx.write(); err != nil {
+		report(stderr, "webscenarios: results: %v", err)
+		fail(exitFailure)
+	}
+	return code
+}
+
+// launchAndRun launches the app, runs Playwright with extra arguments appended, and stops the app: the
+// run's exit status.
+func launchAndRun(ctx context.Context, d deps, o options, environ, extra []string, stdout, stderr io.Writer) int {
 	st, err := d.start(ctx, o)
 	if err != nil {
 		report(stderr, "webscenarios: launch: %v", err)
 		return exitFailure
 	}
-	code := playwright(ctx, d, playwrightCommand(o, st, environ), stdout, stderr)
+	c := playwrightCommand(o, st, environ)
+	c.argv = append(c.argv, extra...)
+	code := playwright(ctx, d, c, stdout, stderr)
 	if err := st.Stop(); err != nil {
 		report(stderr, "webscenarios: stop: %v", err)
 		if code == 0 {
 			code = exitFailure
 		}
 	}
-	return leftoverStatus(cleanup, d, before, code, stderr)
+	return code
 }
 
 // playwright runs c and returns its exit status; a run that could not start is a failure.
