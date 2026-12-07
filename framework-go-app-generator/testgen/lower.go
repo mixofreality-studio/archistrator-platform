@@ -1,6 +1,7 @@
 package testgen
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -24,10 +25,7 @@ type LoweredPlan struct {
 	// Principals are the identities the plan's calls run as, by key: the fill's principals (one per RunAs
 	// actor of the form) and its extra subjects.
 	Principals map[string]methodcheck.TestPrincipal
-	// Browser is the principal key the acceptance plan's browser runs as (the answer of its
-	// testplan.BrowserHole), "" for any other plan and for an acceptance plan with no browser step.
-	Browser   string
-	Scenarios []LoweredScenario // in the form's order (scenario id)
+	Scenarios  []LoweredScenario // in the form's order (scenario id)
 }
 
 // LoweredScenario is one scenario of the form, lowered.
@@ -36,6 +34,9 @@ type LoweredScenario struct {
 	// Entry is the route a browser scenario opens before its first step (ScenarioForm.Entry, the form's
 	// generated precondition), "" for any other contract.
 	Entry string
+	// Browser is the principal key an acceptance variant's browser runs as (the answer of its
+	// testplan.BrowserHole), "" for any other scenario.
+	Browser string
 	// Env is the environment list, taken after the setup and before the first step (setup before the
 	// environment: a SPEC §5.7 addition, controller ruling at the 6.4 fix round 1).
 	Env []testplan.EnvStep
@@ -43,9 +44,10 @@ type LoweredScenario struct {
 	// order, each nested mint before the mint it feeds. SetupResult{Index: i} is Setup[i-1]'s result.
 	Setup []LoweredCall
 	Steps []LoweredStep
-	// Skip is set when a setup call or a probe calls a component whose building activity has not
-	// integrated (PlanForm.Blocking): the scenario waits on it. The engineer never writes a skip.
-	Skip *testplan.DerivedSkip
+	// Skip is the platform's: the form's (an acceptance variant it will not run, NoHost), else WaitsOn when
+	// a setup call, a probe or an acceptance step calls a component whose building activity has not
+	// integrated (PlanForm.Blocking). Nil when the scenario runs. The engineer never writes a skip.
+	Skip testplan.DerivedSkip
 }
 
 // LoweredStep is one step, lowered.
@@ -53,8 +55,9 @@ type LoweredStep struct {
 	Seq int
 	Op  string
 	// Contract is the contract the step lands on (testplan.StepForm.Contract): set on the acceptance
-	// plan, whose steps land on several contracts; "" on a contract's own plan.
-	Contract string
+	// plan, whose steps land on several contracts; "" on a contract's own plan. Component is the System
+	// component id it answers for (a facet's is its component's), which PlanForm.Blocking is keyed by.
+	Contract, Component string
 	// Principal is the principal key the step runs as (StepForm.Principal: testplan.PrincipalKey, the
 	// actor behind the stimulus, the one function RUNAS keys on), "" for none.
 	Principal string
@@ -158,11 +161,6 @@ func Lower(form testplan.PlanForm, rec testplan.TestPlanRecord) (LoweredPlan, er
 		l.catalog[o.ID] = o
 	}
 	lp := LoweredPlan{Contract: form.Contract, Principals: principals}
-	if form.Browser != nil {
-		if lp.Browser, err = l.as(rec.Holes, *form.Browser); err != nil {
-			return LoweredPlan{}, fmt.Errorf("testgen: lower %s: %w", form.Contract, err)
-		}
-	}
 	for _, sf := range form.Scenarios {
 		ls, err := l.scenario(sf)
 		if err != nil {
@@ -201,7 +199,14 @@ type lowering struct {
 }
 
 func (l lowering) scenario(sf testplan.ScenarioForm) (LoweredScenario, error) {
-	ls := LoweredScenario{ID: sf.ID, Entry: sf.Entry}
+	ls := LoweredScenario{ID: sf.ID, Entry: sf.Entry, Skip: sf.Skip}
+	if sf.Skip != nil {
+		return ls, nil // the platform does not run it: it has no holes
+	}
+	var err error
+	if ls.Browser, err = l.browser(sf); err != nil {
+		return ls, err
+	}
 	if sf.Entry == "" && browserScenario(sf) {
 		return ls, fmt.Errorf("a browser scenario opens its surface's entry screen first (SPEC §8), and the surface's uiDesign records no screen route")
 	}
@@ -226,6 +231,14 @@ func (l lowering) scenario(sf testplan.ScenarioForm) (LoweredScenario, error) {
 	}
 	ls.Skip = l.derivedSkip(ls)
 	return ls, nil
+}
+
+// browser is the principal key an acceptance variant's browser hole chooses, "" when it has none.
+func (l lowering) browser(sf testplan.ScenarioForm) (string, error) {
+	if sf.Browser == nil {
+		return "", nil
+	}
+	return l.as(l.rec.Holes, *sf.Browser)
 }
 
 // mints lowers the scenario's Precondition choices after its free setup, in Precondition order, and
@@ -376,7 +389,7 @@ func (l lowering) mintHole(oh testplan.Hole, ch testplan.Choose, lc *LoweredCall
 }
 
 func (l lowering) step(sf testplan.ScenarioForm, st testplan.StepForm, fixed []LoweredArg) (LoweredStep, error) {
-	ls := LoweredStep{Seq: st.Seq, Op: st.Op, Contract: st.Contract, Principal: st.Principal, Asserts: assertHoles(st)}
+	ls := LoweredStep{Seq: st.Seq, Op: st.Op, Contract: st.Contract, Component: st.Component, Principal: st.Principal, Asserts: assertHoles(st)}
 	if err := l.stepInputs(st, &ls); err != nil {
 		return ls, err
 	}
@@ -603,11 +616,11 @@ func browserScenario(sf testplan.ScenarioForm) bool {
 // derivedSkip is the scenario's skip: the first setup call, then step of the acceptance plan (each
 // lands on a contract of its own) or probe, that calls a component whose building activity has not
 // integrated.
-func (l lowering) derivedSkip(ls LoweredScenario) *testplan.DerivedSkip {
+func (l lowering) derivedSkip(ls LoweredScenario) testplan.DerivedSkip {
 	for _, c := range calledComponents(ls) {
 		for id, act := range l.form.Blocking {
 			if scenario.Normalize(id) == scenario.Normalize(c) {
-				return &testplan.DerivedSkip{Blocking: act, Component: id}
+				return testplan.WaitsOn{Blocking: act, Component: id}
 			}
 		}
 	}
@@ -615,15 +628,16 @@ func (l lowering) derivedSkip(ls LoweredScenario) *testplan.DerivedSkip {
 }
 
 // calledComponents is every component the scenario calls besides a contract's own subject, in order: its
-// setup calls', then per step the contract an acceptance step lands on and its probes'.
+// setup calls', then per step the component an acceptance step lands on (by its System id, so a facet's
+// contract waits on its component's activity) and its probes'.
 func calledComponents(ls LoweredScenario) []string {
 	var calls []string
 	for _, c := range ls.Setup {
 		calls = append(calls, c.Component)
 	}
 	for _, st := range ls.Steps {
-		if st.Contract != "" {
-			calls = append(calls, st.Contract)
+		if c := cmp.Or(st.Component, st.Contract); c != "" {
+			calls = append(calls, c)
 		}
 		for _, pr := range st.Probes {
 			calls = append(calls, pr.Component)

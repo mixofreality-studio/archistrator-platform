@@ -66,7 +66,11 @@ func FormSchema(f PlanForm) json.RawMessage {
 
 // scenarioHoles is every top-level hole of one scenario, in form order.
 func scenarioHoles(sf ScenarioForm) []Hole {
-	out := append([]Hole{sf.Setup, sf.Env}, sf.Pre...)
+	out := []Hole{sf.Setup, sf.Env}
+	if sf.Browser != nil {
+		out = append(out, *sf.Browser)
+	}
+	out = append(out, sf.Pre...)
 	for _, st := range sf.Steps {
 		out = append(append(out, st.Inputs...), st.Expect)
 		if st.Effect != nil {
@@ -177,10 +181,6 @@ func catalogRefs(ids []OptionID) any {
 func (g schemaGen) scenarioHolesSchema(f PlanForm) (map[string]any, []string) {
 	holes := map[string]any{}
 	var ids []string
-	for _, h := range f.formHoles() {
-		holes[string(h.ID)] = g.fillSchema(h)
-		ids = append(ids, string(h.ID))
-	}
 	for _, sf := range f.Scenarios {
 		for _, h := range scenarioHoles(sf) {
 			holes[string(h.ID)] = g.fillSchema(h)

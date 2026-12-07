@@ -291,7 +291,7 @@ func TestGenerate_MCPClientSkippedScenarioNeedsNoHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range plan.Scenarios {
-		plan.Scenarios[i].Low.Skip = &testplan.DerivedSkip{Blocking: "C-list-manager", Component: "list-manager"}
+		plan.Scenarios[i].Low.Skip = testplan.WaitsOn{Blocking: "C-list-manager", Component: "list-manager"}
 		plan.Scenarios[i].skip = derivedSkipReason(plan.Scenarios[i].Low.Skip)
 	}
 	routes, err := managerRoutes(raw)

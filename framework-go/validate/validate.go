@@ -70,7 +70,7 @@ func run(raw []byte, p methodcheck.Project, o Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	co := testplan.CheckOptions{Tier1: o.tier1(raw), Plans: rec.fills()}
+	co := testplan.CheckOptions{Tier1: o.tier1(raw), Plans: testplan.RecordedFills(raw)}
 	plans := rec.judged()
 	checked := map[string][]testplan.Finding{}
 	for _, c := range slices.Sorted(maps.Keys(plans)) {
@@ -209,7 +209,7 @@ func PlanWriteGate(raw []byte, contract string, o Options) (Result, error) {
 		return Result{}, fmt.Errorf("validate: the methodcheck rules refuse the document holding the %s test plan: %w", contract, err)
 	}
 	r := Result{Method: locatedIn(method, contract)}
-	if fs := testplan.Check(p, contract, plan, testplan.CheckOptions{Tier1: o.tier1(raw), Plans: rec.fills()}); len(fs) > 0 {
+	if fs := testplan.Check(p, contract, plan, testplan.CheckOptions{Tier1: o.tier1(raw), Plans: testplan.RecordedFills(raw)}); len(fs) > 0 {
 		r.Plans = map[string][]testplan.Finding{contract: fs}
 	}
 	return r, nil
@@ -268,18 +268,6 @@ func (r recorded) judged() map[string]json.RawMessage {
 	out := maps.Clone(r.plans)
 	if r.acceptance != nil {
 		out[testplan.AcceptanceKey] = r.acceptance
-	}
-	return out
-}
-
-// fills is every contract's recorded plan that decodes as a fill, by contract key: what the acceptance
-// plan's PlanLiterals resolve against (testplan.CheckOptions.Plans).
-func (r recorded) fills() map[string]testplan.TestPlanRecord {
-	out := map[string]testplan.TestPlanRecord{}
-	for c, plan := range r.plans {
-		if rec, err := testplan.DecodePlan(plan); err == nil {
-			out[c] = rec
-		}
 	}
 	return out
 }

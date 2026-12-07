@@ -57,6 +57,7 @@ import (
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/testgen"
 	scenariohost "github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // Exit statuses besides Playwright's own.
@@ -385,51 +386,17 @@ type planPrincipal struct {
 	Intents    []string `json:"intents"`
 }
 
-// browserHole is the acceptance plan's choice of the principal its browser runs as (testplan.BrowserHole).
-const browserHole = "principal/browser"
-
-// acceptancePlan is the part of the acceptance plan (a fill of the acceptance form) a launch reads: its
-// principals, its extra subjects and the answer of its browser hole.
-type acceptancePlan struct {
-	Principals map[string]planPrincipal   `json:"principals"`
-	Subjects   map[string]planPrincipal   `json:"subjects"`
-	Holes      map[string]json.RawMessage `json:"holes"`
-}
-
-// browser is the principal key the plan's browser runs as: the option its browser hole chooses
-// ("principal:<key>" or "subject:<key>"), "" when the hole is not answered.
-func (p acceptancePlan) browser() (string, error) {
-	raw, ok := p.Holes[browserHole]
-	if !ok {
-		return "", nil
-	}
-	var choice struct {
-		Kind  string `json:"kind"`
-		Model struct {
-			Option string `json:"option"`
-		} `json:"model"`
-	}
-	if err := json.Unmarshal(raw, &choice); err != nil || choice.Kind != "choose" {
-		return "", fmt.Errorf("webscenarios: the acceptance plan's %s is no choice of a principal", browserHole)
-	}
-	for _, prefix := range []string{"principal:", "subject:"} {
-		if key, ok := strings.CutPrefix(choice.Model.Option, prefix); ok && key != "" {
-			return key, nil
-		}
-	}
-	return "", fmt.Errorf("webscenarios: the acceptance plan's %s chooses %q, which names no principal", browserHole, choice.Model.Option)
-}
-
 // planPrincipals is the principals a Playwright config's run launches the app as, and the subject
 // the browser runs as (<module>/.aiarch/state/project.json). The surface is the config's directory
 // name (generated/<surface>/playwright.config.gen.ts).
 //
 // An acceptance config (generated/acceptance/) takes the acceptance plan's principals and extra subjects
-// (phaseArtifacts.acceptancePlan) with the browser's principal (its principal/browser choice) first: the
-// app's process principal is the SPA's own identity, because its fetches carry no header, so the
-// principal the browser plays must be the first. An acceptance plan with web specs under the config's
-// directory and no browser choice is an error naming principal/browser, and so is a choice of a principal
-// the plan does not declare.
+// (phaseArtifacts.acceptancePlan, decoded by testplan.DecodeAcceptancePlan) with the browser's principal
+// first: the one every variant's browser hole (testplan.BrowserHole) chooses. The app's process principal
+// is the SPA's own identity, because its fetches carry no header, so the principal the browser plays must
+// be the first, and one launch serves one: variants choosing different browser principals are an error
+// naming them. An acceptance plan with web specs under the config's directory and no browser choice is an
+// error naming the hole, and so is a choice of a principal the plan does not declare.
 //
 // Any other config takes the surface's test plan's principals (phaseArtifacts.testPlan.<surface>),
 // in name order, the browser being the first. A model or a plan with none yields none: the app then
@@ -447,7 +414,7 @@ func planPrincipals(module, config string) (principals []scenariohost.Principal,
 			TestPlan map[string]struct {
 				Principals map[string]planPrincipal `json:"principals"`
 			} `json:"testPlan"`
-			AcceptancePlan *acceptancePlan `json:"acceptancePlan"`
+			AcceptancePlan json.RawMessage `json:"acceptancePlan"`
 		} `json:"phaseArtifacts"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -462,29 +429,90 @@ func planPrincipals(module, config string) (principals []scenariohost.Principal,
 	return acceptancePrincipals(doc.PhaseArtifacts.AcceptancePlan, webSpecs(dir))
 }
 
-// acceptancePrincipals is planPrincipals for an acceptance run over a plan (nil: the model has none)
+// acceptancePrincipals is planPrincipals for an acceptance run over a plan (absent: the model has none)
 // whose generated specs include a browser spec when web is set.
-func acceptancePrincipals(plan *acceptancePlan, web bool) ([]scenariohost.Principal, string, error) {
-	if plan == nil {
-		plan = &acceptancePlan{}
+func acceptancePrincipals(raw json.RawMessage, web bool) ([]scenariohost.Principal, string, error) {
+	rec, err := decodeAcceptance(raw)
+	if err != nil {
+		return nil, "", err
 	}
-	first, err := plan.browser()
+	first, err := browserPrincipal(rec)
 	if err != nil {
 		return nil, "", err
 	}
 	if first == "" && web {
-		return nil, "", errors.New("webscenarios: the acceptance specs run in a browser but the acceptance plan answers no " + browserHole + ": one principal owns the browser")
+		return nil, "", errors.New("webscenarios: the acceptance specs run in a browser but the acceptance plan answers no variant's " + string(testplan.BrowserHole("<variant>")) + ": one principal owns the browser")
 	}
-	all := maps.Clone(plan.Principals)
-	if all == nil {
-		all = map[string]planPrincipal{}
+	all := map[string]planPrincipal{}
+	for k, p := range rec.Principals {
+		all[k] = planPrincipal{Subject: p.Subject, Roles: p.Roles, OnBehalfOf: p.OnBehalfOf, Intents: p.Intents}
 	}
-	maps.Copy(all, plan.Subjects)
+	for k, es := range rec.Subjects {
+		all[k] = planPrincipal{Subject: es.Subject, Roles: es.Roles}
+	}
 	if _, ok := all[first]; first != "" && !ok {
-		return nil, "", fmt.Errorf("webscenarios: the acceptance plan's %s runs as %q, which is none of its principals", browserHole, first)
+		return nil, "", fmt.Errorf("webscenarios: the acceptance plan's browser runs as %q, which is none of its principals", first)
 	}
 	principals, browser := principalsInOrder(all, first)
 	return principals, browser, nil
+}
+
+// decodeAcceptance is the recorded acceptance plan (testplan.DecodeAcceptancePlan); an empty one when none
+// is recorded.
+func decodeAcceptance(raw json.RawMessage) (testplan.TestPlanRecord, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return testplan.TestPlanRecord{}, nil
+	}
+	rec, err := testplan.DecodeAcceptancePlan(raw)
+	if err != nil {
+		return rec, fmt.Errorf("webscenarios: %w", err)
+	}
+	return rec, nil
+}
+
+// chosenKey is the principal key a browser hole's choice names ("principal:<key>" or "subject:<key>").
+func chosenKey(f testplan.Fill) (string, bool) {
+	ch, ok := f.(testplan.Choose)
+	if !ok {
+		return "", false
+	}
+	for _, prefix := range []string{"principal:", "subject:"} {
+		if k, cut := strings.CutPrefix(string(ch.Option), prefix); cut && k != "" {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+// browserPrincipal is the principal key every variant's browser hole chooses ("principal:<key>" or
+// "subject:<key>"), "" when none is answered. Variants choosing different principals are an error: one
+// launch serves one browser identity.
+func browserPrincipal(rec testplan.TestPlanRecord) (string, error) {
+	byKey := map[string][]string{}
+	for id, f := range rec.Holes {
+		scn, ok := testplan.BrowserHoleScenario(id)
+		if !ok {
+			continue
+		}
+		key, named := chosenKey(f)
+		if !named {
+			return "", fmt.Errorf("webscenarios: the acceptance plan's %s names no principal", id)
+		}
+		byKey[key] = append(byKey[key], scn)
+	}
+	keys := slices.Sorted(maps.Keys(byKey))
+	switch len(keys) {
+	case 0:
+		return "", nil
+	case 1:
+		return keys[0], nil
+	}
+	var parts []string
+	for _, k := range keys {
+		slices.Sort(byKey[k])
+		parts = append(parts, k+" ("+strings.Join(byKey[k], ", ")+")")
+	}
+	return "", fmt.Errorf("webscenarios: the acceptance variants run their browsers as %s, but one launch serves one browser identity", strings.Join(parts, " and "))
 }
 
 // principalsInOrder is the principals in name order with the one named first (when set) moved to the

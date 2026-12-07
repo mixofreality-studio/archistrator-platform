@@ -104,11 +104,15 @@ type boundScenario struct {
 func (bs boundScenario) skipped() bool { return bs.skip != "" }
 
 // derivedSkipReason is the test's skip message of a derived skip.
-func derivedSkipReason(sk *testplan.DerivedSkip) string {
-	if sk == nil {
-		return ""
+func derivedSkipReason(sk testplan.DerivedSkip) string {
+	switch v := sk.(type) {
+	case testplan.WaitsOn:
+		return fmt.Sprintf("waits on activity %s, which builds %s and has not integrated", v.Blocking, v.Component)
+	case testplan.NoHost:
+		return fmt.Sprintf("runs through %s, which the platform cannot host yet (it lacks %s)", v.Surface, v.Capability)
+	case nil:
 	}
-	return fmt.Sprintf("waits on activity %s, which builds %s and has not integrated", sk.Blocking, sk.Component)
+	return ""
 }
 
 // componentPlan is one contract's bound scenarios, sorted by scenario id.

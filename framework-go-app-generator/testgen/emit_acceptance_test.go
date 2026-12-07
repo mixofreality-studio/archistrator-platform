@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -311,18 +312,29 @@ func TestAcceptance_PlanLiteralInlinesTheLiteral(t *testing.T) {
 	}
 }
 
-// The browser runs as the principal the fill chooses at principal/browser: every browser step is a
-// gesture in that principal's page. A choice of no principal is refused by the lowering.
+// A variant's browser runs as the principal the fill chooses at its browser hole: every browser step of
+// the variant is a gesture in that principal's page (here another identity of the member). A choice the
+// hole does not offer (the agent, whose browser steps the variant has none of) is refused by the lowering.
 func TestAcceptance_BrowserRunsAsTheChosenPrincipal(t *testing.T) {
-	spec := string(acceptanceOutput(t, func(holes map[string]any) {
-		holes[string(testplan.BrowserHole)] = asFill("team-agent")
-	}).Generated[accWebSpec])
-	requireContains(t, "web spec", spec, "// step 1: AddTodo (node n1a) as team-agent")
-	_, err := Generate(acceptanceDoc(t, func(holes map[string]any) {
-		holes[string(testplan.BrowserHole)] = asFill("nobody")
+	var doc map[string]any
+	if err := json.Unmarshal(acceptanceDoc(t, func(holes map[string]any) {
+		holes[string(testplan.BrowserHole(accWebVariant))] = chooseFill("subject:member-2", map[string]any{})
+	}), &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["phaseArtifacts"].(map[string]any)["acceptancePlan"].(map[string]any)["subjects"] = map[string]any{
+		"member-2": map[string]any{"actor": "team-member", "subject": "bob", "roles": []any{"member"}},
+	}
+	out, err := generateDoc(t, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireContains(t, "web spec", string(out.Generated[accWebSpec]), "// step 1: AddTodo (node n1a) as member-2")
+	_, err = Generate(acceptanceDoc(t, func(holes map[string]any) {
+		holes[string(testplan.BrowserHole(accWebVariant))] = asFill("team-agent")
 	}), Config{ModulePath: accModulePath})
-	if err == nil || !strings.Contains(err.Error(), string(testplan.BrowserHole)) {
-		t.Fatalf("a browser run as no principal: err %v, want a refusal naming %s", err, testplan.BrowserHole)
+	if err == nil || !strings.Contains(err.Error(), string(testplan.BrowserHole(accWebVariant))) {
+		t.Fatalf("a browser run as a principal the hole does not offer: err %v, want a refusal naming %s", err, testplan.BrowserHole(accWebVariant))
 	}
 }
 
@@ -336,15 +348,21 @@ func TestAcceptance_UnansweredHoleIsAnError(t *testing.T) {
 	}
 }
 
-// A variant through an MCP App is skipped, naming why (no acceptance host drives one yet, E28): the
-// platform derives the skip, the engineer never writes one, and no live spec is emitted for it.
+// A variant through an MCP App is skipped by the platform while it has no MCP host to drive one
+// (testplan.NoHost, from the form): its test is a skip naming the missing capability, Generate warns of it,
+// and no live spec is emitted for it.
 func TestAcceptance_McpAppVariantIsSkippedUntilHosted(t *testing.T) {
 	out := acceptanceOutput(t, nil)
 	const variant = "resume-the-list-P1@todoMcpApp"
 	if _, ok := out.Generated["uitests/generated/acceptance/"+variant+".spec.gen.ts"]; ok {
 		t.Errorf("a variant through an MCP App must not emit a live Playwright spec")
 	}
-	requireContains(t, variant, goTestOf(t, string(out.Generated[accGoFile]), variant), "t.Skip(", "E28")
+	requireContains(t, variant, goTestOf(t, string(out.Generated[accGoFile]), variant), "t.Skip(", testplan.CapabilityMCPAppAcceptanceHost)
+	if !slices.ContainsFunc(out.Warnings, func(w string) bool {
+		return strings.Contains(w, variant) && strings.Contains(w, testplan.CapabilityMCPAppAcceptanceHost)
+	}) {
+		t.Errorf("warnings %q name no skipped MCP App variant", out.Warnings)
+	}
 }
 
 // Tier 1 (phase 7) runs the acceptance plan through the same lowering and emitters: the witness, and a

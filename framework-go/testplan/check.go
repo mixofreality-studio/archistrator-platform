@@ -1,6 +1,7 @@
 package testplan
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -268,12 +269,13 @@ type checker struct {
 	designs   []methodcheck.UIDesignRecord
 	obs       []Obligation
 	plans     map[string]TestPlanRecord // CheckOptions.Plans
+	digests   map[string]string         // formDigest's memo
 	out       [phaseCount][]entry
 }
 
 func newChecker(d design, key string, f PlanForm, r TestPlanRecord, dec decoded, obs []Obligation) *checker {
 	c := &checker{
-		d: d, key: key, f: f, r: r, dec: dec, stale: r.FormDigest != f.Digest,
+		d: d, key: key, f: f, r: r, dec: dec, stale: r.FormDigest != f.Digest, digests: map[string]string{},
 		catalog: map[OptionID]Option{}, actors: map[string]bool{}, agents: map[string]bool{},
 		component: subjectComponentID(d, key), designs: surfaceDesigns(d, key), obs: obs,
 	}
@@ -372,13 +374,10 @@ func (c *checker) run() {
 	c.principals()
 	c.subjects()
 	inForm := map[HoleID]bool{}
-	for _, h := range c.f.formHoles() {
-		inForm[h.ID] = true
-		c.top(site{}, h)
-	}
 	for _, sf := range c.f.Scenarios {
 		c.scenario(sf, inForm)
 	}
+	c.hostless()
 	for _, id := range slices.Sorted(maps.Keys(c.r.Holes)) {
 		if !inForm[id] {
 			c.extraTop(id)
@@ -402,7 +401,81 @@ func (c *checker) scenario(sf ScenarioForm, inForm map[HoleID]bool) {
 	}
 	for _, step := range sf.Steps {
 		c.finalPageIsOnePage(site{scn: st, setups: len(st.calls)}, sf, step)
+		c.unobservable(step)
 	}
+	c.browserActors(sf)
+}
+
+// design records a finding some design owner, never the plan, must cure.
+func (c *checker) design(f Finding) {
+	c.out[phaseRules] = append(c.out[phaseRules], entry{f: f})
+}
+
+// hostless warns of the acceptance variants the platform skips because the harness cannot run them
+// (NoHost), once, naming them: the platform owns the gap and they come back when the capability lands.
+func (c *checker) hostless() {
+	byCap := map[string][]string{}
+	for _, sf := range c.f.Scenarios {
+		if nh, ok := sf.Skip.(NoHost); ok {
+			byCap[nh.Capability] = append(byCap[nh.Capability], sf.ID+" (through "+nh.Surface+")")
+		}
+	}
+	for _, capability := range slices.Sorted(maps.Keys(byCap)) {
+		c.design(platformFinding(OBS, CodeObsNoHost, ContractLocus{Contract: c.key},
+			fmt.Sprintf("the platform does not run %d variant(s) of the %s plan, for want of %s: %s; they take no fill until it lands",
+				len(byCap[capability]), c.key, capability, strings.Join(byCap[capability], ", ")),
+			PlatformGap{Capability: capability}))
+	}
+}
+
+// unobservable is OBS-E/no-reader at a step whose effect hole offers no probe (it accepts nothing): the
+// outcome it owes is observed by no non-blocking read of the surface of the contract it lands on, which
+// that contract's detailed design must add.
+func (c *checker) unobservable(step StepForm) {
+	if step.Effect == nil || len(step.Effect.Options) > 0 || len(step.Effect.Accepts) > 0 {
+		return
+	}
+	key, component := cmp.Or(step.Contract, c.key), cmp.Or(step.Component, c.component)
+	sc := c.d.ServiceContracts[key]
+	c.design(contractFinding(OBSE, CodeObsNoReader, ContractLocus{Contract: key, Op: step.Op}, DetailedDesign{Component: component},
+		fmt.Sprintf("no non-blocking read on the surface of %s observes the outcome of %s (hole %s): add one", key, step.Op, step.Effect.ID),
+		AmendContract{Contract: key, Op: step.Op, Change: AddReadOp{Over: stateOf(key, sc, step.Op)}}))
+}
+
+// browserActors is RUNAS-E/browser-actors at an acceptance variant whose browser steps are made by more
+// than one actor (its browser hole offers several): the app serves one browser identity per launch, so
+// the use case must draw them by one actor. It sits at the first browser step made by another actor.
+func (c *checker) browserActors(sf ScenarioForm) {
+	if sf.Browser == nil || len(sf.Browser.Catalog) < 2 {
+		return
+	}
+	first := principalKey(sf.Browser.Catalog[0])
+	for _, st := range sf.Steps {
+		if !browserStep(st) || st.Principal == "" || st.Principal == first {
+			continue
+		}
+		node := stepNode(sf, st.Seq)
+		c.design(useCaseFinding(RUNASE, CodeRunAsBrowserActors, UseCaseLocus{UseCase: sf.UseCase, Node: node},
+			fmt.Sprintf("variant %s drives the browser as %s and as %s (step s%d, node %s): one browser identity is used per launch, so draw its browser steps by one actor",
+				sf.ID, first, st.Principal, st.Seq, node),
+			AmendUseCase{UseCase: sf.UseCase, Node: node, Change: LinkActor{Actor: first}}))
+		return
+	}
+}
+
+// browserStep: the step is a browser gesture (its input is an act hole).
+func browserStep(st StepForm) bool {
+	return slices.ContainsFunc(st.Inputs, func(h Hole) bool { return h.Kind == HoleKindAct })
+}
+
+// stepNode is the path node step seq is made at.
+func stepNode(sf ScenarioForm, seq int) string {
+	for _, v := range sf.Path {
+		if v.Step != nil && *v.Step == seq {
+			return v.Node
+		}
+	}
+	return ""
 }
 
 // top judges one top-level hole: its fill, or its absence.
@@ -736,17 +809,40 @@ func (c *checker) ref(s site, h Hole, v Ref) {
 	}
 }
 
-// planLiteralRef: the plan a PlanLiteral names is recorded (CheckOptions.Plans) and answers the hole it
-// names with a Literal, which the ref reuses.
+// planLiteralRef: the plan a PlanLiteral names is recorded (CheckOptions.Plans), fills that contract's
+// current form (its digest is the form's: a literal of an older form may answer a parameter the contract
+// no longer has), and answers the hole it names with a Literal, which is then judged against this hole's
+// schema exactly as a Literal written here is (VALUE/schema).
 func (c *checker) planLiteralRef(s site, h Hole, id RefTargetID, src PlanLiteral, fix FillHole) {
 	plan, ok := c.plans[src.Component]
 	if !ok {
 		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s names the plan of %s, which is not recorded: record it first, or write the value", id, src.Component), fix)
 		return
 	}
-	if _, ok := plan.Holes[src.Hole].(Literal); !ok {
-		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s names hole %s of the plan of %s, which it does not answer with a literal: write the value", id, src.Hole, src.Component), fix)
+	if digest := c.formDigest(src.Component); plan.FormDigest != digest {
+		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s names the plan of %s, which fills an older form of it (digest %s, the current form's is %s): re-record that plan first, or write the value", id, src.Component, plan.FormDigest, digest), fix)
+		return
 	}
+	lit, ok := plan.Holes[src.Hole].(Literal)
+	if !ok {
+		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s names hole %s of the plan of %s, which it does not answer with a literal: write the value", id, src.Hole, src.Component), fix)
+		return
+	}
+	c.literal(s, h, lit)
+}
+
+// formDigest is the digest of contract key's current plan form, "" when it cannot be derived; each built
+// once per check.
+func (c *checker) formDigest(key string) string {
+	if d, ok := c.digests[key]; ok {
+		return d
+	}
+	f, err := planFormWith(c.d, key, c.d.capabilities())
+	if err != nil {
+		f.Digest = ""
+	}
+	c.digests[key] = f.Digest
+	return f.Digest
 }
 
 // quotedIdent is a bracketed, quoted member whose name is an ident: the one non-canonical spelling the
@@ -1012,7 +1108,12 @@ func sameFill(a, b Fill) bool {
 // a declared extra subject. The option has no holes.
 func (c *checker) as(s site, h Hole, v Choose) {
 	key, isSubject := strings.CutPrefix(string(v.Option), "subject:")
-	if !slices.Contains(h.Catalog, v.Option) && (!isSubject || !c.hasSubject(key)) {
+	legalSubject := isSubject && c.hasSubject(key)
+	if _, browser := BrowserHoleScenario(h.ID); browser && legalSubject {
+		// a variant's browser runs as one of its browser steps' actors, or another identity of one
+		legalSubject = slices.Contains(h.Catalog, principalOption(c.r.Subjects[key].Actor))
+	}
+	if !slices.Contains(h.Catalog, v.Option) && !legalSubject {
 		c.runAsMissing(s, h, string(v.Option), false)
 	}
 	for _, id := range slices.Sorted(maps.Keys(v.Holes)) {

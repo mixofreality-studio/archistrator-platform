@@ -219,7 +219,7 @@ func laterOutcomes(v Scenario, ks clientSet) []LaterOutcome {
 	var out []LaterOutcome
 	for _, st := range v.Stimuli {
 		for _, rp := range st.Replies {
-			if ks.has(st.Input.To) && st.Input.MadeBy(rp.To) {
+			if !IsLaterOutcome(st, rp, ks.has(st.Input.To)) {
 				continue
 			}
 			r := LaterOutcome{OutcomeNode: rp.Node, AfterStimulus: st.Node}
@@ -229,6 +229,13 @@ func laterOutcomes(v Scenario, ks clientSet) []LaterOutcome {
 		}
 	}
 	return out
+}
+
+// IsLaterOutcome reports whether reply r of stimulus st is one no client projection asserts for the actor
+// it is addressed to (LaterOutcome): the stimulus lands on no client (toClient false: no client
+// projection keeps its Replies), or r is addressed to an actor who did not make it.
+func IsLaterOutcome(st Stimulus, r Reply, toClient bool) bool {
+	return !toClient || !st.Input.MadeBy(r.To)
 }
 
 // MadeBy reports whether actor made the stimulus: its Actor, or one of its ViaActors.

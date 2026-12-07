@@ -885,6 +885,28 @@ func DecodePlan(raw json.RawMessage) (TestPlanRecord, error) {
 	return r, nil
 }
 
+// RecordedFills is every contract plan of the project.json document projectJSON
+// (.phaseArtifacts.testPlan) that decodes as a fill (DecodePlan), by contract key: what the acceptance
+// plan's PlanLiterals resolve against (CheckOptions.Plans). A plan that does not decode is left out: it is
+// Check's to refuse at its own record. A document that does not decode has none.
+func RecordedFills(projectJSON []byte) map[string]TestPlanRecord {
+	var doc struct {
+		PhaseArtifacts *struct {
+			TestPlan map[string]json.RawMessage `json:"testPlan"`
+		} `json:"phaseArtifacts"`
+	}
+	out := map[string]TestPlanRecord{}
+	if json.Unmarshal(projectJSON, &doc) != nil || doc.PhaseArtifacts == nil {
+		return out
+	}
+	for key, raw := range doc.PhaseArtifacts.TestPlan {
+		if rec, err := DecodePlan(raw); err == nil {
+			out[key] = rec
+		}
+	}
+	return out
+}
+
 // DecodeAcceptancePlan decodes .phaseArtifacts.acceptancePlan, which has the record's shape.
 func DecodeAcceptancePlan(raw json.RawMessage) (TestPlanRecord, error) {
 	r, err := decodeRecord(raw)

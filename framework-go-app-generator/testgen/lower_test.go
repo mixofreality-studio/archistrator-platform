@@ -544,7 +544,7 @@ func TestLower_DerivedSkipNamesActivity(t *testing.T) {
 		t.Fatalf("todo-api's activity is integrated in the fixture; blocking = %v", f.Blocking)
 	}
 	lp := mustLower(t, witnessed{p: p, key: key, form: f, fill: rec})
-	if got := lp.Scenarios[0].Skip; got == nil || got.Blocking != blocked || got.Component != "todo-api" {
+	if got := lp.Scenarios[0].Skip; got != testplan.DerivedSkip(testplan.WaitsOn{Blocking: blocked, Component: "todo-api"}) {
 		t.Fatalf("%s: skip %+v, want {%s todo-api} (setup %s)", sf.ID, got, blocked, opt)
 	}
 	for _, ls := range lp.Scenarios[1:] {
@@ -566,6 +566,37 @@ func TestLower_DerivedSkipNamesActivity(t *testing.T) {
 	}
 	if s := spec(); strings.Contains(s, "test.skip(") {
 		t.Errorf("with %s integrated the scenario still skips:\n%s", blocked, s)
+	}
+}
+
+// An acceptance step waits on the component its contract answers for, by its System id: a facet's
+// contract (a key that is not its component's) waits on its component's building activity.
+func TestLower_AcceptanceStepWaitsOnItsComponent(t *testing.T) {
+	form := testplan.PlanForm{
+		Contract: testplan.AcceptanceKey,
+		Blocking: map[string]string{"billing-client": "U-SPA-billing-client"},
+		Scenarios: []testplan.ScenarioForm{{
+			ID:    "pay@billingClientAdmin",
+			Setup: testplan.Hole{ID: "pay@billingClientAdmin/setup", Kind: testplan.HoleKindSetup, Accepts: []testplan.FillKind{testplan.FillSetup}},
+			Env:   testplan.Hole{ID: "pay@billingClientAdmin/env", Kind: testplan.HoleKindEnv, Accepts: []testplan.FillKind{testplan.FillEnv}},
+			Steps: []testplan.StepForm{{
+				Seq: 1, Op: "Pay", Contract: "billingClientAdmin", Component: "billing-client",
+				Inputs: []testplan.Hole{}, Expect: testplan.Hole{ID: "pay@billingClientAdmin/s1/expect", Kind: testplan.HoleKindExpect, Accepts: []testplan.FillKind{testplan.FillSucceeds}},
+			}},
+		}},
+	}
+	rec := testplan.TestPlanRecord{Contract: testplan.AcceptanceKey, Principals: map[string]testplan.Principal{}, Subjects: map[string]testplan.ExtraSubject{},
+		Holes: map[testplan.HoleID]testplan.Fill{
+			"pay@billingClientAdmin/setup":     testplan.Setup{Calls: []testplan.SetupCall{}},
+			"pay@billingClientAdmin/env":       testplan.Env{Steps: []testplan.EnvStep{}},
+			"pay@billingClientAdmin/s1/expect": testplan.Succeeds{},
+		}}
+	lp, err := Lower(form, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := lp.Scenarios[0].Skip, testplan.DerivedSkip(testplan.WaitsOn{Blocking: "U-SPA-billing-client", Component: "billing-client"}); got != want {
+		t.Fatalf("skip %+v, want %+v: the facet's step waits on its component", got, want)
 	}
 }
 

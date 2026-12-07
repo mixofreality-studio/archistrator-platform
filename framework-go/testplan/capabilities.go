@@ -22,6 +22,9 @@ type HarnessCapabilities struct {
 	// that owns a UI design, by key: one component's facets (webClient, webClientBilling, …) each own a
 	// design and enter at its own first route.
 	BrowserEntry map[string]string
+	// MCPAppAcceptanceHost is whether the harness has an MCP host an acceptance run can drive an MCP App
+	// in. Without one, an acceptance variant through an MCP App is skipped by the platform (NoHost).
+	MCPAppAcceptanceHost bool
 }
 
 // DefaultCapabilities is the platform harness over a project: a fault seam on every non-Engine component

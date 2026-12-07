@@ -130,10 +130,10 @@ func platformFinding(f Family, code string, at Locus, message string, r Platform
 }
 
 // ToMethodcheck renders f as a methodcheck finding: RuleID is the family (waivers key on it), the code
-// leads the message, and the severity is Error except for STALE/extra (Warning).
+// leads the message, and the severity is Error except for STALE/extra and OBS/no-host (Warnings).
 func (f Finding) ToMethodcheck() methodcheck.Finding {
 	sev := methodcheck.SeverityError
-	if f.Code == CodeStaleExtra {
+	if f.Code == CodeStaleExtra || f.Code == CodeObsNoHost {
 		sev = methodcheck.SeverityWarning
 	}
 	return methodcheck.Finding{

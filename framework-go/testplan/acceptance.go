@@ -20,13 +20,20 @@ import (
 // On top of that:
 //   - a step whose outcome is told to an actor who did not make it (the LaterOutcome that makes the variant
 //     residual) is observed through a probe, read as whichever principal the engineer chooses: the step
-//     owes an ObserveEffect even on a Client;
+//     owes an ObserveEffect even on a Client, and even when it reads. This deviates from a contract's own
+//     plan, where only a write of a stateful component owes one: the other actor's view is what the variant
+//     exists to prove. The probe of a read is not differential (the state is the same before and after);
+//     an effect with no probe to offer is the design's to cure (OBS-E/no-reader), not a hole;
 //   - a step the variant shares with that contract's own plan offers, on each input, a PlanLiteral ref
 //     target naming the same input of that plan, so the literal is reused, not restated (replaces planRef
 //     and ATP-REF);
-//   - the principal the browser runs as is a choice hole, BrowserHole, over the form's principals (one
-//     browser identity per launch; replaces browserActor and ATP-BROWSER); a probe's "as" is the same
-//     principal choice every probe of every form has (replaces ATP-PROBE-AS).
+//   - the principal a variant's browser runs as is a choice hole of the variant, BrowserHole(variant), over
+//     the principals of the actors its browser steps are made by (ATP-BROWSER, merged into RUNAS: a variant
+//     whose browser steps are made by two actors is RUNAS-E/browser-actors, the use case's to cure, since a
+//     browser is one identity per launch); a probe's "as" is the same principal choice every probe of every
+//     form has (replaces ATP-PROBE-AS);
+//   - a variant through an MCP App, when the harness has no MCP host to drive one (MCPAppAcceptanceHost),
+//     is skipped by the platform (NoHost) and has no holes; Check warns of it (OBS/no-host).
 //
 // The acceptance variants are not null-discriminated (earmark E22): the form owes no Kill and no Separate.
 //
@@ -37,9 +44,26 @@ import (
 // CONTRACT-KEY-RESERVED).
 const AcceptanceKey = methodcheck.AcceptancePlanKey
 
-// BrowserHole is the acceptance form's choice of the principal the browser runs as: every browser step of
-// the plan is a gesture in that principal's page.
-const BrowserHole HoleID = "principal/browser"
+// browserHoleSuffix ends a variant's browser hole id.
+const browserHoleSuffix = "/principal/browser"
+
+// BrowserHole is variant scn's choice of the principal its browser runs as, <scn>/principal/browser: every
+// browser step of the variant is a gesture in that principal's page.
+func BrowserHole(scn string) HoleID { return HoleID(scn + browserHoleSuffix) }
+
+// BrowserHoleScenario is the variant browser hole id belongs to; false for any other hole.
+func BrowserHoleScenario(id HoleID) (string, bool) {
+	scn, ok := strings.CutSuffix(string(id), browserHoleSuffix)
+	return scn, ok && scn != ""
+}
+
+// CapabilityMCPAppAcceptanceHost is the platform capability an acceptance variant through an MCP App waits
+// on (HarnessCapabilities.MCPAppAcceptanceHost).
+const CapabilityMCPAppAcceptanceHost = "mcpapp-acceptance-host"
+
+// CodeObsNoHost is the Warning Check raises on the acceptance plan when the platform skips variants it
+// cannot run (NoHost): they are named, owned by the platform, and come back when the capability lands.
+const CodeObsNoHost = "OBS/no-host"
 
 // AcceptanceForm is the acceptance plan's form: Contract AcceptanceKey, one ScenarioForm per residual
 // acceptance variant in id order. The error is an underivable project, or a variant's step landing on a
@@ -66,7 +90,7 @@ func planFormWith(d design, key string, h HarnessCapabilities) (PlanForm, error)
 // planObligations is the obligations of plan key, routed as planFormWith routes its form.
 func planObligations(d design, key string) ([]Obligation, error) {
 	if key == AcceptanceKey {
-		a, err := newAcceptance(d)
+		a, err := newAcceptance(d, d.capabilities())
 		if err != nil {
 			return nil, err
 		}
@@ -77,7 +101,7 @@ func planObligations(d design, key string) ([]Obligation, error) {
 
 // acceptanceWitness is Witness of the acceptance plan.
 func acceptanceWitness(d design) (TestPlanRecord, error) {
-	a, err := newAcceptance(d)
+	a, err := newAcceptance(d, d.capabilities())
 	if err != nil {
 		return TestPlanRecord{}, err
 	}
@@ -85,7 +109,7 @@ func acceptanceWitness(d design) (TestPlanRecord, error) {
 }
 
 func acceptanceFormWith(d design, h HarnessCapabilities) (PlanForm, error) {
-	a, err := newAcceptance(d)
+	a, err := newAcceptance(d, h)
 	if err != nil {
 		return PlanForm{}, err
 	}
@@ -98,24 +122,31 @@ type acceptance struct {
 	d        design
 	in       scenario.Input
 	all      []scenario.Scenario
-	variants []scenario.Scenario  // residual, in id order
-	target   map[StepRef]string   // the contract key each step lands on
-	subjects map[string]subject   // by contract key
-	forms    map[string]*PlanForm // each target's own plan form, built on first use (PlanLiteral targets)
+	variants []scenario.Scenario    // residual, in id order
+	skip     map[string]DerivedSkip // the variants the platform will not run (NoHost), by id
+	target   map[StepRef]string     // the contract key each step lands on
+	subjects map[string]subject     // by contract key
+	forms    map[string]*PlanForm   // each target's own plan form, built on first use (PlanLiteral targets)
 }
 
-func newAcceptance(d design) (*acceptance, error) {
+func newAcceptance(d design, h HarnessCapabilities) (*acceptance, error) {
 	in, r, err := d.derived()
 	if err != nil {
 		return nil, err
 	}
-	a := &acceptance{d: d, in: in, all: r.Scenarios, target: map[StepRef]string{}, subjects: map[string]subject{}, forms: map[string]*PlanForm{}}
+	a := &acceptance{d: d, in: in, all: r.Scenarios, target: map[StepRef]string{}, subjects: map[string]subject{},
+		skip: map[string]DerivedSkip{}, forms: map[string]*PlanForm{}}
 	for _, v := range acceptanceVariants(in, r.Scenarios) {
-		if err := a.addVariant(v); err != nil {
+		if err := a.addVariant(v, h); err != nil {
 			return nil, err
 		}
 	}
 	return a, nil
+}
+
+// live is the variants the platform runs: every residual variant it does not skip.
+func (a *acceptance) live() []scenario.Scenario {
+	return slices.DeleteFunc(slices.Clone(a.variants), func(v scenario.Scenario) bool { return a.skip[v.ID] != nil })
 }
 
 // acceptanceVariants is the acceptance variants (scenario.ForAcceptance over every client contract) that
@@ -137,24 +168,40 @@ func acceptanceVariants(in scenario.Input, all []scenario.Scenario) []scenario.S
 	return out
 }
 
-// addVariant records variant v: the contract each of its steps lands on, and that contract's subject.
-func (a *acceptance) addVariant(v scenario.Scenario) error {
+// addVariant records variant v: the contract each of its steps lands on, that contract's subject, and
+// the platform's skip of a variant through an MCP App the harness cannot host (NoHost).
+func (a *acceptance) addVariant(v scenario.Scenario, h HarnessCapabilities) error {
 	for _, st := range v.Stimuli {
 		key, ok := contractKeyOf(a.d, st.Input.To)
 		if !ok {
 			return fmt.Errorf("testplan: acceptance %s s%d lands on %q, which has no service contract", v.ID, st.Seq, st.Input.To)
 		}
-		if _, done := a.subjects[key]; !done {
-			s, err := newSubject(a.d, key)
-			if err != nil {
-				return err
-			}
-			a.subjects[key] = s
+		if err := a.addSubject(key); err != nil {
+			return err
 		}
 		a.target[StepRef{Scenario: v.ID, Seq: st.Seq}] = key
+		if hostless(a.d, key, h) && a.skip[v.ID] == nil {
+			a.skip[v.ID] = NoHost{Capability: CapabilityMCPAppAcceptanceHost, Surface: key}
+		}
 	}
 	a.variants = append(a.variants, v)
 	return nil
+}
+
+// addSubject records contract key's subject, once.
+func (a *acceptance) addSubject(key string) error {
+	if _, done := a.subjects[key]; done {
+		return nil
+	}
+	s, err := newSubject(a.d, key)
+	a.subjects[key] = s
+	return err
+}
+
+// hostless: contract key is an MCP App and the harness has no MCP host an acceptance run can drive it in.
+func hostless(d design, key string, h HarnessCapabilities) bool {
+	_, s, ok := d.ClientSurface(key)
+	return ok && s == methodcheck.SurfaceMCPApp && !h.MCPAppAcceptanceHost
 }
 
 // contractKeyOf is the contract a stimulus lands on: the key whose Normalize is to (as ForComponentAs
@@ -184,12 +231,12 @@ func sourceID(variant string) string {
 
 // ---- obligations ----
 
-// obligations is everything the acceptance plan must prove: per variant (id order) and step (seq order)
-// what the contract it lands on owes the stimulus, then a RunAs per originating actor. No Kill and no
-// Separate: acceptance variants are not null-discriminated (E22).
+// obligations is everything the acceptance plan must prove: per variant the platform runs (id order) and
+// step (seq order) what the contract it lands on owes the stimulus, then a RunAs per originating actor. No
+// Kill and no Separate: acceptance variants are not null-discriminated (E22).
 func (a *acceptance) obligations() []Obligation {
 	var out []Obligation
-	for _, v := range a.variants {
+	for _, v := range a.live() {
 		for i := range v.Stimuli {
 			out = append(out, a.stepObligations(v, i)...)
 		}
@@ -218,25 +265,18 @@ func (a *acceptance) stepObligations(v scenario.Scenario, i int) []Obligation {
 	own.Stimuli = append(own.Stimuli, st)
 	out := s.stepObligations(own, len(own.Stimuli)-1)
 	observed := slices.ContainsFunc(out, func(o Obligation) bool { _, ok := o.(ObserveEffect); return ok })
-	if !observed && st.Input.Op != "" && toldElsewhere(s, st) {
+	toldElsewhere := slices.ContainsFunc(st.Replies, func(r scenario.Reply) bool { return scenario.IsLaterOutcome(st, r, s.isKind("client")) })
+	if !observed && st.Input.Op != "" && toldElsewhere {
 		out = slices.Insert(out, 0, Obligation(ObserveEffect{At: at}))
 	}
 	return out
-}
-
-// toldElsewhere: a reply of the stimulus is one no client plan asserts (scenario.LaterOutcome): it is
-// addressed to an actor who did not make the stimulus, or the stimulus lands on no Client.
-func toldElsewhere(s subject, st scenario.Stimulus) bool {
-	return slices.ContainsFunc(st.Replies, func(r scenario.Reply) bool {
-		return !s.isKind("client") || !st.Input.MadeBy(r.To)
-	})
 }
 
 // runAs is one RunAs per actor originating a step that lands on a component that authorizes its caller,
 // by actor.
 func (a *acceptance) runAs() []RunAs {
 	var actors []string
-	for _, v := range a.variants {
+	for _, v := range a.live() {
 		for _, st := range v.Stimuli {
 			if s := a.subjects[a.target[StepRef{Scenario: v.ID, Seq: st.Seq}]]; authorizes(s.kind) {
 				actors = append(append(actors, PrincipalKey(st)), st.Input.ViaActors...)
@@ -254,9 +294,16 @@ func (a *acceptance) runAs() []RunAs {
 	return out
 }
 
-// targets is every contract some step lands on, by key.
+// targets is every contract a step of a variant the platform runs lands on, by key.
 func (a *acceptance) targets() []string {
-	return slices.Sorted(maps.Keys(a.subjects))
+	var out []string
+	for _, v := range a.live() {
+		for _, st := range v.Stimuli {
+			out = append(out, a.target[StepRef{Scenario: v.ID, Seq: st.Seq}])
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // ---- the form ----
@@ -281,13 +328,9 @@ func (a *acceptance) form(h HarnessCapabilities) (PlanForm, error) {
 		f.Principals = append(f.Principals, hole)
 	}
 	for _, v := range a.variants {
-		sf, browser, err := a.scenarioForm(root, v)
+		sf, err := a.scenarioForm(root, v)
 		if err != nil {
 			return PlanForm{}, err
-		}
-		if browser && f.Browser == nil {
-			b := root.asHole(BrowserHole)
-			f.Browser = &b
 		}
 		f.Scenarios = append(f.Scenarios, sf)
 	}
@@ -352,17 +395,22 @@ func addOptions(root *formBuilder, opts []Option) []OptionID {
 }
 
 // scenarioForm lays out one variant: each step by the builder of the contract it lands on, the
-// PlanLiteral targets of its shared steps, and its entry screen when a step is a browser gesture
-// (browser reports that).
-func (a *acceptance) scenarioForm(root formBuilder, v scenario.Scenario) (ScenarioForm, bool, error) {
-	sf := ScenarioForm{ID: v.ID, Title: v.Title, Guards: v.Guards, Path: root.pathView(v), Pre: []Hole{}, Targets: []RefTarget{}}
+// PlanLiteral targets of its shared steps, its entry screen and browser choice when a step is a browser
+// gesture. A variant the platform skips (NoHost) has no hole to fill: its setup and environment holes
+// accept nothing, and it has no steps.
+func (a *acceptance) scenarioForm(root formBuilder, v scenario.Scenario) (ScenarioForm, error) {
+	sf := ScenarioForm{ID: v.ID, Title: v.Title, UseCase: v.UseCase, Guards: v.Guards, Path: root.pathView(v), Pre: []Hole{}, Steps: []StepForm{}, Targets: []RefTarget{}}
+	if sk := a.skip[v.ID]; sk != nil {
+		return skippedForm(sf, sk), nil
+	}
 	sf.Setup, sf.Env = root.setupHole(v.ID), root.envHole(v.ID)
 	l := variantLayout{targets: map[RefTargetID]RefTarget{}}
 	for _, st := range v.Stimuli {
 		if err := a.layStep(root, v, st, &sf, &l); err != nil {
-			return ScenarioForm{}, false, err
+			return ScenarioForm{}, err
 		}
 	}
+	sf.Browser = browserHole(root, v.ID, l.actors)
 	for _, src := range l.earlier {
 		for _, sub := range subSchemas(src.schema) {
 			if t, ok := l.targets[refTargetID(src.from, sub.path)]; ok {
@@ -371,16 +419,36 @@ func (a *acceptance) scenarioForm(root formBuilder, v scenario.Scenario) (Scenar
 		}
 	}
 	sf.Targets = append(sf.Targets, l.literals...)
-	return sf, l.browser, nil
+	return sf, nil
+}
+
+// skippedForm is sf as a variant the platform skips (sk): no step, and setup and environment holes that
+// accept nothing, so there is nothing to fill.
+func skippedForm(sf ScenarioForm, sk DerivedSkip) ScenarioForm {
+	sf.Skip = sk
+	sf.Setup, sf.Env = newHole(SetupHole(sf.ID), HoleKindSetup, nil), newHole(EnvHole(sf.ID), HoleKindEnv, nil)
+	return sf
+}
+
+// browserHole is variant scn's browser choice over actors (principal options), nil when it has none.
+func browserHole(root formBuilder, scn string, actors []OptionID) *Hole {
+	if len(actors) == 0 {
+		return nil
+	}
+	b := root.asHole(BrowserHole(scn))
+	b.Catalog = actors
+	return &b
 }
 
 // variantLayout is what laying out one variant's steps accumulates: the ref targets referenced, the
-// earlier results, the PlanLiteral targets offered, and whether a step is a browser gesture.
+// earlier results, the PlanLiteral targets offered, whether a step is a browser gesture, and the
+// principal options of the actors that make the browser steps, in step order.
 type variantLayout struct {
 	targets  map[RefTargetID]RefTarget
 	earlier  []resultSource
 	literals []RefTarget
 	browser  bool
+	actors   []OptionID
 }
 
 // layStep lays out one step of variant v into sf, by the builder of the contract it lands on.
@@ -392,9 +460,15 @@ func (a *acceptance) layStep(root formBuilder, v scenario.Scenario, st scenario.
 	if err != nil {
 		return err
 	}
-	step.Contract = key
+	step.Contract, step.Component = key, subjectComponentID(a.d, key)
 	if b.s.browser && !l.browser {
 		l.browser, sf.Entry = true, b.h.BrowserEntry[key]
+	}
+	if o := principalOption(step.Principal); b.s.browser && step.Principal != "" && !slices.Contains(l.actors, o) {
+		l.actors = append(l.actors, o)
+	}
+	if step.Effect != nil && len(step.Effect.Options) == 0 {
+		step.Effect.Accepts = []FillKind{} // nothing to choose: the design's to cure (Check: OBS-E/no-reader)
 	}
 	lits, err := a.planLiterals(root.h, v, st, key, &step)
 	if err != nil {
@@ -531,7 +605,8 @@ func (a *acceptance) context() FormContext {
 // ---- the witness ----
 
 // witness fills the acceptance form as Witness fills a contract's: each step by the witness of the
-// contract it lands on, the browser as the actor of the first browser step (else the first principal).
+// contract it lands on, each variant's browser as the actor of its first browser step. A variant the
+// platform skips has nothing to fill.
 func (a *acceptance) witness(h HarnessCapabilities) (TestPlanRecord, error) {
 	f, err := a.form(h)
 	if err != nil {
@@ -542,24 +617,35 @@ func (a *acceptance) witness(h HarnessCapabilities) (TestPlanRecord, error) {
 		Contract: AcceptanceKey, FormDigest: f.Digest,
 		Principals: witnessPrincipals(obs), Subjects: map[string]ExtraSubject{}, Holes: map[HoleID]Fill{},
 	}
-	if f.Browser != nil {
-		b, err := a.browserWitness(f)
-		if err != nil {
-			return TestPlanRecord{}, err
-		}
-		r.Holes[f.Browser.ID] = b
-	}
 	for _, sf := range f.Scenarios {
-		r.Holes[sf.Setup.ID] = Setup{Calls: []SetupCall{}}
-		r.Holes[sf.Env.ID] = Env{Steps: []EnvStep{}}
-		for _, st := range sf.Steps {
-			w := a.witnessOn(st.Contract, f.Schemas, h, obs)
-			if err := a.witnessStep(w, sf, st, r.Holes); err != nil {
-				return TestPlanRecord{}, fmt.Errorf("testplan: witness %s: %w", AcceptanceKey, err)
-			}
+		if err := a.witnessScenario(f, sf, h, obs, r.Holes); err != nil {
+			return TestPlanRecord{}, fmt.Errorf("testplan: witness %s: %w", AcceptanceKey, err)
 		}
 	}
 	return r, nil
+}
+
+// witnessScenario fills one variant's holes into holes: its browser as the actor of its first browser
+// step, empty setup and environment lists, then each step. A variant the platform skips has none.
+func (a *acceptance) witnessScenario(f PlanForm, sf ScenarioForm, h HarnessCapabilities, obs []Obligation, holes map[HoleID]Fill) error {
+	if sf.Skip != nil {
+		return nil
+	}
+	if sf.Browser != nil {
+		b, err := runAs(*sf.Browser)
+		if err != nil {
+			return err
+		}
+		holes[sf.Browser.ID] = b
+	}
+	holes[sf.Setup.ID] = Setup{Calls: []SetupCall{}}
+	holes[sf.Env.ID] = Env{Steps: []EnvStep{}}
+	for _, st := range sf.Steps {
+		if err := a.witnessStep(a.witnessOn(st.Contract, f.Schemas, h, obs), sf, st, holes); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // witnessStep fills the step's Precondition holes, then the step.
@@ -585,17 +671,4 @@ func (a *acceptance) witnessStep(w witness, sf ScenarioForm, st StepForm, holes 
 func (a *acceptance) witnessOn(key string, schemas map[SchemaKey]json.RawMessage, h HarnessCapabilities, obs []Obligation) witness {
 	u := unsat{s: a.subjects[key], key: key, h: h, obs: obs, steps: map[StepRef]string{}, strict: true}
 	return witness{u: u, schemas: schemas, variants: map[string][]variantFrom{}, uiDesigns: surfaceDesigns(a.d, key), entry: h.BrowserEntry[key]}
-}
-
-// browserWitness runs the browser as the actor of the form's first browser step, when that actor is one of
-// the hole's principals; else as the first (runAs).
-func (a *acceptance) browserWitness(f PlanForm) (Fill, error) {
-	for _, sf := range f.Scenarios {
-		for _, st := range sf.Steps {
-			if a.subjects[st.Contract].browser && slices.Contains(f.Browser.Catalog, principalOption(st.Principal)) {
-				return Choose{Option: principalOption(st.Principal), Holes: map[HoleID]Fill{}}, nil
-			}
-		}
-	}
-	return runAs(*f.Browser)
 }

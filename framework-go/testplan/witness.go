@@ -223,15 +223,11 @@ func (w witness) step(sf ScenarioForm, st StepForm, holes map[HoleID]Fill) error
 	// void expect may be Succeeds.
 	_, _, uiKills := killGesture(w.uiDesigns, w.entry)
 	observed := uiKills && slices.ContainsFunc(st.Replies, func(h Hole) bool { return len(h.Accepts) > 0 })
-	if st.Effect != nil {
-		observed = observed || len(st.Effect.Options) > 0
-		f, err := w.effect(*st.Effect, v)
-		if err != nil {
-			return err
-		}
-		holes[st.Effect.ID] = f
+	probed, err := w.stepEffect(st, v, holes)
+	if err != nil {
+		return err
 	}
-	if err := w.stepExpect(st.Expect, call{w.u.s.contract, op}, v, observed, holes); err != nil {
+	if err := w.stepExpect(st.Expect, call{w.u.s.contract, op}, v, observed || probed, holes); err != nil {
 		return err
 	}
 	for _, h := range st.Replies {
@@ -242,6 +238,20 @@ func (w witness) step(sf ScenarioForm, st StepForm, holes map[HoleID]Fill) error
 		holes[h.ID] = f
 	}
 	return nil
+}
+
+// stepEffect fills a step's effect hole into holes, and reports whether a probe observes the step. An
+// effect that accepts nothing (no probe to offer) is the design's to cure (OBS-E), not filled.
+func (w witness) stepEffect(st StepForm, v int, holes map[HoleID]Fill) (bool, error) {
+	if st.Effect == nil || len(st.Effect.Accepts) == 0 {
+		return false, nil
+	}
+	f, err := w.effect(*st.Effect, v)
+	if err != nil {
+		return false, err
+	}
+	holes[st.Effect.ID] = f
+	return len(st.Effect.Options) > 0, nil
 }
 
 // stepExpect fills a step's expect hole into holes, unless it accepts nothing (a browser step's).

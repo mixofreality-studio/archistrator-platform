@@ -1,7 +1,9 @@
 package testplan
 
 import (
+	"encoding/json"
 	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -46,6 +48,13 @@ func residualVariants(t *testing.T, p methodcheck.Project) map[string]scenario.S
 		}
 	}
 	return out
+}
+
+// checkAcceptance is Check of the acceptance record r, without the platform's OBS/no-host warning about
+// the variants it skips (TestAcceptance_McpAppVariantsWaitOnTheHost judges that one).
+func checkAcceptance(t *testing.T, p methodcheck.Project, r TestPlanRecord, o CheckOptions) []Finding {
+	t.Helper()
+	return slices.DeleteFunc(checkRecord(t, p, AcceptanceKey, r, o), func(f Finding) bool { return f.Code == CodeObsNoHost })
 }
 
 func scenarioFormNamed(t *testing.T, f PlanForm, id string) ScenarioForm {
@@ -102,6 +111,9 @@ func TestAcceptanceForm_OneFormPerResidualVariant(t *testing.T) {
 	targets := map[string]bool{}
 	for _, sf := range f.Scenarios {
 		v := variants[sf.ID]
+		if sf.Skip != nil {
+			continue // the platform does not run it: no steps (TestAcceptance_McpAppVariantsWaitOnTheHost)
+		}
 		if len(sf.Steps) != len(v.Stimuli) {
 			t.Fatalf("%s: %d steps, want the variant's %d", sf.ID, len(sf.Steps), len(v.Stimuli))
 		}
@@ -171,7 +183,7 @@ func TestAcceptanceForm_SharedStepOffersPlanLiteral(t *testing.T) {
 	r := witnessOf(t, p, AcceptanceKey)
 	r.Holes[in.ID] = Ref{Target: want}
 	todoAPI := witnessOf(t, p, "todoApi")
-	if fs := checkRecord(t, p, AcceptanceKey, r, CheckOptions{Plans: map[string]TestPlanRecord{"todoApi": todoAPI}}); len(fs) > 0 {
+	if fs := checkAcceptance(t, p, r, CheckOptions{Plans: map[string]TestPlanRecord{"todoApi": todoAPI}}); len(fs) > 0 {
 		t.Fatalf("a PlanLiteral to a literal of the recorded todoApi plan: Check = %s, want none", renderFindings(fs))
 	}
 	unanswered := todoAPI
@@ -181,33 +193,42 @@ func TestAcceptanceForm_SharedStepOffersPlanLiteral(t *testing.T) {
 			unanswered.Holes[id] = fl
 		}
 	}
-	if f := onlyFinding(t, checkRecord(t, p, AcceptanceKey, r, CheckOptions{Plans: map[string]TestPlanRecord{"todoApi": unanswered}}), CodeValueRefTarget, in.ID); !strings.Contains(f.Message(), "does not answer with a literal") {
+	if f := onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{Plans: map[string]TestPlanRecord{"todoApi": unanswered}}), CodeValueRefTarget, in.ID); !strings.Contains(f.Message(), "does not answer with a literal") {
 		t.Errorf("an unanswered client hole: message %q, want it to say the plan does not answer it with a literal", f.Message())
 	}
-	if f := onlyFinding(t, checkRecord(t, p, AcceptanceKey, r, CheckOptions{}), CodeValueRefTarget, in.ID); !strings.Contains(f.Message(), "is not recorded") {
+	if f := onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{}), CodeValueRefTarget, in.ID); !strings.Contains(f.Message(), "is not recorded") {
 		t.Errorf("an unrecorded client plan: message %q, want it to say the plan is not recorded", f.Message())
 	}
 }
 
-// The browser serves one identity per launch: which principal it runs as is a RunAs choice hole,
-// principal/browser, over the form's principals (it replaces browserActor and ATP-BROWSER). A probe's "as"
-// is a principal-key choice too (it replaces ATP-PROBE-AS). Check judges both as any principal choice.
+// A variant's browser serves one identity per launch: which principal it runs as is the variant's RunAs
+// choice hole, <variant>/principal/browser, over exactly the principals of the actors its browser steps are
+// made by (ATP-BROWSER, merged into RUNAS). Running the member's browser as the agent is refused. A probe's
+// "as" is a principal-key choice over the form's principals (it replaces ATP-PROBE-AS).
 func TestAcceptanceForm_BrowserActorIsAChoice(t *testing.T) {
 	p := todomvc(t)
 	f := acceptanceFormOf(t, p)
-	if f.Browser == nil {
-		t.Fatal("the todomvc variants drive the browser, so the form has a browser hole")
+	web := scenarioFormNamed(t, f, accResumeWA)
+	if web.Browser == nil {
+		t.Fatalf("%s drives the browser, so it has a browser hole", accResumeWA)
 	}
-	b := *f.Browser
+	b := *web.Browser
+	if b.ID != BrowserHole(accResumeWA) || b.ID != HoleID(accResumeWA+"/principal/browser") || b.Kind != HoleKindPrincipal ||
+		!slices.Equal(b.Accepts, []FillKind{FillChoose}) || !slices.Equal(b.Catalog, []OptionID{"principal:team-member"}) {
+		t.Fatalf("browser hole = %+v, want %s, a choice of exactly the member who makes its browser steps", b, BrowserHole(accResumeWA))
+	}
+	if scn, ok := BrowserHoleScenario(b.ID); !ok || scn != accResumeWA {
+		t.Fatalf("BrowserHoleScenario(%s) = %q, %v", b.ID, scn, ok)
+	}
+	if api := scenarioFormNamed(t, f, accWorkAPI); api.Browser != nil {
+		t.Errorf("%s has no browser step, yet a browser hole %+v", accWorkAPI, api.Browser)
+	}
+	// A probe's as: a principal choice over the form's principals.
 	var principals []OptionID
 	for _, h := range f.Principals {
 		actor, _ := principalActor(h.ID)
 		principals = append(principals, principalOption(actor))
 	}
-	if b.ID != "principal/browser" || b.Kind != HoleKindPrincipal || !slices.Equal(b.Accepts, []FillKind{FillChoose}) || !slices.Equal(b.Catalog, principals) {
-		t.Fatalf("browser hole = %+v, want principal/browser, a principal choice over %v", b, principals)
-	}
-	// A probe's as: a principal choice over the same catalog.
 	st := scenarioFormNamed(t, f, accWorkAPI).Steps[0]
 	var as *Hole
 	for _, o := range st.Effect.Options {
@@ -222,13 +243,189 @@ func TestAcceptanceForm_BrowserActorIsAChoice(t *testing.T) {
 	}
 
 	r := witnessOf(t, p, AcceptanceKey)
-	if _, ok := r.Holes[b.ID].(Choose); !ok {
-		t.Fatalf("the witness answers %s with %T, want a choice", b.ID, r.Holes[b.ID])
+	if got, ok := r.Holes[b.ID].(Choose); !ok || got.Option != "principal:team-member" {
+		t.Fatalf("the witness answers %s with %+v, want the member", b.ID, r.Holes[b.ID])
 	}
-	r.Holes[b.ID] = Choose{Option: "principal:nobody", Holes: map[HoleID]Fill{}}
-	onlyFinding(t, checkRecord(t, p, AcceptanceKey, r, CheckOptions{}), CodeRunAsMissing, b.ID)
+	r.Holes[b.ID] = Choose{Option: "principal:team-agent", Holes: map[HoleID]Fill{}}
+	onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{}), CodeRunAsMissing, b.ID)
+	// Nor as another identity of the agent.
+	r.Subjects = map[string]ExtraSubject{"agent-2": {Actor: "team-agent", Subject: "agent-2", Roles: []string{"agent"}}}
+	r.Holes[b.ID] = Choose{Option: "subject:agent-2", Holes: map[HoleID]Fill{}}
+	onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{}), CodeRunAsMissing, b.ID)
+	// Another identity of the member is one.
+	r.Subjects = map[string]ExtraSubject{"member-2": {Actor: "team-member", Subject: "bob", Roles: []string{"member"}}}
+	r.Holes[b.ID] = Choose{Option: "subject:member-2", Holes: map[HoleID]Fill{}}
+	if fs := checkAcceptance(t, p, r, CheckOptions{}); len(fs) > 0 {
+		t.Fatalf("the browser as another identity of the member: %s, want none", renderFindings(fs))
+	}
+	r.Subjects = map[string]ExtraSubject{}
 	delete(r.Holes, b.ID)
-	onlyFinding(t, checkRecord(t, p, AcceptanceKey, r, CheckOptions{}), CodeValueShape, b.ID)
+	onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{}), CodeValueShape, b.ID)
+}
+
+// todomvcEdited is the todomvc fixture with edit applied to its decoded JSON.
+func todomvcEdited(t *testing.T, edit func(doc map[string]any)) methodcheck.Project {
+	t.Helper()
+	raw, err := os.ReadFile(todomvcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	edit(doc)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok, err := methodcheck.DecodeProject(out)
+	if err != nil || !ok {
+		t.Fatalf("decode: ok=%v err=%v", ok, err)
+	}
+	return p
+}
+
+// A variant whose browser steps two actors make cannot run under one browser identity: the use case must
+// draw them by one actor (RUNAS-E/browser-actors, owned by the use cases, at the node of the step the other
+// actor makes). Here reword-a-todo's decision is redrawn as the agent's.
+func TestAcceptance_BrowserStepsOfTwoActorsAreTheUseCases(t *testing.T) {
+	p := todomvcEdited(t, func(doc map[string]any) {
+		uc := doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"].([]any)[3].(map[string]any)["useCase"].(map[string]any)
+		uc["actors"] = append(uc["actors"].([]any), map[string]any{"id": "team-agent", "role": "Team Agent"})
+		for _, n := range uc["activity"].(map[string]any)["nodes"].([]any) {
+			if node := n.(map[string]any); node["id"] == "n2" {
+				node["decidedBy"] = "team-agent"
+			}
+		}
+		view := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)["dynamicViews"].([]any)[3].(map[string]any)
+		for _, st := range view["steps"].([]any) {
+			if step := st.(map[string]any); step["activityNodeId"] == "n2" {
+				step["calls"].([]any)[0].(map[string]any)["from"] = "team-agent"
+			}
+		}
+	})
+	const variant = "reword-a-todo-P2@todoMcpServer"
+	sf := scenarioFormNamed(t, acceptanceFormOf(t, p), variant)
+	if sf.Browser == nil || !slices.Equal(sf.Browser.Catalog, []OptionID{"principal:team-member", "principal:team-agent"}) {
+		t.Fatalf("%s browser hole = %+v, want a choice of the member and the agent", variant, sf.Browser)
+	}
+	fs := checkAcceptance(t, p, witnessOf(t, p, AcceptanceKey), CheckOptions{})
+	i := slices.IndexFunc(fs, func(f Finding) bool { return strings.Contains(f.Message(), variant+" ") })
+	if i < 0 || slices.ContainsFunc(fs, func(f Finding) bool { return f.Code != CodeRunAsBrowserActors || f.Family != RUNASE }) {
+		t.Fatalf("Check = %s, want RUNAS-E/browser-actors only, one of them %s's", renderFindings(fs), variant)
+	}
+	f := fs[i]
+	if f.Owner() != Owner(UseCases{}) || f.At() != Locus(UseCaseLocus{UseCase: "reword-a-todo", Node: "n2"}) {
+		t.Fatalf("finding owned by %T at %+v, want the use cases at reword-a-todo n2", f.Owner(), f.At())
+	}
+	if r, ok := f.Remedies()[0].(AmendUseCase); !ok || r.Change != UseCaseChange(LinkActor{Actor: "team-member"}) {
+		t.Fatalf("remedies %+v, want linking the member at the node", f.Remedies())
+	}
+}
+
+// A variant through an MCP App runs only when the harness has an MCP host to drive one
+// (MCPAppAcceptanceHost). Without it (today) the platform skips the variant (NoHost): it has no holes to
+// fill, and Check warns once, owned by the platform, naming the variants. With it, the variants come back
+// with their holes required.
+func TestAcceptance_McpAppVariantsWaitOnTheHost(t *testing.T) {
+	p := todomvc(t)
+	const variant = "resume-the-list-P1@todoMcpApp"
+	f := acceptanceFormOf(t, p)
+	sf := scenarioFormNamed(t, f, variant)
+	want := NoHost{Capability: CapabilityMCPAppAcceptanceHost, Surface: "todoMcpApp"}
+	if sf.Skip != DerivedSkip(want) || len(sf.Steps) != 0 || sf.Browser != nil || len(sf.Setup.Accepts) != 0 || len(sf.Env.Accepts) != 0 {
+		t.Fatalf("%s = skip %+v, %d steps, setup accepts %v: want %+v and no hole to fill", variant, sf.Skip, len(sf.Steps), sf.Setup.Accepts, want)
+	}
+	r := witnessOf(t, p, AcceptanceKey)
+	for id := range r.Holes {
+		if strings.HasPrefix(string(id), variant+"/") {
+			t.Errorf("the witness fills %s of a variant the platform skips", id)
+		}
+	}
+	fs := checkRecord(t, p, AcceptanceKey, r, CheckOptions{})
+	if len(fs) != 1 || fs[0].Code != CodeObsNoHost || fs[0].ToMethodcheck().Severity != methodcheck.SeverityWarning ||
+		fs[0].Owner() != Owner(Platform{Capability: CapabilityMCPAppAcceptanceHost}) || !strings.Contains(fs[0].Message(), variant) {
+		t.Fatalf("Check(witness) = %s, want one platform Warning OBS/no-host naming %s", renderFindings(fs), variant)
+	}
+
+	d := newDesign(p)
+	h := d.capabilities()
+	h.MCPAppAcceptanceHost = true
+	hosted, err := acceptanceFormWith(d, h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sf = scenarioFormNamed(t, hosted, variant)
+	if sf.Skip != nil || len(sf.Steps) == 0 || sf.Browser == nil || len(sf.Setup.Accepts) == 0 {
+		t.Fatalf("with an MCP host %s = skip %+v, %d steps: want it laid out, its holes required", variant, sf.Skip, len(sf.Steps))
+	}
+	if hosted.Digest == f.Digest {
+		t.Errorf("the host coming moves the form's digest: a fill of the skipping form is stale")
+	}
+}
+
+// A told-elsewhere outcome no non-blocking read of the step's surface can observe is the design's to cure,
+// not an unfillable hole: the effect hole accepts nothing and Check raises OBS-E/no-reader, owned by the
+// detailed design of the contract the step lands on. Here every client's read of the list is struck.
+func TestAcceptance_UnobservableOutcomeIsTheDesigns(t *testing.T) {
+	p := todomvc(t)
+	for _, key := range []string{"todoApi", "todoMcpServer"} {
+		sc := p.ServiceContracts[key]
+		sc.Interface.Operations = slices.DeleteFunc(slices.Clone(sc.Interface.Operations), func(o methodcheck.ContractOperation) bool { return o.Name == "ListOpenList" })
+		p.ServiceContracts[key] = sc
+	}
+	st := scenarioFormNamed(t, acceptanceFormOf(t, p), accWorkAPI).Steps[0]
+	if st.Effect == nil || len(st.Effect.Options) != 0 || len(st.Effect.Accepts) != 0 {
+		t.Fatalf("%s s1 effect = %+v, want a hole that accepts nothing: no probe to offer", accWorkAPI, st.Effect)
+	}
+	fs := checkAcceptance(t, p, witnessOf(t, p, AcceptanceKey), CheckOptions{})
+	i := slices.IndexFunc(fs, func(f Finding) bool { return f.At() == Locus(ContractLocus{Contract: "todoApi", Op: "ListAddTodo"}) })
+	if i < 0 {
+		t.Fatalf("Check = %s, want OBS-E/no-reader at todoApi ListAddTodo", renderFindings(fs))
+	}
+	f := fs[i]
+	if f.Code != CodeObsNoReader || f.Owner() != Owner(DetailedDesign{Component: "todo-api"}) {
+		t.Fatalf("finding %s owned by %+v, want OBS-E/no-reader owned by todo-api's detailed design", renderFindings([]Finding{f}), f.Owner())
+	}
+	if r, ok := f.Remedies()[0].(AmendContract); !ok || r.Contract != "todoApi" {
+		t.Fatalf("remedies %+v, want a change to todoApi", f.Remedies())
+	}
+	for _, f := range fs {
+		if f.Owner() == Owner(ThisPlan{}) {
+			t.Errorf("the plan cannot cure an unobservable outcome, yet: %s", renderFindings([]Finding{f}))
+		}
+	}
+}
+
+// A PlanLiteral escapes no VALUE judgment: the client plan's literal is judged against this hole's schema
+// as a literal written here is, and a client plan that fills an older form of its contract is refused.
+func TestAcceptance_PlanLiteralIsJudgedAsALiteral(t *testing.T) {
+	p := todomvc(t)
+	f := acceptanceFormOf(t, p)
+	in := holeNamed(t, scenarioFormNamed(t, f, accWorkAPI).Steps[0].Inputs, InputHole(accWorkAPI, 1, "wording"))
+	clientHole := InputHole(accSource, 1, "wording")
+	r := witnessOf(t, p, AcceptanceKey)
+	r.Holes[in.ID] = Ref{Target: refTargetID(PlanLiteral{Component: "todoApi", Scenario: accSource, Hole: clientHole}, nil)}
+
+	bad := witnessOf(t, p, "todoApi")
+	bad.Holes[clientHole] = lit(`42`)
+	onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{Plans: map[string]TestPlanRecord{"todoApi": bad}}), CodeValueSchema, in.ID)
+
+	stale := witnessOf(t, p, "todoApi")
+	stale.FormDigest = "an-older-form"
+	if f := onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{Plans: map[string]TestPlanRecord{"todoApi": stale}}), CodeValueRefTarget, in.ID); !strings.Contains(f.Message(), "older form") {
+		t.Errorf("message %q, want it to name the older form", f.Message())
+	}
+}
+
+// Each acceptance step names the System component its contract answers for, which a derived skip is keyed
+// by (a facet's contract waits on its component's activity).
+func TestAcceptanceForm_StepNamesItsComponent(t *testing.T) {
+	st := scenarioFormNamed(t, acceptanceFormOf(t, todomvc(t)), accWorkAPI).Steps[0]
+	if st.Contract != "todoApi" || st.Component != "todo-api" {
+		t.Fatalf("step lands on contract %q component %q, want todoApi and its component todo-api", st.Contract, st.Component)
+	}
 }
 
 // The soundness anchor of the acceptance plan: the witness of its form checks clean.
@@ -239,7 +436,7 @@ func TestAcceptance_WitnessChecksClean(t *testing.T) {
 	if r.Contract != AcceptanceKey || r.FormDigest != f.Digest {
 		t.Fatalf("witness = contract %q digest %q, want %q %q", r.Contract, r.FormDigest, AcceptanceKey, f.Digest)
 	}
-	if fs := checkRecord(t, p, AcceptanceKey, r, CheckOptions{}); len(fs) > 0 {
+	if fs := checkAcceptance(t, p, r, CheckOptions{}); len(fs) > 0 {
 		t.Fatalf("Check(acceptance witness) = %s, want none", renderFindings(fs))
 	}
 	if len(r.Principals) == 0 || len(r.Holes) == 0 {
@@ -269,7 +466,7 @@ func TestForm_AcceptanceKeyDispatches(t *testing.T) {
 			stale.Holes[id] = fl
 		}
 	}
-	onlyFinding(t, checkRecord(t, p, AcceptanceKey, stale, CheckOptions{}), CodeStaleMissing, hole)
+	onlyFinding(t, checkAcceptance(t, p, stale, CheckOptions{}), CodeStaleMissing, hole)
 	// A key that is neither a contract nor the acceptance plan's is still refused.
 	fs := checkRecord(t, p, "acceptanceX", r, CheckOptions{})
 	if len(fs) == 0 || fs[len(fs)-1].Code != CodeValueUnknownContract {
@@ -311,7 +508,7 @@ func TestAcceptance_ProbeSelfJudgedOnTheStepsContract(t *testing.T) {
 		}
 	}
 	r.Holes[st.Effect.ID] = Choose{Option: self, Holes: holes}
-	onlyFinding(t, checkRecord(t, p, AcceptanceKey, r, CheckOptions{}), CodeObsProbeSelf, st.Effect.ID)
+	onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{}), CodeObsProbeSelf, st.Effect.ID)
 }
 
 // A browser surface is reached only through its page, by a gesture, never by a call: no effect hole

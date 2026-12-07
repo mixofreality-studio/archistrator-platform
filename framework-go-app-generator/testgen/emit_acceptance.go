@@ -27,7 +27,7 @@ import (
 //
 //   - a variant with a browser step is one Playwright spec, <UITestsDir>/acceptance/<variant>.spec.gen.ts
 //     (emit_acceptance_playwright.go): a step that is not a browser gesture is an mcpCall or contractCall
-//     as its actor; the browser runs as the plan's browser principal (LoweredPlan.Browser);
+//     as its actor; the browser runs as the variant's browser principal (LoweredScenario.Browser);
 //   - every other variant is a Go test in internal/acceptance (this file): the app is launched once with
 //     every principal of the plan allowlisted, and each (client, actor) the variant uses is a session on
 //     it, over MCP (emit_acceptance_mcpwire.go) or REST (emit_acceptance_http.go).
@@ -85,6 +85,18 @@ func emitAcceptance(out *Output, cfg Config, web webEnv, routes map[string]restR
 	return emitAcceptanceLowered(out, cfg, web, routes, p, all, lp)
 }
 
+// hostlessWarnings names every variant the platform does not run for want of a capability (NoHost):
+// its test is a skip, and the gap is the platform's to close.
+func hostlessWarnings(lp LoweredPlan) []string {
+	var out []string
+	for _, ls := range lp.Scenarios {
+		if nh, ok := ls.Skip.(testplan.NoHost); ok {
+			out = append(out, fmt.Sprintf("testgen: acceptance %s is skipped: it runs through %s, which the platform cannot host yet (%s)", ls.ID, nh.Surface, nh.Capability))
+		}
+	}
+	return out
+}
+
 // emitAcceptanceLowered emits the lowered acceptance plan: the Go file of the machine-only variants and
 // one Playwright spec per browser-bearing variant.
 func emitAcceptanceLowered(out *Output, cfg Config, web webEnv, routes map[string]restRoute, p methodcheck.Project, all []scenario.Scenario, lp LoweredPlan) error {
@@ -92,6 +104,7 @@ func emitAcceptanceLowered(out *Output, cfg Config, web webEnv, routes map[strin
 	if err != nil {
 		return err
 	}
+	out.Warnings = append(out.Warnings, hostlessWarnings(lp)...)
 	var machine, browser []accBound
 	for _, ab := range bound {
 		if ab.web() {
@@ -136,7 +149,7 @@ func acceptanceBound(p methodcheck.Project, all []scenario.Scenario, lp LoweredP
 		if !ok {
 			return nil, fmt.Errorf("testgen: acceptance: the form's scenario %q is no acceptance variant of this design", ls.ID)
 		}
-		ab, err := bindAcceptance(p, lp, v, ls)
+		ab, err := bindAcceptance(p, v, ls)
 		if err != nil {
 			return nil, err
 		}
@@ -146,10 +159,9 @@ func acceptanceBound(p methodcheck.Project, all []scenario.Scenario, lp LoweredP
 }
 
 // bindAcceptance pairs one lowered variant with its projection: each step with its stimulus, the
-// contract operation it drives and the target it lands on, a browser step run as the plan's browser
-// principal. A variant whose lowering derives a skip, or that drives an MCP App (no acceptance host
-// drives one yet, earmark E28), is skipped.
-func bindAcceptance(p methodcheck.Project, lp LoweredPlan, v scenario.Scenario, ls LoweredScenario) (accBound, error) {
+// contract operation it drives and the target it lands on, a browser step run as the variant's browser
+// principal. A variant the form or the lowering skips (LoweredScenario.Skip) is skipped.
+func bindAcceptance(p methodcheck.Project, v scenario.Scenario, ls LoweredScenario) (accBound, error) {
 	ab := accBound{boundScenario: boundScenario{Scenario: v, Low: ls, skip: derivedSkipReason(ls.Skip)}, targets: map[int]accTarget{}}
 	if ab.skipped() {
 		return ab, nil
@@ -159,10 +171,7 @@ func bindAcceptance(p methodcheck.Project, lp LoweredPlan, v scenario.Scenario, 
 		if err != nil {
 			return ab, err
 		}
-		if hosted := mcpAppTarget(p, t); hosted != "" {
-			return accBound{boundScenario: boundScenario{Scenario: v, Low: ls, skip: hosted}, targets: map[int]accTarget{}}, nil
-		}
-		if err := ab.useSurface(t, &bs, lp.Browser); err != nil {
+		if err := ab.useSurface(t, &bs, ls.Browser); err != nil {
 			return ab, err
 		}
 		ab.Steps = append(ab.Steps, bs)
@@ -172,7 +181,7 @@ func bindAcceptance(p methodcheck.Project, lp LoweredPlan, v scenario.Scenario, 
 }
 
 // useSurface records the browser surface a browser step lands on (t) as the one the variant drives,
-// refusing a second (the app serves one browser identity per launch), and runs the step as the plan's
+// refusing a second (the app serves one browser identity per launch), and runs the step as the variant's
 // browser principal. Any other step is left as it is.
 func (ab *accBound) useSurface(t accTarget, bs *boundStep, browser string) error {
 	if !t.isWeb() {
@@ -210,20 +219,6 @@ func bindAcceptanceStep(p methodcheck.Project, v scenario.Scenario, st LoweredSt
 		t.dialect = d
 	}
 	return boundStep{Stim: stim, Low: st, Op: op}, t, nil
-}
-
-// mcpAppTarget is why a variant whose browser surface is an MCP App is skipped ("" for any other
-// surface). The acceptance Playwright spec drives the surface's own page; an MCP App has none outside a
-// host, and no acceptance host drives one yet, so the spec would run the App against nothing (earmark
-// E28). The platform derives the skip; the engineer never writes one.
-func mcpAppTarget(p methodcheck.Project, t accTarget) string {
-	if !t.isWeb() {
-		return ""
-	}
-	if _, s, ok := p.ClientSurface(t.key); ok && inHost(s) {
-		return fmt.Sprintf("runs through the MCP App %s, which no acceptance host drives yet (earmark E28)", t.key)
-	}
-	return ""
 }
 
 // probeTarget is the client a probe's component names, with its dialect; ok is false for a component

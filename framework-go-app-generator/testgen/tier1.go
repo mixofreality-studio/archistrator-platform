@@ -1,7 +1,6 @@
 package testgen
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -86,27 +85,7 @@ func newTier1Env(projectJSON []byte) (tier1Env, error) {
 	if err != nil {
 		return tier1Env{}, err
 	}
-	return tier1Env{p: p, all: all, routes: routes, web: web, plans: fillsOf(projectJSON)}, nil
-}
-
-// fillsOf is every recorded contract plan of projectJSON that decodes as a fill, by key. A plan that does
-// not is Check's to refuse at its own record, never this plan's: it is left out.
-func fillsOf(projectJSON []byte) map[string]testplan.TestPlanRecord {
-	var doc struct {
-		PhaseArtifacts *struct {
-			TestPlan map[string]json.RawMessage `json:"testPlan"`
-		} `json:"phaseArtifacts"`
-	}
-	out := map[string]testplan.TestPlanRecord{}
-	if json.Unmarshal(projectJSON, &doc) != nil || doc.PhaseArtifacts == nil {
-		return out
-	}
-	for key, raw := range doc.PhaseArtifacts.TestPlan {
-		if rec, err := testplan.DecodePlan(raw); err == nil {
-			out[key] = rec
-		}
-	}
-	return out
+	return tier1Env{p: p, all: all, routes: routes, web: web, plans: testplan.RecordedFills(projectJSON)}, nil
 }
 
 // check runs the plan through every stage. When the whole plan fails, each scenario is run alone so the

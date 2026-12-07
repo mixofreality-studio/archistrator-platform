@@ -220,11 +220,17 @@ func TestPlanWriteGate_JudgesTheAcceptancePlan(t *testing.T) {
 	if !slices.Equal(spy.calls, []string{acc + "/" + acc}) {
 		t.Fatalf("Tier1 calls %v, want the acceptance plan's only", spy.calls)
 	}
+	// The platform warns of the todomvc variants through the MCP App it cannot host yet; the warning does
+	// not stop phase 7.
+	if hostless := withCode(r.Plans[acc], testplan.CodeObsNoHost); len(hostless) != 1 {
+		t.Fatalf("Plans = %s, want the platform's OBS/no-host warning", render(r.Plans[acc]))
+	}
+	r.Plans[acc] = withoutCode(r.Plans[acc], testplan.CodeObsNoHost)
 	want := map[string][]testplan.Finding{acc: {testplan.EmitFinding(testplan.RecordHole, "spy: "+acc)}}
 	if !reflect.DeepEqual(r.Plans, want) {
 		t.Fatalf("Plans = %#v, want the Tier1 finding of the acceptance plan", r.Plans)
 	}
-	if r, err = validate.PlanWriteGate(raw, acc, validate.Options{}); err != nil || len(r.Plans[acc]) != 0 {
+	if r, err = validate.PlanWriteGate(raw, acc, validate.Options{}); err != nil || len(withoutCode(r.Plans[acc], testplan.CodeObsNoHost)) != 0 {
 		t.Fatalf("the acceptance witness without Tier1: Plans = %s, err %v, want none", render(r.Plans[acc]), err)
 	}
 
@@ -240,10 +246,10 @@ func TestPlanWriteGate_JudgesTheAcceptancePlan(t *testing.T) {
 		t.Fatalf("todoApi's recorded plan is no fill: Plans = %s, want one VALUE/ref-target at %s", render(r.Plans[acc]), in)
 	}
 	resolved := withTestPlan(t, literal, "todoApi", wire(t, witnessFill(t, base, "todoApi")))
-	if r, err = validate.PlanWriteGate(resolved, acc, validate.Options{}); err != nil || len(r.Plans[acc]) != 0 {
+	if r, err = validate.PlanWriteGate(resolved, acc, validate.Options{}); err != nil || len(withoutCode(r.Plans[acc], testplan.CodeObsNoHost)) != 0 {
 		t.Fatalf("todoApi's plan recorded as a fill: Plans = %s, err %v, want none", render(r.Plans[acc]), err)
 	}
-	if r, err = validate.Run(resolved, validate.Options{}); err != nil || len(r.Plans[acc]) != 0 {
+	if r, err = validate.Run(resolved, validate.Options{}); err != nil || len(withoutCode(r.Plans[acc], testplan.CodeObsNoHost)) != 0 {
 		t.Fatalf("the whole-document gate over the same document: Plans[%s] = %s, err %v, want none", acc, render(r.Plans[acc]), err)
 	}
 
@@ -257,4 +263,9 @@ func TestPlanWriteGate_JudgesTheAcceptancePlan(t *testing.T) {
 	}) {
 		t.Fatalf("the whole-document gate does not report the acceptance plan's finding in phaseArtifacts.acceptancePlan")
 	}
+}
+
+// withoutCode is fs without the findings of code.
+func withoutCode(fs []testplan.Finding, code string) []testplan.Finding {
+	return slices.DeleteFunc(slices.Clone(fs), func(f testplan.Finding) bool { return f.Code == code })
 }

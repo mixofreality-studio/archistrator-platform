@@ -35,23 +35,24 @@ func (UIDesignScope) scope()     {}
 
 // The codes of the existential findings (Finding.Code), one per fire condition of SPEC §6.
 const (
-	CodeObsNoReader        = "OBS-E/no-reader"      // a write no non-blocking read observes
-	CodeObsReplyUnstated   = "OBS-E/reply-unstated" // a machine reply with neither a result nor an error
-	CodeObsNoUIEntry       = "OBS-E/no-ui-entry"    // a browser reply with no UI-design entry route
-	CodePreNoMint          = "PRE-E/no-mint"        // a Precondition with no mint option
-	CodePreCycle           = "PRE-E/cycle"          // every mint option of a Precondition is cyclic
-	CodePreNoWriter        = "PRE-E/no-writer"      // a stateful surface whose asserted reads have no writer
-	CodeRunAsNoActor       = "RUNAS-E/no-actor"     // an actor-originated stimulus with no actor
-	CodeRunAsPlatform      = "RUNAS-E/platform"     // the harness cannot give a principal
-	CodeDiscNoOutcome      = "DISC-E/no-outcome"    // an op whose outcome cannot be stated
-	CodeDiscNoKill         = "DISC-E/no-kill"       // an op no assertion can kill
-	CodeDiscSeparate       = "DISC-E/separate"      // a Separate pair that cannot assert differently
-	CodeUnresolvedOp       = "DISC-E/unresolved-op" // a drawn call naming an op the contract does not declare
-	CodeProseLabel         = "DISC-E/prose-label"   // a drawn call whose label names no op at all
-	CodeUnderivable        = "DISC-E/underivable"   // the obligations cannot be derived at all
-	CodeValueAdmitsNone    = "VALUE/admits-none"    // a schema of the contract admits no value
-	CodeValuePlatform      = "VALUE/platform"       // a value the witness generator cannot spell
-	CodeValueSchemaInvalid = "VALUE/schema-invalid" // a schema of the contract that cannot be read
+	CodeObsNoReader        = "OBS-E/no-reader"        // a write no non-blocking read observes
+	CodeObsReplyUnstated   = "OBS-E/reply-unstated"   // a machine reply with neither a result nor an error
+	CodeObsNoUIEntry       = "OBS-E/no-ui-entry"      // a browser reply with no UI-design entry route
+	CodePreNoMint          = "PRE-E/no-mint"          // a Precondition with no mint option
+	CodePreCycle           = "PRE-E/cycle"            // every mint option of a Precondition is cyclic
+	CodePreNoWriter        = "PRE-E/no-writer"        // a stateful surface whose asserted reads have no writer
+	CodeRunAsNoActor       = "RUNAS-E/no-actor"       // an actor-originated stimulus with no actor
+	CodeRunAsPlatform      = "RUNAS-E/platform"       // the harness cannot give a principal
+	CodeRunAsBrowserActors = "RUNAS-E/browser-actors" // an acceptance variant whose browser steps two actors make
+	CodeDiscNoOutcome      = "DISC-E/no-outcome"      // an op whose outcome cannot be stated
+	CodeDiscNoKill         = "DISC-E/no-kill"         // an op no assertion can kill
+	CodeDiscSeparate       = "DISC-E/separate"        // a Separate pair that cannot assert differently
+	CodeUnresolvedOp       = "DISC-E/unresolved-op"   // a drawn call naming an op the contract does not declare
+	CodeProseLabel         = "DISC-E/prose-label"     // a drawn call whose label names no op at all
+	CodeUnderivable        = "DISC-E/underivable"     // the obligations cannot be derived at all
+	CodeValueAdmitsNone    = "VALUE/admits-none"      // a schema of the contract admits no value
+	CodeValuePlatform      = "VALUE/platform"         // a value the witness generator cannot spell
+	CodeValueSchemaInvalid = "VALUE/schema-invalid"   // a schema of the contract that cannot be read
 )
 
 // ErrUnsatisfiable is Witness's error for a contract with findings: no legal plan exists.
