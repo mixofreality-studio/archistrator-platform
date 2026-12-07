@@ -246,16 +246,20 @@ func TestAcceptanceForm_BrowserActorIsAChoice(t *testing.T) {
 	if got, ok := r.Holes[b.ID].(Choose); !ok || got.Option != "principal:team-member" {
 		t.Fatalf("the witness answers %s with %+v, want the member", b.ID, r.Holes[b.ID])
 	}
+	// Judged here: the hole's own options (one identity across variants is TestAcceptance_OneBrowserIdentity).
+	own := func(fs []Finding) []Finding {
+		return slices.DeleteFunc(fs, func(f Finding) bool { return f.Code == CodeRunAsBrowserIdentity })
+	}
 	r.Holes[b.ID] = Choose{Option: "principal:team-agent", Holes: map[HoleID]Fill{}}
-	onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{}), CodeRunAsMissing, b.ID)
+	onlyFinding(t, own(checkAcceptance(t, p, r, CheckOptions{})), CodeRunAsMissing, b.ID)
 	// Nor as another identity of the agent.
 	r.Subjects = map[string]ExtraSubject{"agent-2": {Actor: "team-agent", Subject: "agent-2", Roles: []string{"agent"}}}
 	r.Holes[b.ID] = Choose{Option: "subject:agent-2", Holes: map[HoleID]Fill{}}
-	onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{}), CodeRunAsMissing, b.ID)
-	// Another identity of the member is one.
+	onlyFinding(t, own(checkAcceptance(t, p, r, CheckOptions{})), CodeRunAsMissing, b.ID)
+	// Another identity of the member is one the hole admits.
 	r.Subjects = map[string]ExtraSubject{"member-2": {Actor: "team-member", Subject: "bob", Roles: []string{"member"}}}
 	r.Holes[b.ID] = Choose{Option: "subject:member-2", Holes: map[HoleID]Fill{}}
-	if fs := checkAcceptance(t, p, r, CheckOptions{}); len(fs) > 0 {
+	if fs := own(checkAcceptance(t, p, r, CheckOptions{})); len(fs) > 0 {
 		t.Fatalf("the browser as another identity of the member: %s, want none", renderFindings(fs))
 	}
 	r.Subjects = map[string]ExtraSubject{}
@@ -536,5 +540,103 @@ func TestAcceptanceForm_NoProbeOfABrowserSurface(t *testing.T) {
 	}
 	if !offered["probe:todo-api.ListOpenList"] {
 		t.Errorf("the effect holes offer %v, want a machine client's read among them", slices.Sorted(maps.Keys(offered)))
+	}
+}
+
+// The harness launches the app once per run, with one browser identity, so every browser variant runs its
+// browser as one: a plan whose browser holes choose two identities (the member, and another identity of
+// the member) is refused at the hole that departs from the first variant's choice (RUNAS/browser-identity,
+// the plan's), naming the identities and offering those every variant can run as.
+func TestAcceptance_OneBrowserIdentity(t *testing.T) {
+	p := todomvc(t)
+	r := witnessOf(t, p, AcceptanceKey)
+	r.Subjects = map[string]ExtraSubject{"member-2": {Actor: "team-member", Subject: "bob", Roles: []string{"member"}}}
+	hole := BrowserHole(accResumeWA)
+	r.Holes[hole] = Choose{Option: "subject:member-2", Holes: map[HoleID]Fill{}}
+	f := onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{}), CodeRunAsBrowserIdentity, hole)
+	if !strings.Contains(f.Message(), "choose one identity for every browser variant") || !strings.Contains(f.Message(), "subject:member-2") || !strings.Contains(f.Message(), "principal:team-member") {
+		t.Errorf("message %q, want it to name both identities and ask for one", f.Message())
+	}
+	if pick, ok := f.Remedies()[0].(PickOption); !ok || !slices.Equal(pick.Options, []OptionID{"principal:team-member"}) {
+		t.Errorf("remedies %+v, want a pick of the member, whom every browser variant can run as", f.Remedies())
+	}
+}
+
+// When the design leaves the browser variants no identity in common (reword-a-todo redrawn as the agent's,
+// every other browser variant the member's), no plan can satisfy one launch: the variants that cannot run as
+// the identity most of them share are skipped by the platform (NoHost one-browser-identity-per-launch),
+// warned of, and take no fill.
+func TestAcceptance_DivergentBrowserActorsWaitOnThePlatform(t *testing.T) {
+	p := todomvcEdited(t, func(doc map[string]any) {
+		uc := doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"].([]any)[3].(map[string]any)["useCase"].(map[string]any)
+		uc["actors"] = append(uc["actors"].([]any), map[string]any{"id": "team-agent", "role": "Team Agent"})
+		for _, n := range uc["activity"].(map[string]any)["nodes"].([]any) {
+			switch node := n.(map[string]any); node["id"] {
+			case "n1a":
+				node["linkedActorId"] = "team-agent"
+			case "n2":
+				node["decidedBy"] = "team-agent"
+			}
+		}
+		view := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)["dynamicViews"].([]any)[3].(map[string]any)
+		for _, st := range view["steps"].([]any) {
+			if step := st.(map[string]any); step["activityNodeId"] == "n1a" || step["activityNodeId"] == "n2" {
+				step["calls"].([]any)[0].(map[string]any)["from"] = "team-agent"
+			}
+		}
+	})
+	const variant = "reword-a-todo-P2@todoMcpServer"
+	sf := scenarioFormNamed(t, acceptanceFormOf(t, p), variant)
+	if want := DerivedSkip(NoHost{Capability: CapabilityOneBrowserIdentity, Surface: "todoWebApp"}); sf.Skip != want || len(sf.Steps) != 0 {
+		t.Fatalf("%s = skip %+v, %d steps; want %+v and no hole", variant, sf.Skip, len(sf.Steps), want)
+	}
+	if web := scenarioFormNamed(t, acceptanceFormOf(t, p), accResumeWA); web.Skip != nil {
+		t.Fatalf("%s, the member's like most, runs: skip %+v", accResumeWA, web.Skip)
+	}
+	fs := checkRecord(t, p, AcceptanceKey, witnessOf(t, p, AcceptanceKey), CheckOptions{})
+	i := slices.IndexFunc(fs, func(f Finding) bool { return f.Owner() == Owner(Platform{Capability: CapabilityOneBrowserIdentity}) })
+	if i < 0 || fs[i].Code != CodeObsNoHost || fs[i].ToMethodcheck().Severity != methodcheck.SeverityWarning || !strings.Contains(fs[i].Message(), variant) {
+		t.Fatalf("Check(witness) = %s, want a platform Warning for %s naming %s", renderFindings(fs), CapabilityOneBrowserIdentity, variant)
+	}
+	for _, f := range fs {
+		if f.ToMethodcheck().Severity == methodcheck.SeverityError {
+			t.Errorf("no Error, the plan has nothing to fix: %s", renderFindings([]Finding{f}))
+		}
+	}
+}
+
+// A DerivedSkip round-trips through its strict envelope; an unknown kind, an unknown field or an empty
+// field is refused (GC-2).
+func TestDerivedSkip_RoundTripsStrictly(t *testing.T) {
+	for _, sk := range []DerivedSkip{
+		WaitsOn{Blocking: "C-todo-api", Component: "todo-api"},
+		NoHost{Capability: CapabilityMCPAppAcceptanceHost, Surface: "todoMcpApp"},
+	} {
+		raw := mustJSON(t, sk)
+		got, err := UnmarshalDerivedSkip(raw)
+		if err != nil || got != sk {
+			t.Errorf("round trip of %s = %+v, %v; want %+v", raw, got, err, sk)
+		}
+	}
+	for _, bad := range []string{
+		`{"kind":"later","model":{"blocking":"a","component":"b"}}`,
+		`{"kind":"waitsOn","model":{"blocking":"a","component":"b","extra":1}}`,
+		`{"kind":"noHost","model":{"capability":"","surface":"s"}}`,
+		`{"kind":"waitsOn"}`,
+	} {
+		if sk, err := UnmarshalDerivedSkip([]byte(bad)); err == nil {
+			t.Errorf("%s decoded as %+v, want a refusal", bad, sk)
+		}
+	}
+}
+
+// The identities every browser variant can run as are those every browser hole offers, in the first's order.
+func TestAcceptance_CommonBrowserCatalog(t *testing.T) {
+	holes := []Hole{{Catalog: []OptionID{"principal:a", "principal:b"}}, {Catalog: []OptionID{"principal:b", "principal:c"}}}
+	if got := commonCatalog(holes); !slices.Equal(got, []OptionID{"principal:b"}) {
+		t.Fatalf("commonCatalog = %v, want [principal:b]", got)
+	}
+	if got := commonCatalog(nil); got != nil {
+		t.Fatalf("commonCatalog(nil) = %v, want none", got)
 	}
 }

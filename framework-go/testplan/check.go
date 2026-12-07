@@ -33,6 +33,7 @@ const (
 	CodePreIllegalOption     = "PRE/illegal-option"     // a Precondition choice the hole does not offer
 	CodeRunAsMissing         = "RUNAS/missing"          // a call run as a principal key the plan does not have
 	CodeRunAsDelegation      = "RUNAS/delegation"       // an agent without its delegator, or a delegator on a non-agent
+	CodeRunAsBrowserIdentity = "RUNAS/browser-identity" // browser variants run as two identities; one launch has one
 	CodeValueEmit            = "VALUE/emit"             // a fill phases 1–6 admit that the generator cannot lower, emit or typecheck (phase 7)
 )
 
@@ -377,7 +378,8 @@ func (c *checker) run() {
 	for _, sf := range c.f.Scenarios {
 		c.scenario(sf, inForm)
 	}
-	c.hostless()
+	c.browserIdentity()
+	c.designOnly()
 	for _, id := range slices.Sorted(maps.Keys(c.r.Holes)) {
 		if !inForm[id] {
 			c.extraTop(id)
@@ -401,9 +403,83 @@ func (c *checker) scenario(sf ScenarioForm, inForm map[HoleID]bool) {
 	}
 	for _, step := range sf.Steps {
 		c.finalPageIsOnePage(site{scn: st, setups: len(st.calls)}, sf, step)
-		c.unobservable(step)
 	}
-	c.browserActors(sf)
+}
+
+// designOnly is every finding of the form alone, whatever the fill: the design's (an acceptance variant's
+// browser steps made by two actors, an outcome no read observes) and the platform's (variants it skips).
+// Check reports them beside the plan's; the whole-document gate reports them at design time
+// (Analysis.Acceptance), plan or no plan.
+func (c *checker) designOnly() {
+	for _, sf := range c.f.Scenarios {
+		for _, step := range sf.Steps {
+			c.unobservable(step)
+		}
+		c.browserActors(sf)
+	}
+	c.hostless()
+}
+
+// browserIdentity is RUNAS/browser-identity at every browser hole that chooses another identity than the
+// first variant's: the harness launches the app once per run, with one browser identity, so every browser
+// variant of the plan runs its browser as one identity. The form guarantees one exists (a design that
+// leaves none skips the variants that cannot share it: NoHost one-browser-identity-per-launch).
+func (c *checker) browserIdentity() {
+	holes := browserHoles(c.f)
+	first, chosen := c.browserChoices(holes)
+	if len(chosen) < 2 {
+		return
+	}
+	common := commonCatalog(holes)
+	ids := slices.Sorted(maps.Keys(chosen))
+	for _, h := range holes {
+		if ch, ok := c.r.Holes[h.ID].(Choose); ok && ch.Option != first {
+			c.add(phaseRules, RUNAS, CodeRunAsBrowserIdentity, site{}, h.ID,
+				fmt.Sprintf("the browser variants run as %s, but the app is launched once per run, with one browser identity: choose one identity for every browser variant (here %s, as the first does)", joinOptions(ids), first),
+				PickOption{Hole: h.ID, Options: common})
+		}
+	}
+}
+
+// browserHoles is every browser hole of the form, in scenario order.
+func browserHoles(f PlanForm) []Hole {
+	var holes []Hole
+	for _, sf := range f.Scenarios {
+		if sf.Browser != nil {
+			holes = append(holes, *sf.Browser)
+		}
+	}
+	return holes
+}
+
+// browserChoices is the identity the first answered browser hole chooses, and every identity chosen.
+func (c *checker) browserChoices(holes []Hole) (OptionID, map[OptionID]bool) {
+	first, chosen := OptionID(""), map[OptionID]bool{}
+	for _, h := range holes {
+		if ch, ok := c.r.Holes[h.ID].(Choose); ok {
+			first = cmp.Or(first, ch.Option)
+			chosen[ch.Option] = true
+		}
+	}
+	return first, chosen
+}
+
+// commonCatalog is the principal options every hole offers, in the first hole's order.
+func commonCatalog(holes []Hole) []OptionID {
+	if len(holes) == 0 {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(holes[0].Catalog), func(o OptionID) bool {
+		return slices.ContainsFunc(holes[1:], func(h Hole) bool { return !slices.Contains(h.Catalog, o) })
+	})
+}
+
+func joinOptions(ids []OptionID) string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, string(id))
+	}
+	return strings.Join(out, " and ")
 }
 
 // design records a finding some design owner, never the plan, must cure.

@@ -61,6 +61,10 @@ func BrowserHoleScenario(id HoleID) (string, bool) {
 // on (HarnessCapabilities.MCPAppAcceptanceHost).
 const CapabilityMCPAppAcceptanceHost = "mcpapp-acceptance-host"
 
+// CapabilityOneBrowserIdentity is the platform capability browser variants whose actors share no identity
+// wait on: the harness launches the app once per run, with one browser identity.
+const CapabilityOneBrowserIdentity = "one-browser-identity-per-launch"
+
 // CodeObsNoHost is the Warning Check raises on the acceptance plan when the platform skips variants it
 // cannot run (NoHost): they are named, owned by the platform, and come back when the capability lands.
 const CodeObsNoHost = "OBS/no-host"
@@ -141,7 +145,93 @@ func newAcceptance(d design, h HarnessCapabilities) (*acceptance, error) {
 			return nil, err
 		}
 	}
+	a.skipDivergentBrowsers()
 	return a, nil
+}
+
+// skipDivergentBrowsers keeps the browser variants the platform runs to one identity: when the actors their
+// browser steps are made by share none, the identity most of them can run as is kept (the first by name
+// on a tie), and every browser variant that cannot run as it is skipped by the platform
+// (NoHost one-browser-identity-per-launch) until the harness launches once per identity.
+func (a *acceptance) skipDivergentBrowsers() {
+	actors := map[string][]string{} // browser variant -> its browser actors
+	surface := map[string]string{}
+	count := map[string]int{}
+	for _, v := range a.live() {
+		if xs := a.browserActors(v); len(xs) > 0 {
+			actors[v.ID], surface[v.ID] = xs, a.browserSurface(v)
+			for _, x := range xs {
+				count[x]++
+			}
+		}
+	}
+	keep := mostShared(count)
+	if count[keep] == len(actors) {
+		return // one identity every browser variant can run as
+	}
+	for id, xs := range actors {
+		if !slices.Contains(xs, keep) {
+			a.skip[id] = NoHost{Capability: CapabilityOneBrowserIdentity, Surface: surface[id]}
+		}
+	}
+}
+
+// mostShared is the actor most browser variants can run as, the first by name on a tie ("" for none).
+func mostShared(count map[string]int) string {
+	keep := ""
+	for _, x := range slices.Sorted(maps.Keys(count)) {
+		if count[x] > count[keep] {
+			keep = x
+		}
+	}
+	return keep
+}
+
+// browserActors is the actors variant v's browser steps are made by, as the form offers them (a principal
+// of an authorizing browser surface), in step order.
+func (a *acceptance) browserActors(v scenario.Scenario) []string {
+	var out []string
+	for _, st := range v.Stimuli {
+		s := a.subjects[a.target[StepRef{Scenario: v.ID, Seq: st.Seq}]]
+		if x := PrincipalKey(st); s.browser && authorizes(s.kind) && a.in.Actors[x] && !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// browserSurface is the contract variant v's first browser step lands on.
+func (a *acceptance) browserSurface(v scenario.Scenario) string {
+	for _, st := range v.Stimuli {
+		if key := a.target[StepRef{Scenario: v.ID, Seq: st.Seq}]; a.subjects[key].browser {
+			return key
+		}
+	}
+	return ""
+}
+
+// acceptanceDesign is the acceptance plan's design findings, plan or no plan (checker.designOnly over its
+// form): nil when the design has no residual variant or its form cannot be derived (the plan's check
+// reports that, once one is recorded).
+func acceptanceDesign(d design) []Finding {
+	a, err := newAcceptance(d, d.capabilities())
+	if err != nil || len(a.variants) == 0 {
+		return nil
+	}
+	f, err := a.form(d.capabilities())
+	if err != nil {
+		return nil
+	}
+	empty := TestPlanRecord{Contract: AcceptanceKey, Principals: map[string]Principal{}, Subjects: map[string]ExtraSubject{}, Holes: map[HoleID]Fill{}}
+	c := newChecker(d, AcceptanceKey, f, empty, decoded{}, a.obligations())
+	c.designOnly()
+	var out []Finding
+	for ph := range phaseCount {
+		for _, e := range c.out[ph] {
+			out = append(out, e.f)
+		}
+	}
+	return out
 }
 
 // live is the variants the platform runs: every residual variant it does not skip.

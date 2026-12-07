@@ -269,3 +269,66 @@ func TestPlanWriteGate_JudgesTheAcceptancePlan(t *testing.T) {
 func withoutCode(fs []testplan.Finding, code string) []testplan.Finding {
 	return slices.DeleteFunc(slices.Clone(fs), func(f testplan.Finding) bool { return f.Code == code })
 }
+
+// TestRun_AcceptanceDesignWithoutAPlan: the acceptance plan's design findings surface at design time, plan
+// or no plan: a variant whose browser steps two actors make (reword-a-todo's decision redrawn as the
+// agent's) fails the whole-document gate as RUNAS-E/browser-actors, owned by the use cases, with no
+// acceptance plan recorded; the platform's skip of the MCP App variants is a design-time Warning too. With a
+// plan recorded, the plan's check does not repeat them, and they never block its write.
+func TestRun_AcceptanceDesignWithoutAPlan(t *testing.T) {
+	var doc map[string]any
+	if err := json.Unmarshal(equivalenceFixtures(t)["todomvc"], &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc["phaseArtifacts"].(map[string]any), "acceptancePlan")
+	uc := doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"].([]any)[3].(map[string]any)["useCase"].(map[string]any)
+	uc["actors"] = append(uc["actors"].([]any), map[string]any{"id": "team-agent", "role": "Team Agent"})
+	for _, n := range uc["activity"].(map[string]any)["nodes"].([]any) {
+		if node := n.(map[string]any); node["id"] == "n2" {
+			node["decidedBy"] = "team-agent"
+		}
+	}
+	view := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)["dynamicViews"].([]any)[3].(map[string]any)
+	for _, st := range view["steps"].([]any) {
+		if step := st.(map[string]any); step["activityNodeId"] == "n2" {
+			step["calls"].([]any)[0].(map[string]any)["from"] = "team-agent"
+		}
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := run(t, raw)
+	actors := withCode(r.Plan, testplan.CodeRunAsBrowserActors)
+	if len(actors) == 0 || actors[0].Owner() != testplan.Owner(testplan.UseCases{}) {
+		t.Fatalf("Plan = %s, want RUNAS-E/browser-actors owned by the use cases", render(r.Plan))
+	}
+	if len(withCode(r.Plan, testplan.CodeObsNoHost)) != 1 {
+		t.Errorf("Plan = %s, want the platform's OBS/no-host Warning", render(r.Plan))
+	}
+	if _, ok := r.Plans[testplan.AcceptanceKey]; ok {
+		t.Errorf("no acceptance plan is recorded, yet Plans has one: %s", render(r.Plans[testplan.AcceptanceKey]))
+	}
+	fs, err := validate.ProjectJSON(raw, validate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(fs, func(f methodcheck.Finding) bool {
+		return f.RuleID == "RUNAS-E" && f.Severity == methodcheck.SeverityError && strings.Contains(f.Message, "RUNAS-E/browser-actors")
+	}) {
+		t.Fatalf("the whole-document gate does not fail on the browser actors")
+	}
+
+	// With a plan recorded: the plan's check repeats neither, and the write gate is not blocked by them.
+	withPlan := withAcceptancePlan(t, raw, wire(t, witnessFill(t, raw, testplan.AcceptanceKey)))
+	if rp := run(t, withPlan); len(rp.Plans[testplan.AcceptanceKey]) != 0 {
+		t.Errorf("Plans[acceptance] = %s, want none: the design gate reports the design's", render(rp.Plans[testplan.AcceptanceKey]))
+	}
+	gate, err := validate.PlanWriteGate(withPlan, testplan.AcceptanceKey, validate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fs := withCode(gate.Plans[testplan.AcceptanceKey], testplan.CodeRunAsBrowserActors); len(fs) != 0 {
+		t.Errorf("a design finding blocks the plan write: %s", render(fs))
+	}
+}

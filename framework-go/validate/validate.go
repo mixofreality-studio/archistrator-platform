@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -72,13 +73,34 @@ func run(raw []byte, p methodcheck.Project, o Options) (Result, error) {
 	}
 	co := testplan.CheckOptions{Tier1: o.tier1(raw), Plans: testplan.RecordedFills(raw)}
 	plans := rec.judged()
+	design := designFindings(p)
 	checked := map[string][]testplan.Finding{}
 	for _, c := range slices.Sorted(maps.Keys(plans)) {
-		if fs := testplan.Check(p, c, plans[c], co); len(fs) > 0 {
+		if fs := planOwned(testplan.Check(p, c, plans[c], co), design); len(fs) > 0 {
 			checked[c] = fs
 		}
 	}
-	return Result{Method: method, Plan: designFindings(p), Plans: checked}, nil
+	return Result{Method: method, Plan: design, Plans: checked}, nil
+}
+
+// planOwned is a plan's check findings without those that are the design's: a design-owned finding (the
+// use cases', a detailed design's, the architecture's), which the design gate reports and which never
+// blocks a plan write, and any finding the design gate already reports (design: the platform's skips of
+// acceptance variants).
+func planOwned(fs, design []testplan.Finding) []testplan.Finding {
+	return slices.DeleteFunc(fs, func(f testplan.Finding) bool {
+		return designOwned(f) || slices.ContainsFunc(design, func(d testplan.Finding) bool { return reflect.DeepEqual(d, f) })
+	})
+}
+
+// designOwned: the finding's owner is a design artifact, not the plan or the platform.
+func designOwned(f testplan.Finding) bool {
+	switch f.Owner().(type) {
+	case testplan.UseCases, testplan.DetailedDesign, testplan.Architecture:
+		return true
+	case testplan.ThisPlan, testplan.Platform:
+	}
+	return false
 }
 
 // designFindings is testplan.Unsatisfiable over every scope of p, merged. One testplan.Analysis judges
@@ -86,7 +108,7 @@ func run(raw []byte, p methodcheck.Project, o Options) (Result, error) {
 // surface: any other contract's replies are machine replies, so its UI-design scope has no findings.
 func designFindings(p methodcheck.Project) []testplan.Finding {
 	a := testplan.NewAnalysis(p)
-	fs := a.Unsatisfiable(testplan.ArchitectureScope{})
+	fs := append(a.Unsatisfiable(testplan.ArchitectureScope{}), a.Acceptance()...)
 	for _, k := range slices.Sorted(maps.Keys(p.ServiceContracts)) {
 		fs = append(fs, a.Unsatisfiable(testplan.ContractScope{Contract: k})...)
 		if a.BrowserSurface(k) {
@@ -209,7 +231,7 @@ func PlanWriteGate(raw []byte, contract string, o Options) (Result, error) {
 		return Result{}, fmt.Errorf("validate: the methodcheck rules refuse the document holding the %s test plan: %w", contract, err)
 	}
 	r := Result{Method: locatedIn(method, contract)}
-	if fs := testplan.Check(p, contract, plan, testplan.CheckOptions{Tier1: o.tier1(raw), Plans: testplan.RecordedFills(raw)}); len(fs) > 0 {
+	if fs := planOwned(testplan.Check(p, contract, plan, testplan.CheckOptions{Tier1: o.tier1(raw), Plans: testplan.RecordedFills(raw)}), nil); len(fs) > 0 {
 		r.Plans = map[string][]testplan.Finding{contract: fs}
 	}
 	return r, nil

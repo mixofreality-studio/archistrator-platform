@@ -117,6 +117,30 @@ type NoHost struct {
 func (WaitsOn) derivedSkip() {}
 func (NoHost) derivedSkip()  {}
 
+// UnmarshalDerivedSkip decodes a DerivedSkip from its {"kind","model"} envelope strictly: an unknown kind
+// or an unknown, missing or empty field is refused (GC-2).
+func UnmarshalDerivedSkip(raw []byte) (DerivedSkip, error) {
+	kind, model, err := openEnvelope(raw)
+	if err != nil {
+		return nil, fmt.Errorf("testplan: derived skip: %w", err)
+	}
+	switch kind {
+	case "waitsOn":
+		var v WaitsOn
+		if err := strictDecode(model, &v); err != nil || v.Blocking == "" || v.Component == "" {
+			return nil, fmt.Errorf("testplan: derived skip waitsOn: want a blocking activity and its component (%v)", err)
+		}
+		return v, nil
+	case "noHost":
+		var v NoHost
+		if err := strictDecode(model, &v); err != nil || v.Capability == "" || v.Surface == "" {
+			return nil, fmt.Errorf("testplan: derived skip noHost: want a capability and a surface (%v)", err)
+		}
+		return v, nil
+	}
+	return nil, fmt.Errorf("testplan: derived skip: unknown kind %q (want waitsOn | noHost)", kind)
+}
+
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v WaitsOn) MarshalJSON() ([]byte, error) {
 	type w WaitsOn

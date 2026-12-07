@@ -20,6 +20,12 @@ func NewAnalysis(p methodcheck.Project) *Analysis { return &Analysis{d: newDesig
 // Unsatisfiable is Unsatisfiable(p, scope) over the analysis's shared derivation.
 func (a *Analysis) Unsatisfiable(scope Scope) []Finding { return unsatisfiable(a.d, scope) }
 
+// Acceptance is the acceptance plan's design findings, whether or not a plan is recorded: a variant whose
+// browser steps two actors make (RUNAS-E/browser-actors, the use cases'), an outcome told elsewhere that no
+// read observes (OBS-E/no-reader, the contract's detailed design), and the variants the platform skips
+// (OBS/no-host Warnings, the platform's). Nil when the design has no residual acceptance variant.
+func (a *Analysis) Acceptance() []Finding { return acceptanceDesign(a.d) }
+
 // BrowserSurface: contract contractKey answers for a browser surface (a web or mcpApp component of the
 // committed System), the only contracts a UIDesignScope can judge: any other contract's replies are
 // machine replies, so its UIDesignScope has no findings of its own.
