@@ -65,3 +65,30 @@ func TestFaults_WrapEveryWebManagerOp(t *testing.T) {
 		t.Errorf("the fault wrapper must be inner to the null wrapper (faults at %d, nulls at %d)", f, n)
 	}
 }
+
+// The null wrapper is outermost, so a nulled call never reaches the fault wrapper: it takes the fault
+// armed on the operation it nulls itself (nullTake, which applyFaults points at the scenario host), or
+// the untaken-fault check would kill a null-subject run its assertions did not.
+func TestFaults_NullWrapperTakesTheFaultOfTheCallItNulls(t *testing.T) {
+	m := loadGreenfield(t)
+	got, err := composegen.Generate(m, greenfieldCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	null, faults := string(got[composegen.NullFile]), string(got[composegen.FaultsFile])
+	if !strings.Contains(null, "var nullTake = func(component, op string) {}") {
+		t.Errorf("%s declares no nullTake hook:\n%s", composegen.NullFile, null)
+	}
+	if !strings.Contains(faults, "nullTake = func(component, op string) { _, _ = take(component, op) }") {
+		t.Errorf("applyFaults does not point nullTake at the host:\n%s", faults)
+	}
+	for _, op := range m.Contracts["orderManager"].Doc.Interface.Operations {
+		want := `nullTake("orderManager", "` + op.Name + `")`
+		if strings.Contains(null, want) != op.Error {
+			t.Errorf("%s: operation %s (error %v): nullTake present = %v", composegen.NullFile, op.Name, op.Error, !op.Error)
+		}
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), composegen.NullFile, got[composegen.NullFile], parser.AllErrors); err != nil {
+		t.Fatalf("does not parse: %v", err)
+	}
+}

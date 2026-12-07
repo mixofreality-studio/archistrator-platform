@@ -30,7 +30,10 @@ import (
 //	    step expecting that refusal passes, and the same step expecting the list fails;
 //	(c) with ListOpenList nulled (the AIARCH_NULL_OPS of the -discriminate run of that op), the setup's
 //	    ListOpenList still succeeds (setup runs on the arrange mount, outside the null-operation
-//	    middleware) while the stimulus is nulled: the scenario fails at step 1, never at a setup call.
+//	    middleware) while the stimulus is nulled: the scenario fails at step 1, never at a setup call;
+//	(d) with ListOpenList nulled, a scenario whose step asserts nothing a null answer misses survives
+//	    though a failNext is armed on the nulled op: the null wrapper takes that fault, so the untaken-fault
+//	    check earns the null run no kill.
 const (
 	liveClient   = "todoApi"
 	liveScenario = "resume-the-list-P2"
@@ -192,6 +195,21 @@ func TestMachineClient_LiveSetupFailNextAndNull(t *testing.T) {
 			t.Errorf("with %s nulled a setup call failed: setup must run on the real components\n%s", nullOp, tail(out))
 		}
 		t.Logf("%s nulled: the scenario fails at the stimulus only\n%s", nullOp, tail(out))
+	})
+
+	t.Run("d: nulled, a fault armed on the nulled op earns no kill", func(t *testing.T) {
+		// The step asserts only what the null answer also holds (itemsLeft 0), so the null-subject run must
+		// survive: the null wrapper takes the fault armed on the call it nulls, so the untaken-fault
+		// check cannot kill the run for it (TP-DISCRIMINATE would count an unearned kill).
+		fault := []any{fillOf("failNext", map[string]any{"component": "list-manager", "op": "OpenList", "code": "Unavailable"})}
+		regenerate(t, ctx, dir, liveFill(t, raw, fault, fillOf("returns", map[string]any{"value": map[string]any{"itemsLeft": 0}})))
+		ok, out := liveRun(t, ctx, dir, pkg, nullOp)
+		if !ok {
+			t.Fatalf("with %s nulled the vacuous scenario was killed (the fault armed on the nulled op stayed untaken?)\n%s", nullOp, tail(out))
+		}
+		if strings.Contains(out, "no call took it") {
+			t.Errorf("the untaken-fault check fired on a null-subject run:\n%s", tail(out))
+		}
 	})
 
 	after, err := DockerInventory(ctx)
