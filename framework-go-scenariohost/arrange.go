@@ -181,8 +181,10 @@ func (h *Host) failNext(component, op, errorCode string, every bool) (drop func(
 // scope closed still sees faults; and a probe or setup scope that is open while the
 // stimulus's own async work asks TakeFault suppresses that take.
 //
-// Known exception: browser MCP-tool and page-navigation probes are not scoped, so
-// they can consume a fault on the exact top-level operation they read.
+// A browser spec's probes and setup calls never reach a fault seam at all: they are
+// requests to the Manager routes over the real components under the arrange prefix
+// (an MCP client's tool by the route it fronts), and a browser spec has no probe that
+// navigates a page.
 func (h *Host) TakeFault(component, op string) (errorCode string, ok bool) {
 	if h.arrange.nonStimulus.Load() > 0 {
 		return "", false

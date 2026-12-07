@@ -295,7 +295,7 @@ func (w *specWriter) contractCall(component, operation string, inputs []LoweredA
 	if err != nil {
 		return "", fmt.Errorf("%s.%s: %w", component, operation, err)
 	}
-	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, exp), nil
+	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s%s", tsStr(route.Verb), tsStr(route.Path), args, exp, toolShaped(key, sc, op)), nil
 }
 
 // setupResultsRead is the set of setup calls (1-based) whose result some argument of the scenario reads.

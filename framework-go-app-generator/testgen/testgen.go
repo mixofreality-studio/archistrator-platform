@@ -149,11 +149,26 @@ func (w webEnv) routeOf(key string, sc methodcheck.ServiceContract, op methodche
 	if !isClient(sc) {
 		return restRoute{}, false
 	}
-	if d, err := clientDialect(key, sc); err != nil || d != dialectREST {
+	if d, err := clientDialect(key, sc); err != nil || (d != dialectREST && d != dialectMCP) {
 		return restRoute{}, false
 	}
 	r, ok := w.clientRoutes[op.Name]
 	return r, ok
+}
+
+// toolShaped spells the `wrap` property of a call that reaches an MCP client's tool by the Manager route
+// it fronts (a probe or a setup call, SPEC §5.7: never through /mcp, where it would take a fault or be
+// nulled): the tool answers the route's result under "result" (mcpgen), the shape the plan's
+// expectation is written in, so the runtime puts the route's answer in that shape before matching it.
+// "" for anything else, as Go's toolSetupCall does.
+func toolShaped(key string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) string {
+	if !isClient(sc) || !hasResult(op) {
+		return ""
+	}
+	if d, err := clientDialect(key, sc); err != nil || d != dialectMCP {
+		return ""
+	}
+	return ", wrap: 'result'"
 }
 
 // designOf resolves a plan's surface to its UI design: the plan key, then the contract's component.

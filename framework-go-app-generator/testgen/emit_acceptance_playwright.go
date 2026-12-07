@@ -189,11 +189,14 @@ func (a *accSpec) browserStep(st boundStep) error {
 	return a.ui(st.Low.UI)
 }
 
-// call emits a call that is not a browser action, made as actor: an mcpCall for an MCP client's tool,
-// a contractCall for a step (probe for a probe) of a REST client's route or a Manager reached directly.
+// call emits a call that is not a browser action, made as actor: an mcpCall for a step through an MCP
+// client's tool, a contractCall for a step (probe for a probe) of a REST client's route or a Manager
+// reached directly. A probe of an MCP client's tool is the probe of the Manager route the tool fronts,
+// under the arrange prefix, its answer put in the tool's shape (toolShaped): a probe never goes through
+// /mcp, where it would take a fault armed for the stimulus or be nulled (SPEC §5.7).
 func (a *accSpec) call(t accTarget, op methodcheck.ContractOperation, inputs []LoweredArg, want testplan.Fill, actor, role string) error {
 	w := a.specWriter
-	if t.client && t.dialect == dialectMCP {
+	if t.client && t.dialect == dialectMCP && role != "probe" {
 		call, err := a.toolCall(t, op, inputs, want)
 		if err != nil {
 			return err
@@ -277,7 +280,7 @@ func (a *accSpec) routeCall(t accTarget, op methodcheck.ContractOperation, input
 	var route restRoute
 	var err error
 	if t.client {
-		route, err = restRouteOf(a.routes, t.key, op)
+		route, err = restRouteOf(a.routes, t.key, op) // a REST client's route, or the one an MCP tool fronts
 	} else {
 		var ok bool
 		if route, ok = a.web.routes[t.key][op.Name]; !ok {
@@ -295,7 +298,7 @@ func (a *accSpec) routeCall(t accTarget, op methodcheck.ContractOperation, input
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", op.Name, err)
 	}
-	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, exp), nil
+	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s%s", tsStr(route.Verb), tsStr(route.Path), args, exp, toolShaped(t.key, t.sc, op)), nil
 }
 
 // literalArgs is a call's arguments (tsCallArgs): its literal inputs, and an earlier setup call's result

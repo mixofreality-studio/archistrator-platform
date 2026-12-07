@@ -227,6 +227,31 @@ func TestAcceptance_FirstBrowserActOpensTheEntryScreen(t *testing.T) {
 	requireContains(t, "cross-client spec", spec, "await mcpCall(testInfo, { tool: 'listRewordTodo'", "as: principals['team-member'] });")
 }
 
+// A probe of an MCP client's tool never goes through /mcp, where it would take a fault armed for the
+// stimulus or be nulled (SPEC §5.7): it requests the Manager route the tool fronts under the arrange
+// prefix, and the runtime puts the answer in the tool's shape (wrap: 'result'). todomvc's
+// resume-the-list-P1@todoWebApp probes todo-mcp-server.ListOpenList while a sticky OpenList refusal is armed.
+func TestAcceptance_MCPToolProbeIsARouteProbe(t *testing.T) {
+	raw, err := os.ReadFile(todomvcProject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Generate(raw, Config{ModulePath: "example.com/conformance/todomvc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := string(out.Generated["uitests/generated/acceptance/resume-the-list-P1@todoWebApp.spec.gen.ts"])
+	if spec == "" {
+		t.Fatalf("no spec for resume-the-list-P1@todoWebApp; have %v", keys(out.Generated))
+	}
+	requireContains(t, "P1 spec", spec,
+		"every: true",
+		"await probe(testInfo, { verb: 'POST', path: '/api/v1/list/open-list',",
+		", wrap: 'result'",
+	)
+	requireAbsent(t, "P1 spec", spec, "mcpCall(")
+}
+
 // A variant with no browser step is a Go test over the wire in internal/acceptance: the app launched
 // with every principal allowlisted, one session per (client, actor), the step as its actor and the probe
 // as the principal its "as" hole chooses (here the member, not the step's agent).

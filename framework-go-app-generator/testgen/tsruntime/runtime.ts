@@ -169,6 +169,12 @@ export type ContractCall = {
   readonly expect: Expectation;
   /** The subject sent as X-Dev-Principal (absent: the launch's process principal). */
   readonly as?: string;
+  /**
+   * 'result': the call reaches an MCP client's tool by the Manager route it fronts, and the tool answers
+   * the route's result under "result", the shape the expectation is written in: the answer is put in
+   * that shape before it is matched or kept.
+   */
+  readonly wrap?: 'result';
 };
 
 /** One tool of the app's /mcp endpoint, with its arguments and expectation. */
@@ -375,16 +381,21 @@ async function callContract(testInfo: TestInfo, call: ContractCall, label: strin
     }
     case 'succeeds':
       expect(res.status, where + ' failed: ' + text).toBeLessThan(400);
-      return keep && text !== '' ? JSON.parse(text) : undefined;
+      return keep && text !== '' ? shaped(call, JSON.parse(text)) : undefined;
     case 'returns': {
       expect(res.status, where + ' failed: ' + text).toBeLessThan(400);
-      const actual: unknown = text === '' ? null : JSON.parse(text);
+      const actual: unknown = shaped(call, text === '' ? null : JSON.parse(text));
       matchResult(where, actual, want.value);
       return keep ? actual : undefined;
     }
     default:
       return assertNever(want);
   }
+}
+
+/** The answer in the shape the call's expectation is written in (ContractCall.wrap). */
+function shaped(call: ContractCall, answer: unknown): unknown {
+  return call.wrap === 'result' ? { result: answer } : answer;
 }
 
 /** Asserts the answer holds what the expectation names: an object or array as a subset, anything else equal. */

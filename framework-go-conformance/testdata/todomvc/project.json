@@ -27045,7 +27045,8 @@
                 "model": {
                   "component": "list-manager",
                   "op": "OpenList",
-                  "code": "Refused"
+                  "code": "Refused",
+                  "every": true
                 }
               }
             ]
