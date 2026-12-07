@@ -189,16 +189,23 @@ func (w *specWriter) file() string {
 // arrange emits the scenario's setup calls, then its environment, ahead of the first action. A setup
 // call goes to the component's generated REST route on the real component (tsruntime's arrange, through
 // /__scenariohost/contractCall); failNext is the scenario host's, performed through the local profile's
-// /__scenariohost endpoint. advanceClock never reaches here: refuseAdvanceClock refused it.
+// /__scenariohost endpoint. advanceClock never reaches here: refuseAdvanceClock refused it. A setup call
+// whose result a later argument reads keeps it (setupVar), declared only then.
 func (w *specWriter) arrange(bs boundScenario) error {
+	read := setupResultsRead(bs)
 	for i, c := range bs.Low.Setup {
-		w.line("// setup %d: %s.%s", i+1, c.Component, c.Op)
+		n := i + 1
+		w.line("// setup %d: %s.%s", n, c.Component, c.Op)
 		call, err := w.contractCall(c.Component, c.Op, c.Inputs, c.Expect)
 		if err != nil {
-			return fmt.Errorf("setup %d: %w", i+1, err)
+			return fmt.Errorf("setup %d: %w", n, err)
 		}
 		w.use("arrange")
-		w.line("await arrange(testInfo, { kind: 'contractCall', %s%s });", call, w.callAs(c.As))
+		keep := ""
+		if read[n] {
+			keep = "const " + setupVar(n) + " = "
+		}
+		w.line("%sawait arrange(testInfo, { kind: 'contractCall', %s%s });", keep, call, w.callAs(c.As))
 	}
 	for _, e := range bs.Low.Env {
 		literal, err := w.envLiteral(e)
@@ -243,8 +250,7 @@ func (w *specWriter) openEntry(route string) {
 }
 
 // contractCall spells a call on a Manager operation's generated route, or on the route a REST client's
-// operation requests: `verb, path, args, expect`. Arguments are the literal inputs the route reads (a ref
-// reads an earlier result, which a call a browser spec makes beside the page cannot see).
+// operation requests: `verb, path, args, expect`. Arguments are the inputs the route reads (tsCallArgs).
 func (w *specWriter) contractCall(component, operation string, inputs []LoweredArg, want testplan.Fill) (string, error) {
 	key, sc, ok := findContractIn(w.web.contracts, component)
 	if !ok {
@@ -258,18 +264,72 @@ func (w *specWriter) contractCall(component, operation string, inputs []LoweredA
 	if !ok {
 		return "", fmt.Errorf("%s.%s is no Manager's generated route, so a browser test cannot call it", component, operation)
 	}
-	args, refs, err := inputsJSON(sc, op, inputs)
+	args, threaded, err := tsCallArgs(sc, op, inputs)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%s.%s: %w", component, operation, err)
 	}
-	if len(refs) > 0 {
-		return "", fmt.Errorf("argument %q of %s.%s reads the result of %s: a browser call is made without an earlier result", refs[0].param, component, operation, refs[0].reads)
+	if threaded {
+		w.use("resultAt")
 	}
 	exp, err := tsExpect(want)
 	if err != nil {
 		return "", fmt.Errorf("%s.%s: %w", component, operation, err)
 	}
 	return fmt.Sprintf("verb: %s, path: %s, args: %s, expect: %s", tsStr(route.Verb), tsStr(route.Path), args, exp), nil
+}
+
+// setupResultsRead is the set of setup calls (1-based) whose result some argument of the scenario reads.
+func setupResultsRead(bs boundScenario) map[int]bool {
+	read := map[int]bool{}
+	for _, list := range argLists(bs) {
+		for _, a := range list.args {
+			if _, n, ok := setupRef(a); ok {
+				read[n] = true
+			}
+		}
+	}
+	return read
+}
+
+// tsCallArgs is a call's arguments as a TypeScript expression: the JSON object of its literal inputs,
+// with each input that reads an earlier setup call's result threaded in from the variable that call's
+// result was kept in (arrange's answer, read by the runtime's resultAt). A browser spec keeps no other
+// result: a reference to a step's or a probe's is an error. threaded reports an input threaded in.
+func tsCallArgs(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, inputs []LoweredArg) (args string, threaded bool, err error) {
+	args, refs, err := inputsJSON(sc, op, inputs)
+	if err != nil || len(refs) == 0 {
+		return args, false, err
+	}
+	parts := []string{"..." + args}
+	for _, p := range op.Params {
+		arg, ok := argNamed(inputs, p.Name)
+		if !ok {
+			continue
+		}
+		ref, n, isSetup := setupRef(arg)
+		if !isSetup {
+			if r, isRef := arg.(ArgRef); isRef {
+				return "", false, fmt.Errorf("argument %q reads the result of %s: a browser spec keeps no result but a setup call's", p.Name, refReads(r.From))
+			}
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s: resultAt(%s, %s, %s)", tsStr(p.Name), setupVar(n), tsPath(ref.Path), tsStr(fmt.Sprintf("setup %d", n))))
+	}
+	return "{ " + strings.Join(parts, ", ") + " }", true, nil
+}
+
+// tsPath spells a ref's path as the array resultAt walks: a member name as a string, an index as a number.
+func tsPath(path []testplan.PathSeg) string {
+	parts := make([]string, 0, len(path))
+	for _, seg := range path {
+		switch s := seg.(type) {
+		case testplan.Member:
+			parts = append(parts, tsStr(s.Name))
+		case testplan.Index:
+			parts = append(parts, strconv.Itoa(s.N))
+		}
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
 }
 
 // callAs is the `as` property of a call made as the plan principal (X-Dev-Principal: its subject, which

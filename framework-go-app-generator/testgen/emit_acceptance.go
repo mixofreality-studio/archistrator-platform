@@ -254,6 +254,8 @@ func emitAcceptanceGo(out *Output, cfg Config, p methodcheck.Project, principals
 		return err
 	}
 	g.tools = true
+	// A setup call on a machine client requests the Manager route its tool fronts (toolSetupCall).
+	g.routes, g.setupRoutes = routes, map[string]restRoute{}
 	// The file reaches the app over the wire and never imports its own package.
 	delete(g.aliases, g.pkg)
 	if err := g.claimPlan(plan); err != nil {
@@ -505,6 +507,9 @@ func (a *accGoEmit) helpers(b *bytes.Buffer, routes map[string]restRoute) error 
 			return err
 		}
 		b.WriteString(table)
+	}
+	if len(g.setupRoutes) > 0 {
+		b.WriteString(setupRouteTable(g.setupRoutes))
 	}
 	fmt.Fprintf(b, expectHelpers, "`")
 	b.WriteString(refHelpers)

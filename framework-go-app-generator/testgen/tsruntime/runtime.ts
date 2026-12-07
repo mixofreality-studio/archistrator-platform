@@ -186,17 +186,43 @@ export type ArrangeCall =
   | { readonly kind: 'advanceClock'; readonly duration: string }
   | { readonly kind: 'failNext'; readonly component: string; readonly operation: string; readonly errorCode: string };
 
-/** Runs one arrange step; the switch is exhaustive over ArrangeCall. */
-export async function arrange(testInfo: TestInfo, call: ArrangeCall): Promise<void> {
+/**
+ * Runs one arrange step; the switch is exhaustive over ArrangeCall. A setup contract call answers with
+ * its result (what a later call's argument may read, resultAt); a host step answers nothing.
+ */
+export async function arrange(testInfo: TestInfo, call: ArrangeCall): Promise<unknown> {
   switch (call.kind) {
     case 'contractCall':
       return callContract(testInfo, call, 'arrange', arrangeContractPath);
     case 'advanceClock':
     case 'failNext':
-      return callHost(testInfo, call);
+      await callHost(testInfo, call);
+      return undefined;
     default:
       return assertNever(call);
   }
+}
+
+/**
+ * The value at path in an earlier call's result (from): each step a member name or an array index. A
+ * path that leads nowhere fails the scenario, naming what was read: a call never runs with an argument
+ * its plan did not mean.
+ */
+export function resultAt(from: unknown, path: readonly (string | number)[], what: string): unknown {
+  let at: unknown = from;
+  for (const seg of path) {
+    let next: unknown;
+    if (typeof seg === 'number') {
+      next = Array.isArray(at) ? at[seg] : undefined;
+    } else if (at !== null && typeof at === 'object' && !Array.isArray(at)) {
+      next = (at as Record<string, unknown>)[seg];
+    }
+    if (next === undefined) {
+      throw new Error(what + ': the result has no ' + JSON.stringify(path) + ': ' + JSON.stringify(from));
+    }
+    at = next;
+  }
+  return at;
 }
 
 /** The path the local-profile server forwards to the scenario host's arrange endpoint. */
@@ -233,7 +259,7 @@ async function callHost(testInfo: TestInfo, call: Exclude<ArrangeCall, { kind: '
  * failNext and a null-subject run cannot null what it reads.
  */
 export async function probe(testInfo: TestInfo, call: ContractCall): Promise<void> {
-  return callContract(testInfo, call, 'probe', arrangeContractPath);
+  await callContract(testInfo, call, 'probe', arrangeContractPath);
 }
 
 /**
@@ -241,7 +267,7 @@ export async function probe(testInfo: TestInfo, call: ContractCall): Promise<voi
  * as the actor it names (as), expecting what the step's expectation says.
  */
 export async function contractCall(testInfo: TestInfo, call: ContractCall): Promise<void> {
-  return callContract(testInfo, call, 'step');
+  await callContract(testInfo, call, 'step');
 }
 
 function baseURL(testInfo: TestInfo): string {
@@ -304,7 +330,7 @@ const wireCodes: Readonly<Record<string, string>> = {
   Infrastructure: 'infrastructure',
 };
 
-async function callContract(testInfo: TestInfo, call: ContractCall, label: string, prefix = ''): Promise<void> {
+async function callContract(testInfo: TestInfo, call: ContractCall, label: string, prefix = ''): Promise<unknown> {
   const { url, init } = requestFor(baseURL(testInfo), call, prefix);
   const res = await fetch(url, init);
   const text = await res.text();
@@ -318,16 +344,16 @@ async function callContract(testInfo: TestInfo, call: ContractCall, label: strin
         const wire = wireCodes[code];
         expect(text.includes(code) || (wire !== undefined && text.includes(wire)), where + ' must answer ' + code + ': ' + text).toBe(true);
       }
-      return;
+      return undefined;
     }
     case 'succeeds':
       expect(res.status, where + ' failed: ' + text).toBeLessThan(400);
-      return;
+      return text === '' ? null : JSON.parse(text);
     case 'returns': {
       expect(res.status, where + ' failed: ' + text).toBeLessThan(400);
       const actual: unknown = text === '' ? null : JSON.parse(text);
       matchResult(where, actual, want.value);
-      return;
+      return actual;
     }
     default:
       return assertNever(want);

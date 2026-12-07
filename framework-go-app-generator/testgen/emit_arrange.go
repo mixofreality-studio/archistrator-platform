@@ -8,6 +8,7 @@ import (
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/composegen"
 
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
@@ -165,9 +166,14 @@ func (g *goEmit) arrangeTarget(plan componentPlan, component string) (target, st
 // with no principal, into a layer that reads none, runs anonymously. keep, when set, is the variable
 // the call's result is left in for later references.
 func (g *goEmit) setupCall(plan componentPlan, label string, n int, c LoweredCall, keep string) {
-	if g.tools && sameComponent(plan, c.Component) {
-		g.toolSetupCall(plan, label, n, c, keep)
-		return
+	if g.tools {
+		// A file that reaches the app over the wire (a machine client's, the acceptance plan's) makes a
+		// setup call on a machine client (its own, or a sibling its Surface offers) through that client's
+		// tool: a Go test never constructs a client.
+		if key, sc, ok := g.findContract(c.Component); ok && isClient(sc) {
+			g.toolSetupCall(key, sc, label, n, c, keep)
+			return
+		}
 	}
 	tgt, recv, err := g.arrangeTarget(plan, c.Component)
 	if err != nil {
@@ -202,25 +208,35 @@ func (g *goEmit) setupCall(plan componentPlan, label string, n int, c LoweredCal
 	g.body.WriteString("\t\t}\n")
 }
 
-// toolSetupCall is a machine client's setup call on one of its own tools. Setup runs against the real
+// toolSetupCall is a setup call on a machine client's tool (key, sc). Setup runs against the real
 // components (SPEC §5.7), never the launched process's nulled operations, so it requests the Manager
 // route the tool fronts under the arrange prefix (composegen.ArrangeContractPrefix: the generated routes
 // over the real components, outside the null-operation middleware, the same mount a browser spec's setup
 // calls), as the principal it names, outside the stimulus scope; its outcome is asserted like a step's.
-func (g *goEmit) toolSetupCall(plan componentPlan, label string, n int, c LoweredCall, keep string) {
-	op, ok := operationNamed(plan.Contract, c.Op)
+//
+// The route answers with the Manager's own result. An MCP client's tool answers with that result under
+// "result" (the generated tool's output, mcpgen), the shape its contract states, and so the shape the
+// plan's expectation of the call and any reference into its result are written in: the answer is put
+// in that shape before it is asserted or kept.
+func (g *goEmit) toolSetupCall(key string, sc methodcheck.ServiceContract, label string, n int, c LoweredCall, keep string) {
+	op, ok := operationNamed(sc, c.Op)
 	if !ok {
-		g.fail(fmt.Errorf("testgen: %s: %s: operation %q is not on the contract", plan.Key, label, c.Op))
+		g.fail(fmt.Errorf("testgen: %s: %s: operation %q is not on the contract", key, label, c.Op))
 		return
 	}
 	route, ok := g.routes[op.Name]
 	if !ok {
-		g.fail(fmt.Errorf("testgen: %s: %s: %s is no Manager's generated route, so its setup cannot reach the real component", plan.Key, label, op.Name))
+		g.fail(fmt.Errorf("testgen: %s: %s: %s is no Manager's generated route, so its setup cannot reach the real component", key, label, op.Name))
+		return
+	}
+	d, err := clientDialect(key, sc)
+	if err != nil {
+		g.fail(err)
 		return
 	}
 	g.setupRoutes[toolName(op)] = route
 	args := fmt.Sprintf("setupArgs%d", n)
-	lines, err := g.toolArgs(plan.Contract, op, c.Inputs, args, label, 0)
+	lines, err := g.toolArgs(sc, op, c.Inputs, args, label, 0)
 	if err != nil {
 		g.fail(err)
 		return
@@ -233,7 +249,11 @@ func (g *goEmit) toolSetupCall(plan componentPlan, label string, n int, c Lowere
 	call := fmt.Sprintf("aout, aerr = scenariohost.RESTClient(t, app, %s, setupRoutes).Call(h.Context(t), %q, %s)", who, toolName(op), args)
 	g.body.WriteString("\t\t{\n\t\t\tvar aout any\n\t\t\tvar aerr error\n")
 	g.body.WriteString("\t\t\tfunc() {\n\t\t\t\tdefer h.BeginNonStimulus()()\n")
-	for _, l := range append(lines, call) {
+	lines = append(lines, call)
+	if d == dialectMCP && hasResult(op) {
+		lines = append(lines, `if aerr == nil { aout = map[string]any{"result": aout} } // the tool's output shape`)
+	}
+	for _, l := range lines {
 		fmt.Fprintf(&g.body, "\t\t\t\t%s\n", l)
 	}
 	g.body.WriteString("\t\t\t}()\n")

@@ -329,28 +329,6 @@ func TestPlaywright_ArrangeRefusesWhatHasNoRoute(t *testing.T) {
 	}
 }
 
-// A browser setup or probe reads no earlier result: the spec makes its calls beside the page, so a ref
-// argument is a generation error, never a silently missing one.
-func TestPlaywright_RefArgumentIsRefused(t *testing.T) {
-	const key = "todoWebApp"
-	doc, form := todomvcFillDoc(t, key)
-	sf := form.Scenarios[0]
-	opt, call := setupCallOn(t, form, "todo-api")
-	inputs := map[string]any{}
-	for name := range call.Inputs {
-		inputs[name] = litFill("x")
-	}
-	first := setupCallFill(string(opt), call.As, inputs, returnsFill(map[string]any{"outcome": "added"}))
-	second := setupCallFill(string(opt), call.As, map[string]any{}, succeedsFill())
-	for name := range call.Inputs {
-		second["inputs"].(map[string]any)[name] = refFill("setup1.result.outcome")
-	}
-	setHole(t, doc, key, string(sf.Setup.ID), setupFill(first, second))
-	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "reads the result of setup 1") {
-		t.Errorf("err %v, want a refusal naming the earlier result the call reads", err)
-	}
-}
-
 func TestPlaywright_ElementNamedLikeAnImmediateLabelIsNotImmediate(t *testing.T) {
 	// order-row is named "Order"; whatever the labels of the derived outputs say, an observable of a reply
 	// the scenario does not mark Immediate (the shop's answers after a call to order-manager) is asserted
