@@ -135,9 +135,10 @@ func (e ErrMintCycle) Error() string {
 // scenarios (scenario.DeriveReport, ForComponentAs) and the contracts. The order is fixed: per scenario
 // (id order) and step (seq order) its ObserveEffect, ObserveReplies and Preconditions; then RunAs by
 // actor; then Kill by op; then Separate by pair. A cyclic mint chain contributes its acyclic prefix and
-// no error (PRE-E reports the cycle). The error is an unknown contract or an underivable project.
+// no error (PRE-E reports the cycle). The key AcceptanceKey is the acceptance plan's (acceptance.go). The
+// error is an unknown contract or an underivable project.
 func Obligations(p methodcheck.Project, contractKey string) ([]Obligation, error) {
-	return obligations(newDesign(p), contractKey)
+	return planObligations(newDesign(p), contractKey)
 }
 
 // obligations is Obligations over a design.

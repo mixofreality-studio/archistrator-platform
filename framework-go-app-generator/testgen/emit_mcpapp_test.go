@@ -1,7 +1,6 @@
 package testgen
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -72,58 +71,5 @@ func TestPlaywright_McpAppRefusesURLObservable(t *testing.T) {
 	// A web surface may observe its URL.
 	if _, err := generateDoc(t, shopSurfaceDoc(t, "web", mcpAppActions, `[`+act("url", `{"route":"/orders"}`)+`]`)); err != nil {
 		t.Fatalf("a web surface observes its URL: %v", err)
-	}
-}
-
-// mcpAppAcceptanceDoc is the acceptance fixture with the web client an mcpApp.
-func mcpAppAcceptanceDoc(t *testing.T, skip bool) []byte {
-	t.Helper()
-	var doc map[string]any
-	if err := json.Unmarshal(acceptanceDoc(t, nil), &doc); err != nil {
-		t.Fatal(err)
-	}
-	design := doc["slots"].(map[string]any)["5"].(map[string]any)["model"].(map[string]any)
-	for _, c := range design["components"].([]any) {
-		if comp := c.(map[string]any); comp["id"] == "todo-web-app" {
-			comp["surface"] = "mcpApp"
-		}
-	}
-	// The component's own plan is not under test here: drop it so the acceptance refusal is what the
-	// test reaches.
-	delete(doc["phaseArtifacts"].(map[string]any)["testPlan"].(map[string]any), "todoWebApp")
-	if skip {
-		plan := doc["phaseArtifacts"].(map[string]any)["acceptancePlan"].(map[string]any)
-		for _, b := range plan["bindings"].([]any) {
-			if binding := b.(map[string]any); binding["scenario"] == accWebVariant {
-				binding["skip"] = map[string]any{"reason": "acceptance through an MCP Apps host (E28)", "until": "2026-12-31"}
-				binding["steps"] = []any{}
-			}
-		}
-	}
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
-
-func TestAcceptance_McpAppTargetRefusedUntilHosted(t *testing.T) {
-	if _, err := Generate(mcpAppAcceptanceDoc(t, false), Config{ModulePath: accModulePath}); err == nil || !strings.Contains(err.Error(), "E28") {
-		t.Fatalf("an unskipped variant driving an mcpApp: err = %v, want one containing \"E28\"", err)
-	}
-	out, err := Generate(mcpAppAcceptanceDoc(t, true), Config{ModulePath: accModulePath})
-	if err != nil {
-		t.Fatalf("a skipped variant is recorded, not refused: %v", err)
-	}
-	if _, ok := out.Generated[accWebSpec]; ok {
-		t.Errorf("a skipped variant must not emit a live Playwright spec")
-	}
-	goFile := string(out.Generated[accGoFile])
-	if !strings.Contains(goFile, "t.Skip(") || !strings.Contains(goFile, "E28") {
-		t.Errorf("the skipped variant is not recorded as a skip naming its reason:\n%s", goFile)
-	}
-	// An unrelated plan is untouched.
-	if _, err := Generate(todomvcFills(t), Config{ModulePath: accModulePath}); err != nil {
-		t.Fatalf("the todomvc fixture: %v", err)
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -112,90 +111,44 @@ process.exit(failed === 0 ? 0 : 1);
 	}
 }
 
-// ---- the acceptance emitters (FPC plan 4, Task 4.4) ----
+// ---- the acceptance emitters (FPC plan 4, Task 4.4; on forms, Task 6.8) ----
 //
-// The fixture is the todomvc conformance project, its client plans the witness fills of their forms
-// (todomvcFills), with an acceptance plan added in the test: a web-bearing variant (a REST step from the
-// client plan by planRef, a probe of what the member sees in the browser) and a machine-only one (a REST
-// step, a probe of the Manager as the member).
+// The fixture is the todomvc conformance project with every plan the witness fill of its form, the
+// acceptance plan the acceptance form's (todomvcFills), and every building activity integrated so no
+// variant waits on one (acceptanceDoc). Tests edit the acceptance fill's holes.
 
 const (
-	accWebVariant  = "work-the-list-P1@todoApi"
-	accGoVariant   = "resume-the-list-P1@todoApi"
-	accWebSpec     = "uitests/generated/acceptance/" + accWebVariant + ".spec.gen.ts"
-	accGoFile      = "internal/acceptance/acceptance_scenarios.gen_test.go"
-	accModulePath  = "example.com/app/server"
-	accBrowserUser = "team-member"
+	accWebVariant   = "work-the-list-P1@todoWebApp"    // the member works the list in the browser
+	accGoVariant    = "resume-the-list-P1@todoApi"     // the agent opens the list over REST
+	accLitVariant   = "work-the-list-P1@todoApi"       // the agent adds a todo over REST: todoApi's plan shares the step
+	accCrossVariant = "reword-a-todo-P2@todoMcpServer" // the member's browser, then the MCP server
+	accWebSpec      = "uitests/generated/acceptance/" + accWebVariant + ".spec.gen.ts"
+	accCrossSpec    = "uitests/generated/acceptance/" + accCrossVariant + ".spec.gen.ts"
+	accGoFile       = "internal/acceptance/acceptance_scenarios.gen_test.go"
+	accModulePath   = "example.com/app/server"
+	accBrowserUser  = "team-member"
 )
 
-func accLit(v any) map[string]any {
-	return map[string]any{"kind": "literal", "model": map[string]any{"json": v}}
-}
-
-func accPlanRef(component, scenarioID string, seq int, input string) map[string]any {
-	return map[string]any{"kind": "planRef", "model": map[string]any{"component": component, "scenario": scenarioID, "seq": seq, "input": input}}
-}
-
-// todomvcFills is the todomvc fixture with every client plan the witness fill of its form (the
-// fixture's own plans are the binding model's until Task 6.10 converts them).
+// todomvcFills is the todomvc fixture with every client plan the witness fill of its form and the
+// acceptance plan the witness of the acceptance form (the fixture's own plans are the binding model's
+// until Task 6.10 converts them).
 func todomvcFills(t *testing.T) []byte {
 	t.Helper()
 	return witnessPlans(t, testfixtures.Fixture(t, "todomvc"))
 }
 
-// acceptanceDoc is the todomvc fixture plus the two bound variants above; mutate edits the plan.
-func acceptanceDoc(t *testing.T, mutate func(plan map[string]any)) []byte {
+// acceptanceDoc is todomvcFills with every building activity integrated; mutate edits the acceptance
+// fill's holes.
+func acceptanceDoc(t *testing.T, mutate func(holes map[string]any)) []byte {
 	t.Helper()
 	var doc map[string]any
 	if err := json.Unmarshal(todomvcFills(t), &doc); err != nil {
 		t.Fatal(err)
 	}
-	webProbe := map[string]any{
-		"for": "out-team-member", "component": "todoWebApp", "operation": "OpenList", "as": accBrowserUser,
-		"inputs": []any{map[string]any{"name": "action", "value": accLit(map[string]any{"kind": "navigate", "model": map[string]any{"route": "#/"}})}},
-		"expect": returnsExp(`[{"kind":"text","model":{"target":{"element":"items-left"},"text":"1 item left"}}]`),
-	}
-	managerProbe := map[string]any{
-		"for": "out-team-member", "component": "listManager", "operation": "OpenList", "as": accBrowserUser,
-		"inputs": []any{
-			map[string]any{"name": "owner", "value": accLit("bob")},
-			map[string]any{"name": "view", "value": accLit("all")},
-		},
-		"expect": failsExp("Refused"),
-	}
-	plan := map[string]any{
-		"principals": map[string]any{
-			"team-member": map[string]any{"subject": "alice", "roles": []any{"member"}},
-			"team-agent": map[string]any{"subject": "agent-1", "roles": []any{"agent"}, "onBehalfOf": "alice",
-				"intents": []any{"read", "add"}},
-		},
-		"browserActor": accBrowserUser,
-		"bindings": []any{
-			map[string]any{"scenario": accWebVariant, "arrange": []any{}, "steps": []any{map[string]any{
-				"seq": 1, "operation": "ListAddTodo",
-				"inputs": []any{
-					map[string]any{"name": "owner", "value": accPlanRef("todoApi", "work-the-list-P1", 1, "owner")},
-					map[string]any{"name": "wording", "value": accPlanRef("todoApi", "work-the-list-P1", 1, "wording")},
-					map[string]any{"name": "requestId", "value": accPlanRef("todoApi", "work-the-list-P1", 1, "requestId")},
-				},
-				"expect": returnsExp(`{"outcome":"added"}`),
-				"probes": []any{webProbe},
-			}}},
-			map[string]any{"scenario": accGoVariant, "arrange": []any{}, "steps": []any{map[string]any{
-				"seq": 1, "operation": "ListOpenList",
-				"inputs": []any{
-					map[string]any{"name": "owner", "value": accPlanRef("todoApi", "resume-the-list-P1", 1, "owner")},
-					map[string]any{"name": "view", "value": accPlanRef("todoApi", "resume-the-list-P1", 1, "view")},
-				},
-				"expect": failsExp("Refused"),
-				"probes": []any{managerProbe},
-			}}},
-		},
-	}
+	integrateAll(doc)
 	if mutate != nil {
-		mutate(plan)
+		mutate(doc["phaseArtifacts"].(map[string]any)["acceptancePlan"].(map[string]any)["holes"].(map[string]any))
 	}
-	doc["phaseArtifacts"].(map[string]any)["acceptancePlan"] = plan
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -203,154 +156,236 @@ func acceptanceDoc(t *testing.T, mutate func(plan map[string]any)) []byte {
 	return raw
 }
 
-func acceptanceOutput(t *testing.T) Output {
+func acceptanceOutput(t *testing.T, mutate func(holes map[string]any)) Output {
 	t.Helper()
-	out, err := Generate(acceptanceDoc(t, nil), Config{ModulePath: accModulePath})
+	out, err := Generate(acceptanceDoc(t, mutate), Config{ModulePath: accModulePath})
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
 	return out
 }
 
-// A variant with a browser step or a browser probe is a Playwright spec: the non-browser step is an
-// mcpCall or contractCall as its actor, the browser probe is a navigation and the probe's observables
-// as the browser actor. It is no Go test.
+// goTestOf is the generated Go test of one variant: from its func line to the next.
+func goTestOf(t *testing.T, src, variant string) string {
+	t.Helper()
+	name := "func TestScenario_" + strings.NewReplacer("-", "_", "@", "_").Replace(variant) + "(t *testing.T) {"
+	i := strings.Index(src, name)
+	if i < 0 {
+		t.Fatalf("no %s in\n%s", name, src)
+	}
+	rest := src[i+len(name):]
+	if j := strings.Index(rest, "\nfunc "); j >= 0 {
+		rest = rest[:j]
+	}
+	return name + rest
+}
+
+// A variant with a browser step is a Playwright spec: it opens the surface's entry screen (the form's
+// generated precondition), each browser step is the surface spec's own gesture with its replies' final
+// page re-asserted once its calls settle, and a probe is a request made as the principal the fill names.
+// It is no Go test.
 func TestAcceptance_WebBearingVariantIsAPlaywrightSpec(t *testing.T) {
-	out := acceptanceOutput(t)
+	out := acceptanceOutput(t, nil)
 	spec, ok := out.Generated[accWebSpec]
 	if !ok {
 		t.Fatalf("missing %s; have %v", accWebSpec, keys(out.Generated))
 	}
-	for _, want := range []string{
-		"await contractCall(testInfo, {",
-		"as: principals['team-agent']",
-		"page.goto('#/')",
-		".toHaveText('1 item left')",
+	requireContains(t, "web spec", string(spec),
 		"import { locate } from '../todoWebApp/elements.gen';",
-		"scenario', description: 'work-the-list-P1@todoApi'",
-	} {
-		if !strings.Contains(string(spec), want) {
-			t.Errorf("missing %q in\n%s", want, spec)
-		}
-	}
+		"scenario', description: '"+accWebVariant+"'",
+		"// the entry screen\n  await page.goto('#/');",
+		"await settled(page);",
+		", atRest);",
+		"await probe(testInfo, {",
+		"as: principals['team-agent']",
+	)
 	for _, f := range []string{"runtime.gen.ts", "playwright.config.gen.ts", "reporter.gen.ts"} {
 		if _, ok := out.Generated["uitests/generated/acceptance/"+f]; !ok {
 			t.Errorf("missing uitests/generated/acceptance/%s", f)
 		}
 	}
-	if goFile, ok := out.Generated[accGoFile]; ok && strings.Contains(string(goFile), "work_the_list_P1_todoApi") {
-		t.Errorf("a web-bearing variant must not also be a Go test:\n%s", goFile)
+	if strings.Contains(string(out.Generated[accGoFile]), "work_the_list_P1_todoWebApp") {
+		t.Errorf("a web-bearing variant must not also be a Go test")
 	}
 }
 
-// A browser probe sees the app as a fresh page load: a navigation to the route the page is already
-// on is a same-document no-op in the browser, so it would show the page the steps left, not the state
-// they changed. The probe therefore leaves the page before it navigates.
-func TestAcceptance_WebProbeNavigationIsAFreshLoad(t *testing.T) {
-	spec := string(acceptanceOutput(t).Generated[accWebSpec])
-	blank := strings.Index(spec, "await page.goto('about:blank');")
-	probe := strings.Index(spec, "await page.goto('#/');")
-	if blank < 0 || probe < 0 || blank > probe {
-		t.Errorf("a browser probe's navigation must be preceded by leaving the page (about:blank then the route):\n%s", spec)
-	}
-}
-
-// A variant whose first browser act is not a navigation (a double-click on a todo's title) begins at
-// the surface's entry screen: the page the spec gets is blank, so there is nothing to act on until the
-// member opens the app. The fixture records such a variant (reword-a-todo-P2@todoMcpServer).
+// A variant whose first act is a browser gesture begins at the surface's entry screen, opened once: the
+// page a spec gets is blank. The cross-client variant then calls the MCP server as the member.
 func TestAcceptance_FirstBrowserActOpensTheEntryScreen(t *testing.T) {
-	out, err := Generate(todomvcFills(t), Config{ModulePath: accModulePath})
-	if err != nil {
-		t.Fatal(err)
-	}
-	spec := string(out.Generated["uitests/generated/acceptance/reword-a-todo-P2@todoMcpServer.spec.gen.ts"])
+	spec := string(acceptanceOutput(t, nil).Generated[accCrossSpec])
 	open := strings.Index(spec, "await page.goto('#/');")
-	act := strings.Index(spec, ".dblclick()")
+	act := strings.Index(spec, "await locate(page, ")
 	if act < 0 || open < 0 || open > act {
 		t.Errorf("the entry screen must be opened before the first browser act:\n%s", spec)
 	}
 	if strings.Count(spec, "await page.goto('#/');") != 1 {
-		t.Errorf("the entry screen is opened once, before the first act (later probes navigate themselves):\n%s", spec)
+		t.Errorf("the entry screen is opened once:\n%s", spec)
 	}
+	requireContains(t, "cross-client spec", spec, "await mcpCall(testInfo, { tool: 'listRewordTodo'", "as: principals['team-member'] });")
 }
 
-// A variant with no browser step or probe is a Go test over the wire in internal/acceptance: one
-// session per (client, actor), and a probe of a Manager as another actor is a call made as that actor.
+// A variant with no browser step is a Go test over the wire in internal/acceptance: the app launched
+// with every principal allowlisted, one session per (client, actor), the step as its actor and the probe
+// as the principal its "as" hole chooses (here the member, not the step's agent).
 func TestAcceptance_MachineOnlyVariantIsGo(t *testing.T) {
-	out := acceptanceOutput(t)
+	effect := accGoVariant + "/s1/effect"
+	out := acceptanceOutput(t, func(holes map[string]any) {
+		holes[effect].(map[string]any)["model"].(map[string]any)["holes"].(map[string]any)[effect+"/as"] = asFill(accBrowserUser)
+	})
 	src, ok := out.Generated[accGoFile]
 	if !ok {
 		t.Fatalf("missing %s; have %v", accGoFile, keys(out.Generated))
 	}
-	for _, want := range []string{
+	requireContains(t, "acceptance Go", string(src),
 		"package acceptance_test",
 		"func TestMain(m *testing.M) { scenariohost.Main(m, \"acceptance\") }",
-		"func TestScenario_resume_the_list_P1_todoApi(t *testing.T) {",
-		`h.RunScenario(t, "acceptance", "resume-the-list-P1@todoApi"`,
-		`app := h.LaunchDevstack(t, "", principal("team-agent"), principal("team-member"))`,
-		`scenariohost.RESTClient(t, app, principal("team-agent"), clientRoutesTodoApi)`,
-		`.Call(h.Context(t), "listOpenList"`,
-		`pc.ManagerContextAs(t, principal("team-member"))`,
 		"var clientRoutesTodoApi = map[string]scenariohost.Route{",
-	} {
-		if !strings.Contains(string(src), want) {
-			t.Errorf("missing %q in\n%s", want, src)
-		}
-	}
-	if strings.Contains(string(src), "work_the_list_P1") {
-		t.Errorf("the web-bearing variant is not a Go test:\n%s", src)
-	}
+	)
+	requireContains(t, accGoVariant, goTestOf(t, string(src), accGoVariant),
+		`h.RunScenario(t, "acceptance", "`+accGoVariant+`"`,
+		`app := h.LaunchDevstack(t, "", principal("team-agent"), principal("team-member"))`,
+		`sessionTodoApiAsTeam_agent := scenariohost.RESTClient(t, app, principal("team-agent"), clientRoutesTodoApi)`,
+		`sessionTodoApiAsTeam_member := scenariohost.RESTClient(t, app, principal("team-member"), clientRoutesTodoApi)`,
+		`out1, err1 = sessionTodoApiAsTeam_agent.Call(h.Context(t), "listOpenList", args1)`,
+		`return sessionTodoApiAsTeam_member.Call(pc.Context(t), "listOpenList", args)`,
+	)
 	if _, ok := out.Generated["uitests/generated/acceptance/"+accGoVariant+".spec.gen.ts"]; ok {
 		t.Error("a machine-only variant is not a Playwright spec")
 	}
+	// The probe of a step that writes is differential (read before the step too); of one that reads, not:
+	// the state is the same before and after a read.
+	requireAbsent(t, accGoVariant+" (a read)", goTestOf(t, string(src), accGoVariant), "held(")
+	requireContains(t, accLitVariant+" (a write)", goTestOf(t, string(src), accLitVariant), "pre1_1 := held(")
 }
 
-// A planRef is resolved at generation to the literal it names in the client plan's fill (the answer of
-// the input hole it names): nothing generated carries a reference.
-func TestAcceptance_PlanRefInlinesTheLiteral(t *testing.T) {
-	out := acceptanceOutput(t)
-	spec := string(out.Generated[accWebSpec])
-	todoAPI := witnessOf(t, testfixtures.Fixture(t, "todomvc"), "todoApi")
-	for _, in := range []string{"wording", "requestId"} {
-		lit, ok := todoAPI.Holes[testplan.InputHole("work-the-list-P1", 1, in)].(testplan.Literal)
-		if !ok {
-			t.Fatalf("todoApi's fill answers work-the-list-P1 step 1 %s with no literal", in)
-		}
-		if want := `"` + in + `":` + string(lit.JSON); !strings.Contains(spec, want) {
-			t.Errorf("the REST step's args must carry the client plan's literal %s:\n%s", want, spec)
-		}
+// A variant waits on the components its steps land on, as on those its setup and probes call: until the
+// browser client's building activity integrates, the variant through it is skipped naming that activity
+// (a derived skip), though its probes read only the integrated REST client.
+func TestAcceptance_WaitsOnTheClientsItWalks(t *testing.T) {
+	var doc map[string]any
+	if err := json.Unmarshal(todomvcFills(t), &doc); err != nil {
+		t.Fatal(err)
 	}
-	for path, src := range out.Generated {
-		if strings.Contains(path, "acceptance") && strings.Contains(strings.ToLower(string(src)), "planref") {
-			t.Errorf("%s carries a planRef", path)
-		}
-	}
-}
-
-// The browser is one identity per launch: a browser probe as another actor is a generation error that
-// names the rule and the variant.
-func TestAcceptance_WebProbeAsOtherActorRefused(t *testing.T) {
-	doc := acceptanceDoc(t, func(plan map[string]any) {
-		step := plan["bindings"].([]any)[0].(map[string]any)["steps"].([]any)[0].(map[string]any)
-		step["probes"].([]any)[0].(map[string]any)["as"] = "team-agent"
-	})
-	_, err := Generate(doc, Config{ModulePath: accModulePath})
-	if err == nil || !strings.Contains(err.Error(), "ATP-BROWSER") || !strings.Contains(err.Error(), accWebVariant) {
-		t.Fatalf("want a generation error naming ATP-BROWSER and %s, got %v", accWebVariant, err)
-	}
-}
-
-// A residual variant with no binding is named, never silently dropped.
-func TestAcceptance_UnboundResidualIsAWarning(t *testing.T) {
-	doc := acceptanceDoc(t, func(plan map[string]any) { plan["bindings"] = plan["bindings"].([]any)[:1] })
-	out, err := Generate(doc, Config{ModulePath: accModulePath})
+	integrateAll(doc, "U-SPA-todo-web-app")
+	out, err := generateDoc(t, doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(out.Warnings, func(w string) bool {
-		return strings.Contains(w, "acceptance") && strings.Contains(w, "no binding") && strings.Contains(w, accGoVariant)
-	}) {
-		t.Errorf("an unbound residual variant must be warned about: %v", out.Warnings)
+	if _, ok := out.Generated[accWebSpec]; ok {
+		t.Errorf("a variant waiting on its browser client emits no live spec")
+	}
+	requireContains(t, accWebVariant, goTestOf(t, string(out.Generated[accGoFile]), accWebVariant), `t.Skip("waits on activity U-SPA-todo-web-app`)
+	requireAbsent(t, accGoVariant, goTestOf(t, string(out.Generated[accGoFile]), accGoVariant), "t.Skip(")
+}
+
+// A PlanLiteral ref is resolved at generation to the literal the client plan's fill answers its hole
+// with: nothing generated carries a reference to another plan. One that names no literal of a recorded
+// plan is a generation error.
+func TestAcceptance_PlanLiteralInlinesTheLiteral(t *testing.T) {
+	in := accLitVariant + "/s1/in/wording"
+	const client = "work-the-list-P1/s1/in/wording"
+	doc := acceptanceDoc(t, func(holes map[string]any) {
+		holes[in] = refFill("plan:todoApi:" + client + ".result")
+	})
+	out, err := Generate(doc, Config{ModulePath: accModulePath})
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	todoAPI := witnessOf(t, doc, "todoApi")
+	lit, ok := todoAPI.Holes[testplan.HoleID(client)].(testplan.Literal)
+	if !ok {
+		t.Fatalf("todoApi's fill answers %s with no literal", client)
+	}
+	requireContains(t, accLitVariant, goTestOf(t, string(out.Generated[accGoFile]), accLitVariant), `"wording":`+string(lit.JSON))
+	for path, src := range out.Generated {
+		if strings.Contains(path, "acceptance") && strings.Contains(string(src), "plan:todoApi") {
+			t.Errorf("%s carries a reference to another plan", path)
+		}
+	}
+
+	bad := acceptanceDoc(t, func(holes map[string]any) {
+		holes[in] = refFill("plan:todoApi:work-the-list-P1/s1/expect.result")
+	})
+	if _, err := Generate(bad, Config{ModulePath: accModulePath}); err == nil || !strings.Contains(err.Error(), "records no literal") {
+		t.Fatalf("a PlanLiteral to a hole the client plan answers with no literal: err %v, want a generation error", err)
+	}
+}
+
+// The browser runs as the principal the fill chooses at principal/browser: every browser step is a
+// gesture in that principal's page. A choice of no principal is refused by the lowering.
+func TestAcceptance_BrowserRunsAsTheChosenPrincipal(t *testing.T) {
+	spec := string(acceptanceOutput(t, func(holes map[string]any) {
+		holes[string(testplan.BrowserHole)] = asFill("team-agent")
+	}).Generated[accWebSpec])
+	requireContains(t, "web spec", spec, "// step 1: AddTodo (node n1a) as team-agent")
+	_, err := Generate(acceptanceDoc(t, func(holes map[string]any) {
+		holes[string(testplan.BrowserHole)] = asFill("nobody")
+	}), Config{ModulePath: accModulePath})
+	if err == nil || !strings.Contains(err.Error(), string(testplan.BrowserHole)) {
+		t.Fatalf("a browser run as no principal: err %v, want a refusal naming %s", err, testplan.BrowserHole)
+	}
+}
+
+// A hole of the acceptance form the fill does not answer is a generation error naming it (Check refuses
+// such a fill first): nothing is guessed.
+func TestAcceptance_UnansweredHoleIsAnError(t *testing.T) {
+	hole := accGoVariant + "/s1/expect"
+	_, err := Generate(acceptanceDoc(t, func(holes map[string]any) { delete(holes, hole) }), Config{ModulePath: accModulePath})
+	if err == nil || !strings.Contains(err.Error(), hole) {
+		t.Fatalf("err %v, want a refusal naming %s", err, hole)
+	}
+}
+
+// A variant through an MCP App is skipped, naming why (no acceptance host drives one yet, E28): the
+// platform derives the skip, the engineer never writes one, and no live spec is emitted for it.
+func TestAcceptance_McpAppVariantIsSkippedUntilHosted(t *testing.T) {
+	out := acceptanceOutput(t, nil)
+	const variant = "resume-the-list-P1@todoMcpApp"
+	if _, ok := out.Generated["uitests/generated/acceptance/"+variant+".spec.gen.ts"]; ok {
+		t.Errorf("a variant through an MCP App must not emit a live Playwright spec")
+	}
+	requireContains(t, variant, goTestOf(t, string(out.Generated[accGoFile]), variant), "t.Skip(", "E28")
+}
+
+// Tier 1 (phase 7) runs the acceptance plan through the same lowering and emitters: the witness, and a
+// witness reusing a client plan's literal, generate; a PlanLiteral naming no literal does not, at the
+// lowering stage.
+func TestAcceptance_Tier1RunsTheAcceptanceEmitters(t *testing.T) {
+	check := func(raw []byte) []testplan.Finding {
+		t.Helper()
+		p := designOfDoc(t, raw)
+		form, err := testplan.Form(p, testplan.AcceptanceKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		var pa map[string]json.RawMessage
+		if err := json.Unmarshal(doc["phaseArtifacts"], &pa); err != nil {
+			t.Fatal(err)
+		}
+		rec, err := testplan.DecodeAcceptancePlan(pa["acceptancePlan"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Tier1(raw)(form, rec)
+	}
+	if fs := check(acceptanceDoc(t, nil)); len(fs) != 0 {
+		t.Fatalf("Tier1(acceptance witness) = %v, want none", fs)
+	}
+	in := accLitVariant + "/s1/in/wording"
+	if fs := check(acceptanceDoc(t, func(holes map[string]any) {
+		holes[in] = refFill("plan:todoApi:work-the-list-P1/s1/in/wording.result")
+	})); len(fs) != 0 {
+		t.Fatalf("Tier1(a PlanLiteral to the recorded todoApi plan) = %v, want none", fs)
+	}
+	fs := check(acceptanceDoc(t, func(holes map[string]any) {
+		holes[in] = refFill("plan:todoApi:work-the-list-P1/s1/expect.result")
+	}))
+	if len(fs) == 0 || !strings.Contains(fs[0].Message(), "(lower)") || !strings.Contains(fs[0].Message(), accLitVariant) {
+		t.Fatalf("Tier1(a PlanLiteral naming no literal) = %v, want a lowering finding naming %s", fs, accLitVariant)
 	}
 }
 
@@ -376,91 +411,46 @@ func TestAcceptance_NoPlanEmitsNothing(t *testing.T) {
 	}
 }
 
-const stubAcceptanceList = `package list
-
-import fwm "github.com/mixofreality-studio/archistrator-platform/framework-go/manager"
-
-type View string
-type ListView struct{}
-
-type ListManager interface {
-	OpenList(ctx fwm.Context, owner string, view View) (ListView, error)
-}
-`
-
-const stubAcceptanceCompose = `package scenariocompose
-
-import (
-	"testing"
-
-	"example.com/app/server/internal/manager/list"
-	"github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost"
-)
-
-func NewListManager(t *testing.T, h *scenariohost.Host) list.ListManager { return nil }
-func NewRealListManager(t *testing.T, h *scenariohost.Host) list.ListManager { return nil }
-`
-
 // The generated acceptance Go type-checks against the real scenario host (sessions, the launch and
-// the probe contexts are the host's), beside the components it calls in-process.
+// the probe contexts are the host's).
 func TestAcceptance_GeneratedGoCompiles(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles the real scenario host")
 	}
-	out := acceptanceOutput(t)
-	root := writeModule(t, map[string]string{
-		"internal/manager/list/list.go":       stubAcceptanceList,
-		"internal/scenariocompose/compose.go": stubAcceptanceCompose,
-		accGoFile:                             string(out.Generated[accGoFile]),
-	}, moduleOpts{realHost: true})
+	out := acceptanceOutput(t, nil)
+	root := writeModule(t, map[string]string{accGoFile: string(out.Generated[accGoFile])}, moduleOpts{realHost: true})
 	if msg, err := goIn(root, nil, "vet", "./internal/..."); err != nil {
 		t.Fatalf("the generated acceptance file does not type-check: %v\n%s", err, msg)
 	}
 }
 
-// A browser step is one actor gesture: several action inputs are performed in order, the page
-// is opened once before the first, and what the user sees is asserted once after the last.
+// A browser step is one actor gesture: its actions are performed in order, the page opened once
+// before the first.
 func TestAcceptance_MultiActionBrowserStepIsOneOrderedGesture(t *testing.T) {
-	var doc map[string]any
-	if err := json.Unmarshal(todomvcFills(t), &doc); err != nil {
-		t.Fatal(err)
+	act := func(kind, model string) map[string]any {
+		return map[string]any{"kind": kind, "model": json.RawMessage(model)}
 	}
-	plan := doc["phaseArtifacts"].(map[string]any)["acceptancePlan"].(map[string]any)
-	var step map[string]any
-	for _, b := range plan["bindings"].([]any) {
-		bm := b.(map[string]any)
-		if bm["scenario"] == "reword-a-todo-P2@todoMcpServer" {
-			step = bm["steps"].([]any)[0].(map[string]any)
-		}
-	}
-	if step == nil {
-		t.Fatal("fixture has no reword-a-todo-P2@todoMcpServer binding")
-	}
-	edit := func(kind, model string) map[string]any {
-		return map[string]any{"name": "action", "value": accLit(map[string]any{"kind": kind, "model": json.RawMessage(model)})}
-	}
-	step["inputs"] = append(step["inputs"].([]any),
-		edit("fill", `{"target":{"element":"todo-edit-input"},"value":"Buy oat milk"}`),
-		edit("press", `{"target":{"element":"todo-edit-input"},"key":"Enter"}`))
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Generate(raw, Config{ModulePath: accModulePath})
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	spec := string(out.Generated["uitests/generated/acceptance/reword-a-todo-P2@todoMcpServer.spec.gen.ts"])
+	spec := string(acceptanceOutput(t, func(holes map[string]any) {
+		holes[accCrossVariant+"/s1/act"] = envelope("uiActions", map[string]any{"items": []any{
+			act("dblclick", `{"target":{"element":"todo-title"}}`),
+			act("fill", `{"target":{"element":"todo-edit-input"},"value":"Buy oat milk"}`),
+			act("press", `{"target":{"element":"todo-edit-input"},"key":"Enter"}`),
+		}})
+	}).Generated[accCrossSpec])
 	if strings.Count(spec, "await page.goto('#/');") != 1 {
 		t.Errorf("the page is opened once:\n%s", spec)
 	}
-	first := "await locate(page, 'todo-title').dblclick();\n" +
-		"  await locate(page, 'todo-edit-input').fill('Buy oat milk');\n" +
-		"  await expect(locate(page, 'todo-edit-input')).toHaveValue('Buy oat milk', immediate);\n" +
-		"  await locate(page, 'todo-edit-input').press('Enter');\n" +
-		"  await expect(locate(page, 'todo-edit-input')).toBeVisible();\n" +
-		"  // step 2"
-	if !strings.Contains(spec, first) {
-		t.Errorf("step 1 must perform dblclick, fill, press in order, then observe once:\n%s", spec)
+	at := -1
+	for _, line := range []string{
+		"await locate(page, 'todo-title').dblclick();",
+		"await locate(page, 'todo-edit-input').fill('Buy oat milk');",
+		"await locate(page, 'todo-edit-input').press('Enter');",
+		"// step 2",
+	} {
+		i := strings.Index(spec, line)
+		if i <= at {
+			t.Fatalf("step 1 must perform dblclick, fill, press in order before step 2; %q is out of order:\n%s", line, spec)
+		}
+		at = i
 	}
 }

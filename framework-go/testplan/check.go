@@ -58,11 +58,16 @@ type CheckOptions struct {
 	// Tier1 is phase 7, injected (Task 6.5): it runs on a fill phases 1–5 find no Error in (Warnings do
 	// not stop it), and its findings are appended.
 	Tier1 func(f PlanForm, r TestPlanRecord) []Finding
+	// Plans are the recorded plans of the contracts, by contract key: what a PlanLiteral ref of the
+	// acceptance plan resolves against (a Literal the named plan answers its hole with). A PlanLiteral
+	// naming a plan absent here does not resolve.
+	Plans map[string]TestPlanRecord
 }
 
-// Check judges a filled plan form, raw (the wire form of .phaseArtifacts.testPlan[contract]), against the
-// contract's current form. It is checkTestPlan and the recordPhaseArtifact gate alike (SPEC §5.8). It runs
-// the phases in order and every phase reports all of its findings, so one call shows the engineer
+// Check judges a filled plan form, raw (the wire form of .phaseArtifacts.testPlan[contract], or of
+// .phaseArtifacts.acceptancePlan under AcceptanceKey), against the plan's current form (Form). It is
+// checkTestPlan and the recordPhaseArtifact gate alike (SPEC §5.8). It runs the phases in order and
+// every phase reports all of its findings, so one call shows the engineer
 // everything to fix:
 //  1. Decode: the strict codec (DecodePlan); a part that does not decode is VALUE/shape at its hole, and
 //     every other part is still judged.
@@ -81,14 +86,14 @@ type CheckOptions struct {
 //     assertions phases 1–5 admit (disc.go).
 func Check(p methodcheck.Project, contract string, raw json.RawMessage, o CheckOptions) []Finding {
 	r, dec := decodeForCheck(raw)
-	if _, ok := p.ServiceContracts[contract]; !ok { // checkTestPlan takes the contract from its caller
+	d := newDesign(p)
+	if !planKey(d, contract) { // checkTestPlan takes the contract from its caller
 		keys := slices.Sorted(maps.Keys(p.ServiceContracts))
 		return append(dec.findings, planFinding(VALUE, CodeValueUnknownContract, RecordHole,
-			fmt.Sprintf("%q is no contract of the project; a plan is checked against one of: %s", contract, strings.Join(keys, ", ")),
+			fmt.Sprintf("%q is no contract of the project; a plan is checked against one of: %s (or %s, the acceptance plan)", contract, strings.Join(keys, ", "), AcceptanceKey),
 			FillHole{Hole: RecordHole, Constraint: "the plan of a contract key of the project"}))
 	}
-	d := newDesign(p)
-	f, err := formWith(d, contract, d.capabilities())
+	f, err := planFormWith(d, contract, d.capabilities())
 	if err != nil { // a known contract whose form the design cannot derive: the design's to cure, not the plan's
 		return append(dec.findings, platformFinding(STALE, CodeStaleNoForm, ContractLocus{Contract: contract},
 			fmt.Sprintf("the plan form of %s cannot be derived (%v), so no fill can be judged against it", contract, err),
@@ -97,11 +102,12 @@ func Check(p methodcheck.Project, contract string, raw json.RawMessage, o CheckO
 	if dec.unreadable {
 		return dec.findings
 	}
-	obs, err := obligations(d, contract)
+	obs, err := planObligations(d, contract)
 	if err != nil { // Form derived the same obligations; a failure here is a programming error
 		panic(fmt.Sprintf("testplan: obligations of %s after its form: %v", contract, err))
 	}
 	c := newChecker(d, contract, f, r, dec, obs)
+	c.plans = o.Plans
 	c.run()
 	fs := append(dec.findings, c.result(o.Partial)...)
 	if o.Tier1 != nil && !slices.ContainsFunc(fs, isError) {
@@ -249,6 +255,7 @@ type entry struct {
 }
 
 type checker struct {
+	d         design
 	key       string
 	f         PlanForm
 	r         TestPlanRecord
@@ -260,12 +267,13 @@ type checker struct {
 	component string // the subject's System component id
 	designs   []methodcheck.UIDesignRecord
 	obs       []Obligation
+	plans     map[string]TestPlanRecord // CheckOptions.Plans
 	out       [phaseCount][]entry
 }
 
 func newChecker(d design, key string, f PlanForm, r TestPlanRecord, dec decoded, obs []Obligation) *checker {
 	c := &checker{
-		key: key, f: f, r: r, dec: dec, stale: r.FormDigest != f.Digest,
+		d: d, key: key, f: f, r: r, dec: dec, stale: r.FormDigest != f.Digest,
 		catalog: map[OptionID]Option{}, actors: map[string]bool{}, agents: map[string]bool{},
 		component: subjectComponentID(d, key), designs: surfaceDesigns(d, key), obs: obs,
 	}
@@ -294,6 +302,9 @@ type site struct {
 	inSetup bool
 	loc     HoleID
 	label   string
+	// contract is the contract the step a hole belongs to lands on (StepForm.Contract), "" for the plan's
+	// own: its UI targets resolve in that contract's UI design.
+	contract string
 }
 
 // at is where a finding about hole h sits.
@@ -361,6 +372,10 @@ func (c *checker) run() {
 	c.principals()
 	c.subjects()
 	inForm := map[HoleID]bool{}
+	for _, h := range c.f.formHoles() {
+		inForm[h.ID] = true
+		c.top(site{}, h)
+	}
 	for _, sf := range c.f.Scenarios {
 		c.scenario(sf, inForm)
 	}
@@ -375,19 +390,39 @@ func (c *checker) run() {
 // scenario judges every top-level hole of one scenario, marking each in inForm.
 func (c *checker) scenario(sf ScenarioForm, inForm map[HoleID]bool) {
 	st := c.scenarioState(sf)
+	on := map[HoleID]string{} // a step's holes, by the contract the step lands on
+	for _, step := range sf.Steps {
+		for _, h := range stepHoles(step) {
+			on[h.ID] = step.Contract
+		}
+	}
 	for _, h := range scenarioHoles(sf) {
 		inForm[h.ID] = true
-		fill, ok := c.r.Holes[h.ID]
-		switch {
-		case ok:
-			c.hole(site{scn: st, setups: len(st.calls)}, h, fill)
-		case !c.dec.badHoles[h.ID] && len(h.Accepts) > 0: // a hole that accepts nothing takes no answer
-			c.missingTop(h)
-		}
+		c.top(site{scn: st, setups: len(st.calls), contract: on[h.ID]}, h)
 	}
 	for _, step := range sf.Steps {
 		c.finalPageIsOnePage(site{scn: st, setups: len(st.calls)}, sf, step)
 	}
+}
+
+// top judges one top-level hole: its fill, or its absence.
+func (c *checker) top(s site, h Hole) {
+	fill, ok := c.r.Holes[h.ID]
+	switch {
+	case ok:
+		c.hole(s, h, fill)
+	case !c.dec.badHoles[h.ID] && len(h.Accepts) > 0: // a hole that accepts nothing takes no answer
+		c.missingTop(h)
+	}
+}
+
+// stepHoles is a step's top-level holes: its inputs, expect, effect and replies.
+func stepHoles(st StepForm) []Hole {
+	out := append(slices.Clone(st.Inputs), st.Expect)
+	if st.Effect != nil {
+		out = append(out, *st.Effect)
+	}
+	return append(out, st.Replies...)
 }
 
 // finalPageIsOnePage refuses a step whose final page (its replies the scenario marks Final, re-asserted
@@ -692,8 +727,25 @@ func (c *checker) ref(s site, h Hole, v Ref) {
 		if c.listedRef(s, h, v.Target, fix) {
 			c.probeRef(s, h, v.Target, src, fix)
 		}
-	case StepResult, PlanLiteral:
+	case PlanLiteral:
+		if c.listedRef(s, h, v.Target, fix) {
+			c.planLiteralRef(s, h, v.Target, src, fix)
+		}
+	case StepResult:
 		c.listedRef(s, h, v.Target, fix)
+	}
+}
+
+// planLiteralRef: the plan a PlanLiteral names is recorded (CheckOptions.Plans) and answers the hole it
+// names with a Literal, which the ref reuses.
+func (c *checker) planLiteralRef(s site, h Hole, id RefTargetID, src PlanLiteral, fix FillHole) {
+	plan, ok := c.plans[src.Component]
+	if !ok {
+		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s names the plan of %s, which is not recorded: record it first, or write the value", id, src.Component), fix)
+		return
+	}
+	if _, ok := plan.Holes[src.Hole].(Literal); !ok {
+		c.value(CodeValueRefTarget, s, h.ID, fmt.Sprintf("%s names hole %s of the plan of %s, which it does not answer with a literal: write the value", id, src.Hole, src.Component), fix)
 	}
 }
 
@@ -903,7 +955,7 @@ func (c *checker) effect(s site, h Hole, v Choose) {
 // probesSelf: the probe is the step's own op on the subject, with the step's inputs, parameter by
 // parameter.
 func (c *checker) probesSelf(step StepForm, effect HoleID, v Choose) bool {
-	if v.Option != probeOption(c.component, step.Op) {
+	if v.Option != probeOption(c.componentOf(step), step.Op) {
 		return false
 	}
 	stepIn := map[string]Fill{}
@@ -921,6 +973,24 @@ func (c *checker) probesSelf(step StepForm, effect HoleID, v Choose) bool {
 		}
 	}
 	return maps.EqualFunc(stepIn, probeIn, sameFill)
+}
+
+// componentOf is the System component id of the contract a step lands on: the plan's own subject, or the
+// step's Contract on the acceptance form.
+func (c *checker) componentOf(step StepForm) string {
+	if step.Contract == "" || step.Contract == c.key {
+		return c.component
+	}
+	return subjectComponentID(c.d, step.Contract)
+}
+
+// designsAt is the UI designs the UI targets of a hole at s resolve in: the plan's own surface's, or those
+// of the contract the hole's step lands on (site.contract).
+func (c *checker) designsAt(s site) []methodcheck.UIDesignRecord {
+	if s.contract == "" || s.contract == c.key {
+		return c.designs
+	}
+	return surfaceDesigns(c.d, s.contract)
 }
 
 // sameFill: two fills with the same wire form, compared as JSON documents.
@@ -1113,7 +1183,7 @@ func (c *checker) uiActions(s site, h Hole, v UIActions) {
 		return
 	}
 	for i, a := range v.Items {
-		if why, bad := c.actionTarget(a); bad {
+		if why, bad := c.actionTarget(c.designsAt(s), a); bad {
 			c.uiTarget(s, h, fmt.Sprintf("action %d (%s): %s", i+1, a.Kind(), why))
 		}
 	}
@@ -1125,27 +1195,27 @@ func (c *checker) uiObservations(s site, h Hole, v UIObservations) {
 		return
 	}
 	for i, o := range v.Items {
-		if why, bad := c.observableTarget(o); bad {
+		if why, bad := c.observableTarget(c.designsAt(s), o); bad {
 			c.uiTarget(s, h, fmt.Sprintf("observation %d (%s): %s", i+1, o.Kind(), why))
 		}
 	}
 }
 
 func (c *checker) uiTarget(s site, h Hole, msg string) {
-	c.value(CodeValueUITarget, s, h.ID, msg, FillHole{Hole: s.at(h.ID), Constraint: "targets that are elements (or routes) of the surface's UI design: " + c.designElements()})
+	c.value(CodeValueUITarget, s, h.ID, msg, FillHole{Hole: s.at(h.ID), Constraint: "targets that are elements (or routes) of the surface's UI design: " + designElements(c.designsAt(s))})
 }
 
 // actionTarget: a navigate names a screen route; any other action names an element of the design whose
 // role the action can act on (methodcheck.ActionRoles).
-func (c *checker) actionTarget(a methodcheck.UIAction) (string, bool) {
+func (c *checker) actionTarget(designs []methodcheck.UIDesignRecord, a methodcheck.UIAction) (string, bool) {
 	if nav, ok := a.(methodcheck.UINavigate); ok {
-		return c.route(nav.Route)
+		return route(designs, nav.Route)
 	}
 	t, ok := methodcheck.ActionTarget(a)
 	if !ok {
 		return "", false
 	}
-	el, why, bad := c.element(t.Element)
+	el, why, bad := element(designs, t.Element)
 	if bad {
 		return why, true
 	}
@@ -1157,15 +1227,15 @@ func (c *checker) actionTarget(a methodcheck.UIAction) (string, bool) {
 
 // observableTarget: a url names a screen route; any other observable names an element of the design, and
 // a count a repeating one.
-func (c *checker) observableTarget(o methodcheck.UIObservable) (string, bool) {
+func (c *checker) observableTarget(designs []methodcheck.UIDesignRecord, o methodcheck.UIObservable) (string, bool) {
 	if u, ok := o.(methodcheck.UIURL); ok {
-		return c.route(u.Route)
+		return route(designs, u.Route)
 	}
 	t, ok := methodcheck.ObservableTarget(o)
 	if !ok {
 		return "", false
 	}
-	el, why, bad := c.element(t.Element)
+	el, why, bad := element(designs, t.Element)
 	if bad {
 		return why, true
 	}
@@ -1175,11 +1245,11 @@ func (c *checker) observableTarget(o methodcheck.UIObservable) (string, bool) {
 	return "", false
 }
 
-func (c *checker) route(route string) (string, bool) {
-	if len(c.designs) == 0 {
+func route(designs []methodcheck.UIDesignRecord, route string) (string, bool) {
+	if len(designs) == 0 {
 		return "the surface has no UI design", true
 	}
-	for _, d := range c.designs {
+	for _, d := range designs {
 		if d.HasRoute(route) {
 			return "", false
 		}
@@ -1187,11 +1257,11 @@ func (c *checker) route(route string) (string, bool) {
 	return fmt.Sprintf("%q is no screen route of the surface's UI design", route), true
 }
 
-func (c *checker) element(id string) (methodcheck.UIElement, string, bool) {
-	if len(c.designs) == 0 {
+func element(designs []methodcheck.UIDesignRecord, id string) (methodcheck.UIElement, string, bool) {
+	if len(designs) == 0 {
 		return methodcheck.UIElement{}, "the surface has no UI design", true
 	}
-	for _, d := range c.designs {
+	for _, d := range designs {
 		if el, _, ok := d.Element(id); ok {
 			return el, "", false
 		}
@@ -1200,9 +1270,9 @@ func (c *checker) element(id string) (methodcheck.UIElement, string, bool) {
 }
 
 // designElements lists the design's routes and element ids (with their roles).
-func (c *checker) designElements() string {
+func designElements(designs []methodcheck.UIDesignRecord) string {
 	var out []string
-	for _, d := range c.designs {
+	for _, d := range designs {
 		for _, s := range d.Screens {
 			out = append(out, "route "+s.Route)
 			for _, e := range s.Elements {

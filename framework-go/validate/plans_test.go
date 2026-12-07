@@ -182,3 +182,79 @@ func TestRun_ChecksEveryRecordedPlan(t *testing.T) {
 		t.Errorf("ProjectJSON has %d findings, Run %d + %d + 2", len(fs), len(r.Method), len(r.Plan))
 	}
 }
+
+// withAcceptancePlan is raw with plan recorded as phaseArtifacts.acceptancePlan.
+func withAcceptancePlan(t *testing.T, raw []byte, plan string) []byte {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var v any
+	if err := json.Unmarshal([]byte(plan), &v); err != nil {
+		t.Fatal(err)
+	}
+	doc["phaseArtifacts"].(map[string]any)["acceptancePlan"] = v
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestPlanWriteGate_JudgesTheAcceptancePlan: the acceptance plan is held to the same write gate, reached
+// through testplan.Form under testplan.AcceptanceKey: Check phases 1–7 with Tier1 injected, its findings
+// under Plans["acceptance"], located in phaseArtifacts.acceptancePlan by the whole-document gate. Its
+// PlanLiterals resolve against the recorded contract plans that are fills.
+func TestPlanWriteGate_JudgesTheAcceptancePlan(t *testing.T) {
+	const acc = testplan.AcceptanceKey
+	base := equivalenceFixtures(t)["todomvc"]
+	w := witnessFill(t, base, acc)
+	raw := withAcceptancePlan(t, base, wire(t, w))
+
+	var spy tier1Spy
+	r, err := validate.PlanWriteGate(raw, acc, validate.Options{Tier1: spy.hook})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(spy.calls, []string{acc + "/" + acc}) {
+		t.Fatalf("Tier1 calls %v, want the acceptance plan's only", spy.calls)
+	}
+	want := map[string][]testplan.Finding{acc: {testplan.EmitFinding(testplan.RecordHole, "spy: "+acc)}}
+	if !reflect.DeepEqual(r.Plans, want) {
+		t.Fatalf("Plans = %#v, want the Tier1 finding of the acceptance plan", r.Plans)
+	}
+	if r, err = validate.PlanWriteGate(raw, acc, validate.Options{}); err != nil || len(r.Plans[acc]) != 0 {
+		t.Fatalf("the acceptance witness without Tier1: Plans = %s, err %v, want none", render(r.Plans[acc]), err)
+	}
+
+	// A PlanLiteral resolves against the recorded todoApi plan, when it is a fill.
+	in := testplan.InputHole("work-the-list-P1@todoApi", 1, "wording")
+	w.Holes[in] = testplan.Ref{Target: "plan:todoApi:work-the-list-P1/s1/in/wording.result"}
+	literal := withAcceptancePlan(t, raw, wire(t, w))
+	r, err = validate.PlanWriteGate(literal, acc, validate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fs := withCode(r.Plans[acc], testplan.CodeValueRefTarget); len(fs) != 1 || fs[0].At() != (testplan.HoleLocus{Hole: in}) {
+		t.Fatalf("todoApi's recorded plan is no fill: Plans = %s, want one VALUE/ref-target at %s", render(r.Plans[acc]), in)
+	}
+	resolved := withTestPlan(t, literal, "todoApi", wire(t, witnessFill(t, base, "todoApi")))
+	if r, err = validate.PlanWriteGate(resolved, acc, validate.Options{}); err != nil || len(r.Plans[acc]) != 0 {
+		t.Fatalf("todoApi's plan recorded as a fill: Plans = %s, err %v, want none", render(r.Plans[acc]), err)
+	}
+	if r, err = validate.Run(resolved, validate.Options{}); err != nil || len(r.Plans[acc]) != 0 {
+		t.Fatalf("the whole-document gate over the same document: Plans[%s] = %s, err %v, want none", acc, render(r.Plans[acc]), err)
+	}
+
+	// The whole-document gate checks it too, located in the acceptance plan.
+	fs, err := validate.ProjectJSON(raw, validate.Options{Tier1: (&tier1Spy{}).hook})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(fs, func(f methodcheck.Finding) bool {
+		return f.Location != nil && f.Location.Section == "phaseArtifacts.acceptancePlan hole record" && strings.Contains(f.Message, "spy: "+acc)
+	}) {
+		t.Fatalf("the whole-document gate does not report the acceptance plan's finding in phaseArtifacts.acceptancePlan")
+	}
+}

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
-	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
@@ -349,26 +348,6 @@ func TestPlaywright_RefArgumentIsRefused(t *testing.T) {
 	setHole(t, doc, key, string(sf.Setup.ID), setupFill(first, second))
 	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), "reads the result of setup 1") {
 		t.Errorf("err %v, want a refusal naming the earlier result the call reads", err)
-	}
-}
-
-// A reply the derivation marks Immediate is reported, never matched against element names: a reply is
-// a sequencing fact with no label or payload, so nothing ties it to an element. Only a reply addressed to
-// the actor who made the stimulus is reported; a reply to someone else belongs to the residual
-// LaterOutcome reasons, not to this actor's browser.
-func TestPlaywright_ImmediateFromReply(t *testing.T) {
-	st := boundStep{Stim: scenario.Stimulus{
-		Input: scenario.InputEv{Kind: "action", Actor: "Shopper"},
-		Replies: []scenario.Reply{
-			{Node: "n1", To: "Shopper", Lane: "Shopper", Immediate: true},
-			{Node: "n2", To: "Shopper", Lane: "Shopper", Immediate: false},
-			{Node: "n3", To: "Courier", Lane: "Courier", Immediate: true},
-		},
-	}}
-	st.Low.Seq = 1
-	got := immediateWarnings("shopClient", "browse-orders-P1", st)
-	if len(got) != 1 || !strings.Contains(got[0], "reply n1") || !strings.Contains(got[0], "shopClient browse-orders-P1 step 1") {
-		t.Errorf("warnings = %q, want one naming the Immediate reply n1 to the asking actor only", got)
 	}
 }
 

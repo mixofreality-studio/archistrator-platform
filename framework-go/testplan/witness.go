@@ -36,9 +36,16 @@ import (
 //     delegator (the first human principal, else "w-delegator").
 //   - A browser step acts on (and observes) the first element of the surface's UI design.
 //
+// The acceptance plan's witness (AcceptanceKey) fills its form by the same rules, each step as the witness
+// of the contract it lands on; the browser runs as the actor of the first browser step.
+//
 // Any other error is Form's, or an engine defect (a hole Unsatisfiable said could be filled).
 func Witness(p methodcheck.Project, contractKey string) (TestPlanRecord, error) {
-	fs, r, err := analyze(newDesign(p), contractKey, true)
+	d := newDesign(p)
+	if contractKey == AcceptanceKey {
+		return acceptanceWitness(d)
+	}
+	fs, r, err := analyze(d, contractKey, true)
 	if err != nil {
 		return TestPlanRecord{}, err
 	}

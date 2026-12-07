@@ -176,10 +176,11 @@ func Generate(projectJSON []byte, cfg Config) (Output, error) {
 	return GenerateDecoded(projectJSON, p, cfg)
 }
 
-// WithoutTestPlans is projectJSON without .phaseArtifacts.testPlan: the document methodcheck decodes. It
-// still decodes that map as its own binding records, which a fill is not, until Task 6.7 retypes it to
-// raw JSON; testgen reads the plans from projectJSON itself (testPlans) and decodes each through
-// testplan.DecodePlan, and every other generator reads none.
+// WithoutTestPlans is projectJSON without .phaseArtifacts.testPlan and .phaseArtifacts.acceptancePlan:
+// the document methodcheck decodes. It still decodes them as its own binding records, which a fill is
+// not, until Task 6.7 retypes them to raw JSON; testgen reads the plans from projectJSON itself
+// (recordedPlans) and decodes each through testplan.DecodePlan (DecodeAcceptancePlan), and every other
+// generator reads none.
 // TRANSITIONAL: deleted in Task 6.7 with methodcheck's binding model.
 func WithoutTestPlans(projectJSON []byte) ([]byte, error) {
 	var doc map[string]json.RawMessage
@@ -195,6 +196,7 @@ func WithoutTestPlans(projectJSON []byte) ([]byte, error) {
 		return nil, fmt.Errorf("testgen: decode phaseArtifacts: %w", err)
 	}
 	delete(pa, "testPlan")
+	delete(pa, "acceptancePlan")
 	b, err := json.Marshal(pa)
 	if err != nil {
 		return nil, err
@@ -203,27 +205,42 @@ func WithoutTestPlans(projectJSON []byte) ([]byte, error) {
 	return json.Marshal(doc)
 }
 
-// testPlans is .phaseArtifacts.testPlan of the raw document, each plan decoded strictly as a fill
-// (testplan.DecodePlan): the only reader of the recorded plans.
-func testPlans(projectJSON []byte) (map[string]testplan.TestPlanRecord, error) {
+// recorded is the plans of the raw document, each decoded strictly as a fill: the only reader of the
+// recorded plans. acceptance is nil when no acceptance plan is recorded.
+type recorded struct {
+	plans      map[string]testplan.TestPlanRecord
+	acceptance *testplan.TestPlanRecord
+}
+
+// recordedPlans is .phaseArtifacts.testPlan of the raw document, each plan decoded strictly as a fill
+// (testplan.DecodePlan), and .phaseArtifacts.acceptancePlan (testplan.DecodeAcceptancePlan).
+func recordedPlans(projectJSON []byte) (recorded, error) {
 	var doc struct {
 		PhaseArtifacts *struct {
-			TestPlan map[string]json.RawMessage `json:"testPlan"`
+			TestPlan       map[string]json.RawMessage `json:"testPlan"`
+			AcceptancePlan json.RawMessage            `json:"acceptancePlan"`
 		} `json:"phaseArtifacts"`
 	}
 	if err := json.Unmarshal(projectJSON, &doc); err != nil {
-		return nil, fmt.Errorf("testgen: decode project.json: %w", err)
+		return recorded{}, fmt.Errorf("testgen: decode project.json: %w", err)
 	}
-	out := map[string]testplan.TestPlanRecord{}
+	out := recorded{plans: map[string]testplan.TestPlanRecord{}}
 	if doc.PhaseArtifacts == nil {
 		return out, nil
 	}
 	for _, key := range sortedKeys(doc.PhaseArtifacts.TestPlan) {
 		rec, err := testplan.DecodePlan(doc.PhaseArtifacts.TestPlan[key])
 		if err != nil {
-			return nil, fmt.Errorf("testgen: test plan %s: %w", key, err)
+			return recorded{}, fmt.Errorf("testgen: test plan %s: %w", key, err)
 		}
-		out[key] = rec
+		out.plans[key] = rec
+	}
+	if raw := doc.PhaseArtifacts.AcceptancePlan; len(raw) > 0 && string(raw) != "null" {
+		rec, err := testplan.DecodeAcceptancePlan(raw)
+		if err != nil {
+			return recorded{}, fmt.Errorf("testgen: %w", err)
+		}
+		out.acceptance = &rec
 	}
 	return out, nil
 }
@@ -237,11 +254,11 @@ func GenerateDecoded(projectJSON []byte, p methodcheck.Project, cfg Config) (Out
 		return Output{}, err
 	}
 	out := Output{Generated: map[string][]byte{}}
-	plans, err := testPlans(projectJSON)
+	plans, err := recordedPlans(projectJSON)
 	if err != nil {
 		return out, err
 	}
-	if p.PhaseArtifacts == nil && len(plans) == 0 {
+	if p.PhaseArtifacts == nil && len(plans.plans) == 0 && plans.acceptance == nil {
 		return out, nil
 	}
 	if cfg.UITestsDir == "" {
@@ -263,8 +280,8 @@ func GenerateDecoded(projectJSON []byte, p methodcheck.Project, cfg Config) (Out
 }
 
 // emitPlans emits every component's plan, then the acceptance plan when one is recorded.
-func emitPlans(out *Output, cfg Config, web webEnv, routes map[string]restRoute, p methodcheck.Project, all []scenario.Scenario, plans map[string]testplan.TestPlanRecord) error {
-	byPackage, err := routePlans(out, cfg, web, p, all, plans)
+func emitPlans(out *Output, cfg Config, web webEnv, routes map[string]restRoute, p methodcheck.Project, all []scenario.Scenario, plans recorded) error {
+	byPackage, err := routePlans(out, cfg, web, p, all, plans.plans)
 	if err != nil {
 		return err
 	}
@@ -273,10 +290,10 @@ func emitPlans(out *Output, cfg Config, web webEnv, routes map[string]restRoute,
 			return err
 		}
 	}
-	if p.PhaseArtifacts == nil || p.PhaseArtifacts.AcceptancePlan == nil {
+	if plans.acceptance == nil {
 		return nil
 	}
-	return emitAcceptance(out, cfg, web, routes, p, all, plans)
+	return emitAcceptance(out, cfg, web, routes, p, all, *plans.acceptance, plans.plans)
 }
 
 // newWebEnv reads the routes and the no-local-subject components the emitters need.

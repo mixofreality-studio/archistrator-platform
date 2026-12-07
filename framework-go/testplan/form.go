@@ -47,6 +47,9 @@ type PlanForm struct {
 	Schemas map[SchemaKey]json.RawMessage `json:"schemas"`
 	// Teach is one line of teaching per fill kind. It is not structure: it never moves the Digest.
 	Teach map[FillKind]string `json:"teach"`
+	// Browser is the acceptance plan's choice of the principal its browser runs as (BrowserHole), nil on
+	// any other form and on an acceptance form with no browser step.
+	Browser *Hole `json:"browser,omitempty"`
 	// Blocking is, by System component id, every other component whose building activity has not
 	// integrated yet (methodcheck UnintegratedComponents), with that activity. A scenario whose lowered
 	// setup or probe calls one is skipped until it lands (testgen.Lower's DerivedSkip): which components a
@@ -108,6 +111,9 @@ type StepForm struct {
 	Seq    int    `json:"seq"`
 	Op     string `json:"op"`
 	Access Access `json:"access"`
+	// Contract is the contract the step's stimulus lands on, whose builder laid the step out: set on the
+	// acceptance form, whose variants walk several contracts; "" on a contract's own form (its contract).
+	Contract string `json:"contract,omitempty"`
 	// Principal is the principal key the step runs as: its PrincipalKey, the actor behind the stimulus,
 	// when the form has a RunAs hole for that actor; "" when the call carries no principal. It is not
 	// structure: the principal holes are.
@@ -119,11 +125,12 @@ type StepForm struct {
 	Replies []Hole `json:"replies"`          // one per ObserveReply on a Browser surface
 }
 
-// Form is the plan form of contract contractKey over the platform harness (DefaultCapabilities). The
-// error is an unknown contract, an underivable project or a recursive $def.
+// Form is the plan form of contract contractKey over the platform harness (DefaultCapabilities); the key
+// AcceptanceKey is the acceptance plan's (AcceptanceForm). The error is an unknown contract, an
+// underivable project or a recursive $def.
 func Form(p methodcheck.Project, contractKey string) (PlanForm, error) {
 	d := newDesign(p)
-	return formWith(d, contractKey, d.capabilities())
+	return planFormWith(d, contractKey, d.capabilities())
 }
 
 // formWith builds the form over harness h: the discharge constructors (Discharges) and the
@@ -202,7 +209,7 @@ func (s subject) blocking() (map[string]string, error) {
 // The holes of one scope must differ: the form's principals, each scenario's, and each option's own
 // holes (alternatives of a choice, or entries of a catalog, are separate scopes: only one is taken).
 func (f PlanForm) checkUniqueHoleIDs() error {
-	if err := uniqueHoleIDs(f.Contract, f.Principals); err != nil {
+	if err := uniqueHoleIDs(f.Contract, append(slices.Clone(f.Principals), f.formHoles()...)); err != nil {
 		return err
 	}
 	for _, o := range f.Catalog {
@@ -216,6 +223,15 @@ func (f PlanForm) checkUniqueHoleIDs() error {
 		}
 	}
 	return nil
+}
+
+// formHoles is the form's own top-level holes outside its scenarios and principals: the browser choice of
+// an acceptance form that has one.
+func (f PlanForm) formHoles() []Hole {
+	if f.Browser == nil {
+		return nil
+	}
+	return []Hole{*f.Browser}
 }
 
 // holes is every hole of the scenario outside an option: its setup and env lists, Preconditions and
@@ -254,6 +270,9 @@ func uniqueHoleIDs(contract string, hs []Hole) error {
 // rekeySchemas replaces every provisional schema key of the form by its final key.
 func (f *PlanForm) rekeySchemas(rename map[SchemaKey]SchemaKey) {
 	rekeyHoles(f.Principals, rename)
+	if f.Browser != nil {
+		rekeyHole(f.Browser, rename)
+	}
 	for i := range f.Catalog {
 		rekeyHoles(f.Catalog[i].Holes, rename)
 	}
@@ -1008,6 +1027,7 @@ type formStructure struct {
 	Contract   string              `json:"contract"`
 	Principals []holeStructure     `json:"principals"`
 	Subjects   holeStructure       `json:"subjects"`
+	Browser    *holeStructure      `json:"browser,omitempty"`
 	Scenarios  []scenarioStructure `json:"scenarios"`
 	Catalog    []optionStructure   `json:"catalog"`
 	// Schemas marshals with its keys sorted, so the table hashes deterministically.
@@ -1024,12 +1044,13 @@ type scenarioStructure struct {
 }
 
 type stepStructure struct {
-	Seq     int             `json:"seq"`
-	Op      string          `json:"op"`
-	Inputs  []holeStructure `json:"inputs"`
-	Expect  holeStructure   `json:"expect"`
-	Effect  *holeStructure  `json:"effect"`
-	Replies []holeStructure `json:"replies"`
+	Seq      int             `json:"seq"`
+	Op       string          `json:"op"`
+	Contract string          `json:"contract,omitempty"`
+	Inputs   []holeStructure `json:"inputs"`
+	Expect   holeStructure   `json:"expect"`
+	Effect   *holeStructure  `json:"effect"`
+	Replies  []holeStructure `json:"replies"`
 }
 
 type holeStructure struct {
@@ -1076,10 +1097,14 @@ func formStructureOf(f PlanForm) formStructure {
 		Contract: f.Contract, Principals: structuresOf(f.Principals), Subjects: structureOf(f.Subjects),
 		Catalog: optionStructures(f.Catalog), Schemas: f.Schemas,
 	}
+	if f.Browser != nil {
+		b := structureOf(*f.Browser)
+		out.Browser = &b
+	}
 	for _, sf := range f.Scenarios {
 		ss := scenarioStructure{ID: sf.ID, Setup: structureOf(sf.Setup), Env: structureOf(sf.Env), Pre: structuresOf(sf.Pre), Targets: sf.Targets}
 		for _, st := range sf.Steps {
-			step := stepStructure{Seq: st.Seq, Op: st.Op, Inputs: structuresOf(st.Inputs), Expect: structureOf(st.Expect), Replies: structuresOf(st.Replies)}
+			step := stepStructure{Seq: st.Seq, Op: st.Op, Contract: st.Contract, Inputs: structuresOf(st.Inputs), Expect: structureOf(st.Expect), Replies: structuresOf(st.Replies)}
 			if st.Effect != nil {
 				e := structureOf(*st.Effect)
 				step.Effect = &e

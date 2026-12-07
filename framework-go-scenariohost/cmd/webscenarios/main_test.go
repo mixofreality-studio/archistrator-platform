@@ -227,14 +227,23 @@ func acceptanceModule(t *testing.T, plan string, specs bool) (module, config str
 	return module, filepath.Join(gen, "playwright.config.gen.ts")
 }
 
-const acceptancePlanJSON = `{"principals":{
-	"team-agent":{"subject":"agent-1","roles":["agent"],"onBehalfOf":"alice","intents":["read"]},
-	"team-member":{"subject":"alice","roles":["member"]}},
-	"browserActor":"team-member","bindings":[]}`
+// acceptanceFill is an acceptance plan (a fill of the acceptance form) with principals, subjects and its
+// principal/browser hole answered by browser ("" leaves it unanswered).
+func acceptanceFill(principals, subjects, browser string) string {
+	holes := `{}`
+	if browser != "" {
+		holes = `{"principal/browser":{"kind":"choose","model":{"option":"` + browser + `","holes":{}}}}`
+	}
+	return `{"contract":"acceptance","formDigest":"d","principals":` + principals + `,"subjects":` + subjects + `,"holes":` + holes + `}`
+}
 
-// An acceptance run launches the app as the acceptance plan's principals with the browser actor
-// first (the SPA's own fetches carry no header, so the browser identity is the process principal),
-// and AIARCH_DEV_PRINCIPAL is that actor's subject.
+const acceptancePrincipalsJSON = `{
+	"team-agent":{"subject":"agent-1","roles":["agent"],"onBehalfOf":"alice","intents":["read"]},
+	"team-member":{"subject":"alice","roles":["member"]}}`
+
+// An acceptance run launches the app as the acceptance plan's principals with the browser's principal
+// (the plan's principal/browser choice) first (the SPA's own fetches carry no header, so the browser
+// identity is the process principal), and AIARCH_DEV_PRINCIPAL is its subject.
 func TestWebscenarios_AcceptancePrincipalsBrowserActorFirst(t *testing.T) {
 	var launched []string
 	var launchedBrowser string
@@ -254,7 +263,7 @@ func TestWebscenarios_AcceptancePrincipalsBrowserActorFirst(t *testing.T) {
 	}
 	var out, errOut bytes.Buffer
 
-	module, config := acceptanceModule(t, acceptancePlanJSON, true)
+	module, config := acceptanceModule(t, acceptanceFill(acceptancePrincipalsJSON, `{}`, "principal:team-member"), true)
 	if code := run(t.Context(), []string{"-config", config, "-module", module}, nil, d, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
 	}
@@ -265,21 +274,27 @@ func TestWebscenarios_AcceptancePrincipalsBrowserActorFirst(t *testing.T) {
 		t.Errorf("AIARCH_DEV_PRINCIPAL = %q (set %v), want alice", v, ok)
 	}
 
-	// Web specs and no browserActor: ATP-BROWSER.
-	module, config = acceptanceModule(t, `{"principals":{"team-member":{"subject":"alice","roles":["member"]}},"bindings":[]}`, true)
-	if code := run(t.Context(), []string{"-config", config, "-module", module}, nil, d, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "ATP-BROWSER") {
-		t.Errorf("web specs with no browserActor: exit %d, stderr %q; want 1 naming ATP-BROWSER", code, errOut.String())
+	// The browser may run as an extra subject; every subject is allowlisted beside the principals.
+	module, config = acceptanceModule(t, acceptanceFill(acceptancePrincipalsJSON, `{"other-member":{"actor":"team-member","subject":"bob","roles":["member"]}}`, "subject:other-member"), true)
+	if code := run(t.Context(), []string{"-config", config, "-module", module}, nil, d, &out, &errOut); code != 0 || !slices.Equal(launched, []string{"bob", "agent-1", "alice"}) || launchedBrowser != "bob" {
+		t.Errorf("browser as an extra subject: exit %d, principals %v, browser %q; want 0, [bob agent-1 alice], bob", code, launched, launchedBrowser)
 	}
-	// No web spec and no browserActor: nothing runs in a browser; the first by name is the process principal.
-	module, config = acceptanceModule(t, `{"principals":{"b":{"subject":"bob"},"a":{"subject":"ann"}},"bindings":[]}`, false)
+	// Web specs and no browser choice: refused, naming the hole.
+	module, config = acceptanceModule(t, acceptanceFill(`{"team-member":{"subject":"alice","roles":["member"]}}`, `{}`, ""), true)
+	errOut.Reset()
+	if code := run(t.Context(), []string{"-config", config, "-module", module}, nil, d, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "principal/browser") {
+		t.Errorf("web specs with no browser choice: exit %d, stderr %q; want 1 naming principal/browser", code, errOut.String())
+	}
+	// No web spec and no browser choice: nothing runs in a browser; the first by name is the process principal.
+	module, config = acceptanceModule(t, acceptanceFill(`{"b":{"subject":"bob"},"a":{"subject":"ann"}}`, `{}`, ""), false)
 	if code := run(t.Context(), []string{"-config", config, "-module", module}, nil, d, &out, &errOut); code != 0 || !slices.Equal(launched, []string{"ann", "bob"}) || launchedBrowser != "ann" {
 		t.Errorf("no web specs: exit %d, principals %v, browser %q; want 0, [ann bob], ann", code, launched, launchedBrowser)
 	}
-	// A browserActor the plan does not declare is refused by name.
-	module, config = acceptanceModule(t, `{"principals":{"a":{"subject":"ann"}},"browserActor":"ghost","bindings":[]}`, true)
+	// A browser choice of a principal the plan does not declare is refused by name.
+	module, config = acceptanceModule(t, acceptanceFill(`{"a":{"subject":"ann"}}`, `{}`, "principal:ghost"), true)
 	errOut.Reset()
 	if code := run(t.Context(), []string{"-config", config, "-module", module}, nil, d, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "ghost") {
-		t.Errorf("undeclared browserActor: exit %d, stderr %q; want 1 naming ghost", code, errOut.String())
+		t.Errorf("undeclared browser principal: exit %d, stderr %q; want 1 naming ghost", code, errOut.String())
 	}
 }
 

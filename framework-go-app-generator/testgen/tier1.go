@@ -1,6 +1,7 @@
 package testgen
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -59,6 +60,9 @@ type tier1Env struct {
 	all    []scenario.Scenario
 	routes map[string]restRoute
 	web    webEnv
+	// plans is every recorded contract plan that decodes as a fill, by key: what the acceptance plan's
+	// PlanLiterals inline from.
+	plans map[string]testplan.TestPlanRecord
 }
 
 func newTier1Env(projectJSON []byte) (tier1Env, error) {
@@ -82,7 +86,27 @@ func newTier1Env(projectJSON []byte) (tier1Env, error) {
 	if err != nil {
 		return tier1Env{}, err
 	}
-	return tier1Env{p: p, all: all, routes: routes, web: web}, nil
+	return tier1Env{p: p, all: all, routes: routes, web: web, plans: fillsOf(projectJSON)}, nil
+}
+
+// fillsOf is every recorded contract plan of projectJSON that decodes as a fill, by key. A plan that does
+// not is Check's to refuse at its own record, never this plan's: it is left out.
+func fillsOf(projectJSON []byte) map[string]testplan.TestPlanRecord {
+	var doc struct {
+		PhaseArtifacts *struct {
+			TestPlan map[string]json.RawMessage `json:"testPlan"`
+		} `json:"phaseArtifacts"`
+	}
+	out := map[string]testplan.TestPlanRecord{}
+	if json.Unmarshal(projectJSON, &doc) != nil || doc.PhaseArtifacts == nil {
+		return out
+	}
+	for key, raw := range doc.PhaseArtifacts.TestPlan {
+		if rec, err := testplan.DecodePlan(raw); err == nil {
+			out[key] = rec
+		}
+	}
+	return out
 }
 
 // check runs the plan through every stage. When the whole plan fails, each scenario is run alone so the
@@ -118,6 +142,9 @@ func firstLine(err error) string {
 // run lowers, emits and typechecks f's fill r, and returns the stage that failed.
 func (e tier1Env) run(f testplan.PlanForm, r testplan.TestPlanRecord) (string, error) {
 	lp, err := Lower(f, r)
+	if err == nil && f.Contract == acceptanceKey {
+		lp, err = ResolvePlanLiterals(lp, e.plans)
+	}
 	if err != nil {
 		return stageLower, err
 	}
@@ -132,9 +159,14 @@ func (e tier1Env) run(f testplan.PlanForm, r testplan.TestPlanRecord) (string, e
 }
 
 // emit runs the emitters of contract key's surface over its lowered plan: Playwright for a web client,
-// the MCP or REST dialect for a machine client, the direct-call Go test for every layer contract.
+// the MCP or REST dialect for a machine client, the direct-call Go test for every layer contract, and the
+// acceptance emitters for the acceptance plan.
 func (e tier1Env) emit(key string, lp LoweredPlan) (Output, error) {
 	out := Output{Generated: map[string][]byte{}}
+	if key == acceptanceKey {
+		cfg := Config{ModulePath: tier1Module, UITestsDir: defaultUITestsDir}
+		return out, emitAcceptanceLowered(&out, cfg, e.web, e.routes, e.p, e.all, lp)
+	}
 	sc, ok := e.p.ServiceContracts[key]
 	if !ok {
 		return out, fmt.Errorf("testgen: test plan key %q is not a serviceContracts key", key)

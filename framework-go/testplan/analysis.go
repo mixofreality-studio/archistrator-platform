@@ -166,6 +166,17 @@ func (d design) chains() chains {
 	return *d.m.graph
 }
 
+// browserComponent: component (a System component id, as a SurfaceOp names it) is a browser surface (a
+// web or mcpApp component) of the committed System.
+func (d design) browserComponent(component string) bool {
+	sys, committed, err := d.System()
+	if err != nil || !committed {
+		return false
+	}
+	c, found := findComponent(sys, component)
+	return found && isBrowserSurface(c)
+}
+
 // browserSurface: contract contractKey's component (its `component`, else its key) is a browser surface
 // of the committed System, exactly as newSubject reads it (subject.browser).
 func (d design) browserSurface(contractKey string) bool {

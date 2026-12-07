@@ -24,7 +24,10 @@ type LoweredPlan struct {
 	// Principals are the identities the plan's calls run as, by key: the fill's principals (one per RunAs
 	// actor of the form) and its extra subjects.
 	Principals map[string]methodcheck.TestPrincipal
-	Scenarios  []LoweredScenario // in the form's order (scenario id)
+	// Browser is the principal key the acceptance plan's browser runs as (the answer of its
+	// testplan.BrowserHole), "" for any other plan and for an acceptance plan with no browser step.
+	Browser   string
+	Scenarios []LoweredScenario // in the form's order (scenario id)
 }
 
 // LoweredScenario is one scenario of the form, lowered.
@@ -49,6 +52,9 @@ type LoweredScenario struct {
 type LoweredStep struct {
 	Seq int
 	Op  string
+	// Contract is the contract the step lands on (testplan.StepForm.Contract): set on the acceptance
+	// plan, whose steps land on several contracts; "" on a contract's own plan.
+	Contract string
 	// Principal is the principal key the step runs as (StepForm.Principal: testplan.PrincipalKey, the
 	// actor behind the stimulus, the one function RUNAS keys on), "" for none.
 	Principal string
@@ -152,6 +158,11 @@ func Lower(form testplan.PlanForm, rec testplan.TestPlanRecord) (LoweredPlan, er
 		l.catalog[o.ID] = o
 	}
 	lp := LoweredPlan{Contract: form.Contract, Principals: principals}
+	if form.Browser != nil {
+		if lp.Browser, err = l.as(rec.Holes, *form.Browser); err != nil {
+			return LoweredPlan{}, fmt.Errorf("testgen: lower %s: %w", form.Contract, err)
+		}
+	}
 	for _, sf := range form.Scenarios {
 		ls, err := l.scenario(sf)
 		if err != nil {
@@ -365,7 +376,7 @@ func (l lowering) mintHole(oh testplan.Hole, ch testplan.Choose, lc *LoweredCall
 }
 
 func (l lowering) step(sf testplan.ScenarioForm, st testplan.StepForm, fixed []LoweredArg) (LoweredStep, error) {
-	ls := LoweredStep{Seq: st.Seq, Op: st.Op, Principal: st.Principal, Asserts: assertHoles(st)}
+	ls := LoweredStep{Seq: st.Seq, Op: st.Op, Contract: st.Contract, Principal: st.Principal, Asserts: assertHoles(st)}
 	if err := l.stepInputs(st, &ls); err != nil {
 		return ls, err
 	}
@@ -393,11 +404,15 @@ func (l lowering) stepInputs(st testplan.StepForm, ls *LoweredStep) error {
 		if !ok {
 			return fmt.Errorf("%s: no answer", h.ID)
 		}
+		scope := beforeStep(st.Seq)
+		if l.form.Contract == testplan.AcceptanceKey {
+			scope = orPlanLiteral(scope)
+		}
 		var err error
 		if h.Kind == testplan.HoleKindAct {
 			ls.UI, err = gesture(f)
 		} else {
-			ls.Inputs, err = appendArg(ls.Inputs, lastSegment(h.ID), f, beforeStep(st.Seq))
+			ls.Inputs, err = appendArg(ls.Inputs, lastSegment(h.ID), f, scope)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", h.ID, err)
@@ -416,7 +431,8 @@ func gesture(f testplan.Fill) (*LoweredUI, error) {
 }
 
 // stepProbe lowers the probe the step's effect chooses, its differential on unless the probe reads the
-// step's own result or the step is expected to fail.
+// step's own result, the step is expected to fail, or the step writes nothing (an acceptance step whose
+// answer is told to another actor reads: the state is the same before and after it).
 func (l lowering) stepProbe(st testplan.StepForm, ls *LoweredStep) error {
 	if st.Effect == nil || len(st.Effect.Options) == 0 {
 		return nil
@@ -430,7 +446,8 @@ func (l lowering) stepProbe(st testplan.StepForm, ls *LoweredStep) error {
 		return err
 	}
 	_, refused := ls.Expect.(testplan.Fails)
-	pr.Differential = !refused && !readsStep(pr.Inputs, st.Seq)
+	_, writes := st.Access.(testplan.Writes)
+	pr.Differential = writes && !refused && !readsStep(pr.Inputs, st.Seq)
 	ls.Probes = []LoweredProbe{pr}
 	return nil
 }
@@ -583,19 +600,11 @@ func browserScenario(sf testplan.ScenarioForm) bool {
 	})
 }
 
-// derivedSkip is the scenario's skip: the first setup call, then probe, that calls a component whose
-// building activity has not integrated.
+// derivedSkip is the scenario's skip: the first setup call, then step of the acceptance plan (each
+// lands on a contract of its own) or probe, that calls a component whose building activity has not
+// integrated.
 func (l lowering) derivedSkip(ls LoweredScenario) *testplan.DerivedSkip {
-	var calls []string
-	for _, c := range ls.Setup {
-		calls = append(calls, c.Component)
-	}
-	for _, st := range ls.Steps {
-		for _, pr := range st.Probes {
-			calls = append(calls, pr.Component)
-		}
-	}
-	for _, c := range calls {
+	for _, c := range calledComponents(ls) {
 		for id, act := range l.form.Blocking {
 			if scenario.Normalize(id) == scenario.Normalize(c) {
 				return &testplan.DerivedSkip{Blocking: act, Component: id}
@@ -603,6 +612,24 @@ func (l lowering) derivedSkip(ls LoweredScenario) *testplan.DerivedSkip {
 		}
 	}
 	return nil
+}
+
+// calledComponents is every component the scenario calls besides a contract's own subject, in order: its
+// setup calls', then per step the contract an acceptance step lands on and its probes'.
+func calledComponents(ls LoweredScenario) []string {
+	var calls []string
+	for _, c := range ls.Setup {
+		calls = append(calls, c.Component)
+	}
+	for _, st := range ls.Steps {
+		if st.Contract != "" {
+			calls = append(calls, st.Contract)
+		}
+		for _, pr := range st.Probes {
+			calls = append(calls, pr.Component)
+		}
+	}
+	return calls
 }
 
 // refScope is which earlier results an argument may read where it is used.
@@ -629,6 +656,16 @@ func beforeStep(seq int) refScope {
 		case testplan.PlanLiteral:
 		}
 		return false
+	}
+}
+
+// orPlanLiteral is scope that also reads another plan's literal: an acceptance step's input may reuse the
+// literal the plan of the contract it lands on answers the same input with (ResolvePlanLiterals inlines
+// it); a contract's own plan stands alone.
+func orPlanLiteral(scope refScope) refScope {
+	return func(from testplan.RefSource) bool {
+		_, ok := from.(testplan.PlanLiteral)
+		return ok || scope(from)
 	}
 }
 
@@ -745,4 +782,46 @@ func assertHoles(st testplan.StepForm) []testplan.HoleID {
 		ids = append(ids, r.ID)
 	}
 	return ids
+}
+
+// ResolvePlanLiterals is lp with every argument that reads a PlanLiteral (an acceptance plan's reuse of a
+// literal of another plan) replaced by the literal it names: the answer of that plan's hole, recorded in
+// plans by contract key. Nothing generated carries a reference to another plan. A PlanLiteral that names
+// no Literal of a recorded plan is an error (Check refuses it first: VALUE/ref-target).
+func ResolvePlanLiterals(lp LoweredPlan, plans map[string]testplan.TestPlanRecord) (LoweredPlan, error) {
+	out := lp
+	out.Scenarios = slices.Clone(lp.Scenarios)
+	for i := range out.Scenarios {
+		ls := &out.Scenarios[i]
+		ls.Steps = slices.Clone(ls.Steps)
+		for j := range ls.Steps {
+			st := &ls.Steps[j]
+			var err error
+			if st.Inputs, err = resolvePlanLiterals(st.Inputs, plans); err != nil {
+				return LoweredPlan{}, fmt.Errorf("testgen: %s %s step %d: %w", lp.Contract, ls.ID, st.Seq, err)
+			}
+		}
+	}
+	return out, nil
+}
+
+// resolvePlanLiterals is args with each PlanLiteral ref replaced by the literal it names (ResolvePlanLiterals).
+func resolvePlanLiterals(args []LoweredArg, plans map[string]testplan.TestPlanRecord) ([]LoweredArg, error) {
+	out := slices.Clone(args)
+	for i, a := range out {
+		ref, ok := a.(ArgRef)
+		if !ok {
+			continue
+		}
+		pl, ok := ref.From.(testplan.PlanLiteral)
+		if !ok {
+			continue
+		}
+		lit, ok := plans[pl.Component].Holes[pl.Hole].(testplan.Literal)
+		if !ok || len(ref.Path) > 0 {
+			return nil, fmt.Errorf("input %s reads plan %s hole %s, which records no literal there", ref.Name, pl.Component, pl.Hole)
+		}
+		out[i] = ArgLiteral{Name: ref.Name, JSON: lit.JSON}
+	}
+	return out, nil
 }

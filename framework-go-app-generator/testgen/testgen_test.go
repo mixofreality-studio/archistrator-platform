@@ -110,11 +110,11 @@ func TestGenerate_CrossComponentProbeIsADirectCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plans, err := testPlans(raw)
+	plans, err := recordedPlans(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := planOf(p, all, "orderManager", plans["orderManager"])
+	plan, err := planOf(p, all, "orderManager", plans.plans["orderManager"])
 	if err != nil {
 		t.Fatal(err)
 	}

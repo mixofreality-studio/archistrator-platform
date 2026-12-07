@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
-	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
@@ -23,9 +22,9 @@ import (
 // emitAcceptancePlaywright emits the specs of variants and the runtime, config and reporter they
 // run under. The element inventory a spec locates through is the surface's own (elements.gen.ts of
 // its client plan), imported from beside it.
-func emitAcceptancePlaywright(out *Output, cfg Config, web webEnv, routes map[string]restRoute, p methodcheck.Project, rec methodcheck.AcceptancePlanRecord, variants []accBound) error {
+func emitAcceptancePlaywright(out *Output, cfg Config, web webEnv, routes map[string]restRoute, p methodcheck.Project, principals map[string]methodcheck.TestPrincipal, variants []accBound) error {
 	dir := path.Join(cfg.UITestsDir, acceptanceKey)
-	plan := componentPlan{Key: acceptanceKey, Principals: rec.Principals}
+	plan := componentPlan{Key: acceptanceKey, Principals: principals}
 	for _, ab := range variants {
 		spec, warnings, err := acceptanceSpec(p, web, routes, plan, ab)
 		if err != nil {
@@ -53,13 +52,13 @@ type accSpec struct {
 	*specWriter
 	ab     accBound
 	routes map[string]restRoute
-	rec    methodcheck.AcceptancePlanRecord
 	// principalsUsed: some call is made as a named actor, so the spec declares the subjects.
 	principalsUsed bool
 }
 
-// acceptanceSpec is one variant's spec: the latency, the typed arrange, then per step its action
-// or call, the observables a browser step expects and the probes.
+// acceptanceSpec is one variant's spec: the latency, the setup and environment, the entry screen (the
+// form's generated precondition), then per step its gesture or call, what a browser step's replies show
+// (its final page re-asserted once its calls settle, as a surface's spec does) and the probes.
 func acceptanceSpec(p methodcheck.Project, web webEnv, routes map[string]restRoute, plan componentPlan, ab accBound) (string, []string, error) {
 	design, ok := designOf(p, ab.surface, ab.surfaceSC)
 	if !ok {
@@ -68,11 +67,14 @@ func acceptanceSpec(p methodcheck.Project, web webEnv, routes map[string]restRou
 	if err := refuseAdvanceClock(acceptanceKey, ab.boundScenario); err != nil {
 		return "", nil, err
 	}
+	if _, s, ok := p.ClientSurface(ab.surface); ok {
+		plan.Surface = s
+	}
 	w := &specWriter{plan: plan, design: design, web: web, uses: map[string]bool{}, byID: map[string]methodcheck.UIElement{}}
 	for _, e := range designElements(design) {
 		w.byID[e.ID] = e
 	}
-	a := &accSpec{specWriter: w, ab: ab, routes: routes, rec: *p.PhaseArtifacts.AcceptancePlan}
+	a := &accSpec{specWriter: w, ab: ab, routes: routes}
 	w.asProp = a.as // an arrange call is made as the actor the same way a step or probe is
 	bs := ab.boundScenario
 	id := bs.Scenario.ID
@@ -84,6 +86,7 @@ func acceptanceSpec(p methodcheck.Project, web webEnv, routes map[string]restRou
 	if err := w.arrange(bs); err != nil {
 		return "", nil, err
 	}
+	w.openEntry(bs.Low.Entry)
 	for _, st := range bs.Steps {
 		if err := a.step(st); err != nil {
 			return "", nil, fmt.Errorf("step %d: %w", st.Low.Seq, err)
@@ -98,6 +101,9 @@ func (a *accSpec) file() string {
 	var b strings.Builder
 	b.WriteString(genHeader + "\n")
 	b.WriteString("// Source: project.json .phaseArtifacts.acceptancePlan × scenario.ForAcceptance(every client)\n")
+	if a.uses["settled"] {
+		b.WriteString(settledHeader)
+	}
 	b.WriteString(a.imports())
 	if a.principalsUsed {
 		b.WriteString(a.principalsDecl())
@@ -133,9 +139,9 @@ func (a *accSpec) imports() string {
 
 // principalsDecl declares the subject each actor of the plan is, as the launch allowlisted it.
 func (a *accSpec) principalsDecl() string {
-	entries := make([]string, 0, len(a.rec.Principals))
-	for _, name := range sortedKeys(a.rec.Principals) {
-		entries = append(entries, tsStr(name)+": "+tsStr(a.rec.Principals[name].Subject))
+	entries := make([]string, 0, len(a.plan.Principals))
+	for _, name := range sortedKeys(a.plan.Principals) {
+		entries = append(entries, tsStr(name)+": "+tsStr(a.plan.Principals[name].Subject))
 	}
 	return "\n// The subject each actor of the plan is, as the launch allowlisted it.\nconst principals: Record<string, string> = { " + strings.Join(entries, ", ") + " };\n"
 }
@@ -172,51 +178,14 @@ func (a *accSpec) step(st boundStep) error {
 	return nil
 }
 
-// browserStep is a step that is a browser action: each action, then what the user sees.
+// browserStep is a step that is a browser gesture: the surface spec's own (specWriter.ui): each action
+// with what the user sees the instant it lands, the replies' observables (an Immediate reply's first),
+// then the final page once the step's calls have settled. A browser step states no outcome of its own.
 func (a *accSpec) browserStep(st boundStep) error {
-	w := a.specWriter
-	ui := st.Low.UI
-	if ui == nil {
+	if st.Low.UI == nil || len(st.Low.UI.Actions) == 0 {
 		return fmt.Errorf("a browser step has no action")
 	}
-	for _, act := range ui.Actions {
-		w.preparePage(act, false)
-		if err := w.action(act); err != nil {
-			return err
-		}
-	}
-	if e, ok := st.Low.Expect.(testplan.Fails); ok {
-		w.line("// expected error: %s", e.Code)
-	}
-	for i, o := range ui.Observations {
-		if err := w.observable(o, ui.Immediate[i]); err != nil {
-			return err
-		}
-	}
-	w.warnings = append(w.warnings, immediateWarnings(acceptanceKey, a.ab.Scenario.ID, st)...)
-	return nil
-}
-
-// immediateWarnings names every reply of the step's stimulus that the derivation marks Immediate and
-// that is addressed to the actor who made the stimulus (the actor sees it without waiting on a
-// component). A reply to another actor is that actor's, not this browser's. An acceptance binding's
-// observation list is joined to no reply, so nothing asserts such a reply immediately; each is reported
-// here instead of guessed at (a client plan's form joins them: LoweredUI.Immediate).
-func immediateWarnings(surface, scenarioID string, st boundStep) []string {
-	var out []string
-	for _, r := range st.Stim.Replies {
-		if r.Immediate && madeBy(st.Stim.Input, r.To) {
-			out = append(out, fmt.Sprintf("testgen: %s %s step %d: reply %s to %q is marked Immediate but no typed observable is joined to it, so nothing asserts it immediately",
-				surface, scenarioID, st.Low.Seq, r.Node, r.Lane))
-		}
-	}
-	return out
-}
-
-// madeBy reports whether actor made the stimulus: its Actor, or one of its ViaActors.
-func madeBy(in scenario.InputEv, actor string) bool {
-	key := scenario.Normalize(actor)
-	return scenario.Normalize(in.Actor) == key || slices.ContainsFunc(in.ViaActors, func(a string) bool { return scenario.Normalize(a) == key })
+	return a.ui(st.Low.UI)
 }
 
 // call emits a call that is not a browser action, made as actor: an mcpCall for an MCP client's tool,
@@ -269,8 +238,8 @@ func (a *accSpec) targetOf(component string) (accTarget, error) {
 	return t, nil
 }
 
-// probe emits one probe as the actor it names: what the browser shows, a tool call, or a request. A
-// browser probe's inputs are its actions and its expectation the observation list the user is shown.
+// probe emits one probe as the actor it names: a tool call or a request. A browser surface is reached
+// only through its page, so the form offers no probe of one.
 func (a *accSpec) probe(st boundStep, n int, pr LoweredProbe) error {
 	w := a.specWriter
 	t, err := a.targetOf(pr.Component)
@@ -281,36 +250,11 @@ func (a *accSpec) probe(st boundStep, n int, pr LoweredProbe) error {
 	if !ok {
 		return fmt.Errorf("operation %q is not on %s", pr.Op, t.key)
 	}
+	if t.isWeb() {
+		return fmt.Errorf("%s is a browser surface, which no probe calls", t.key)
+	}
 	w.line("// probe %d.%d: %s.%s as %s", st.Low.Seq, n, pr.Component, pr.Op, orProcess(pr.As))
-	if !t.isWeb() {
-		return a.call(t, op, pr.Inputs, pr.Expect, pr.As, "probe")
-	}
-	return a.browserProbe(pr)
-}
-
-// browserProbe is a probe of a browser surface: its action inputs, each a fresh load when it navigates,
-// then the observation list its expectation carries.
-func (a *accSpec) browserProbe(pr LoweredProbe) error {
-	w := a.specWriter
-	acts, err := bindingActions(pr.Inputs)
-	if err != nil {
-		return err
-	}
-	for _, act := range acts {
-		w.preparePage(act, true)
-		if err := w.action(act); err != nil {
-			return err
-		}
-	}
-	want, ok := pr.Expect.(testplan.Returns)
-	if !ok {
-		return fmt.Errorf("the probe asserts nothing: a browser probe expects at least one thing the user sees")
-	}
-	obs, err := methodcheck.ParseUIObservation(string(want.Value))
-	if err != nil {
-		return fmt.Errorf("expected result %s: %w", want.Value, err)
-	}
-	return w.ui(&LoweredUI{Observations: obs, Immediate: make([]bool, len(obs))})
+	return a.call(t, op, pr.Inputs, pr.Expect, pr.As, "probe")
 }
 
 // toolCall spells an MCP client's operation as the runtime's ToolCall: `tool, args, expect`.

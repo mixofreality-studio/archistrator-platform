@@ -143,7 +143,17 @@ func witnessPlans(t *testing.T, raw []byte, keys ...string) []byte {
 		}
 		plans[key] = json.RawMessage(b)
 	}
-	doc["phaseArtifacts"].(map[string]any)["testPlan"] = plans
+	pa := doc["phaseArtifacts"].(map[string]any)
+	pa["testPlan"] = plans
+	// A recorded acceptance plan is the binding model's until Task 6.10 converts the fixtures: it is the
+	// witness of the acceptance form too.
+	if _, ok := pa["acceptancePlan"]; ok {
+		w, err := testplan.Witness(p, testplan.AcceptanceKey)
+		if err != nil {
+			t.Fatalf("%s: Witness: %v", testplan.AcceptanceKey, err)
+		}
+		pa["acceptancePlan"] = w
+	}
 	out, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)

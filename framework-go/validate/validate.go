@@ -48,7 +48,8 @@ type Result struct {
 
 // Run is the whole-document gate: methodcheck's rules, then the union of testplan.Unsatisfiable at the
 // architecture, at every contract's record and at every UI design's record (each contract key, in key
-// order), then testplan.Check over every recorded plan (Plans; Options.Tier1 bound to raw). One design
+// order), then testplan.Check over every recorded plan, the acceptance plan under testplan.AcceptanceKey
+// among them (Plans; Options.Tier1 bound to raw; the recorded fills resolve its PlanLiterals). One design
 // cause raised at several scopes is one finding, first occurrence kept, its remedies unioned
 // (testplan.Merge). Empty bytes are no project: nothing to validate.
 func Run(raw []byte, o Options) (Result, error) {
@@ -65,14 +66,15 @@ func run(raw []byte, p methodcheck.Project, o Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	plans, err := recordedPlans(raw)
+	rec, err := readPlans(raw)
 	if err != nil {
 		return Result{}, err
 	}
-	tier1 := o.tier1(raw)
+	co := testplan.CheckOptions{Tier1: o.tier1(raw), Plans: rec.fills()}
+	plans := rec.judged()
 	checked := map[string][]testplan.Finding{}
 	for _, c := range slices.Sorted(maps.Keys(plans)) {
-		if fs := testplan.Check(p, c, plans[c], testplan.CheckOptions{Tier1: tier1}); len(fs) > 0 {
+		if fs := testplan.Check(p, c, plans[c], co); len(fs) > 0 {
 			checked[c] = fs
 		}
 	}
@@ -127,8 +129,13 @@ func inPlan(c string, f testplan.Finding) methodcheck.Finding {
 	return m
 }
 
-// planSection is the methodcheck section of contract c's plan.
-func planSection(c string) string { return "phaseArtifacts.testPlan." + c }
+// planSection is the methodcheck section of plan c: a contract's, or the acceptance plan's.
+func planSection(c string) string {
+	if c == testplan.AcceptanceKey {
+		return "phaseArtifacts.acceptancePlan"
+	}
+	return "phaseArtifacts.testPlan." + c
+}
 
 // GateFindings is the design verdict of Check: the whole-document gate (ProjectJSON) with the spec's
 // supported surfaces, then the spec's FindingPolicy when set. A caller that must predict a built app's
@@ -170,10 +177,11 @@ func Check(t *testing.T, spec methodcheck.ProjectSpec) {
 var ErrUnloadable = errors.New("validate: the test plan does not load")
 
 // PlanWriteGate is the gate a write of contract's test plan is held to: the document must load and hold a
-// plan under phaseArtifacts.testPlan[contract], and the findings returned are only those located in that
+// plan under phaseArtifacts.testPlan[contract] (under phaseArtifacts.acceptancePlan for
+// testplan.AcceptanceKey, the acceptance plan), and the findings returned are only those located in that
 // plan: testplan.Check over it (Plans[contract], each at its HoleLocus; phase 7 with Options.Tier1 bound
-// to raw), and the methodcheck TP-* and ATP-* findings whose location is the plan
-// (phaseArtifacts.testPlan.<contract>). A design finding (the ∃ families, or a methodcheck rule over the
+// to raw; the recorded fills resolve the acceptance plan's PlanLiterals), and the methodcheck TP-* and
+// ATP-* findings whose location is the plan (planSection). A design finding (the ∃ families, or a methodcheck rule over the
 // design) is the design's to clear, so it never blocks a plan write, and the whole-document gate reports
 // it: Plan is empty.
 //
@@ -184,9 +192,13 @@ func PlanWriteGate(raw []byte, contract string, o Options) (Result, error) {
 	if len(raw) == 0 {
 		return Result{}, fmt.Errorf("%w: no project state to hold the %s test plan", ErrUnloadable, contract)
 	}
-	plan, err := recordedPlan(raw, contract)
+	rec, err := readPlans(raw)
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("%w: %s: %w", ErrUnloadable, contract, err)
+	}
+	plan, ok := rec.judged()[contract]
+	if !ok {
+		return Result{}, fmt.Errorf("%w: the document holds no test plan for %s", ErrUnloadable, contract)
 	}
 	p, _, err := decodeDesign(raw)
 	if err != nil {
@@ -197,7 +209,7 @@ func PlanWriteGate(raw []byte, contract string, o Options) (Result, error) {
 		return Result{}, fmt.Errorf("validate: the methodcheck rules refuse the document holding the %s test plan: %w", contract, err)
 	}
 	r := Result{Method: locatedIn(method, contract)}
-	if fs := testplan.Check(p, contract, plan, testplan.CheckOptions{Tier1: o.tier1(raw)}); len(fs) > 0 {
+	if fs := testplan.Check(p, contract, plan, testplan.CheckOptions{Tier1: o.tier1(raw), Plans: rec.fills()}); len(fs) > 0 {
 		r.Plans = map[string][]testplan.Finding{contract: fs}
 	}
 	return r, nil
@@ -216,75 +228,94 @@ func locatedIn(method []methodcheck.Finding, contract string) []methodcheck.Find
 	return located
 }
 
-// recordedPlan is phaseArtifacts.testPlan[contract] of the raw document, read without decoding any plan.
-func recordedPlan(raw []byte, contract string) (json.RawMessage, error) {
-	plans, err := recordedPlans(raw)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrUnloadable, contract, err)
-	}
-	plan, ok := plans[contract]
-	if !ok {
-		return nil, fmt.Errorf("%w: the document holds no test plan for %s", ErrUnloadable, contract)
-	}
-	return plan, nil
+// recorded is the plans of a raw document, read without decoding any plan: phaseArtifacts.testPlan by
+// contract key, and phaseArtifacts.acceptancePlan. A null or empty entry is no plan.
+type recorded struct {
+	plans      map[string]json.RawMessage
+	acceptance json.RawMessage
 }
 
-// recordedPlans is phaseArtifacts.testPlan of the raw document, by contract key, read without decoding
-// any plan. A null or empty entry is no plan.
-func recordedPlans(raw []byte) (map[string]json.RawMessage, error) {
+func readPlans(raw []byte) (recorded, error) {
 	var doc struct {
 		PhaseArtifacts *struct {
-			TestPlan map[string]json.RawMessage `json:"testPlan"`
+			TestPlan       map[string]json.RawMessage `json:"testPlan"`
+			AcceptancePlan json.RawMessage            `json:"acceptancePlan"`
 		} `json:"phaseArtifacts"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, err
+		return recorded{}, err
 	}
-	out := map[string]json.RawMessage{}
+	out := recorded{plans: map[string]json.RawMessage{}}
 	if doc.PhaseArtifacts == nil {
 		return out, nil
 	}
 	for c, plan := range doc.PhaseArtifacts.TestPlan {
-		if len(plan) > 0 && string(plan) != "null" {
-			out[c] = plan
+		if present(plan) {
+			out.plans[c] = plan
 		}
+	}
+	if present(doc.PhaseArtifacts.AcceptancePlan) {
+		out.acceptance = doc.PhaseArtifacts.AcceptancePlan
 	}
 	return out, nil
 }
 
-// decodeDesign is methodcheck.DecodeProject over raw without the recorded plans methodcheck's binding
-// model does not decode: a fill (or any plan that is no binding record) is testplan.Check's to judge
-// (Plans), and methodcheck's strict record decode would otherwise refuse the whole document. Binding
-// records stay, for the TP-* rules.
-// TRANSITIONAL: back to methodcheck.DecodeProject in Task 6.7, when methodcheck stops decoding plans.
-func decodeDesign(raw []byte) (methodcheck.Project, bool, error) {
-	plans, err := recordedPlans(raw)
-	if err != nil || len(plans) == 0 {
-		return methodcheck.DecodeProject(raw) // nothing to drop; DecodeProject reports what does not decode
+func present(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
+
+// judged is every recorded plan by plan key: each contract's, and the acceptance plan's under
+// testplan.AcceptanceKey.
+func (r recorded) judged() map[string]json.RawMessage {
+	out := maps.Clone(r.plans)
+	if r.acceptance != nil {
+		out[testplan.AcceptanceKey] = r.acceptance
 	}
-	var bindings []string
-	for c, plan := range plans {
-		var rec methodcheck.TestPlanRecord
-		if json.Unmarshal(plan, &rec) == nil {
-			bindings = append(bindings, c)
+	return out
+}
+
+// fills is every contract's recorded plan that decodes as a fill, by contract key: what the acceptance
+// plan's PlanLiterals resolve against (testplan.CheckOptions.Plans).
+func (r recorded) fills() map[string]testplan.TestPlanRecord {
+	out := map[string]testplan.TestPlanRecord{}
+	for c, plan := range r.plans {
+		if rec, err := testplan.DecodePlan(plan); err == nil {
+			out[c] = rec
 		}
 	}
-	if len(bindings) == len(plans) {
-		return methodcheck.DecodeProject(raw)
+	return out
+}
+
+// decodeDesign is methodcheck.DecodeProject over raw without the recorded plans methodcheck's binding
+// model does not decode: a fill (or any plan that is no binding record), the acceptance plan's included, is
+// testplan.Check's to judge (Plans), and methodcheck's strict record decode would otherwise refuse the
+// whole document. Binding records stay, for the TP-* and ATP-* rules.
+// TRANSITIONAL: back to methodcheck.DecodeProject in Task 6.7, when methodcheck stops decoding plans.
+func decodeDesign(raw []byte) (methodcheck.Project, bool, error) {
+	rec, err := readPlans(raw)
+	if err != nil || (len(rec.plans) == 0 && rec.acceptance == nil) {
+		return methodcheck.DecodeProject(raw) // nothing to drop; DecodeProject reports what does not decode
 	}
 	kept := map[string]json.RawMessage{}
-	for _, c := range bindings {
-		kept[c] = plans[c]
+	for c, plan := range rec.plans {
+		var binding methodcheck.TestPlanRecord
+		if json.Unmarshal(plan, &binding) == nil {
+			kept[c] = plan
+		}
 	}
-	design, err := withPlans(raw, kept)
+	var acc methodcheck.AcceptancePlanRecord
+	keepAcceptance := rec.acceptance == nil || json.Unmarshal(rec.acceptance, &acc) == nil
+	if len(kept) == len(rec.plans) && keepAcceptance {
+		return methodcheck.DecodeProject(raw)
+	}
+	design, err := withPlans(raw, kept, keepAcceptance)
 	if err != nil {
 		return methodcheck.Project{}, false, err
 	}
 	return methodcheck.DecodeProject(design)
 }
 
-// withPlans is raw with phaseArtifacts.testPlan replaced by plans (raw holds a phaseArtifacts object).
-func withPlans(raw []byte, plans map[string]json.RawMessage) ([]byte, error) {
+// withPlans is raw with phaseArtifacts.testPlan replaced by plans and, unless keepAcceptance,
+// phaseArtifacts.acceptancePlan dropped (raw holds a phaseArtifacts object).
+func withPlans(raw []byte, plans map[string]json.RawMessage, keepAcceptance bool) ([]byte, error) {
 	var doc, pa map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, err
@@ -295,6 +326,9 @@ func withPlans(raw []byte, plans map[string]json.RawMessage) ([]byte, error) {
 	var err error
 	if pa["testPlan"], err = json.Marshal(plans); err != nil {
 		return nil, err
+	}
+	if !keepAcceptance {
+		delete(pa, "acceptancePlan")
 	}
 	if doc["phaseArtifacts"], err = json.Marshal(pa); err != nil {
 		return nil, err

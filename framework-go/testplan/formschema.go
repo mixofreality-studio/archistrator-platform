@@ -177,6 +177,10 @@ func catalogRefs(ids []OptionID) any {
 func (g schemaGen) scenarioHolesSchema(f PlanForm) (map[string]any, []string) {
 	holes := map[string]any{}
 	var ids []string
+	for _, h := range f.formHoles() {
+		holes[string(h.ID)] = g.fillSchema(h)
+		ids = append(ids, string(h.ID))
+	}
 	for _, sf := range f.Scenarios {
 		for _, h := range scenarioHoles(sf) {
 			holes[string(h.ID)] = g.fillSchema(h)

@@ -23,8 +23,9 @@
 // AIARCH_SCENARIO_TIMEOUT_MS, ...), plus PLAYWRIGHT_TEST_BASE_URL (the launched app) and, when the
 // plan declares principals, AIARCH_DEV_PRINCIPAL: the browser's subject, which is the app's process
 // principal (every plan principal is allowlisted beside it). For a surface's test plan that is the
-// first in name order; for an acceptance run (-config generated/acceptance/...) it is the acceptance
-// plan's browserActor, and a web spec without one is an error naming ATP-BROWSER (planPrincipals).
+// first in name order; for an acceptance run (-config generated/acceptance/...) it is the principal the
+// acceptance plan's fill chooses at its principal/browser hole, and a web spec without one is an error
+// naming that hole (planPrincipals).
 //
 // A plan whose Client is an mcpApp (the System's surface of the config's directory name) runs in the
 // harness MCP host: webscenarios serves it in front of the launched app (scenariohost.ServeMCPAppHost)
@@ -42,15 +43,18 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"syscall"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/devstack"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/testgen"
 	scenariohost "github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
@@ -283,7 +287,13 @@ func mcpAppSurface(module, config string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	p, ok, err := methodcheck.DecodeProject(raw)
+	// The recorded plans are fills, which methodcheck's binding model does not decode; the System is all
+	// this reads. TRANSITIONAL: back to methodcheck.DecodeProject(raw) in Task 6.7.
+	design, err := testgen.WithoutTestPlans(raw)
+	if err != nil {
+		return "", false, fmt.Errorf("project.json: %w", err)
+	}
+	p, ok, err := methodcheck.DecodeProject(design)
 	if err != nil {
 		return "", false, fmt.Errorf("project.json: %w", err)
 	}
@@ -375,22 +385,51 @@ type planPrincipal struct {
 	Intents    []string `json:"intents"`
 }
 
-// acceptancePlan is the part of the acceptance plan a launch reads.
+// browserHole is the acceptance plan's choice of the principal its browser runs as (testplan.BrowserHole).
+const browserHole = "principal/browser"
+
+// acceptancePlan is the part of the acceptance plan (a fill of the acceptance form) a launch reads: its
+// principals, its extra subjects and the answer of its browser hole.
 type acceptancePlan struct {
-	Principals   map[string]planPrincipal `json:"principals"`
-	BrowserActor string                   `json:"browserActor"`
+	Principals map[string]planPrincipal   `json:"principals"`
+	Subjects   map[string]planPrincipal   `json:"subjects"`
+	Holes      map[string]json.RawMessage `json:"holes"`
+}
+
+// browser is the principal key the plan's browser runs as: the option its browser hole chooses
+// ("principal:<key>" or "subject:<key>"), "" when the hole is not answered.
+func (p acceptancePlan) browser() (string, error) {
+	raw, ok := p.Holes[browserHole]
+	if !ok {
+		return "", nil
+	}
+	var choice struct {
+		Kind  string `json:"kind"`
+		Model struct {
+			Option string `json:"option"`
+		} `json:"model"`
+	}
+	if err := json.Unmarshal(raw, &choice); err != nil || choice.Kind != "choose" {
+		return "", fmt.Errorf("webscenarios: the acceptance plan's %s is no choice of a principal", browserHole)
+	}
+	for _, prefix := range []string{"principal:", "subject:"} {
+		if key, ok := strings.CutPrefix(choice.Model.Option, prefix); ok && key != "" {
+			return key, nil
+		}
+	}
+	return "", fmt.Errorf("webscenarios: the acceptance plan's %s chooses %q, which names no principal", browserHole, choice.Model.Option)
 }
 
 // planPrincipals is the principals a Playwright config's run launches the app as, and the subject
 // the browser runs as (<module>/.aiarch/state/project.json). The surface is the config's directory
 // name (generated/<surface>/playwright.config.gen.ts).
 //
-// An acceptance config (generated/acceptance/) takes the acceptance plan's principals
-// (phaseArtifacts.acceptancePlan.principals) with the browserActor's principal first: the app's
-// process principal is the SPA's own identity, because its fetches carry no header, so the actor the
-// browser plays must be the first. An acceptance plan with web specs under the config's directory
-// and no browserActor is an error naming ATP-BROWSER, and so is a browserActor the plan does not
-// declare.
+// An acceptance config (generated/acceptance/) takes the acceptance plan's principals and extra subjects
+// (phaseArtifacts.acceptancePlan) with the browser's principal (its principal/browser choice) first: the
+// app's process principal is the SPA's own identity, because its fetches carry no header, so the
+// principal the browser plays must be the first. An acceptance plan with web specs under the config's
+// directory and no browser choice is an error naming principal/browser, and so is a choice of a principal
+// the plan does not declare.
 //
 // Any other config takes the surface's test plan's principals (phaseArtifacts.testPlan.<surface>),
 // in name order, the browser being the first. A model or a plan with none yields none: the app then
@@ -429,13 +468,22 @@ func acceptancePrincipals(plan *acceptancePlan, web bool) ([]scenariohost.Princi
 	if plan == nil {
 		plan = &acceptancePlan{}
 	}
-	if plan.BrowserActor == "" && web {
-		return nil, "", errors.New("webscenarios: the acceptance specs run in a browser but the acceptance plan names no browserActor: one actor owns the browser (ATP-BROWSER)")
+	first, err := plan.browser()
+	if err != nil {
+		return nil, "", err
 	}
-	if _, ok := plan.Principals[plan.BrowserActor]; plan.BrowserActor != "" && !ok {
-		return nil, "", fmt.Errorf("webscenarios: the acceptance plan's browserActor %q is not one of its principals (ATP-BROWSER)", plan.BrowserActor)
+	if first == "" && web {
+		return nil, "", errors.New("webscenarios: the acceptance specs run in a browser but the acceptance plan answers no " + browserHole + ": one principal owns the browser")
 	}
-	principals, browser := principalsInOrder(plan.Principals, plan.BrowserActor)
+	all := maps.Clone(plan.Principals)
+	if all == nil {
+		all = map[string]planPrincipal{}
+	}
+	maps.Copy(all, plan.Subjects)
+	if _, ok := all[first]; first != "" && !ok {
+		return nil, "", fmt.Errorf("webscenarios: the acceptance plan's %s runs as %q, which is none of its principals", browserHole, first)
+	}
+	principals, browser := principalsInOrder(all, first)
 	return principals, browser, nil
 }
 

@@ -282,11 +282,11 @@ func TestGenerate_MCPClientSkippedScenarioNeedsNoHooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plans, err := testPlans(raw)
+	plans, err := recordedPlans(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := planOf(p, all, key, plans[key])
+	plan, err := planOf(p, all, key, plans.plans[key])
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,19 +14,6 @@ import (
 // principal the fill names for it, a call into a layer that reads no principal carries none, and every
 // dialect spells that principal the way its steps and probes do.
 
-// arrangeCall is an acceptance binding's contractCall arrange (the acceptance plan keeps the binding
-// model until Task 6.8), as `as` when it is not empty.
-func arrangeCall(component, operation, as string, inputs []any) map[string]any {
-	model := map[string]any{
-		"component": component, "operation": operation, "inputs": inputs,
-		"expect": succeedsExp(),
-	}
-	if as != "" {
-		model["as"] = as
-	}
-	return map[string]any{"kind": "contractCall", "model": model}
-}
-
 // getInvoiceSetup is billing's own GetInvoice as a free setup call, as `as`.
 func getInvoiceSetup(as string) map[string]any {
 	return setupFill(setupCallFill("setup:billing-manager.GetInvoice", as, map[string]any{"invoiceId": litFill("inv-o-2")}, succeedsFill()))
@@ -156,19 +143,12 @@ func TestArrange_MachineClientRunsAsThatPrincipal(t *testing.T) {
 	requireAbsent(t, "tools scenarios", src, `subjectAsCustomer.Call(h.Context(t), "orderGetOrder"`)
 }
 
-// An acceptance spec resolves an arrange call's principal as it resolves a step's or a probe's: the
+// An acceptance spec resolves a setup call's principal as it resolves a step's or a probe's: the
 // subject the spec's principals table holds for the actor.
 func TestArrange_AcceptanceSpecResolvesAsFromThePrincipals(t *testing.T) {
-	raw := acceptanceDoc(t, func(plan map[string]any) {
-		for _, b := range plan["bindings"].([]any) {
-			bm := b.(map[string]any)
-			if bm["scenario"] == accWebVariant {
-				bm["arrange"] = []any{arrangeCall("listManager", "OpenList", accBrowserUser, []any{
-					map[string]any{"name": "owner", "value": accLit("alice")},
-					map[string]any{"name": "view", "value": accLit("all")},
-				})}
-			}
-		}
+	raw := acceptanceDoc(t, func(holes map[string]any) {
+		holes[accWebVariant+"/setup"] = setupFill(setupCallFill("setup:todo-api.ListOpenList", accBrowserUser,
+			map[string]any{"owner": litFill("alice"), "view": litFill("all")}, succeedsFill()))
 	})
 	out, err := Generate(raw, Config{ModulePath: accModulePath})
 	if err != nil {

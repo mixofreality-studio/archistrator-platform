@@ -92,7 +92,8 @@ func emittedRuleIDs() map[RuleID]bool {
 		ruleTPKey, ruleTPBound, ruleTPStep, ruleTPStepOp, ruleTPArgName, ruleTPArgType,
 		ruleTPExpect, ruleTPProbe, ruleTPState, ruleContractOpReached, ruleTPSkip,
 		ruleTPHook, ruleTPExpectRequired, ruleTPArgRef, ruleTPArrange, ruleTPActorObserved, ruleTPPrincipal, ruleTPPrincipalResolves,
-		ruleContractClientOps, ruleContractLabelOp, ruleClientMachineMirror, ruleContractOpError, // the last: rules_contract_error.go
+		ruleContractClientOps, ruleContractLabelOp, ruleClientMachineMirror, ruleContractOpError, // rules_contract_error.go
+		ruleContractKeyReserved, // rules_contract_key.go
 		ruleTPProbeSelf, ruleTPProbePolling, ruleTPPrincipalDelegation, ruleTPExpectZero, ruleTPNullSatisfied, ruleTPFalsifiable,
 
 		// ---- Use-case I/O kinds (rules_usecase_io.go) ----

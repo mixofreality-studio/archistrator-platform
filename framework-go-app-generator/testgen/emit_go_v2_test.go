@@ -644,16 +644,3 @@ func TestEmit_ExpectFailsChecksCode(t *testing.T)      { runExpectProbe(t, "^Tes
 func TestEmit_ExpectSucceedsIgnoresResult(t *testing.T) {
 	runExpectProbe(t, "^TestExpectSpec_Succeeds$")
 }
-
-// The Expect envelope as a decoded-JSON map, for tests that edit the document before generating.
-func returnsExp(value string) map[string]any {
-	return map[string]any{"kind": "returns", "model": map[string]any{"value": json.RawMessage(value)}}
-}
-
-func failsExp(code string) map[string]any {
-	return map[string]any{"kind": "fails", "model": map[string]any{"code": code}}
-}
-
-func succeedsExp() map[string]any {
-	return map[string]any{"kind": "succeeds", "model": map[string]any{}}
-}

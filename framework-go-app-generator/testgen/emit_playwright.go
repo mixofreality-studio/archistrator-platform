@@ -108,8 +108,6 @@ type specWriter struct {
 	asProp func(principal string) string
 	// warnings are conditions the emitter tolerates but names.
 	warnings []string
-	// pageOpen: an action has already loaded the app in the spec's page.
-	pageOpen bool
 }
 
 func (w *specWriter) use(name string) { w.uses[name] = true }
@@ -242,7 +240,6 @@ func (w *specWriter) openEntry(route string) {
 	}
 	w.line("// the entry screen")
 	w.line("await %s;", openScreen(w.plan.Surface, route))
-	w.pageOpen = true
 }
 
 // contractCall spells a call on a Manager operation's generated route, or on the route a REST client's
@@ -386,32 +383,6 @@ func (w *specWriter) observables(ui *LoweredUI, immediate bool) error {
 		}
 	}
 	return nil
-}
-
-// preparePage readies the page for one browser act of an acceptance spec, before the act is emitted
-// (a component spec opens its entry screen first: openEntry).
-//
-//   - A navigation by a probe is a fresh load of the app: navigating to the route the page is already
-//     on is a same-document no-op, so a probe after an earlier one would show the page the steps left
-//     rather than the state they changed (the member who comes back to the app loads it anew), so the
-//     probe leaves the page first.
-//   - An act that is not a navigation, with no page open yet, begins at the surface's entry screen:
-//     the page a spec gets is blank, so there is nothing to act on until the member opens the app.
-func (w *specWriter) preparePage(act methodcheck.UIAction, probe bool) {
-	if _, ok := act.(methodcheck.UINavigate); ok {
-		if probe {
-			w.line("await page.goto('about:blank');")
-		}
-		w.pageOpen = true
-		return
-	}
-	if !w.pageOpen && len(w.design.Screens) > 0 {
-		if inHost(w.plan.Surface) {
-			w.use("openApp")
-		}
-		w.line("await %s;", openScreen(w.plan.Surface, w.design.Screens[0].Route))
-	}
-	w.pageOpen = true
 }
 
 // action emits one page action followed by Layer A: what the user sees the instant the action lands,

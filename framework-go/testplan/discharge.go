@@ -140,11 +140,12 @@ func discharges(p design, contractKey string, o Obligation, h HarnessCapabilitie
 // Surface order (own contract first, then its facets, peers and machine siblings). A blocking read waits
 // for something to happen, so it never observes an effect that already happened. A drawn, uncontracted
 // operation has no parameter or result schema for the probe's holes and the generator cannot call it, so
-// the harness cannot execute it and it is never offered.
+// the harness cannot execute it and it is never offered. Nor is an operation of a browser surface: the
+// harness reaches one only through its page, by a gesture, never by a call.
 func observeEffectDischarges(p design, contractKey string) []Discharge {
 	var out []Discharge
 	for _, so := range p.surface(contractKey) {
-		if !so.Declared {
+		if !so.Declared || p.browserComponent(so.Component) {
 			continue
 		}
 		switch a := so.Access.(type) {

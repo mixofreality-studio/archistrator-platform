@@ -649,11 +649,11 @@ func TestEmit_NilExpectIsAGenerationError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plans, err := testPlans(raw)
+	plans, err := recordedPlans(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := planOf(p, all, "billingManager", plans["billingManager"])
+	plan, err := planOf(p, all, "billingManager", plans.plans["billingManager"])
 	if err != nil {
 		t.Fatal(err)
 	}
