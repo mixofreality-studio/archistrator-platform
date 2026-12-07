@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -52,7 +53,7 @@ func acceptancePlan(steps ...oldStepText) json.RawMessage {
 // screen's node ambiguous, and a value that is no UI action or observable is listed.
 func TestConvert_BrowserStepActsAndShows(t *testing.T) {
 	st := oldStepText{seq: 1, op: "AddTodo", inputs: []string{lit("action", fillAction), lit("action", pressAction)}, expect: returns(shownText)}
-	fill, unfilled, err := ConvertPlan(acceptancePlan(st), browserForm("web-P1/s1/reply/n5"))
+	fill, unfilled, err := convertAny(acceptancePlan(st), browserForm("web-P1/s1/reply/n5"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func TestConvert_BrowserStepActsAndShows(t *testing.T) {
 	}
 
 	t.Run("two observable replies are ambiguous", func(t *testing.T) {
-		fill, unfilled, err := ConvertPlan(acceptancePlan(st), browserForm("web-P1/s1/reply/n5", "web-P1/s1/reply/n6"))
+		fill, unfilled, err := convertAny(acceptancePlan(st), browserForm("web-P1/s1/reply/n5", "web-P1/s1/reply/n6"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -88,7 +89,7 @@ func TestConvert_BrowserStepActsAndShows(t *testing.T) {
 		"a failure shown":                  {oldStepText{seq: 1, op: "AddTodo", inputs: []string{lit("action", fillAction)}, expect: fails("x")}, "web-P1/s1/reply/n5"},
 	} {
 		t.Run(name+" is listed", func(t *testing.T) {
-			fill, unfilled, err := ConvertPlan(acceptancePlan(c.st), browserForm("web-P1/s1/reply/n5"))
+			fill, unfilled, err := convertAny(acceptancePlan(c.st), browserForm("web-P1/s1/reply/n5"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,7 +98,7 @@ func TestConvert_BrowserStepActsAndShows(t *testing.T) {
 	}
 	t.Run("a browser actor the hole does not offer is listed", func(t *testing.T) {
 		old := json.RawMessage(strings.Replace(string(acceptancePlan(st)), `"browserActor":"team-member"`, `"browserActor":"team-agent"`, 1))
-		fill, unfilled, err := ConvertPlan(old, browserForm("web-P1/s1/reply/n5"))
+		fill, unfilled, err := convertAny(old, browserForm("web-P1/s1/reply/n5"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +123,7 @@ func nestedForm() testplan.PlanForm {
 // A mint call whose own input a nested Precondition fixes converts with that nested mint among its
 // holes; the nested call is a mint too, and must come before its parent.
 func TestConvert_NestedPreChoice(t *testing.T) {
-	openList := call("listManager", "OpenList", "", returns(`{"listId":"l1"}`), lit("owner", `"alice"`))
+	openList := call("listManager", "OpenList", "", "", lit("owner", `"alice"`))
 	addTodo := func(listFrom int) string {
 		return call("listManager", "AddTodo", "team-member", succeeds(), lit("owner", `"alice"`), lit("wording", `"w"`), arrangeRef("listId", listFrom, "listId"))
 	}
@@ -131,7 +132,7 @@ func TestConvert_NestedPreChoice(t *testing.T) {
 			inputs: []string{lit("owner", `"alice"`), arrangeRef("todoId", todoFrom, "todo.id"), lit("wording", `"w2"`)},
 			expect: returns(`{"outcome":"reworded"}`)}
 	}
-	fill, unfilled, err := ConvertPlan(planText(binding("edit-P1", []string{openList, addTodo(0)}, step(1))), nestedForm())
+	fill, unfilled, err := convertAny(planText(binding("edit-P1", []string{openList, addTodo(0)}, step(1))), nestedForm())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,14 +151,14 @@ func TestConvert_NestedPreChoice(t *testing.T) {
 
 	t.Run("a mint call that does not name its nested id is listed", func(t *testing.T) {
 		noList := call("listManager", "AddTodo", "team-member", succeeds(), lit("owner", `"alice"`), lit("wording", `"w"`))
-		fill, unfilled, err := ConvertPlan(planText(binding("edit-P1", []string{noList}, step(0))), nestedForm())
+		fill, unfilled, err := convertAny(planText(binding("edit-P1", []string{noList}, step(0))), nestedForm())
 		if err != nil {
 			t.Fatal(err)
 		}
 		wantUnfilled(t, fill, unfilled, "edit-P1/pre/s1/todoId")
 	})
 	t.Run("a nested mint after its parent is listed", func(t *testing.T) {
-		fill, unfilled, err := ConvertPlan(planText(binding("edit-P1", []string{addTodo(1), openList}, step(0))), nestedForm())
+		fill, unfilled, err := convertAny(planText(binding("edit-P1", []string{addTodo(1), openList}, step(0))), nestedForm())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +171,7 @@ func TestConvert_NestedPreChoice(t *testing.T) {
 			Options: []testplan.Option{{ID: "mint:list-manager.OpenList#/listId", Holes: []testplan.Hole{strHole("edit-P1/pre/s1/listId/in/owner")}}}})
 		st := step(1)
 		st.inputs = append(st.inputs, arrangeRef("listId", 0, "listId"))
-		fill, unfilled, err := ConvertPlan(planText(binding("edit-P1", []string{openList, addTodo(0)}, st)), f)
+		fill, unfilled, err := convertAny(planText(binding("edit-P1", []string{openList, addTodo(0)}, st)), f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +202,7 @@ func TestConvert_OutcomeOfAnOpWithNoResult(t *testing.T) {
 		"a returns":        {seq: 1, op: "AddTodo", inputs: addStep().inputs, expect: returns(`{"outcome":"added"}`)},
 		"an absent expect": {seq: 1, op: "AddTodo", inputs: addStep().inputs, omitExp: true},
 	} {
-		fill, unfilled, err := ConvertPlan(planText(binding("add-P1", nil, st)), f)
+		fill, unfilled, err := convertAny(planText(binding("add-P1", nil, st)), f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -211,7 +212,7 @@ func TestConvert_OutcomeOfAnOpWithNoResult(t *testing.T) {
 	}
 	st := addStep()
 	st.expect = succeeds()
-	fill, _, err := ConvertPlan(planText(binding("add-P1", nil, st)), f)
+	fill, _, err := convertAny(planText(binding("add-P1", nil, st)), f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +232,7 @@ func TestConvert_TwoMatchingOptionsAreListed(t *testing.T) {
 	f.Scenarios = slices.Clone(f.Scenarios)
 	f.Scenarios[0].Env.Catalog = []testplan.OptionID{"failNext:todo-list-access.RecordTodo", "failNext:todolistaccess.RecordTodo"}
 	arrange := []string{`{"kind":"failNext","model":{"component":"todoListAccess","operation":"RecordTodo","errorCode":"unavailable"}}`}
-	fill, unfilled, err := ConvertPlan(planText(binding("add-P1", arrange, addStep())), f)
+	fill, unfilled, err := convertAny(planText(binding("add-P1", arrange, addStep())), f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,4 +248,117 @@ func TestConvert_OldArrayPathIsIndexZero(t *testing.T) {
 	if !ok || !reflect.DeepEqual(ch.Holes["add-P1/s1/effect/in/owner"], testplan.Ref{Target: "s1.result.tags[0]"}) {
 		t.Errorf("effect = %#v, want the owner Ref s1.result.tags[0]", fill.Holes["add-P1/s1/effect"])
 	}
+}
+
+// UI targets are judged as Check judges them, by the step's contract: an act or reply whose targets the
+// judge refuses is listed; ConvertPlan refuses to run without a judge.
+func TestConvert_UITargetsAreJudged(t *testing.T) {
+	st := oldStepText{seq: 1, op: "AddTodo", inputs: []string{lit("action", fillAction)}, expect: returns(shownText)}
+	form := browserForm("web-P1/s1/reply/n5")
+	form.Scenarios[0].Steps[0].Contract = "todoWebApp"
+	var judged []string
+	refuse := func(kind testplan.FillKind) testplan.UIJudge {
+		return func(contract string, f testplan.Fill) error {
+			judged = append(judged, contract)
+			raw, _ := json.Marshal(f)
+			if strings.Contains(string(raw), `"kind":"`+string(kind)+`"`) {
+				return errors.New("unresolved")
+			}
+			return nil
+		}
+	}
+	fill, unfilled, err := ConvertPlan(acceptancePlan(st), form, refuse(testplan.FillUIActions))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantUnfilled(t, fill, unfilled, "web-P1/s1/act")
+	if _, ok := fill.Holes["web-P1/s1/reply/n5"]; !ok {
+		t.Errorf("reply not filled")
+	}
+	if len(judged) != 2 || judged[0] != "todoWebApp" || judged[1] != "todoWebApp" {
+		t.Errorf("the judge saw contracts %v, want the step's todoWebApp for its act and its reply", judged)
+	}
+	fill, unfilled, err = ConvertPlan(acceptancePlan(st), form, refuse(testplan.FillUIObservations))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantUnfilled(t, fill, unfilled, "web-P1/s1/reply/n5")
+	if _, ok := fill.Holes["web-P1/s1/act"]; !ok {
+		t.Errorf("act not filled")
+	}
+	if _, _, err := ConvertPlan(acceptancePlan(st), form, nil); err == nil {
+		t.Errorf("ConvertPlan ran with no UI judge")
+	}
+}
+
+// LostAssertions names every old assertion no hole of the form can hold, and none whose hole is listed.
+func TestLostAssertions(t *testing.T) {
+	f := testForm()
+	f.Scenarios = slices.Clone(f.Scenarios)
+	f.Scenarios[1].Steps = slices.Clone(f.Scenarios[1].Steps)
+	f.Scenarios[1].Steps[0].Expect = expectHole("edit-P1/s1/expect", "") // an unresolved op: it takes nothing
+	surface := probe("listManager", "OpenList", "", returns(`{"owner":"alice"}`), lit("owner", `"alice"`))
+	lower := probe("todoListAccess", "RecallList", "", returns(`{"owner":"alice"}`), lit("owner", `"alice"`))
+	add := addStep()
+	add.probes = []string{surface, lower} // the effect is listed: nothing lost
+	reword := oldStepText{seq: 1, op: "RewordTodo", inputs: []string{lit("owner", `"alice"`)}, expect: returns(`{}`),
+		probes: []string{lower}, before: returns(`{}`)} // no effect hole: the probe and Before are lost; so is the expect
+	extra := oldStepText{seq: 2, op: "AddTodo", expect: succeeds(), probes: []string{lower}}
+	gone := binding("gone-P1", nil, addStep())
+	skipped := strings.TrimSuffix(binding("gone-P2", nil), "}") + `,"skip":{"reason":"r","until":"A"}}`
+	lost, err := LostAssertions(planText(binding("add-P1", nil, add), binding("edit-P1", nil, reword, extra), gone, skipped), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Lost{
+		{Scenario: "edit-P1", Seq: 1, What: "expect: the step's expect hole takes nothing"},
+		{Scenario: "edit-P1", Seq: 1, What: "probe todoListAccess.RecallList (for n4): the step has no effect hole"},
+		{Scenario: "edit-P1", Seq: 1, What: "before: the step has no effect hole"},
+		{Scenario: "edit-P1", Seq: 2, What: "step AddTodo: 2 assertions; the form has no step s2 of AddTodo"},
+		{Scenario: "gone-P1", What: "binding: 1 assertions; the form has no scenario gone-P1"},
+	}
+	if !reflect.DeepEqual(lost, want) {
+		t.Errorf("lost =\n%v\nwant\n%v", lost, want)
+	}
+
+	t.Run("a browser screen with no observable reply is lost", func(t *testing.T) {
+		st := oldStepText{seq: 1, op: "AddTodo", inputs: []string{lit("action", fillAction)}, expect: returns(shownText)}
+		lost, err := LostAssertions(acceptancePlan(st), browserForm())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(lost) != 1 || lost[0].What != "expect: the screen the step shows; the step has no observable reply" {
+			t.Errorf("lost = %v", lost)
+		}
+		if lost, _ := LostAssertions(acceptancePlan(st), browserForm("web-P1/s1/reply/n5", "web-P1/s1/reply/n6")); len(lost) != 0 {
+			t.Errorf("an ambiguous reply is listed, not lost: %v", lost)
+		}
+	})
+	t.Run("a skipped binding or two bindings of a scenario lose nothing", func(t *testing.T) {
+		st := oldStepText{seq: 9, op: "Nope", expect: succeeds()}
+		skippedHere := strings.TrimSuffix(binding("add-P1", nil, st), "}") + `,"skip":{"reason":"r","until":"A"}}`
+		for _, old := range []json.RawMessage{planText(skippedHere), planText(binding("edit-P1", nil, st), binding("edit-P1", nil, st))} {
+			if lost, err := LostAssertions(old, testForm()); err != nil || len(lost) != 0 {
+				t.Errorf("lost = %v (%v)", lost, err)
+			}
+		}
+	})
+	t.Run("two old steps of one seq lose nothing (their holes are listed)", func(t *testing.T) {
+		if lost, err := LostAssertions(planText(binding("edit-P1", nil, reword, reword)), f); err != nil || len(lost) != 0 {
+			t.Errorf("lost = %v (%v)", lost, err)
+		}
+	})
+	t.Run("a step of another op at the form's seq is lost", func(t *testing.T) {
+		st := addStep()
+		st.op = "ToggleAll"
+		lost, err := LostAssertions(planText(binding("add-P1", nil, st)), testForm())
+		if err != nil || len(lost) != 1 || lost[0].What != "step ToggleAll: 1 assertions; the form has no step s1 of ToggleAll" {
+			t.Errorf("lost = %v (%v)", lost, err)
+		}
+	})
+	t.Run("an old plan of another contract is refused", func(t *testing.T) {
+		if _, err := LostAssertions(json.RawMessage(`{"component":"todoApi","principals":{},"bindings":[]}`), testForm()); err == nil {
+			t.Error("accepted")
+		}
+	})
 }

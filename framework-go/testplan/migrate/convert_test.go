@@ -170,9 +170,17 @@ func addStep() oldStepText {
 		expect: returns(`{"outcome":"added","todo":{"id":"t1"}}`)}
 }
 
+// anyUI admits every UI fill: the hand-built forms have no UI design (UITargets is tested in testplan).
+func anyUI(string, testplan.Fill) error { return nil }
+
+// convertAny is ConvertPlan with every UI target admitted.
+func convertAny(old json.RawMessage, form testplan.PlanForm) (testplan.TestPlanRecord, []testplan.HoleID, error) {
+	return ConvertPlan(old, form, anyUI)
+}
+
 func convert(t *testing.T, old json.RawMessage) (testplan.TestPlanRecord, []testplan.HoleID) {
 	t.Helper()
-	fill, unfilled, err := ConvertPlan(old, testForm())
+	fill, unfilled, err := convertAny(old, testForm())
 	if err != nil {
 		t.Fatalf("ConvertPlan: %v", err)
 	}
@@ -342,6 +350,18 @@ func TestConvert_ProbeBecomesEffectChoice(t *testing.T) {
 		fill, unfilled := convert(t, planText(binding("add-P1", nil, st)))
 		wantUnfilled(t, fill, unfilled, "add-P1/s1/effect")
 	})
+	t.Run("a probe below the Surface beside a surface probe lists the effect", func(t *testing.T) {
+		// the Choose could carry only the surface probe: the other observation would vanish
+		for _, order := range [][]string{
+			{surface, probe("todoListAccess", "RecallList", "", returns(`{"owner":"alice"}`), lit("owner", `"alice"`))},
+			{probe("todoListAccess", "RecallList", "", returns(`{"owner":"alice"}`), lit("owner", `"alice"`)), surface},
+		} {
+			st := addStep()
+			st.probes = order
+			fill, unfilled := convert(t, planText(binding("add-P1", nil, st)))
+			wantUnfilled(t, fill, unfilled, "add-P1/s1/effect")
+		}
+	})
 	t.Run("two different surface probes are ambiguous", func(t *testing.T) {
 		st := addStep()
 		st.probes = []string{surface, probe("listManager", "OpenList", "", returns(`{"owner":"bob"}`), lit("owner", `"bob"`))}
@@ -432,7 +452,7 @@ func TestConvert_LowerLayerArrangeIsUnfilled(t *testing.T) {
 // Precondition's mint Choose, its holes converted from the arrange call; the call is the mint, so it is no
 // free setup call.
 func TestConvert_ArrangeRefBecomesPreChoice(t *testing.T) {
-	mint := call("listManager", "AddTodo", "team-member", returns(`{"outcome":"added"}`), lit("owner", `"alice"`), lit("wording", `"Walk dog"`))
+	mint := call("listManager", "AddTodo", "team-member", succeeds(), lit("owner", `"alice"`), lit("wording", `"Walk dog"`))
 	step := oldStepText{seq: 1, op: "RewordTodo",
 		inputs: []string{lit("owner", `"alice"`), arrangeRef("todoId", 0, "todo.id"), lit("wording", `"Walk the dog"`)},
 		expect: returns(`{"outcome":"reworded"}`)}
@@ -470,6 +490,26 @@ func TestConvert_ArrangeRefBecomesPreChoice(t *testing.T) {
 		st := step
 		st.inputs = []string{lit("owner", `"alice"`), arrangeRef("todoId", 3, "todo.id"), lit("wording", `"w"`)}
 		fill, unfilled := convert(t, planText(binding("edit-P1", []string{mint}, st)))
+		wantUnfilled(t, fill, unfilled, "edit-P1/pre/s1/todoId")
+	})
+	t.Run("a mint with no expect converts", func(t *testing.T) {
+		noExpect := call("listManager", "AddTodo", "team-member", "", lit("owner", `"alice"`), lit("wording", `"Walk dog"`))
+		fill, _ := convert(t, planText(binding("edit-P1", []string{noExpect}, step)))
+		if _, ok := fill.Holes["edit-P1/pre/s1/todoId"]; !ok {
+			t.Errorf("pre hole not filled")
+		}
+	})
+	// A mint has no expect hole: a Returns or Fails it asserted would become an implicit Succeeds.
+	for name, e := range map[string]string{"a Returns": returns(`{"outcome":"added"}`), "a Fails": fails("x")} {
+		t.Run("a mint asserting "+name+" is listed", func(t *testing.T) {
+			asserting := call("listManager", "AddTodo", "team-member", e, lit("owner", `"alice"`), lit("wording", `"Walk dog"`))
+			fill, unfilled := convert(t, planText(binding("edit-P1", []string{asserting}, step)))
+			wantUnfilled(t, fill, unfilled, "edit-P1/pre/s1/todoId")
+		})
+	}
+	t.Run("a mint naming no principal is listed, never run as the step's actor", func(t *testing.T) {
+		noAs := call("listManager", "AddTodo", "", succeeds(), lit("owner", `"alice"`), lit("wording", `"Walk dog"`))
+		fill, unfilled := convert(t, planText(binding("edit-P1", []string{noAs}, step)))
 		wantUnfilled(t, fill, unfilled, "edit-P1/pre/s1/todoId")
 	})
 }
@@ -510,7 +550,7 @@ func TestConvert_FailNextAndClockBecomeEnv(t *testing.T) {
 	t.Run("no harness clock: advanceClock is no option", func(t *testing.T) {
 		f := testForm()
 		f.Scenarios[0].Env.Catalog = []testplan.OptionID{"failNext:todo-list-access.RecordTodo"}
-		fill, unfilled, err := ConvertPlan(planText(binding("add-P1", arrange, addStep())), f)
+		fill, unfilled, err := convertAny(planText(binding("add-P1", arrange, addStep())), f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -551,7 +591,7 @@ func TestConvert_OldWireIsStrict(t *testing.T) {
 		"unknown expect":  `{"component":"listManager","principals":{},"bindings":[` + binding("add-P1", nil, oldStepText{seq: 1, op: "AddTodo", expect: `{"kind":"maybe","model":{}}`}) + `]}`,
 		"duplicate field": `{"component":"listManager","component":"listManager","principals":{},"bindings":[]}`,
 	} {
-		if _, _, err := ConvertPlan(json.RawMessage(old), testForm()); err == nil {
+		if _, _, err := convertAny(json.RawMessage(old), testForm()); err == nil {
 			t.Errorf("%s: ConvertPlan accepted %s", name, old)
 		}
 	}

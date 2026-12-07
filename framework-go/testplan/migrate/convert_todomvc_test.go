@@ -40,31 +40,35 @@ func TestConvert_TodomvcPlans(t *testing.T) {
 	fills := map[string]testplan.TestPlanRecord{}
 	var report []string
 	filledTotal := 0
+	convert := func(k string, old json.RawMessage, form testplan.PlanForm) {
+		fill, unfilled, err := ConvertPlan(old, form, testplan.UITargets(p, k))
+		if err != nil {
+			t.Fatalf("%s: ConvertPlan: %v", k, err)
+		}
+		lost, err := LostAssertions(old, form)
+		if err != nil {
+			t.Fatalf("%s: LostAssertions: %v", k, err)
+		}
+		filled, total := judgeConversion(t, p, k, form, fill, unfilled, fills)
+		filledTotal += filled
+		fills[k] = fill
+		report = append(report, fmt.Sprintf("%s: %d unfilled of %d holes, %d lost", k, len(unfilled), total, len(lost)))
+		for _, l := range lost {
+			report = append(report, fmt.Sprintf("    lost %s s%d: %s", l.Scenario, l.Seq, l.What))
+		}
+	}
 	for _, k := range keys {
 		form, err := testplan.Form(p, k)
 		if err != nil {
 			t.Fatalf("%s: form: %v", k, err)
 		}
-		fill, unfilled, err := ConvertPlan(p.PhaseArtifacts.TestPlan[k], form)
-		if err != nil {
-			t.Fatalf("%s: ConvertPlan: %v", k, err)
-		}
-		filled, total := judgeConversion(t, p, k, form, fill, unfilled, nil)
-		filledTotal += filled
-		fills[k] = fill
-		report = append(report, fmt.Sprintf("%s: %d unfilled of %d holes", k, len(unfilled), total))
+		convert(k, p.PhaseArtifacts.TestPlan[k], form)
 	}
 	form, err := testplan.AcceptanceForm(p)
 	if err != nil {
 		t.Fatalf("acceptance form: %v", err)
 	}
-	fill, unfilled, err := ConvertPlan(p.PhaseArtifacts.AcceptancePlan, form)
-	if err != nil {
-		t.Fatalf("acceptance: ConvertPlan: %v", err)
-	}
-	filled, total := judgeConversion(t, p, testplan.AcceptanceKey, form, fill, unfilled, fills)
-	filledTotal += filled
-	report = append(report, fmt.Sprintf("%s: %d unfilled of %d holes", testplan.AcceptanceKey, len(unfilled), total))
+	convert(testplan.AcceptanceKey, p.PhaseArtifacts.AcceptancePlan, form)
 	if filledTotal == 0 {
 		t.Fatal("no hole of any todomvc plan converted: vacuous")
 	}
@@ -115,11 +119,14 @@ func judgeConversion(t *testing.T, p methodcheck.Project, key string, form testp
 		}
 	}
 	for _, f := range testplan.Check(p, key, raw, testplan.CheckOptions{Partial: true, Plans: plans}) {
-		if f.Family != testplan.VALUE && f.Family != testplan.STALE {
-			continue // phases 5–6 judge what the engineer completes
+		if f.Family == testplan.DISC || f.Family == testplan.DISCE {
+			continue // DISC judges the whole plan, which the engineer completes
 		}
-		at, ok := f.At().(testplan.HoleLocus)
-		if !ok || at.Hole == testplan.RecordHole || underFilled(at.Hole, filled) {
+		at, onHole := f.At().(testplan.HoleLocus)
+		valueOrStale := f.Family == testplan.VALUE || f.Family == testplan.STALE
+		switch {
+		case onHole && (at.Hole == testplan.RecordHole || underFilled(at.Hole, filled)),
+			!onHole && valueOrStale:
 			t.Errorf("%s: %s at %v on a converted hole: %s", key, f.Code, f.At(), f.Message())
 		}
 	}

@@ -42,7 +42,9 @@ import (
 //   - the browser actor to each acceptance variant's browser hole.
 //
 // What is listed, among the rest: an arrange into a lower layer the Surface excludes (the whole setup
-// list), a probe of a component outside the Surface (the effect), an input naming another plan (a
+// list), a probe that is no option of the effect (the effect, even beside a probe that is one), a mint
+// call that asserted a result or a failure or names no principal of its own (the Precondition), UI
+// targets the surface's design does not resolve (the act or reply hole), an input naming another plan (a
 // planRef) or an arrange call's result outside a Precondition, arranges whose order the new model would
 // change (setup, environment and Preconditions alike), a skipped binding's scenario, and Before: it was
 // deleted (SPEC §5.7), so it converts into nothing and the step's effect, whose differential replaces it,
@@ -50,16 +52,20 @@ import (
 //
 // unfilled is every hole of the form that accepts a fill and is not filled, in form order: the RunAs
 // holes, then each scenario's top-level holes. A Choose is filled only whole, so no hole of an option is
-// ever listed on its own.
-func ConvertPlan(old json.RawMessage, form testplan.PlanForm) (fill testplan.TestPlanRecord, unfilled []testplan.HoleID, err error) {
-	plan, err := decodeOldPlan(old)
+// ever listed on its own. What the old plan asserted that no hole of the form can hold at all is not
+// here: LostAssertions lists it.
+//
+// ui judges the UI targets of a browser step's actions and shown screen as Check does
+// (testplan.UITargets of the form's project and contract); the form alone does not carry the UI design.
+func ConvertPlan(old json.RawMessage, form testplan.PlanForm, ui testplan.UIJudge) (fill testplan.TestPlanRecord, unfilled []testplan.HoleID, err error) {
+	if ui == nil {
+		return testplan.TestPlanRecord{}, nil, errors.New("migrate: ConvertPlan needs the UI judge of the form's project")
+	}
+	plan, err := decodeFor(old, form)
 	if err != nil {
-		return testplan.TestPlanRecord{}, nil, fmt.Errorf("migrate: old plan: %w", err)
+		return testplan.TestPlanRecord{}, nil, err
 	}
-	if plan.Component != "" && plan.Component != form.Contract {
-		return testplan.TestPlanRecord{}, nil, fmt.Errorf("migrate: the old plan is %q's, the form %q's", plan.Component, form.Contract)
-	}
-	c := converter{form: form, plan: plan, catalog: map[testplan.OptionID]testplan.Option{}}
+	c := converter{form: form, plan: plan, ui: ui, catalog: map[testplan.OptionID]testplan.Option{}}
 	for _, o := range form.Catalog {
 		c.catalog[o.ID] = o
 	}
@@ -79,6 +85,18 @@ func ConvertPlan(old json.RawMessage, form testplan.PlanForm) (fill testplan.Tes
 		}
 	}
 	return fill, unfilledOf(form, fill), nil
+}
+
+// decodeFor decodes the old plan strictly and holds it to the form's contract.
+func decodeFor(old json.RawMessage, form testplan.PlanForm) (oldPlan, error) {
+	plan, err := decodeOldPlan(old)
+	if err != nil {
+		return oldPlan{}, fmt.Errorf("migrate: old plan: %w", err)
+	}
+	if plan.Component != "" && plan.Component != form.Contract {
+		return oldPlan{}, fmt.Errorf("migrate: the old plan is %q's, the form %q's", plan.Component, form.Contract)
+	}
+	return plan, nil
 }
 
 // unfilledOf is every hole of the form the fill does not answer, in form order.
@@ -133,6 +151,7 @@ func topHoles(sf testplan.ScenarioForm) []testplan.Hole {
 type converter struct {
 	form    testplan.PlanForm
 	plan    oldPlan
+	ui      testplan.UIJudge
 	catalog map[testplan.OptionID]testplan.Option
 }
 
@@ -282,6 +301,7 @@ func roleOf(a oldArrange, mint bool) arrangeRole {
 		}
 		return roleSetup
 	case oldFailNext, oldAdvanceClock:
+		return roleEnv
 	}
 	return roleEnv
 }
@@ -323,38 +343,50 @@ func (c converter) preconditions(sf testplan.ScenarioForm, b oldBinding, steps m
 		}
 		st, hasStep := steps[seq]
 		if v, one := inputNamed(st.Inputs, param); hasStep && one {
-			f, ok := c.mint(h, v, b.Arrange, stepActor(sf, seq))
+			f, ok := c.mint(h, v, b.Arrange)
 			put(holes, h, f, ok)
 		}
 	}
 }
 
 // mint converts the arrange call an arrangeRef names into the pre hole's mint option of that call and
-// path: its inputs, its principal and its own nested Preconditions.
-func (c converter) mint(h testplan.Hole, v oldArgValue, arranges []oldArrange, as string) (testplan.Fill, bool) {
+// path: its inputs, its principal (the call's own as, never a default) and its own nested Preconditions.
+// A mint has no expect: an old call that asserted a result or a failure would lose it to an implicit
+// Succeeds, so it is listed.
+func (c converter) mint(h testplan.Hole, v oldArgValue, arranges []oldArrange) (testplan.Fill, bool) {
 	ar, ok := v.(oldArrangeRef)
 	if !ok || ar.Arrange < 0 || ar.Arrange >= len(arranges) || !slices.Contains(h.Accepts, testplan.FillChoose) {
 		return nil, false
 	}
 	cc, ok := arranges[ar.Arrange].(oldContractCall)
-	if !ok {
+	if !ok || !assertsOnlySuccess(cc.Expect) {
 		return nil, false
 	}
 	o, ok := mintOption(h, cc, ar.Path)
 	if !ok {
 		return nil, false
 	}
-	callAs := cc.As
-	if callAs == "" {
-		callAs = as
-	}
-	fills, _, ok := c.callFills(o, oldCallOf(cc), callAs, false, func(nh testplan.Hole, nv oldArgValue) (testplan.Fill, bool) {
-		return c.mint(nh, nv, arranges, as)
+	fills, _, ok := c.callFills(o, oldCallOf(cc), cc.As, false, func(nh testplan.Hole, nv oldArgValue) (testplan.Fill, bool) {
+		return c.mint(nh, nv, arranges)
 	})
 	if !ok {
 		return nil, false
 	}
 	return testplan.Choose{Option: o.ID, Holes: fills}, true
+}
+
+// assertsOnlySuccess: the old expect asserts nothing beyond success (absent or Succeeds).
+func assertsOnlySuccess(e oldExpect) bool {
+	if e == nil {
+		return true
+	}
+	switch e.(type) {
+	case oldSucceeds:
+		return true
+	case oldReturns, oldFails:
+		return false
+	}
+	return false
 }
 
 // mintOption is the one option of pre hole h, mint:<component id>.<op>#/<pointer>, that mints the old
@@ -459,7 +491,7 @@ func (c converter) step(sf testplan.StepForm, st oldStep, holes map[testplan.Hol
 		case testplan.HoleKindAct:
 			browser = true
 			f, ok := actions(h, st.Inputs)
-			put(holes, h, f, ok)
+			put(holes, h, f, ok && c.ui(sf.Contract, f) == nil)
 		case testplan.HoleKindInput:
 			param, _ := inputParam(h.ID)
 			f, ok := c.input(h, st.Inputs, param)
@@ -577,22 +609,22 @@ func (c converter) shown(sf testplan.StepForm, e oldExpect, holes map[testplan.H
 		}
 		items = append(items, o)
 	}
-	holes[replies[0].ID] = testplan.UIObservations{Items: items}
+	f := testplan.UIObservations{Items: items}
+	put(holes, replies[0], f, c.ui(sf.Contract, f) == nil)
 }
 
-// effect is the effect hole's Choose: the old probes through the hole's options must all be one
-// observation (the same call, inputs and expect, as for several path nodes), converted whole.
+// effect is the effect hole's Choose: the old probes must all be one observation (the same call, inputs
+// and expect, as for several path nodes) through one of the hole's options, converted whole. A probe that
+// is no option (outside the Surface, or a browser probe) is an observation the Choose cannot carry, so the
+// effect is listed rather than filled without it.
 func (c converter) effect(h testplan.Hole, st oldStep, stepActor string) (testplan.Fill, bool) {
 	var chosen testplan.Fill
 	var chosenRaw []byte
 	for _, pr := range st.Probes {
 		f, isOption, ok := c.probe(h, pr, stepActor)
-		if !isOption {
-			continue // a probe outside the Surface is no option
-		}
 		raw, err := json.Marshal(f)
-		if !ok || err != nil || (chosenRaw != nil && !bytes.Equal(raw, chosenRaw)) {
-			return nil, false // a probe that does not convert, or two different observations
+		if !isOption || !ok || err != nil || (chosenRaw != nil && !bytes.Equal(raw, chosenRaw)) {
+			return nil, false // a probe that is no option or does not convert, or two different observations
 		}
 		chosen, chosenRaw = f, raw
 	}
@@ -869,15 +901,6 @@ type oldStep struct {
 	Expect    oldExpect
 	Probes    []oldProbe
 	Before    oldExpect
-}
-
-// stepActor is the principal key form step seq runs as.
-func stepActor(sf testplan.ScenarioForm, seq int) string {
-	i := slices.IndexFunc(sf.Steps, func(s testplan.StepForm) bool { return s.Seq == seq })
-	if i < 0 {
-		return ""
-	}
-	return sf.Steps[i].Principal
 }
 
 type oldProbe struct {
