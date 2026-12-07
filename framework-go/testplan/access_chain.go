@@ -171,6 +171,74 @@ func (m *managerChains) segmentWrites(c methodcheck.Component, scn string, st sc
 	return seg.write, seg.calls > 0 && (seg.write || seg.allRead)
 }
 
+// actorSegmentWrites is what the calls an actor's stimulus st opens show on drawn scenario scn: the
+// Manager segments (segmentWrites) of every call into a Manager drawn after the actor stimuli at st's
+// node (sibling gestures, every client's, are drawn side by side there), up to the next actor's or
+// un-called stimulus at another node. writes: one of them writes. determined: there is at least one
+// and every one is determined; anything else fails closed. A sibling's write therefore binds st too:
+// the drawn calls do not say which gesture made which, so the path is judged whole. writeOp: some
+// Manager op the path calls is one AccessOf classifies as a write (so a path that writes nothing is a
+// write refused or skipped, not a read).
+func (m *managerChains) actorSegmentWrites(scn string, st scenario.Stimulus) (writes, determined, writeOp bool) {
+	calls := m.actorCalls(scn, st)
+	for _, x := range calls {
+		c, _ := findComponent(m.sys, x.Input.To)
+		w, d := m.segmentWrites(c, scn, x)
+		if !d {
+			return w, false, true
+		}
+		writes, determined = writes || w, true
+		writeOp = writeOp || slices.ContainsFunc(m.callOps(x), func(op string) bool {
+			a, _ := accessOf(m.p, c.ID, op, m)
+			_, ok := a.(Writes)
+			return ok
+		})
+	}
+	return writes, determined, writeOp
+}
+
+// actorCalls is the calls into a Manager drawn on scenario scn after the actor stimuli at st's node, up
+// to the next actor's or un-called stimulus at another node (see actorSegmentWrites).
+func (m *managerChains) actorCalls(scn string, st scenario.Stimulus) []scenario.Stimulus {
+	stimuli := m.stimuliOf(scn)
+	start := slices.IndexFunc(stimuli, func(x scenario.Stimulus) bool { return x.Node == st.Node && m.actorMade(x) })
+	if start < 0 {
+		return nil
+	}
+	var out []scenario.Stimulus
+	for _, x := range stimuli[start+1:] {
+		switch {
+		case m.actorMade(x) && x.Node != st.Node:
+			return out
+		case !m.actorMade(x) && m.isManager(x.Input.To):
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// isManager: id is a Manager of the System.
+func (m *managerChains) isManager(id string) bool {
+	c, ok := findComponent(m.sys, id)
+	return ok && strings.EqualFold(c.Kind, "manager")
+}
+
+// stimuliOf is the drawn stimuli of scenario scn; nil when it is none or the chain cannot derive.
+func (m *managerChains) stimuliOf(scn string) []scenario.Stimulus {
+	if !m.derive() {
+		return nil
+	}
+	if i := slices.IndexFunc(m.scns, func(s scenario.Scenario) bool { return s.ID == scn }); i >= 0 {
+		return m.scns[i].Stimuli
+	}
+	return nil
+}
+
+// actorMade: x is an actor's stimulus, or one no component made.
+func (m *managerChains) actorMade(x scenario.Stimulus) bool {
+	return x.Input.From == "" || m.in.Actors[x.Input.From]
+}
+
 // segmentOf is the segment the drawn stimulus st projects opens among stimuli, with its calls walked,
 // or nil when no stimulus opens it.
 func (w *chainWalk) segmentOf(stimuli []scenario.Stimulus, st scenario.Stimulus) *chainSegment {
@@ -179,7 +247,7 @@ func (w *chainWalk) segmentOf(stimuli []scenario.Stimulus, st scenario.Stimulus)
 		switch {
 		case seg == nil:
 			if w.opens(x, st) {
-				seg = &chainSegment{ops: w.m.callOps(x), allRead: true, down: map[string]bool{w.mgr: true}}
+				seg = &chainSegment{ops: w.m.callOps(x), label: multiOpLabel(x.Input.Call), allRead: true, down: map[string]bool{w.mgr: true}}
 			}
 		case w.closes(seg, x):
 			return seg
@@ -197,18 +265,40 @@ func (w *chainWalk) opens(x, st scenario.Stimulus) bool {
 		slices.Contains(w.m.callOps(x), st.Input.Op)
 }
 
-// closes: x ends the open segment (step's rule): another call into the Manager (but a sibling caller of
-// the same op drawn side by side), or an actor's or an un-called stimulus.
+// closes: x ends the open segment (step's rule): another call into the Manager (but a sibling drawn
+// side by side, w.sibling), or an actor's or an un-called stimulus.
 func (w *chainWalk) closes(seg *chainSegment, x scenario.Stimulus) bool {
 	if w.owned[x.Input.To] {
-		return seg.calls > 0 || !slices.Equal(seg.ops, w.m.callOps(x))
+		return !w.sibling(seg, x)
 	}
 	return x.Input.From == "" || w.m.in.Actors[x.Input.From]
+}
+
+// sibling: x, a call into the Manager, joins the open segment before it has drawn a call of its own:
+// a caller of the same ops drawn side by side, or another op of the one call label that names several
+// (its Call "<useCase>/<node>/<callIndex>.<k>" differs only in k). The diagram draws one label's ops
+// as one call whose downstream calls follow the last of them, so they share its segment.
+func (w *chainWalk) sibling(seg *chainSegment, x scenario.Stimulus) bool {
+	if seg.calls > 0 {
+		return false
+	}
+	return slices.Equal(seg.ops, w.m.callOps(x)) || (seg.label != "" && seg.label == multiOpLabel(x.Input.Call))
+}
+
+// multiOpLabel is the label of a call provenance that names one of several ops ("<useCase>/<node>/<callIndex>"
+// of "…/<callIndex>.<k>"), "" for a call of one op.
+func multiOpLabel(call string) string {
+	i := strings.LastIndexByte(call, '.')
+	if i < 0 || i < strings.LastIndexByte(call, '/') {
+		return ""
+	}
+	return call[:i]
 }
 
 // chainSegment is the calls one stimulus into the Manager makes.
 type chainSegment struct {
 	ops     []string
+	label   string // multiOpLabel of the call that opened it
 	calls   int
 	write   bool
 	allRead bool
@@ -234,15 +324,7 @@ func (w *chainWalk) walk(s scenario.Scenario) {
 func (w *chainWalk) step(seg *chainSegment, st scenario.Stimulus) *chainSegment {
 	switch {
 	case w.owned[st.Input.To]:
-		ops := w.m.callOps(st)
-		if seg != nil && seg.calls == 0 && slices.Equal(seg.ops, ops) {
-			return seg // sibling callers of the same op drawn side by side: one segment
-		}
-		w.finish(seg)
-		if len(ops) == 0 {
-			return nil
-		}
-		return &chainSegment{ops: ops, allRead: true, down: map[string]bool{w.mgr: true}}
+		return w.into(seg, st)
 	case st.Input.From == "" || w.m.in.Actors[st.Input.From]:
 		w.finish(seg)
 		return nil
@@ -250,6 +332,25 @@ func (w *chainWalk) step(seg *chainSegment, st scenario.Stimulus) *chainSegment 
 		w.call(seg, st)
 	}
 	return seg
+}
+
+// into reads a call into the Manager: a sibling joins the open segment with its ops; any other closes it
+// and opens its own.
+func (w *chainWalk) into(seg *chainSegment, st scenario.Stimulus) *chainSegment {
+	ops := w.m.callOps(st)
+	if seg != nil && w.sibling(seg, st) {
+		for _, op := range ops {
+			if !slices.Contains(seg.ops, op) {
+				seg.ops = append(seg.ops, op)
+			}
+		}
+		return seg
+	}
+	w.finish(seg)
+	if len(ops) == 0 {
+		return nil
+	}
+	return &chainSegment{ops: ops, label: multiOpLabel(st.Input.Call), allRead: true, down: map[string]bool{w.mgr: true}}
 }
 
 // call counts one call of the segment.

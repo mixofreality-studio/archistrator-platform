@@ -266,7 +266,8 @@ func (s subject) observesEffect(scn string, st scenario.Stimulus) bool {
 	return false
 }
 
-// pathWrites: the segment st opens on scenario scn writes, or is not determined to write nothing.
+// pathWrites: the segment st opens on scenario scn (an acceptance variant's source scenario) writes, or
+// is not determined to write nothing.
 func (s subject) pathWrites(scn string, st scenario.Stimulus) bool {
 	if !s.isKind("manager") {
 		return true
@@ -279,7 +280,9 @@ func (s subject) pathWrites(scn string, st scenario.Stimulus) bool {
 	if !ok {
 		return true
 	}
-	writes, determined := s.p.managerChains().segmentWrites(c, scn, st)
+	// An acceptance variant ("<scenario>@<client>") walks its source scenario's path: its segment is
+	// that scenario's.
+	writes, determined := s.p.managerChains().segmentWrites(c, sourceID(scn), st)
 	return writes || !determined
 }
 

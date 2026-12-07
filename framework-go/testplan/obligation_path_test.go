@@ -49,3 +49,38 @@ func TestObligations_EffectOwedPerPath(t *testing.T) {
 		t.Fatalf("the form has %d of add-a-todo-P1/P2", seen)
 	}
 }
+
+// One call label naming several ops ("AddTodo / RewordTodo / … / ClearCompleted", Calls "…/n2/0.0" to
+// "…/n2/0.5") is one segment: work-the-list-P3 draws the label's ops side by side and the access decision
+// after the last, which refuses, so every op of the label writes nothing there and none owes an effect,
+// in ListManager's plan or in an acceptance variant of the path (its "@client" stripped). A read step of
+// a variant still owes one (resume-the-list-P1@todoApi s1, ListOpenList).
+func TestObligations_RefusedLabelOwesNoEffect(t *testing.T) {
+	p := loadProjectFile(t, todomvcPath)
+	effects := func(key, scn string) (n, steps int) {
+		for _, sf := range formOf(t, p, key).Scenarios {
+			if sf.ID != scn {
+				continue
+			}
+			for _, st := range sf.Steps {
+				if st.Effect != nil {
+					n++
+				}
+			}
+			return n, len(sf.Steps)
+		}
+		t.Fatalf("%s has no scenario %s", key, scn)
+		return 0, 0
+	}
+	if n, steps := effects("listManager", "work-the-list-P3"); n != 0 || steps == 0 {
+		t.Errorf("listManager work-the-list-P3: %d of %d steps owe an effect, want none", n, steps)
+	}
+	for _, v := range []string{"work-the-list-P3@todoWebApp", "work-the-list-P3@todoApi"} {
+		if n, steps := effects(AcceptanceKey, v); n != 0 || steps != 6 {
+			t.Errorf("%s: %d of %d steps owe an effect, want none of 6", v, n, steps)
+		}
+	}
+	if n, _ := effects(AcceptanceKey, "resume-the-list-P1@todoApi"); n == 0 {
+		t.Error("resume-the-list-P1@todoApi (a read told elsewhere) owes no effect")
+	}
+}

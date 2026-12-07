@@ -422,6 +422,10 @@ plans are kept, for the conversion's own test, in
   before any read).
 - **Effects through the surface.** `listManager`'s effect probes read `ListManager.OpenList` (the all
   view) as the list's owner, in place of `todoListAccess.RecallList`.
+- **Effects per path.** A write owes an effect only on a path that writes: the refused paths
+  (`work-the-list-P3`, `drive-the-list-from-agent-tooling-P2`, and the acceptance variants of
+  `work-the-list-P3`) owe none, since the one call label naming every write op is one segment whose
+  access decision refuses. Their refusal is proven by the reply alone.
 - **The browser variants of the acceptance plan run.** The engineer no longer skips (E25/E26 are gone):
   a gesture is several actions (fill, Enter), and the two refused browser variants
   (`resume-the-list-P1@todoWebApp`, `work-the-list-P3@todoWebApp`) reach the Manager's refusal through

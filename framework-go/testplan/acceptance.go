@@ -22,8 +22,11 @@ import (
 //     residual) is observed through a probe, read as whichever principal the engineer chooses: the step
 //     owes an ObserveEffect even on a Client, and even when it reads. This deviates from a contract's own
 //     plan, where only a write of a stateful component owes one: the other actor's view is what the variant
-//     exists to prove. The probe of a read is not differential (the state is the same before and after);
-//     an effect with no probe to offer is the design's to cure (OBS-E/no-reader), not a hole;
+//     exists to prove. The probe of a read is not differential (the state is the same before and after).
+//     A write is still judged per path, as there: a step calling a write whose segment on the variant's
+//     source scenario is determined to write nothing (a refusal: the Manager segments its calls open,
+//     actorSegmentWrites) owes none. An effect with no probe to offer is the design's to cure
+//     (OBS-E/no-reader), not a hole;
 //   - a step the variant shares with that contract's own plan offers, on each input, a PlanLiteral ref
 //     target naming the same input of that plan, so the literal is reused, not restated (replaces the
 //     binding model's planRef);
@@ -356,10 +359,23 @@ func (a *acceptance) stepObligations(v scenario.Scenario, i int) []Obligation {
 	out := s.stepObligations(own, len(own.Stimuli)-1)
 	observed := slices.ContainsFunc(out, func(o Obligation) bool { _, ok := o.(ObserveEffect); return ok })
 	toldElsewhere := slices.ContainsFunc(st.Replies, func(r scenario.Reply) bool { return scenario.IsLaterOutcome(st, r, s.isKind("client")) })
-	if !observed && st.Input.Op != "" && toldElsewhere {
+	if !observed && st.Input.Op != "" && toldElsewhere && a.stepWrites(s, v.ID, st) {
 		out = slices.Insert(out, 0, Obligation(ObserveEffect{At: at}))
 	}
 	return out
+}
+
+// stepWrites: step st of variant is not a write the variant's source scenario is determined to leave
+// undone. A Manager's own segment (subject.pathWrites); a Client's, the Manager segments its calls open
+// (managerChains.actorSegmentWrites): those owe an effect when they write or are undetermined, and when
+// they call only reads (the other actor's view of a read is what the variant proves). Any other subject
+// fails closed.
+func (a *acceptance) stepWrites(s subject, variant string, st scenario.Stimulus) bool {
+	if !s.isKind("client") {
+		return s.pathWrites(variant, st)
+	}
+	writes, determined, writeOp := a.d.managerChains().actorSegmentWrites(sourceID(variant), st)
+	return writes || !determined || !writeOp
 }
 
 // runAs is one RunAs per actor originating a step that lands on a component that authorizes its caller,
