@@ -20,6 +20,10 @@ func TestFillWire_CaseVariantKeysRefused(t *testing.T) {
 		"list field":         `{"kind":"env","model":{"Steps":[]}}`,
 		"env step field":     `{"kind":"env","model":{"steps":[{"kind":"advanceClock","model":{"Duration":"1h"}}]}}`,
 		"returns model name": `{"kind":"returns","model":{"Value":1}}`,
+		"ui action kind":     `{"kind":"uiActions","model":{"items":[{"KIND":"click","model":{"target":{"element":"a"}}}]}}`,
+		"ui action target":   `{"kind":"uiActions","model":{"items":[{"kind":"click","model":{"Target":{"element":"a"}}}]}}`,
+		"ui target element":  `{"kind":"uiActions","model":{"items":[{"kind":"click","model":{"target":{"Element":"a"}}}]}}`,
+		"ui observable text": `{"kind":"uiObservations","model":{"items":[{"kind":"text","model":{"target":{"element":"a"},"TEXT":"x"}}]}}`,
 	}
 	for name, raw := range fills {
 		if _, err := UnmarshalFill([]byte(raw)); err == nil {
@@ -79,37 +83,5 @@ func TestFillWire_PlainMarshalOfEveryVariant(t *testing.T) {
 	raw, err := json.Marshal(Principal{Subject: "s", Roles: []string{"r"}})
 	if err != nil || strings.Contains(string(raw), "kind") {
 		t.Errorf("principal = %s (%v)", raw, err)
-	}
-}
-
-// exactKeys walks nested structs, maps and slices (the codec's own structs keep their sub-objects raw,
-// so only a direct test reaches those branches).
-func TestExactKeys_WalksNestedTypes(t *testing.T) {
-	type leaf struct {
-		Name string `json:"name"`
-	}
-	type root struct {
-		Leaf  leaf            `json:"leaf"`
-		List  []leaf          `json:"list"`
-		ByKey map[string]leaf `json:"byKey"`
-		Open  json.RawMessage `json:"open"`
-		Skip  string          `json:"-"`
-	}
-	ok := `{"leaf":{"name":"a"},"list":[{"name":"b"}],"byKey":{"K":{"name":"c"}},"open":{"ANY":1}}`
-	bad := map[string]string{
-		"struct key":       `{"Leaf":{}}`,
-		"nested struct":    `{"leaf":{"Name":"a"}}`,
-		"slice element":    `{"list":[{"name":"b"},{"NAME":"b"}]}`,
-		"map value":        `{"byKey":{"K":{"Name":"c"}}}`,
-		"ignored tag name": `{"Skip":"x"}`,
-	}
-	var r root
-	if err := strictDecode([]byte(ok), &r); err != nil {
-		t.Fatalf("control: %v", err)
-	}
-	for name, raw := range bad {
-		if err := strictDecode([]byte(raw), &r); err == nil {
-			t.Errorf("%s: accepted %s", name, raw)
-		}
 	}
 }

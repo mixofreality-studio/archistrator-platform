@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/internal/sumwire"
 )
 
 // uidecode.go is the decode side of the UI dialect: one strict decoder per variant, a
@@ -14,7 +16,7 @@ import (
 // self-check.
 func decodeVariant[T interface{ validate() error }](model json.RawMessage) (T, error) {
 	var v T
-	if err := strictUnmarshal(model, &v); err != nil {
+	if err := sumwire.StrictDecode(model, &v); err != nil {
 		return v, err
 	}
 	return v, v.validate()

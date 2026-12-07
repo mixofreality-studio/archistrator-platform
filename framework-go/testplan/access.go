@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/internal/sumwire"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
@@ -30,13 +31,13 @@ func (Writes) access() {}
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v Reads) MarshalJSON() ([]byte, error) {
 	type w Reads
-	return marshalEnvelope("reads", w(v))
+	return sumwire.MarshalEnvelope("reads", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v Writes) MarshalJSON() ([]byte, error) {
 	type w Writes
-	return marshalEnvelope("writes", w(v))
+	return sumwire.MarshalEnvelope("writes", w(v))
 }
 
 // Source says where an Access came from.

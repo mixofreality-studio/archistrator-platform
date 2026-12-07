@@ -421,24 +421,43 @@ func (c *checker) designOnly() {
 }
 
 // browserIdentity is RUNAS/browser-identity at every browser hole that chooses another identity than the
-// first variant's: the harness launches the app once per run, with one browser identity, so every browser
-// variant of the plan runs its browser as one identity. The form guarantees one exists (a design that
-// leaves none skips the variants that cannot share it: NoHost one-browser-identity-per-launch).
+// one most browser variants choose among those every variant can run as: the harness launches the app once
+// per run, with one browser identity, so every browser variant of the plan runs its browser as one
+// identity. Anchoring on that majority, not on the first answered hole, makes a single outlier one finding.
+// The form guarantees a common identity exists (a design that leaves none skips the variants that cannot
+// share it: NoHost one-browser-identity-per-launch); when no hole chooses one, every answered hole is off.
 func (c *checker) browserIdentity() {
 	holes := browserHoles(c.f)
-	first, chosen := c.browserChoices(holes)
-	if len(chosen) < 2 {
+	counts := c.browserChoices(holes)
+	if len(counts) < 2 {
 		return
 	}
 	common := commonCatalog(holes)
-	ids := slices.Sorted(maps.Keys(chosen))
+	anchor := majority(counts, common)
+	held := fmt.Sprintf("here %s, as most do", anchor)
+	if anchor == "" {
+		held = "one of " + joinOptions(common)
+	}
+	ids := slices.Sorted(maps.Keys(counts))
 	for _, h := range holes {
-		if ch, ok := c.r.Holes[h.ID].(Choose); ok && ch.Option != first {
+		if ch, ok := c.r.Holes[h.ID].(Choose); ok && ch.Option != anchor {
 			c.add(phaseRules, RUNAS, CodeRunAsBrowserIdentity, site{}, h.ID,
-				fmt.Sprintf("the browser variants run as %s, but the app is launched once per run, with one browser identity: choose one identity for every browser variant (here %s, as the first does)", joinOptions(ids), first),
+				fmt.Sprintf("the browser variants run as %s, but the app is launched once per run, with one browser identity: choose one identity for every browser variant (%s)", joinOptions(ids), held),
 				PickOption{Hole: h.ID, Options: common})
 		}
 	}
+}
+
+// majority is the identity of common the most browser holes choose (the earliest in common's order on a
+// tie), or "" when no hole chooses one of common.
+func majority(counts map[OptionID]int, common []OptionID) OptionID {
+	best := OptionID("")
+	for _, o := range common {
+		if counts[o] > counts[best] {
+			best = o
+		}
+	}
+	return best
 }
 
 // browserHoles is every browser hole of the form, in scenario order.
@@ -452,16 +471,15 @@ func browserHoles(f PlanForm) []Hole {
 	return holes
 }
 
-// browserChoices is the identity the first answered browser hole chooses, and every identity chosen.
-func (c *checker) browserChoices(holes []Hole) (OptionID, map[OptionID]bool) {
-	first, chosen := OptionID(""), map[OptionID]bool{}
+// browserChoices is how many answered browser holes choose each identity.
+func (c *checker) browserChoices(holes []Hole) map[OptionID]int {
+	counts := map[OptionID]int{}
 	for _, h := range holes {
 		if ch, ok := c.r.Holes[h.ID].(Choose); ok {
-			first = cmp.Or(first, ch.Option)
-			chosen[ch.Option] = true
+			counts[ch.Option]++
 		}
 	}
-	return first, chosen
+	return counts
 }
 
 // commonCatalog is the principal options every hole offers, in the first hole's order.

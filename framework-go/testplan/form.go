@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/internal/sumwire"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
@@ -120,20 +121,20 @@ func (NoHost) derivedSkip()  {}
 // UnmarshalDerivedSkip decodes a DerivedSkip from its {"kind","model"} envelope strictly: an unknown kind
 // or an unknown, missing or empty field is refused (GC-2).
 func UnmarshalDerivedSkip(raw []byte) (DerivedSkip, error) {
-	kind, model, err := openEnvelope(raw)
+	kind, model, err := sumwire.OpenEnvelope(raw)
 	if err != nil {
 		return nil, fmt.Errorf("testplan: derived skip: %w", err)
 	}
 	switch kind {
 	case "waitsOn":
 		var v WaitsOn
-		if err := strictDecode(model, &v); err != nil || v.Blocking == "" || v.Component == "" {
+		if err := sumwire.StrictDecode(model, &v); err != nil || v.Blocking == "" || v.Component == "" {
 			return nil, fmt.Errorf("testplan: derived skip waitsOn: want a blocking activity and its component (%v)", err)
 		}
 		return v, nil
 	case "noHost":
 		var v NoHost
-		if err := strictDecode(model, &v); err != nil || v.Capability == "" || v.Surface == "" {
+		if err := sumwire.StrictDecode(model, &v); err != nil || v.Capability == "" || v.Surface == "" {
 			return nil, fmt.Errorf("testplan: derived skip noHost: want a capability and a surface (%v)", err)
 		}
 		return v, nil
@@ -144,13 +145,13 @@ func UnmarshalDerivedSkip(raw []byte) (DerivedSkip, error) {
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v WaitsOn) MarshalJSON() ([]byte, error) {
 	type w WaitsOn
-	return marshalEnvelope("waitsOn", w(v))
+	return sumwire.MarshalEnvelope("waitsOn", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v NoHost) MarshalJSON() ([]byte, error) {
 	type w NoHost
-	return marshalEnvelope("noHost", w(v))
+	return sumwire.MarshalEnvelope("noHost", w(v))
 }
 
 // PathNodeView is one node of a scenario's path, rendered.

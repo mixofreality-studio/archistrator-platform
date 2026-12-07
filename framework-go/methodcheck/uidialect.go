@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/internal/sumwire"
 )
 
 // The semantic UI dialect (FPC plan 2, Task 2.5): what a user does in a browser and
@@ -191,52 +193,55 @@ func (UISelect) isUIAction()   {}
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UINavigate) MarshalJSON() ([]byte, error) {
 	type w UINavigate
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIClick) MarshalJSON() ([]byte, error) {
 	type w UIClick
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIDblclick) MarshalJSON() ([]byte, error) {
 	type w UIDblclick
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
-func (v UIFill) MarshalJSON() ([]byte, error) { type w UIFill; return marshalEnvelope(v.Kind(), w(v)) }
+func (v UIFill) MarshalJSON() ([]byte, error) {
+	type w UIFill
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
+}
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIPress) MarshalJSON() ([]byte, error) {
 	type w UIPress
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UICheck) MarshalJSON() ([]byte, error) {
 	type w UICheck
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIUncheck) MarshalJSON() ([]byte, error) {
 	type w UIUncheck
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIHover) MarshalJSON() ([]byte, error) {
 	type w UIHover
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UISelect) MarshalJSON() ([]byte, error) {
 	type w UISelect
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // UIActionKinds is the sorted set of browser action kinds.
@@ -252,7 +257,7 @@ func UIActionKinds() []string {
 // UnmarshalUIAction decodes the {"kind","model"} envelope into a UIAction; an unknown
 // kind, an unknown field, an empty required string, or a count without n is an error.
 func UnmarshalUIAction(raw []byte) (UIAction, error) {
-	kind, model, err := openEnvelope(raw)
+	kind, model, err := sumwire.OpenEnvelope(raw)
 	if err != nil {
 		return nil, fmt.Errorf("not a UI action: %w", err)
 	}
@@ -457,68 +462,74 @@ func (UIURL) isUIObservable()       {}
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIVisible) MarshalJSON() ([]byte, error) {
 	type w UIVisible
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIHidden) MarshalJSON() ([]byte, error) {
 	type w UIHidden
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIAbsent) MarshalJSON() ([]byte, error) {
 	type w UIAbsent
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
-func (v UIText) MarshalJSON() ([]byte, error) { type w UIText; return marshalEnvelope(v.Kind(), w(v)) }
+func (v UIText) MarshalJSON() ([]byte, error) {
+	type w UIText
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
+}
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIValue) MarshalJSON() ([]byte, error) {
 	type w UIValue
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIChecked) MarshalJSON() ([]byte, error) {
 	type w UIChecked
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIUnchecked) MarshalJSON() ([]byte, error) {
 	type w UIUnchecked
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIEnabled) MarshalJSON() ([]byte, error) {
 	type w UIEnabled
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIDisabled) MarshalJSON() ([]byte, error) {
 	type w UIDisabled
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIFocused) MarshalJSON() ([]byte, error) {
 	type w UIFocused
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UICount) MarshalJSON() ([]byte, error) {
 	type w UICount
-	return marshalEnvelope(v.Kind(), w(v))
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
-func (v UIURL) MarshalJSON() ([]byte, error) { type w UIURL; return marshalEnvelope(v.Kind(), w(v)) }
+func (v UIURL) MarshalJSON() ([]byte, error) {
+	type w UIURL
+	return sumwire.MarshalEnvelope(v.Kind(), w(v))
+}
 
 // UIObservableKinds is the sorted set of browser observable kinds.
 func UIObservableKinds() []string {
@@ -532,7 +543,7 @@ func UIObservableKinds() []string {
 
 // UnmarshalUIObservable decodes the {"kind","model"} envelope into a UIObservable.
 func UnmarshalUIObservable(raw []byte) (UIObservable, error) {
-	kind, model, err := openEnvelope(raw)
+	kind, model, err := sumwire.OpenEnvelope(raw)
 	if err != nil {
 		return nil, fmt.Errorf("not a UI observable: %w", err)
 	}
@@ -547,7 +558,7 @@ func UnmarshalUIObservable(raw []byte) (UIObservable, error) {
 // envelopes. An empty array is refused: an observation that asserts nothing.
 func ParseUIObservation(raw string) ([]UIObservable, error) {
 	var items []json.RawMessage
-	if err := strictUnmarshal([]byte(raw), &items); err != nil {
+	if err := sumwire.StrictDecode([]byte(raw), &items); err != nil {
 		return nil, fmt.Errorf("not a UI observation (an array of {kind, model} observables): %w", err)
 	}
 	if len(items) == 0 {

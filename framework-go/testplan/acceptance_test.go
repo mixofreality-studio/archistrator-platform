@@ -545,7 +545,7 @@ func TestAcceptanceForm_NoProbeOfABrowserSurface(t *testing.T) {
 
 // The harness launches the app once per run, with one browser identity, so every browser variant runs its
 // browser as one: a plan whose browser holes choose two identities (the member, and another identity of
-// the member) is refused at the hole that departs from the first variant's choice (RUNAS/browser-identity,
+// the member) is refused at the hole that departs from the choice most variants make (RUNAS/browser-identity,
 // the plan's), naming the identities and offering those every variant can run as.
 func TestAcceptance_OneBrowserIdentity(t *testing.T) {
 	p := todomvc(t)
@@ -559,6 +559,25 @@ func TestAcceptance_OneBrowserIdentity(t *testing.T) {
 	}
 	if pick, ok := f.Remedies()[0].(PickOption); !ok || !slices.Equal(pick.Options, []OptionID{"principal:team-member"}) {
 		t.Errorf("remedies %+v, want a pick of the member, whom every browser variant can run as", f.Remedies())
+	}
+}
+
+// The identity the browser variants are held to is the one most of them choose among those every variant
+// can run as, not the first answered: a single outlier is one finding, at its own hole, even when it is
+// the first browser variant of the form.
+func TestAcceptance_BrowserIdentityAnchorsOnTheMajority(t *testing.T) {
+	p := todomvc(t)
+	r := witnessOf(t, p, AcceptanceKey)
+	holes := browserHoles(acceptanceFormOf(t, p))
+	if len(holes) < 3 {
+		t.Fatalf("%d browser holes, want 3 or more so a majority exists", len(holes))
+	}
+	first := holes[0].ID
+	r.Subjects = map[string]ExtraSubject{"member-2": {Actor: "team-member", Subject: "bob", Roles: []string{"member"}}}
+	r.Holes[first] = Choose{Option: "subject:member-2", Holes: map[HoleID]Fill{}}
+	f := onlyFinding(t, checkAcceptance(t, p, r, CheckOptions{}), CodeRunAsBrowserIdentity, first)
+	if !strings.Contains(f.Message(), "here principal:team-member") {
+		t.Errorf("message %q, want it to hold the outlier to the member, whom most variants choose", f.Message())
 	}
 }
 

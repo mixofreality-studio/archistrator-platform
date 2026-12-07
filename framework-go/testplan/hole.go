@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/internal/sumwire"
 )
 
 // HoleID names one hole of a plan form. It is canonical and derived; its grammar is fixed and rendered
@@ -187,37 +189,25 @@ func (PlanLiteral) refSource() {}
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v StepResult) MarshalJSON() ([]byte, error) {
 	type w StepResult
-	return marshalEnvelope("stepResult", w(v))
+	return sumwire.MarshalEnvelope("stepResult", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v SetupResult) MarshalJSON() ([]byte, error) {
 	type w SetupResult
-	return marshalEnvelope("setupResult", w(v))
+	return sumwire.MarshalEnvelope("setupResult", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v ProbeResult) MarshalJSON() ([]byte, error) {
 	type w ProbeResult
-	return marshalEnvelope("probeResult", w(v))
+	return sumwire.MarshalEnvelope("probeResult", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v PlanLiteral) MarshalJSON() ([]byte, error) {
 	type w PlanLiteral
-	return marshalEnvelope("planLiteral", w(v))
-}
-
-// marshalEnvelope writes the house sum envelope {"kind": <kind>, "model": <model>}.
-func marshalEnvelope(kind string, model any) ([]byte, error) {
-	m, err := json.Marshal(model)
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(struct {
-		Kind  string          `json:"kind"`
-		Model json.RawMessage `json:"model"`
-	}{kind, m})
+	return sumwire.MarshalEnvelope("planLiteral", w(v))
 }
 
 // ---- the HoleID grammar: the one renderer ----

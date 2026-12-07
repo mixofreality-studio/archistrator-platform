@@ -59,6 +59,35 @@ func TestUIDialect_UnmarshalUIActionEveryVariant(t *testing.T) {
 	}
 }
 
+// A UI action or observable decodes by exact key case, at every level (the envelope, the model, the
+// target): Go's decoder alone would take "Target" for "target".
+func TestUIDialect_KeysAreCaseExact(t *testing.T) {
+	for _, raw := range []string{
+		`{"KIND":"click","model":{"target":{"element":"x"}}}`,
+		`{"kind":"click","Model":{"target":{"element":"x"}}}`,
+		act("click", `{"Target":{"element":"x"}}`),
+		act("click", `{"target":{"Element":"x"}}`),
+		act("fill", `{"target":{"element":"x"},"VALUE":"y"}`),
+		act("click", `{"target":{"element":"x"},"target":{"element":"y"}}`),
+	} {
+		if _, err := UnmarshalUIAction([]byte(raw)); err == nil {
+			t.Errorf("action accepted: %s", raw)
+		}
+	}
+	for _, raw := range []string{
+		`{"kind":"visible","MODEL":{"target":{"element":"x"}}}`,
+		act("text", `{"target":{"element":"x"},"Text":"y"}`),
+		act("count", `{"target":{"element":"x"},"N":1}`),
+	} {
+		if _, err := UnmarshalUIObservable([]byte(raw)); err == nil {
+			t.Errorf("observable accepted: %s", raw)
+		}
+	}
+	if _, err := ParseUIObservation(`[` + act("visible", `{"Target":{"element":"x"}}`) + `]`); err == nil {
+		t.Error("observation accepted a case-variant key")
+	}
+}
+
 func TestUIDialect_UnmarshalUIActionRefusals(t *testing.T) {
 	for raw, want := range map[string]string{
 		act("tap", tgt("x")):                                        "unknown UI action kind",

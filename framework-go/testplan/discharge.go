@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/internal/sumwire"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
@@ -52,31 +53,31 @@ func (PrincipalFor) discharge()    {}
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v ProbeVia) MarshalJSON() ([]byte, error) {
 	type w ProbeVia
-	return marshalEnvelope("probeVia", w(v))
+	return sumwire.MarshalEnvelope("probeVia", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v UIObserve) MarshalJSON() ([]byte, error) {
 	type w UIObserve
-	return marshalEnvelope("uiObserve", w(v))
+	return sumwire.MarshalEnvelope("uiObserve", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v ResponseIsReply) MarshalJSON() ([]byte, error) {
 	type w ResponseIsReply
-	return marshalEnvelope("responseIsReply", w(v))
+	return sumwire.MarshalEnvelope("responseIsReply", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v MintBySetup) MarshalJSON() ([]byte, error) {
 	type w MintBySetup
-	return marshalEnvelope("mintBySetup", w(v))
+	return sumwire.MarshalEnvelope("mintBySetup", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v PrincipalFor) MarshalJSON() ([]byte, error) {
 	type w PrincipalFor
-	return marshalEnvelope("principalFor", w(v))
+	return sumwire.MarshalEnvelope("principalFor", w(v))
 }
 
 // PathSeg is one step into a JSON value: a named member of an object or an explicit index of an array
@@ -101,13 +102,13 @@ func (Index) pathSeg()  {}
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v Member) MarshalJSON() ([]byte, error) {
 	type w Member
-	return marshalEnvelope("member", w(v))
+	return sumwire.MarshalEnvelope("member", w(v))
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
 func (v Index) MarshalJSON() ([]byte, error) {
 	type w Index
-	return marshalEnvelope("index", w(v))
+	return sumwire.MarshalEnvelope("index", w(v))
 }
 
 // Discharges is the closed, ordered set of legal discharges of obligation o of contract contractKey's
