@@ -3,6 +3,7 @@ package testplan
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -557,10 +558,96 @@ func (s subject) separatingDecision(a, b scenario.Scenario) (string, int, bool) 
 		return "", 0, false
 	}
 	n, ok := s.node(a.UseCase, a.Path[k-1])
-	if !ok || !s.componentDecided(n) {
+	if !ok || !s.componentDecided(n) || !s.affects(a.ID, n, k-1) {
 		return "", 0, false
 	}
 	return n.ID, k - 1, true
+}
+
+// affects: the subject can affect decision n, at path index k of scenario scn (SPEC §5.11: Separate reads
+// the step "whose answer the decision read"). It can when
+//   - (i) the component deciding n (its lane's, else its decider's) is the subject;
+//   - (ii) the decider is reached from the subject before n: a call the subject makes, or one a component
+//     it reached makes, goes into the decider (a Client or a Manager upstream of the decision);
+//   - (iii) the decider's last drawn call before n goes into the subject (the answer it decides on).
+//
+// A decision whose decider resolves to no component fails closed: the subject is bound.
+func (s subject) affects(scn string, n scenario.Node, k int) bool {
+	decider := s.decider(n)
+	if decider == "" {
+		return true
+	}
+	self := s.selfKeys()
+	if self[decider] {
+		return true // (i)
+	}
+	full, ok := s.fullScenario(scn)
+	if !ok {
+		return true
+	}
+	reached, last := callsBefore(full, k, self, decider)
+	return reached[decider] || self[last] // (ii), (iii)
+}
+
+// callsBefore walks the calls of full drawn at or before path index k: the components reached from
+// from (and from every component a call of a reached one goes into), and where decider's last call went.
+func callsBefore(full scenario.Scenario, k int, from map[string]bool, decider string) (reached map[string]bool, last string) {
+	reached = maps.Clone(from)
+	for _, st := range full.Stimuli {
+		if st.Input.Kind != "call" || slices.Index(full.Path, st.Node) > k {
+			continue
+		}
+		caller := scenario.Normalize(st.Input.From)
+		if reached[caller] {
+			reached[st.Input.To] = true
+		}
+		if caller == decider {
+			last = st.Input.To
+		}
+	}
+	return reached, last
+}
+
+// decider is the component deciding n, normalized: its lane's when the lane is a component, else the
+// component it is recorded as decided by; "" when neither is a component.
+func (s subject) decider(n scenario.Node) string {
+	for _, id := range []string{n.RoleName, n.DecidedBy} {
+		if id == "" {
+			continue
+		}
+		want := scenario.Normalize(id)
+		for k := range s.in.Contracts {
+			if scenario.Normalize(k) == want {
+				return want
+			}
+		}
+	}
+	return ""
+}
+
+// selfKeys is the subject's identities as a stimulus names them: its component and every contract key
+// that answers for it, normalized.
+func (s subject) selfKeys() map[string]bool {
+	out := map[string]bool{scenario.Normalize(s.component): true}
+	for k, sc := range s.p.ServiceContracts {
+		if scenario.Normalize(k) == scenario.Normalize(s.component) || scenario.Normalize(sc.Component) == scenario.Normalize(s.component) {
+			out[scenario.Normalize(k)] = true
+		}
+	}
+	return out
+}
+
+// fullScenario is the derived scenario scn, unprojected: every stimulus of its path.
+func (s subject) fullScenario(scn string) (scenario.Scenario, bool) {
+	_, r, err := s.p.derived()
+	if err != nil {
+		return scenario.Scenario{}, false
+	}
+	i := slices.IndexFunc(r.Scenarios, func(x scenario.Scenario) bool { return x.ID == scn })
+	if i < 0 {
+		return scenario.Scenario{}, false
+	}
+	return r.Scenarios[i], true
 }
 
 // componentDecided: a decision or switch that a component decides, or nobody is recorded as deciding.

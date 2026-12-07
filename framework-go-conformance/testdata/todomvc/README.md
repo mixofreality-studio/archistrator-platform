@@ -428,10 +428,9 @@ plans are kept, for the conversion's own test, in
   the environment (`failNext` with `Refused`): the SPA opens the requester's own list, which the
   Manager never refuses.
 - **DISC/separate.** Pairs of scenarios a decision separates assert something their sibling's final
-  page or answer contradicts: the browser plans observe the hidden row, refusal notice or status strip
-  the UI design names; `accessGrantingEngine`'s blank-title, blank-reword and all-completed variants
-  ask a question the engine refuses; `messageBus`'s second variant publishes once in setup, so its
-  counter reads 2.
+  page contradicts: the browser plans observe the hidden row, refusal notice or status strip the UI
+  design names. A component that cannot affect the decision (`accessGrantingEngine`, `messageBus` on
+  ListManager's title and toggle decisions) owes no Separate, so its fills follow the use-case path.
 - **Activities integrated.** `activityExecution` records every component's building activity as
   complete (the harvest is that build): a plan's setup or probe through another component waits on
   nothing (`testplan.DerivedSkip`).

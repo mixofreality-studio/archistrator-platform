@@ -6113,8 +6113,8 @@
             "kind": "returns",
             "model": {
               "value": {
-                "permitted": false,
-                "reason": "notOwner"
+                "permitted": true,
+                "reason": ""
               }
             }
           },
@@ -6124,7 +6124,7 @@
               "json": {
                 "requesterSubject": "bob",
                 "requesterKind": "member",
-                "owner": "alice",
+                "owner": "bob",
                 "intent": "add"
               }
             }
@@ -6514,8 +6514,8 @@
             "kind": "returns",
             "model": {
               "value": {
-                "permitted": false,
-                "reason": "outsideDelegation"
+                "permitted": true,
+                "reason": ""
               }
             }
           },
@@ -6523,18 +6523,10 @@
             "kind": "literal",
             "model": {
               "json": {
-                "requesterSubject": "agent-1",
-                "requesterKind": "agent",
-                "owner": "alice",
-                "intent": "reword",
-                "delegations": [
-                  {
-                    "grantor": "alice",
-                    "intents": [
-                      "read"
-                    ]
-                  }
-                ]
+                "requesterSubject": "bob",
+                "requesterKind": "member",
+                "owner": "bob",
+                "intent": "reword"
               }
             }
           },
@@ -6618,8 +6610,8 @@
             "kind": "returns",
             "model": {
               "value": {
-                "permitted": false,
-                "reason": "notOwner"
+                "permitted": true,
+                "reason": ""
               }
             }
           },
@@ -6629,7 +6621,7 @@
               "json": {
                 "requesterSubject": "bob",
                 "requesterKind": "member",
-                "owner": "alice",
+                "owner": "bob",
                 "intent": "toggleAll"
               }
             }
@@ -12416,7 +12408,7 @@
                 "reword-a-todo-P3/s1/effect/expect": {
                   "kind": "returns",
                   "model": {
-                    "value": 2
+                    "value": 1
                   }
                 },
                 "reword-a-todo-P3/s1/effect/in/owner": {
@@ -12443,25 +12435,7 @@
           "reword-a-todo-P3/setup": {
             "kind": "setup",
             "model": {
-              "calls": [
-                {
-                  "op": "setup:message-bus.Publish",
-                  "inputs": {
-                    "event": {
-                      "kind": "literal",
-                      "model": {
-                        "json": {
-                          "owner": "member-reword-blank"
-                        }
-                      }
-                    }
-                  },
-                  "expect": {
-                    "kind": "succeeds",
-                    "model": {}
-                  }
-                }
-              ]
+              "calls": []
             }
           },
           "toggle-all-todos-P1/env": {
@@ -12522,7 +12496,7 @@
                 "toggle-all-todos-P2/s1/effect/expect": {
                   "kind": "returns",
                   "model": {
-                    "value": 2
+                    "value": 1
                   }
                 },
                 "toggle-all-todos-P2/s1/effect/in/owner": {
@@ -12549,25 +12523,7 @@
           "toggle-all-todos-P2/setup": {
             "kind": "setup",
             "model": {
-              "calls": [
-                {
-                  "op": "setup:message-bus.Publish",
-                  "inputs": {
-                    "event": {
-                      "kind": "literal",
-                      "model": {
-                        "json": {
-                          "owner": "member-toggle-done"
-                        }
-                      }
-                    }
-                  },
-                  "expect": {
-                    "kind": "succeeds",
-                    "model": {}
-                  }
-                }
-              ]
+              "calls": []
             }
           },
           "work-the-list-P2/env": {
