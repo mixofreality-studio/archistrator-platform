@@ -348,7 +348,8 @@ type callGroup struct {
 // altClients is, under Normalize, the components an actor calls in an alternative group of view: the
 // Clients of a use case's alternative surfaces (the web app, the MCP App, ...). Each is a stimulus target
 // whether or not it has a contract yet, and a call it makes is a component call: a sibling's contract
-// must never decide which stimulus an act's reply answers.
+// must never decide which stimulus an act's reply answers. The shape is the layer: CC-ACTOR-EDGE
+// (methodcheck) admits an actor's call only into a Client, so what an actor calls is a Client.
 func altClients(in Input, view *View) map[string]bool {
 	out := map[string]bool{}
 	if view == nil {
@@ -364,12 +365,13 @@ func altClients(in Input, view *View) map[string]bool {
 	return out
 }
 
-// callTarget reports whether call c opens a stimulus: its callee has a contract, or it is an
-// alternative group's call into one of the view's alternative Clients (altClients), which stays the
-// target at its own node before its contract exists. Outside an alternative group an uncontracted
-// callee passes through, and the call behind it carries the actor (RUN-040).
+// callTarget reports whether call c opens a stimulus: its callee has a contract, or it is one of the
+// view's alternative Clients (altClients), which is the target at its own node of every call into it,
+// in an alternative group or not, before its contract exists (as callKind makes every call it makes a
+// component call). An uncontracted Client no actor calls in an alternative group passes through, and
+// the call behind it carries the actor (RUN-040).
 func callTarget(in Input, clients map[string]bool, c Call) bool {
-	return isComponent(in, c.To) || (c.Alt != "" && clients[Normalize(c.To)])
+	return isComponent(in, c.To) || clients[Normalize(c.To)]
 }
 
 // callStimuli is Amendment A1/A2/A4 for node n. Every call into a component

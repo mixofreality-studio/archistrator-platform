@@ -45,18 +45,30 @@ func addressed(in Input, st Stimulus) bool {
 	return st.Input.To != "" && isComponent(in, st.Input.To)
 }
 
-// unaddressedProblems is SCN-UNADDRESSED for every stimulus of s that no
-// contracted component receives.
+// unaddressedProblems is SCN-UNADDRESSED for the stimuli of s that no
+// contracted component receives, in stimulus order. A stimulus with no target
+// is its own defect at its node. Stimuli into a named component with no
+// contract (an alternative Client not designed yet) are one defect of the
+// scenario, that component's missing contract: one problem per target, at the
+// first node reaching it, naming the target. Its text names neither the nodes
+// nor the ops, so drawing a further call into the same uncontracted component
+// (a remedy's read) restates the defect instead of raising a new one.
 func unaddressedProblems(in Input, s Scenario) []Problem {
 	var out []Problem
+	seen := map[string]bool{}
 	for _, st := range s.Stimuli {
 		if addressed(in, st) {
 			continue
 		}
-		out = append(out, Problem{
-			UseCase: s.UseCase, Scenario: s.ID, Node: st.Node, Code: ProblemUnaddressed,
-			Message: "input stimulus at node " + st.Node + " names no contracted component; no component test receives it",
-		})
+		msg := "input stimulus at node " + st.Node + " names no contracted component; no component test receives it"
+		if to := st.Input.To; to != "" {
+			if seen[to] {
+				continue
+			}
+			seen[to] = true
+			msg = "input stimuli into " + to + " name a component with no contract; no component test receives them"
+		}
+		out = append(out, Problem{UseCase: s.UseCase, Scenario: s.ID, Node: st.Node, Code: ProblemUnaddressed, Message: msg})
 	}
 	return out
 }
