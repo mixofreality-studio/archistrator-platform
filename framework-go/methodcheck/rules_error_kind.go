@@ -120,9 +120,10 @@ func ContractLayer(sc ServiceContract) string {
 // LayerErrorKinds is the platform error kinds a component of layer reaches its callers with, by name,
 // and whether the layer has a fault seam a test can arm. A Manager's (and a Client's, which answers
 // with its Managers') are errorcode's, the kinds the wire carries; a ResourceAccess's and a Utility's
-// are resourceaccess.Kinds(), which their fault seam answers with; an Engine's are engine.Kinds(), and
-// an Engine has no fault seam: it is pure, runs inline, and is never arranged to fail. The zero-value
-// Unknown kind of the latter two is no kind a real error carries, so it is left out.
+// are resourceaccess.Kinds(), which their fault seam answers with; an Engine's are engine.Kinds(). An
+// Engine has no fault seam (it is pure, runs inline, and is never arranged to fail), and neither has a
+// Client: it is a subject, reached by its actor, never a callee a scenario arranges to fail. The
+// zero-value Unknown kind of resourceaccess and engine is no kind a real error carries, so it is left out.
 func LayerErrorKinds(layer string) (kinds []string, faultSeam bool) {
 	switch strings.ToLower(layer) {
 	case "resourceaccess", "utility":
@@ -133,7 +134,7 @@ func LayerErrorKinds(layer string) (kinds []string, faultSeam bool) {
 	for _, k := range errorcode.Kinds() {
 		kinds = append(kinds, k.Name)
 	}
-	return kinds, true
+	return kinds, !strings.EqualFold(layer, "client")
 }
 
 // kindNames is the name of every kind but unknown.

@@ -62,6 +62,9 @@ func TestContractErrorKind_ByLayer(t *testing.T) {
 	if _, seam := LayerErrorKinds("Engine"); seam {
 		t.Error("an Engine has no fault seam")
 	}
+	if kinds, seam := LayerErrorKinds("Client"); seam || !slices.Contains(kinds, "Unauthorized") {
+		t.Errorf("Client kinds = %v, %v: a Client answers with its Managers' kinds and has no fault seam", kinds, seam)
+	}
 }
 
 // A contract with no operation that can fail owes no mapping; its errorModel must still resolve.
