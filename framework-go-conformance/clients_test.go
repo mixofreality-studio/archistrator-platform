@@ -25,16 +25,27 @@ import (
 // tests, running the 28 client scenarios one `go test` each, and the whole -discriminate run is by far
 // the slowest thing the harness does, and each test only asserts a different half of it.
 
-// webPasses is the browser scenarios of the fixture's web plan that pass against the harvested SPA. The
-// fixture's MCP App (todoMcpApp) reuses that SPA and carries the same bindings, so the same pins apply to
-// its scenarios, which run in the harness MCP host (Plan 5 Task 5.4): every pinned id is a pin for each
-// browser surface.
-var webPasses = map[string]bool{
-	"come-back-to-an-intact-list-P1": true,
-	"resume-the-list-P2":             true,
-	"resume-the-list-P3":             true,
-	"see-how-many-todos-are-left-P1": true,
+// browserPasses is, by browser surface, the scenarios of the fixture's plan that pass against the
+// harvested SPA. The fixture's MCP App (todoMcpApp) reuses that SPA inside the harness MCP host (Plan 5
+// Task 5.4); since the plans are fills (Task 6.10) each surface's plan is its own, so each has its pins.
+// The rest are TP-BROKEN against the harvest (the RUN-021 build, whose defects the proof pins: README
+// "The harvested SPA").
+var browserPasses = map[string]map[string]bool{
+	webSurface: {
+		"add-a-todo-P1": true, "add-a-todo-P2": true, "come-back-to-an-intact-list-P1": true,
+		"resume-the-list-P2": true, "resume-the-list-P3": true, "review-the-list-in-a-chosen-view-P1": true,
+		"reword-a-todo-P1": true, "reword-a-todo-P2": true, "reword-a-todo-P3": true,
+		"see-how-many-todos-are-left-P1": true, "toggle-all-todos-P1": true, "toggle-all-todos-P2": true,
+	},
+	mcpAppSurfaceKey: {
+		"add-a-todo-P1": true, "add-a-todo-P2": true, "come-back-to-an-intact-list-P1": true,
+		"resume-the-list-P2": true, "resume-the-list-P3": true,
+		"see-how-many-todos-are-left-P1": true, "toggle-all-todos-P1": true, "toggle-all-todos-P2": true,
+	},
 }
+
+// webPasses reports a browser scenario of surface pinned as passing against the harvested SPA.
+func webPasses(surface, id string) bool { return browserPasses[surface][id] }
 
 // clientContracts is the machine clients of the fixture and how many scenarios each binds.
 var clientContracts = map[string]int{"todoApi": 8, "todoMcpServer": 20}
@@ -290,10 +301,9 @@ func TestConformance_ClientsOverWire(t *testing.T) {
 // scenario host (go tool webscenarios), each once against its real server and, when that passes, once
 // per stimulus operation with the Manager operation it reaches nulled in the server the host launches.
 // None is dropped or announced as skipped, and none survives. The fixture's SPA is the RUN-021 harvest's
-// hand-written one (FPC plan 4 Task 4.5, README "Acceptance plan and the harvested SPA"). 4 of its 19 web
-// scenarios (and the same 4 of the MCP App's 16) pass against it (webPasses) and are nulled, and none survives; the other 15 assert what the
-// plan's steps cannot do (a type-and-submit in one act, a refusal the SPA never shows, a reword in one
-// act) or start from a page nothing opened, so they are TP-BROKEN, never nulled. The proof here is that
+// hand-written one (FPC plan 4 Task 4.5, README "Acceptance plan and the harvested SPA"). The scenarios
+// pinned in browserPasses pass against it and are nulled, and none survives; the others assert what the
+// harvested SPA does not do, so they are TP-BROKEN, never nulled. The proof here is that
 // the run reaches a verdict for every browser scenario through the host and leaves nothing behind.
 func TestConformance_Discriminate_Web(t *testing.T) {
 	got := harvested(t)
@@ -324,9 +334,9 @@ func TestConformance_Discriminate_Web(t *testing.T) {
 	}
 	for _, sc := range got.web {
 		switch {
-		case webPasses[sc.id] && broken[sc]:
+		case webPasses(sc.surface, sc.id) && broken[sc]:
 			t.Errorf("browser scenario %s/%s is TP-BROKEN against the harvested SPA: it passed when the SPA was seated and is pinned as passing", sc.surface, sc.id)
-		case !webPasses[sc.id] && !broken[sc]:
+		case !webPasses(sc.surface, sc.id) && !broken[sc]:
 			t.Errorf("browser scenario %s/%s passes against the harvested SPA: the fixture's browser bindings or the SPA changed; pin which ones are TP-BROKEN again", sc.surface, sc.id)
 		}
 	}

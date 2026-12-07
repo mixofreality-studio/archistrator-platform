@@ -395,3 +395,43 @@ the non-blocking read the rules ask for:
   `resume-the-list-P3` gains step 2 for the projected `GetSequence` stimulus.
 
 This supersedes the `Subscribe` probes described above.
+
+## The plans are fills (test-plan redesign, Task 6.10)
+
+The 9 contract plans and the acceptance plan are fills of their plan forms (`testplan.Form`,
+`testplan.AcceptanceForm`). `migrate.ConvertPlan` converted each binding-model plan; the holes it left
+were completed by hand from the contracts, the use cases and the UI designs, never from `impl/`.
+`TestTodomvcFill_CheckClean` holds every plan to `testplan.Check` with Tier 1 injected and no finding
+(the acceptance plan keeps the platform's OBS/no-host Warning for its MCP App variants), and
+`TestTodomvcFill_NoLowerLayerSetup` holds every setup call to the plan's own Surface. The binding-model
+plans are kept, for the conversion's own test, in
+`framework-go/testplan/migrate/testdata/todomvc-binding-plans.json`.
+
+- **Setup goes through the plan's own layer** (SPEC §5.3). The Manager and Client plans' arranges into
+  `todoListAccess` are rebuilt on the plan's surface: `RecordTodo` becomes the surface's `AddTodo` (the
+  Manager's own op; `todoApi`/`todoMcpServer` `ListAddTodo`; the browser plans through the REST
+  sibling `todo-api`), `SetCompletion` becomes `MarkTodo`, and the clean-up pairs
+  (`SetAllCompletion` + `PurgeCompleted` on both lists) are dropped: each scenario runs on an
+  environment of its own (SPEC §5.7), and `OpenList` reports a list nobody added to as empty.
+- **Minted ids are references.** The todo ids the old plans wrote (`t1`…, and the ids the old
+  acceptance plan copied from a run) are ids the Manager mints. Every `todoId` input that named one is
+  a `Ref` to the setup call that added the todo, and a `Returns` no longer names the id.
+- **Another member.** The refused paths act on bob's list: `bob` is an extra subject of the member role
+  (`subjects`), which sets bob's list up and reads it. `todoApi`'s only actor is the agent, so bob is
+  no identity of its form; its refused scenarios set up no list of bob's (ListError: Refused is decided
+  before any read).
+- **Effects through the surface.** `listManager`'s effect probes read `ListManager.OpenList` (the all
+  view) as the list's owner, in place of `todoListAccess.RecallList`.
+- **The browser variants of the acceptance plan run.** The engineer no longer skips (E25/E26 are gone):
+  a gesture is several actions (fill, Enter), and the two refused browser variants
+  (`resume-the-list-P1@todoWebApp`, `work-the-list-P3@todoWebApp`) reach the Manager's refusal through
+  the environment (`failNext` with `Refused`): the SPA opens the requester's own list, which the
+  Manager never refuses.
+- **DISC/separate.** Pairs of scenarios a decision separates assert something their sibling's final
+  page or answer contradicts: the browser plans observe the hidden row, refusal notice or status strip
+  the UI design names; `accessGrantingEngine`'s blank-title, blank-reword and all-completed variants
+  ask a question the engine refuses; `messageBus`'s second variant publishes once in setup, so its
+  counter reads 2.
+- **Activities integrated.** `activityExecution` records every component's building activity as
+  complete (the harvest is that build): a plan's setup or probe through another component waits on
+  nothing (`testplan.DerivedSkip`).

@@ -92,66 +92,61 @@ func webscenarios(t *testing.T, ctx context.Context, dir, scenario string) (int,
 	return -1, out
 }
 
-// literal is a literal TestArg of the model: {"name", "value": {"kind":"literal","model":{"json": v}}}.
-func literal(name string, v any) map[string]any {
-	return map[string]any{"name": name, "schemaRef": "", "value": map[string]any{"kind": "literal", "model": map[string]any{"json": v}}}
-}
-
-// addTodoCall is the arrange contract call of listManager.AddTodo, made as the plan's team-member and
-// expecting want: a Manager authorizes its caller, so the call names the principal it runs as (RUNAS).
-func addTodoCall(want map[string]any) map[string]any {
-	return map[string]any{"kind": "contractCall", "model": map[string]any{
-		"component": "listManager", "operation": "AddTodo", "as": "team-member",
-		"inputs": []any{literal("owner", "alice"), literal("wording", "Buy milk"), literal("requestId", "arrange-1")},
-		"expect": want,
-	}}
-}
-
-// addedExpect is the AddTodo outcome of a call the Manager served; refusedExpect that of a call it
-// refused as Infrastructure.
-var (
-	addedExpect = map[string]any{
-		"result": `{"outcome":"added","todo":{"title":"Buy milk","completed":false}}`, "errorExpected": false, "errorCode": "",
-	}
-	refusedExpect = map[string]any{"result": "", "errorExpected": true, "errorCode": "Infrastructure"}
+// The web plan's add-a-todo-P1, as the fault proof rewrites it: the member types a todo and submits it.
+// What the page shows is read from the UI design: an added todo appears as a row and the field clears;
+// "On an error the field keeps its text so the member can retry" (R-ADD), and no row appears.
+const (
+	addWording = "Buy milk"
+	addReply   = arrangeScenario + "/s1/reply/out-team-member"
 )
 
-// withArrange is the fixture's project.json with the arrange of arrangeScenario replaced, and its
-// steps replaced by one the SPA cannot fail: open the list's route and see the URL. The scenario then
-// passes or fails by its arrange alone, whatever the generated SPA shows.
-func withArrange(t *testing.T, raw []byte, arrange []any) []byte {
+// observed is a UIObservable of an element of the design: {"kind", "model": {"target", ...}}.
+func observed(kind, element string, more map[string]any) map[string]any {
+	m := map[string]any{"target": map[string]any{"element": element}}
+	for k, v := range more {
+		m[k] = v
+	}
+	return map[string]any{"kind": kind, "model": m}
+}
+
+var (
+	// servedPage is the page after the Manager kept the todo: the row, and the field cleared.
+	servedPage = []any{observed("visible", "todo-item", nil), observed("text", "todo-title", map[string]any{"text": addWording}), observed("value", "new-todo-input", map[string]any{"value": ""})}
+	// refusedPage is the page after the Manager refused it: no row, and the field keeps the wording.
+	refusedPage = []any{observed("hidden", "todo-item", nil), observed("value", "new-todo-input", map[string]any{"value": addWording})}
+)
+
+// failNextAddTodo is the environment step that makes the next listManager.AddTodo fail as Unavailable
+// (ListError: the store stayed unavailable; nothing was kept).
+var failNextAddTodo = fillOf("failNext", map[string]any{"component": "list-manager", "op": "AddTodo", "code": "Unavailable"})
+
+// withWebFault is the fixture with the web plan's arrangeScenario rewritten: no setup, env as given,
+// the member typing addWording and pressing Enter, and page as what the step's reply shows.
+func withWebFault(t *testing.T, raw []byte, env []any, page []any) []byte {
 	t.Helper()
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	plan := dig(t, doc, "phaseArtifacts", "testPlan", webSurface)
-	bindings, _ := plan["bindings"].([]any)
-	for _, b := range bindings {
-		bm, _ := b.(map[string]any)
-		if bm["scenario"] != arrangeScenario {
-			continue
+	holes := dig(t, doc, "phaseArtifacts", "testPlan", webSurface, "holes")
+	for _, id := range []string{arrangeScenario + "/setup", arrangeScenario + "/env", arrangeScenario + "/s1/act", addReply} {
+		if _, ok := holes[id]; !ok {
+			t.Fatalf("the fixture's %s plan has no hole %s", webSurface, id)
 		}
-		bm["arrange"] = arrange
-		bm["steps"] = []any{map[string]any{
-			"seq": 1, "operation": "OpenList", "probes": []any{},
-			"inputs": []any{literal("action", map[string]any{"kind": "navigate", "model": map[string]any{"route": "#/"}})},
-			"expect": map[string]any{"result": `[{"kind":"url","model":{"route":"#/"}}]`, "errorExpected": false, "errorCode": ""},
-		}}
-		out, err := json.MarshalIndent(doc, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
 	}
-	t.Fatalf("the fixture's %s plan has no %s binding", webSurface, arrangeScenario)
-	return nil
+	holes[arrangeScenario+"/setup"] = fillOf("setup", map[string]any{"calls": []any{}})
+	holes[arrangeScenario+"/env"] = fillOf("env", map[string]any{"steps": env})
+	holes[arrangeScenario+"/s1/act"] = fillOf("uiActions", map[string]any{"items": []any{
+		map[string]any{"kind": "fill", "model": map[string]any{"target": map[string]any{"element": "new-todo-input"}, "value": addWording}},
+		map[string]any{"kind": "press", "model": map[string]any{"target": map[string]any{"element": "new-todo-input"}, "key": "Enter"}},
+	}})
+	holes[addReply] = fillOf("uiObservations", map[string]any{"items": page})
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
-
-// failNextAddTodo is the arrange that makes the next listManager.AddTodo fail as Infrastructure.
-var failNextAddTodo = map[string]any{"kind": "failNext", "model": map[string]any{
-	"component": "listManager", "operation": "AddTodo", "errorCode": "Infrastructure",
-}}
 
 // regenerate writes the one-off model over the built app's state and regenerates its tests.
 func regenerate(t *testing.T, ctx context.Context, dir string, model []byte) {
@@ -161,20 +156,20 @@ func regenerate(t *testing.T, ctx context.Context, dir string, model []byte) {
 	}
 	if out, err := run(t, ctx, dir, "go", "tool", "testgen", "-project", ".aiarch/state/project.json",
 		"-root", ".", "-uitests", "uitests/generated"); err != nil {
-		t.Fatalf("testgen over the one-off binding: %v\n%s", err, out)
+		t.Fatalf("testgen over the one-off fill: %v\n%s", err, out)
 	}
 }
 
-// A browser scenario that arranges failNext{listManager, AddTodo, Infrastructure} reaches the booted
-// server through /__scenariohost: the Manager the server composed refuses the next AddTodo, and
-// refuses it as Infrastructure. The one-off binding (add-a-todo's slot, whose steps only open the
-// list's route, so that the generated SPA cannot decide the verdict) is run three ways:
+// A browser scenario whose environment arranges failNext{listManager, AddTodo, Unavailable} reaches the
+// booted server through /__scenariohost: the Manager the server composed refuses the member's next add.
+// The web plan's add-a-todo-P1 (the member types a todo and presses Enter) is run three ways against
+// the harvested SPA:
 //
-//   - control: AddTodo is arranged with no fault and is served: the scenario PASSES;
-//   - fault, refusal expected: the same call after failNext is refused as Infrastructure, which the
-//     arrange call asserts: the scenario PASSES only if the fault reached the server;
-//   - fault, service expected: the same call after failNext, still expecting the service: the
-//     scenario FAILS at the arrange, with the server's Infrastructure refusal in the output.
+//   - control: no fault; the page shows the kept todo: the scenario PASSES;
+//   - fault, refusal shown: the same add after failNext; the page shows no row and keeps the typed
+//     wording: the scenario PASSES only if the fault reached the server;
+//   - fault, service expected: the same add after failNext, still expecting the kept todo: the scenario
+//     FAILS.
 //
 // Each run goes through the scenario host, which gives back everything it launched (exit 3 names a
 // leftover container or volume).
@@ -199,37 +194,35 @@ func TestPlaywright_ArrangeFailNextRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Run("control: the call is served", func(t *testing.T) {
-		regenerate(t, ctx, dir, withArrange(t, raw, []any{addTodoCall(addedExpect)}))
+	t.Run("control: the add is served", func(t *testing.T) {
+		regenerate(t, ctx, dir, withWebFault(t, raw, []any{}, servedPage))
 		if code, out := webscenarios(t, ctx, dir, arrangeScenario); code != 0 {
 			t.Fatalf("the control exited %d, want 0:\n%s", code, out)
 		}
 	})
 
-	t.Run("fault: the call is refused as Infrastructure", func(t *testing.T) {
-		regenerate(t, ctx, dir, withArrange(t, raw, []any{failNextAddTodo, addTodoCall(refusedExpect)}))
+	t.Run("fault: the page shows the add refused", func(t *testing.T) {
+		regenerate(t, ctx, dir, withWebFault(t, raw, []any{failNextAddTodo}, refusedPage))
 		spec, err := os.ReadFile(filepath.Join(dir, "uitests", "generated", webSurface, arrangeScenario+".spec.gen.ts")) // #nosec G304 -- the tree this test built
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(spec), "kind: 'failNext', component: 'listManager', operation: 'AddTodo', errorCode: 'Infrastructure'") {
+		if !strings.Contains(string(spec), "kind: 'failNext', component: 'listManager', operation: 'AddTodo', errorCode: 'Unavailable'") {
 			t.Fatalf("the regenerated spec does not arrange the fault:\n%s", spec)
 		}
 		if code, out := webscenarios(t, ctx, dir, arrangeScenario); code != 0 {
-			t.Fatalf("the faulted call was not refused as Infrastructure (exit %d): the fault did not reach the server\n%s", code, out)
+			t.Fatalf("the faulted add was not refused (exit %d): the fault did not reach the server\n%s", code, out)
 		}
 	})
 
-	t.Run("fault: the scenario fails where the call was expected to be served", func(t *testing.T) {
-		regenerate(t, ctx, dir, withArrange(t, raw, []any{failNextAddTodo, addTodoCall(addedExpect)}))
+	t.Run("fault: the scenario fails where the add was expected to be served", func(t *testing.T) {
+		regenerate(t, ctx, dir, withWebFault(t, raw, []any{failNextAddTodo}, servedPage))
 		code, out := webscenarios(t, ctx, dir, arrangeScenario)
-		switch {
-		case code == 0:
+		switch code {
+		case 0:
 			t.Fatalf("the scenario passed with its AddTodo refused: the fault did not reach the booted server\n%s", out)
-		case code == 3:
+		case 3:
 			t.Fatalf("the scenario host left something behind:\n%s", out)
-		case !strings.Contains(out, "arrange POST") || !strings.Contains(out, "infrastructure"):
-			t.Errorf("the scenario failed (exit %d), but not at the arranged call with the Infrastructure refusal visible:\n%s", code, out)
 		}
 	})
 
@@ -242,7 +235,7 @@ func TestPlaywright_ArrangeFailNextRoundTrip(t *testing.T) {
 	}
 }
 
-// goScenario is the generated Go test of the listManager binding the FailNext proof arranges on
+// goScenario is the generated Go test of the listManager scenario the FailNext proof arranges on
 // (add-a-todo-P1: AddTodo, whose workflow reaches todoListAccess.RecordTodo and RecallList, never
 // PurgeCompleted), and goScenarioPkg the package it is generated into.
 const (
@@ -250,46 +243,40 @@ const (
 	goScenarioPkg = "./internal/manager/list"
 )
 
-// failNextAccess is the arrange that makes the next call of todoListAccess's op fail as Infrastructure.
+// failNextAccess is the environment step that makes the next call of todoListAccess's op fail as
+// StoreUnavailable (AccessError: the store could not be reached), which the Manager reports as
+// Unavailable (ListError: "TodoListAccess stayed StoreUnavailable").
 func failNextAccess(op string) map[string]any {
-	return map[string]any{"kind": "failNext", "model": map[string]any{
-		"component": "todoListAccess", "operation": op, "errorCode": "Infrastructure",
-	}}
+	return fillOf("failNext", map[string]any{"component": "todo-list-access", "op": op, "code": "StoreUnavailable"})
 }
 
-// withGoFailNext is the fixture's project.json with failNext appended to the arrange of the listManager
-// binding of arrangeScenario (after its seeding calls, so no seeding call takes the fault). When
-// refused, the binding's step expects the Manager's mapped error and nothing else: a failed AddTodo
-// answers no result and its probes of the stored list no longer apply.
+// withGoFailNext is the fixture with fault as the environment of the listManager fill of
+// arrangeScenario (the environment is armed after the setup, so no setup call takes it). When refused,
+// the step expects the Manager's mapped error, and its effect the list the refused add left unchanged.
 func withGoFailNext(t *testing.T, raw []byte, fault map[string]any, refused bool) []byte {
 	t.Helper()
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	plan := dig(t, doc, "phaseArtifacts", "testPlan", "listManager")
-	bindings, _ := plan["bindings"].([]any)
-	for _, b := range bindings {
-		bm, _ := b.(map[string]any)
-		if bm["scenario"] != arrangeScenario {
-			continue
-		}
-		arrange, _ := bm["arrange"].([]any)
-		bm["arrange"] = append(arrange, fault)
-		if refused {
-			steps, _ := bm["steps"].([]any)
-			step, _ := steps[0].(map[string]any)
-			step["expect"] = refusedExpect
-			step["probes"] = []any{}
-		}
-		out, err := json.MarshalIndent(doc, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
+	holes := dig(t, doc, "phaseArtifacts", "testPlan", "listManager", "holes")
+	env := dig(t, holes, arrangeScenario+"/env", "model")
+	steps, _ := env["steps"].([]any)
+	env["steps"] = append(steps, fault)
+	if refused {
+		holes[arrangeScenario+"/s1/expect"] = fillOf("fails", map[string]any{"code": "Unavailable"})
+		effect := dig(t, holes, arrangeScenario+"/s1/effect", "model", "holes")
+		expect := dig(t, effect, arrangeScenario+"/s1/effect/expect", "model", "value")
+		todos, _ := expect["todos"].([]any)
+		expect["todos"] = todos[:len(todos)-1] // the added todo is not kept
+		expect["itemsLeft"] = len(todos) - 1
+		expect["totalCount"] = len(todos) - 1
 	}
-	t.Fatalf("the fixture's listManager plan has no %s binding", arrangeScenario)
-	return nil
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // goTest runs the generated scenario test in the built app: whether it passed, and its output.
@@ -301,22 +288,22 @@ func goTest(t *testing.T, ctx context.Context, dir string) (bool, string) {
 
 // A Go scenario's failNext reaches the component through the fault wrappers of scenariocompose, and a
 // fault no call takes fails the test instead of passing silently (ISS-038-2). Over the built todomvc
-// app, the listManager binding add-a-todo-P1 is regenerated twice:
+// app, the listManager fill add-a-todo-P1 is regenerated twice:
 //
-//   - failNext{todoListAccess, RecordTodo, Infrastructure}, the op AddTodo's workflow calls, with the
-//     step expecting the Manager's mapped error (Infrastructure): the test PASSES, so the fault
+//   - failNext{todoListAccess, RecordTodo, StoreUnavailable}, the op AddTodo's workflow calls, with the
+//     step expecting the Manager's mapped error (Unavailable): the test PASSES, so the fault
 //     reached the ResourceAccess and the Manager mapped it;
-//   - failNext{todoListAccess, PurgeCompleted, Infrastructure}, an op that path never calls, with the
+//   - failNext{todoListAccess, PurgeCompleted, StoreUnavailable}, an op that path never calls, with the
 //     step expecting the normal outcome: the test FAILS, saying that no call took the fault.
 func TestGoScenario_FailNextIsTakenOrFailsTheTest(t *testing.T) {
 	raw, err := Fixture("todomvc")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The build carries the harvested bodies, as acceptanceBuild does: add-a-todo-P1 seeds a todo through
-	// the Manager before the fault is armed, and the null bodies of a plain RunChain build return empty
-	// values there, so the scenario would fail at its seeding call and never reach the fault. No browser
-	// is needed, so Playwright is not seated.
+	// The build carries the harvested bodies, as acceptanceBuild does: add-a-todo-P1 sets up a todo
+	// through the Manager before the fault is armed, and the null bodies of a plain RunChain build return
+	// empty values there, so the scenario would fail at its setup call and never reach the fault. No
+	// browser is needed, so Playwright is not seated.
 	impl, err := FixtureImpl("todomvc")
 	if err != nil {
 		t.Fatal(err)

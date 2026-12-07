@@ -280,6 +280,15 @@ func replay(t *testing.T, raw []byte, co contractOrder) (map[string]any, []repla
 	for key := range artifacts {
 		t.Fatalf("phaseArtifacts.%s is outside the Method order the replay knows: extend it", key)
 	}
+	// The activities' execution is construction's record: a component's activity completes after its
+	// contract and its plan are recorded, so it is the last step (recorded first, it would close the
+	// contracts-pending window over components whose contracts the replay has not reached yet).
+	if rows, ok := envelope["activityExecution"]; ok {
+		delete(envelope, "activityExecution")
+		steps = append(steps, replayStep{name: "activityExecution", add: func(p map[string]any) {
+			p["activityExecution"] = rows
+		}})
+	}
 	return envelope, steps
 }
 

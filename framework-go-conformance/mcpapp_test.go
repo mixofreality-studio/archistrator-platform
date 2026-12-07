@@ -238,8 +238,8 @@ func TestConformance_McpAppSurface(t *testing.T) {
 			t.Errorf("%d verdict(s) recorded, want one per generated scenario (%d)", len(ids), len(want))
 		}
 		for _, id := range ids {
-			if (got[id] == "pass") != webPasses[id] {
-				t.Errorf("MCP App scenario %s: verdict %q, pinned as passing = %v (the web surface's pins apply: the MCP App reuses the harvested SPA)", id, got[id], webPasses[id])
+			if (got[id] == "pass") != webPasses(mcpAppSurfaceKey, id) {
+				t.Errorf("MCP App scenario %s: verdict %q, pinned as passing = %v (browserPasses)", id, got[id], webPasses(mcpAppSurfaceKey, id))
 			}
 		}
 	})

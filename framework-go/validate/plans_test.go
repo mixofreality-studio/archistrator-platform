@@ -235,10 +235,11 @@ func TestPlanWriteGate_JudgesTheAcceptancePlan(t *testing.T) {
 		t.Fatalf("the acceptance witness without Tier1: Plans = %s, err %v, want none", render(r.Plans[acc]), err)
 	}
 
-	// A PlanLiteral resolves against the recorded todoApi plan, when it is a fill.
+	// A PlanLiteral resolves against the recorded todoApi plan, when it is a fill: over a todoApi record
+	// that is none (the fixture's own plan is a fill), it does not.
 	in := testplan.InputHole("work-the-list-P1@todoApi", 1, "wording")
 	w.Holes[in] = testplan.Ref{Target: "plan:todoApi:work-the-list-P1/s1/in/wording.result"}
-	literal := withAcceptancePlan(t, raw, wire(t, w))
+	literal := withTestPlan(t, withAcceptancePlan(t, raw, wire(t, w)), "todoApi", `{"contract":"todoApi"}`)
 	r, err = validate.PlanWriteGate(literal, acc, validate.Options{})
 	if err != nil {
 		t.Fatal(err)

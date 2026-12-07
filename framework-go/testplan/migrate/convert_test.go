@@ -584,7 +584,7 @@ func TestConvert_BeforeIsUnfilled(t *testing.T) {
 func TestConvert_OldWireIsStrict(t *testing.T) {
 	for name, old := range map[string]string{
 		"unknown field":   `{"component":"listManager","principals":{},"bindings":[],"hook":true}`,
-		"unknown kind":    `{"component":"listManager","principals":{},"bindings":[` + binding("add-P1", []string{`{"kind":"seedResource","model":{"x":1}}`}) + `]}`,
+		"unknown kind":    `{"component":"listManager","principals":{},"bindings":[` + binding("add-P1", []string{`{"kind":"insertRow","model":{"x":1}}`}) + `]}`,
 		"another plan":    `{"component":"todoApi","principals":{},"bindings":[]}`,
 		"not a plan":      `[]`,
 		"unknown arg":     `{"component":"listManager","principals":{},"bindings":[` + binding("add-P1", nil, oldStepText{seq: 1, op: "AddTodo", inputs: []string{`{"name":"owner","value":{"kind":"secret","model":{}},"schemaRef":""}`}, expect: succeeds()}) + `]}`,

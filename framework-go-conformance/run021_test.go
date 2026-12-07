@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +40,8 @@ const run021Fixture = "todomvc"
 //	chain         the fixture scaffolds, generates and builds (needs the released platform pins)
 //	discriminate  on the null build no scenario survives, and exactly the scenarios that assert
 //	              behavior are TP-BROKEN (the null build cannot satisfy them; they are never nulled)
-//	vacuous       the old delete binding, left in place, is a survivor (needs the chain)
+//	vacuous       a vacuous read (GetSequence expecting the zero it always answers), left in place, is a
+//	              survivor op (needs the chain)
 //	discriminate_impl
 //	              over the RUN-021 harvest's hand-written bodies (testdata/todomvc/impl, overlaid
 //	              in place of null.gen.go and the nullgen hooks.go) every generated Go scenario
@@ -122,15 +124,15 @@ func TestConformance_RUN021Proof(t *testing.T) {
 		dir := t.TempDir()
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
 		defer cancel()
-		if _, err := RunChainOn(ctx, run021Fixture, vacuousDiscard(t, raw), dir); err != nil {
-			t.Fatalf("RunChain (vacuous delete): %v", err)
+		if _, err := RunChainOn(ctx, run021Fixture, vacuousRead(t, raw), dir); err != nil {
+			t.Fatalf("RunChain (vacuous read): %v", err)
 		}
 		for _, s := range discriminate(t, dir).list {
-			if s.component == "listManager" && s.scenario == "discard-a-todo-P1" {
+			if s.component == "messageBus" && s.op == "GetSequence" && s.scenario == "resume-the-list-P3" {
 				return
 			}
 		}
-		t.Error("the old, vacuous discard-a-todo-P1 binding passes a null subject yet was not listed as a survivor")
+		t.Error("the vacuous GetSequence step passes a null subject, and no other scenario stimulates GetSequence, yet the op was not listed as a survivor")
 	})
 }
 
@@ -173,8 +175,8 @@ func run021DiscriminateImpl(t *testing.T, raw []byte) {
 		broken[browserScenario{surface: b.component, id: b.scenario}] = true
 	}
 	for _, sc := range web {
-		if webPasses[sc.id] == broken[sc] {
-			t.Errorf("browser scenario %s/%s: pinned as passing = %v but TP-BROKEN = %v against the harvested SPA: pin which browser scenarios are TP-BROKEN again", sc.surface, sc.id, webPasses[sc.id], broken[sc])
+		if webPasses(sc.surface, sc.id) == broken[sc] {
+			t.Errorf("browser scenario %s/%s: pinned as passing = %v but TP-BROKEN = %v against the harvested SPA: pin which browser scenarios are TP-BROKEN again", sc.surface, sc.id, webPasses(sc.surface, sc.id), broken[sc])
 		}
 	}
 	if got.survivors != 0 {
@@ -330,8 +332,18 @@ func run021Vet(t *testing.T, dir string) {
 	}
 }
 
-// survivor is one TP-DISCRIMINATE line.
+// survivor is one TP-DISCRIMINATE survivor line: an operation of a component no scenario stimulating
+// it kills (testgen -discriminate judges each operation across all its scenarios), and the scenarios
+// that stimulate it, comma-joined. A TP-BROKEN line names a component and a scenario, and no op.
 type survivor struct{ component, scenario, op string }
+
+// survivorLine is testgen -discriminate's survivor line: `TP-DISCRIMINATE <component> <op>: no scenario
+// kills it (stimulated by <scenarios>)...`; unjudgedLine its line for an operation every scenario of
+// which is broken (no null run judged it; not a survivor).
+var (
+	survivorLine = regexp.MustCompile(`^TP-DISCRIMINATE (\S+) (\S+): no scenario kills it \(stimulated by ([^)]*)\)`)
+	unjudgedLine = regexp.MustCompile(`^TP-DISCRIMINATE (\S+) (\S+): unjudged`)
+)
 
 // discriminateRun is what one `testgen -discriminate` run reported: the counts of its summary line
 // `discriminate: N scenario(s), M null run(s), S survivor(s), B broken[, W web skipped (web project not
@@ -339,6 +351,7 @@ type survivor struct{ component, scenario, op string }
 type discriminateRun struct {
 	scenarios, nullRuns, survivors, broken, webSkipped int
 	list                                               []survivor
+	unjudged                                           []string   // operations no null run judged (every scenario broken)
 	brokenList                                         []survivor // component and scenario only; op is empty
 }
 
@@ -346,8 +359,8 @@ type discriminateRun struct {
 // with TP-DISCRIMINATE or TP-BROKEN lines is the run's answer, not a failure of the runner; a run with
 // no summary line did not complete (an inconclusive scenario run is the tool's error) and fails the
 // test. On a null build a scenario that asserts behavior is TP-BROKEN (it fails against the real
-// subject, which is the null one) and is not nulled; only a scenario the null subject satisfies, such
-// as the vacuous binding, is a survivor.
+// subject, which is the null one) and is not nulled; only an operation whose every scenario the null
+// subject satisfies, such as the vacuous read's GetSequence, is a survivor.
 func discriminate(t *testing.T, dir string) discriminateRun {
 	t.Helper()
 	// Bounded below the CI job that runs the longest discrimination (conformance-discriminate-impl: go
@@ -372,10 +385,12 @@ func discriminate(t *testing.T, dir string) discriminateRun {
 	named, brokenNamed := 0, 0
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Fields(line)
-		switch {
-		case len(f) == 4 && f[0] == "TP-DISCRIMINATE":
-			got.list = append(got.list, survivor{f[1], f[2], f[3]})
+		switch m := survivorLine.FindStringSubmatch(line); {
+		case m != nil:
+			got.list = append(got.list, survivor{component: m[1], op: m[2], scenario: m[3]})
 			named++
+		case unjudgedLine.MatchString(line):
+			got.unjudged = append(got.unjudged, line)
 		case len(f) == 3 && f[0] == "TP-BROKEN":
 			got.brokenList = append(got.brokenList, survivor{component: f[1], scenario: f[2]})
 			brokenNamed++
@@ -397,62 +412,33 @@ func discriminate(t *testing.T, dir string) discriminateRun {
 	return got
 }
 
-// vacuousDiscard is raw with listManager's discard-a-todo-P1 binding put back to what RUN-021's
-// delete asserted: nothing the click changed. No arrange builds a list to discard from, no probe
-// reads the list, and the only expectation is a count that is zero on an empty list and on a null
-// subject alike. The real subject passes it, and so does the null one: a survivor.
-func vacuousDiscard(t *testing.T, raw []byte) []byte {
+// vacuousRead is raw with messageBus's resume-the-list-P3, the only scenario stimulating Subscribe and
+// GetSequence, put back to what RUN-021's delete asserted: nothing. It reads an owner nobody published
+// for: step 1's notice holds sequence 0 and step 2's counter is 0, which a working bus answers and the
+// null one does too (its zero results), so the scenario passes on the null build the subtest runs on.
+// Both ops are Reads, so the steps owe no effect: no scenario kills GetSequence, a survivor.
+// (testplan.Check refuses it: a notice's sequence is at least 1, and DISC finds no kill of GetSequence;
+// the chain does not run Check.)
+func vacuousRead(t *testing.T, raw []byte) []byte {
 	t.Helper()
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	plan := dig(t, doc, "phaseArtifacts", "testPlan", "listManager")
-	bindings, _ := plan["bindings"].([]any)
-	for i, b := range bindings {
-		bm, _ := b.(map[string]any)
-		if bm["scenario"] != "discard-a-todo-P1" {
-			continue
+	holes := dig(t, doc, "phaseArtifacts", "testPlan", "messageBus", "holes")
+	const scn = "resume-the-list-P3"
+	for _, id := range []string{scn + "/s1/in/owner", scn + "/s1/expect", scn + "/s2/in/owner", scn + "/s2/expect"} {
+		if _, ok := holes[id]; !ok {
+			t.Fatalf("messageBus has no hole %s to make vacuous", id)
 		}
-		bindings[i] = map[string]any{
-			"scenario": "discard-a-todo-P1",
-			"arrange":  []any{},
-			"steps": []any{map[string]any{
-				"seq": 1, "operation": "DiscardTodo",
-				"inputs": []any{
-					literalArg("owner", "alice"),
-					literalArg("todoId", "t1"),
-				},
-				"expect": map[string]any{"result": `{"itemsLeft":0}`, "errorExpected": false, "errorCode": ""},
-				"probes": []any{},
-			}},
-		}
-		out, err := json.Marshal(doc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
 	}
-	t.Fatal("listManager has no discard-a-todo-P1 binding to make vacuous")
-	return nil
-}
-
-func literalArg(name string, v any) map[string]any {
-	return map[string]any{
-		"name":      name,
-		"schemaRef": "",
-		"value":     map[string]any{"kind": "literal", "model": map[string]any{"json": v}},
+	holes[scn+"/s1/in/owner"] = fillLiteral("nobody-published")
+	holes[scn+"/s1/expect"] = fillOf("returns", map[string]any{"value": map[string]any{"sequence": 0}})
+	holes[scn+"/s2/in/owner"] = fillLiteral("nobody-published")
+	holes[scn+"/s2/expect"] = fillOf("returns", map[string]any{"value": 0})
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func dig(t *testing.T, m map[string]any, path ...string) map[string]any {
-	t.Helper()
-	for _, k := range path {
-		next, ok := m[k].(map[string]any)
-		if !ok {
-			t.Fatalf("fixture has no %s", strings.Join(path, "."))
-		}
-		m = next
-	}
-	return m
+	return out
 }

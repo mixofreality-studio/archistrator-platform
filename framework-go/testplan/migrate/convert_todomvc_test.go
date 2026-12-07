@@ -13,18 +13,54 @@ import (
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
-const todomvcPath = "../../../framework-go-conformance/testdata/todomvc/project.json"
+const (
+	todomvcPath = "../../../framework-go-conformance/testdata/todomvc/project.json"
+	// todomvcOldPlans is the conformance todomvc fixture's plans as they were before Task 6.10 converted
+	// them (the binding model, S1–S5): {"testPlan": {...}, "acceptancePlan": {...}}. The fixture now
+	// records their fills; the conversion is pinned over the originals, against the fixture's design.
+	todomvcOldPlans = "testdata/todomvc-binding-plans.json"
+)
+
+// todomvcWithOldPlans is the todomvc fixture's design with its plans put back to the binding model.
+func todomvcWithOldPlans(t *testing.T) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(todomvcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.ReadFile(todomvcOldPlans)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc, plans map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(old, &plans); err != nil {
+		t.Fatal(err)
+	}
+	var artifacts map[string]json.RawMessage
+	if err := json.Unmarshal(doc["phaseArtifacts"], &artifacts); err != nil {
+		t.Fatal(err)
+	}
+	artifacts["testPlan"], artifacts["acceptancePlan"] = plans["testPlan"], plans["acceptancePlan"]
+	if doc["phaseArtifacts"], err = json.Marshal(artifacts); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
 
 // The conformance todomvc fixture's real old plans (the 9 contract plans and the acceptance plan) all
 // convert: every fill encodes and decodes strictly, every hole of the form is either filled or listed
 // (never both, never neither), nothing outside the form is filled, and Check's phases 1–4 (decode,
 // STALE, shape, VALUE) raise nothing on a filled hole; only the listed holes are missing. The unfilled
-// count per contract is logged: Task 6.10 completes them by hand.
+// count per contract is logged: Task 6.10 completed them by hand.
 func TestConvert_TodomvcPlans(t *testing.T) {
-	raw, err := os.ReadFile(todomvcPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := todomvcWithOldPlans(t)
 	p, ok, err := methodcheck.DecodeProject(raw)
 	if err != nil || !ok || p.PhaseArtifacts == nil {
 		t.Fatalf("decode todomvc: ok=%v err=%v", ok, err)

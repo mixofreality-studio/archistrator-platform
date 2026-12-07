@@ -16,10 +16,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/appgen"
 	scenariohost "github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // Acceptance runs (FPC plan 4) drive one launched app as several actors at once: each request names
@@ -92,14 +92,15 @@ const (
 	// acceptanceSPAFile is the harvested SPA's todo item: the file the red proof mutates.
 	acceptanceSPAFile  = "webApp/src/todo-web-app/components/TodoItem.tsx"
 	acceptanceChecked  = "checked={todo.completed}"
-	redVariant         = "work-the-list-P1@todoApi"
+	redVariant         = "resume-the-list-P2@todoWebApp"
 	acceptanceWebArgs  = "generated/acceptance/playwright.config.gen.ts"
 	acceptanceGoPkg    = "./internal/acceptance/"
 	acceptanceGoRegexp = "^TestScenario_"
 )
 
 // acceptanceFixture is the fixture's acceptance plan: every residual variant of its design, which of
-// them the plan binds, and which of those it skips (and so cannot have run).
+// them the fill answers, and which of them the platform skips (a derived skip of the acceptance form:
+// the variant cannot run, and has no hole to answer).
 type acceptanceFixture struct {
 	residual []string
 	bound    map[string]bool
@@ -140,13 +141,27 @@ func loadAcceptanceFixture(t *testing.T) acceptanceFixture {
 		}
 	}
 	sort.Strings(fx.residual)
-	if p.PhaseArtifacts == nil || p.PhaseArtifacts.AcceptancePlan == nil {
+	if p.PhaseArtifacts == nil || len(p.PhaseArtifacts.AcceptancePlan) == 0 {
 		t.Fatal("the fixture records no acceptancePlan")
 	}
-	for _, b := range p.PhaseArtifacts.AcceptancePlan.Bindings {
-		fx.bound[b.Scenario] = true
-		if b.Skip != nil {
-			fx.skipped[b.Scenario] = true
+	fill, err := testplan.DecodePlan(p.PhaseArtifacts.AcceptancePlan)
+	if err != nil {
+		t.Fatalf("the acceptance plan is not a fill: %v", err)
+	}
+	form, err := testplan.AcceptanceForm(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sf := range form.Scenarios {
+		if sf.Skip != nil {
+			fx.bound[sf.ID], fx.skipped[sf.ID] = true, true
+			continue
+		}
+		for id := range fill.Holes {
+			if strings.HasPrefix(string(id), sf.ID+"/") {
+				fx.bound[sf.ID] = true
+				break
+			}
 		}
 	}
 	return fx
@@ -232,13 +247,13 @@ func TestConformance_Acceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	findings, err := methodcheck.ValidateProjectJSON(raw, methodcheck.ValidateOptions{SupportedSurfaces: appgen.SupportedSurfaces()})
+	p, _, err := methodcheck.DecodeProject(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range findings {
-		if strings.HasPrefix(string(f.RuleID), "ATP-") {
-			t.Errorf("%s: %s", f.RuleID, f.Message)
+	for _, f := range testplan.Check(p, testplan.AcceptanceKey, p.PhaseArtifacts.AcceptancePlan, testplan.CheckOptions{Plans: testplan.RecordedFills(raw)}) {
+		if f.ToMethodcheck().Severity == methodcheck.SeverityError {
+			t.Errorf("%s %s at %v: %s", f.Family, f.Code, f.At(), f.Message())
 		}
 	}
 
@@ -331,8 +346,9 @@ func mutatedImpl(t *testing.T, file, from, to string) fs.FS {
 }
 
 // An acceptance run is red when a write one client made is not shown on another: the same build with
-// the SPA's todo item never rendering a completed todo as checked fails the variant whose probe
-// asserts the member sees the agent's marked todo checked. The verdict file names the variant as a
+// the SPA's todo item never rendering a completed todo as checked fails the variant whose member's
+// browser must show a todo the REST client completed (resume-the-list-P2@todoWebApp: the setup completes
+// Pay rent through todo-api, the page asserts its box checked). The verdict file names the variant as a
 // failure (the app routes it: projectstate.AcceptanceRoute names todo-web-app on the path and the
 // REST client's activity as the one to re-open; the app's TestAcceptanceJob_RedRunHoldsAndNamesTheRoute).
 func TestConformance_Acceptance_RedRoutesToTheClient(t *testing.T) {

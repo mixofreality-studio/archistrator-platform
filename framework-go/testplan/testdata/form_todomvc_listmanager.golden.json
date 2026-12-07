@@ -9911,15 +9911,5 @@
     "succeeds": "succeeds: the call returns without error and without a result",
     "uiActions": "uiActions: the browser actions of the step, on UI-design elements of its screen",
     "uiObservations": "uiObservations: what the user is shown, on UI-design elements of the asking screen"
-  },
-  "blocking": {
-    "access-granting-engine": "C-access-granting-engine",
-    "list-ruling-engine": "C-list-ruling-engine",
-    "message-bus": "C-message-bus",
-    "todo-api": "C-todo-api",
-    "todo-list-access": "C-todo-list-access",
-    "todo-mcp-app": "U-SPA-todo-mcp-app",
-    "todo-mcp-server": "C-todo-mcp-server",
-    "todo-web-app": "U-SPA-todo-web-app"
   }
 }

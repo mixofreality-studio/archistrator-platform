@@ -239,7 +239,7 @@ func TestGenerate_PlaywrightSkipCarriesScenarioAnnotation(t *testing.T) {
 	const key = "todoWebApp"
 	doc, form := todomvcFillDoc(t, key)
 	sf := setupOnFirstScenario(t, doc, form, key, "todo-api", "x")
-	blocked := form.Blocking["todo-api"]
+	const blocked = "C-todo-api" // the fixture's activity list builds todo-api in it
 	integrateAll(doc, blocked)
 	out := mustGenerate(t, doc)
 	spec, ok := out.Generated["uitests/generated/"+key+"/"+sf.ID+".spec.gen.ts"]

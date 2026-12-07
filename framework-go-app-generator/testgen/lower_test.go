@@ -533,15 +533,27 @@ func TestLower_BrowserEntryPrecondition(t *testing.T) {
 // skipped, naming that activity; once it integrates the scenario runs.
 func TestLower_DerivedSkipNamesActivity(t *testing.T) {
 	const key = "todoWebApp"
-	p, f, w := todomvcWitness(t, key)
+	// The fixture records every activity integrated; todo-api's building activity is left out here.
+	const blocked = "C-todo-api"
+	p, _, err := methodcheck.DecodeProject(todomvcWith(t, nil, blocked))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := testplan.Form(p, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := testplan.Witness(p, key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sf := f.Scenarios[0]
 	opt, call := setupCallOn(t, f, "todo-api")
 	rec := cloneFill(t, w)
 	rec.Holes[sf.Setup.ID] = testplan.Setup{Calls: []testplan.SetupCall{call}}
 
-	blocked := f.Blocking["todo-api"]
-	if blocked == "" {
-		t.Fatalf("todo-api's activity is integrated in the fixture; blocking = %v", f.Blocking)
+	if f.Blocking["todo-api"] != blocked {
+		t.Fatalf("todo-api waits on %q, want %s; blocking = %v", f.Blocking["todo-api"], blocked, f.Blocking)
 	}
 	lp := mustLower(t, witnessed{p: p, key: key, form: f, fill: rec})
 	if got := lp.Scenarios[0].Skip; got != testplan.DerivedSkip(testplan.WaitsOn{Blocking: blocked, Component: "todo-api"}) {
