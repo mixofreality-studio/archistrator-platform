@@ -47,12 +47,13 @@ func deriveDiagram(in Input, d Diagram) (kept []Scenario, dropped int, problems 
 		return nil, 0, nil, err
 	}
 	view := viewFor(in, d.UseCaseID)
+	clients := altClients(in, view)
 	var cands []Scenario
 	for _, entry := range g.entries() {
 		ps, backs := g.elementary(entry)
 		for _, rp := range append(ps, unrollOnce(ps, backs)...) {
 			s := Scenario{UseCase: d.UseCaseID, Path: rp.nodes, Guards: rp.guards, Title: title(d.Title, rp.guards)}
-			s.Stimuli = stimuli(in, g, d, view, rp)
+			s.Stimuli = stimuli(in, g, d, view, clients, rp)
 			cands = append(cands, s)
 		}
 	}
@@ -134,7 +135,7 @@ func title(base string, guards []Guard) string {
 // contract, not from the diagram.
 // A node visited more than once (a loop unrolled) takes, at each visit, the
 // guard taken at that visit.
-func stimuli(in Input, g graph, d Diagram, view *View, rp rawPath) []Stimulus {
+func stimuli(in Input, g graph, d Diagram, view *View, clients map[string]bool, rp rawPath) []Stimulus {
 	w := stimulusWalk{in: in}
 	guards := visitGuards(rp)
 	for _, id := range rp.nodes {
@@ -142,7 +143,7 @@ func stimuli(in Input, g graph, d Diagram, view *View, rp rawPath) []Stimulus {
 		n := g.nodes[id]
 		cls := classify(n, in)
 		guard := guards.next(id)
-		evs := callStimuli(in, d, view, n, guard)
+		evs := callStimuli(in, d, view, clients, n, guard)
 		if len(evs) == 0 && cls == classInput {
 			evs = []InputEv{inputEvent(in, n, guard)}
 		}
@@ -344,21 +345,48 @@ type callGroup struct {
 	calls []Call
 }
 
+// altClients is, under Normalize, the components an actor calls in an alternative group of view: the
+// Clients of a use case's alternative surfaces (the web app, the MCP App, ...). Each is a stimulus target
+// whether or not it has a contract yet, and a call it makes is a component call: a sibling's contract
+// must never decide which stimulus an act's reply answers.
+func altClients(in Input, view *View) map[string]bool {
+	out := map[string]bool{}
+	if view == nil {
+		return out
+	}
+	for _, st := range view.Steps {
+		for _, c := range st.Calls {
+			if c.Alt != "" && in.Actors[c.From] && !in.Actors[c.To] {
+				out[Normalize(c.To)] = true
+			}
+		}
+	}
+	return out
+}
+
+// callTarget reports whether call c opens a stimulus: its callee has a contract, or it is an
+// alternative group's call into one of the view's alternative Clients (altClients), which stays the
+// target at its own node before its contract exists. Outside an alternative group an uncontracted
+// callee passes through, and the call behind it carries the actor (RUN-040).
+func callTarget(in Input, clients map[string]bool, c Call) bool {
+	return isComponent(in, c.To) || (c.Alt != "" && clients[Normalize(c.To)])
+}
+
 // callStimuli is Amendment A1/A2/A4 for node n. Every call into a component
-// yields a stimulus into it, in call order — into the facet that declares the
+// (callTarget) yields a stimulus into it, in call order — into the facet that declares the
 // resolved op when the component's operations are published by several
 // contracts (Contract.FacetOf). Calls sharing an Alt tag into the
 // same component are alternatives and collapse to one stimulus whose Via lists
 // the alternative callers; alternatives into different components (e.g. the
 // web and MCP clients) each keep their own. Each op the call's label names (A2)
 // is its own stimulus, with the call's provenance and an index suffix; a label
-// naming none leaves Op "". Kind is "call" when the caller is a component and
-// the node's kind otherwise; a decision/switch node's guard rides on each.
-func callStimuli(in Input, d Diagram, view *View, n Node, guard string) []InputEv {
+// naming none leaves Op "". Kind is callKind: "call" when the caller is a
+// component or an alternative Client, the node's kind otherwise; a decision/switch node's guard rides on each.
+func callStimuli(in Input, d Diagram, view *View, clients map[string]bool, n Node, guard string) []InputEv {
 	var groups []*callGroup
 	byAlt := map[string]*callGroup{}
 	for i, c := range stepCalls(view, n.ID) {
-		if !isComponent(in, c.To) {
+		if !callTarget(in, clients, c) {
 			continue
 		}
 		if c.Alt != "" {
@@ -376,19 +404,16 @@ func callStimuli(in Input, d Diagram, view *View, n Node, guard string) []InputE
 	}
 	var out []InputEv
 	for _, g := range groups {
-		out = append(out, groupStimuli(in, d, n, guard, g, stepCalls(view, n.ID))...)
+		out = append(out, groupStimuli(in, d, clients, n, guard, g, stepCalls(view, n.ID))...)
 	}
 	return out
 }
 
 // groupStimuli expands one call group into one stimulus per resolved op, each
 // on the contract that declares it (a facet of the callee, or the callee).
-func groupStimuli(in Input, d Diagram, n Node, guard string, g *callGroup, step []Call) []InputEv {
+func groupStimuli(in Input, d Diagram, clients map[string]bool, n Node, guard string, g *callGroup, step []Call) []InputEv {
 	first := g.calls[0]
-	base := InputEv{Kind: n.Kind, From: first.From, To: Normalize(first.To)}
-	if isComponent(in, first.From) {
-		base.Kind = "call"
-	}
+	base := InputEv{Kind: callKind(in, clients, n, first.From), From: first.From, To: Normalize(first.To)}
 	if n.Kind == "decision" || n.Kind == "switch" {
 		base.Guard = guard
 	}
@@ -418,8 +443,22 @@ func groupStimuli(in Input, d Diagram, n Node, guard string, g *callGroup, step 
 	return out
 }
 
-// groupOpsOrThrough is groupOps, or, when the labels name none, what the callee's own calls do.
+// callKind is "call" for a call a component makes, or one of the view's
+// alternative Clients (altClients) makes whether or not it has a contract yet;
+// for a call an actor makes it is the node's kind.
+func callKind(in Input, clients map[string]bool, n Node, from string) string {
+	if isComponent(in, from) || clients[Normalize(from)] {
+		return "call"
+	}
+	return n.Kind
+}
+
+// groupOpsOrThrough is groupOps, or, when the labels name none, what the callee's own calls do. Into a
+// callee with no contract (an alternative Client not designed yet) the ops are the ones the labels draw.
 func groupOpsOrThrough(in Input, calls []Call, callee string, step []Call) []opTarget {
+	if !isComponent(in, callee) {
+		return drawnOps(calls)
+	}
 	if ops := groupOps(in, calls); len(ops) > 0 {
 		return ops
 	}
@@ -433,6 +472,23 @@ func groupOps(in Input, calls []Call) []opTarget {
 	seen := map[opTarget]bool{}
 	for _, c := range calls {
 		for _, ot := range resolveOps(in, c.To, c.Label) {
+			if !seen[ot] {
+				seen[ot] = true
+				ops = append(ops, ot)
+			}
+		}
+	}
+	return ops
+}
+
+// drawnOps is the union, in call then label order and without repeats, of the
+// op names the calls' labels draw (LabelOpNames), each on its own callee.
+func drawnOps(calls []Call) []opTarget {
+	var ops []opTarget
+	seen := map[opTarget]bool{}
+	for _, c := range calls {
+		for _, name := range LabelOpNames(c.Label) {
+			ot := opTarget{to: Normalize(c.To), op: name}
 			if !seen[ot] {
 				seen[ot] = true
 				ops = append(ops, ot)
