@@ -20,7 +20,13 @@ type Contract struct {
 	Infra     []string
 	Stub      bool
 	Deps      []Dep
-	Doc       *Doc
+	// ErrorKinds is the contract's error model's mapping onto the platform's error kinds
+	// (framework-go/errorcode): each code of the contract's own (an error $def's kind, e.g. a Manager's
+	// "Refused") to the kind it reaches the wire as ("Unauthorized"). A code that is itself a platform
+	// kind needs no entry. The generated fault seam reads it, so an arranged failure with the contract's
+	// code reaches a caller as the component's own would.
+	ErrorKinds map[string]string
+	Doc        *Doc
 }
 
 // Dep is one DI constructor dependency. Exactly one of Component / GoType is
@@ -47,6 +53,8 @@ func ParseContract(key string, raw json.RawMessage) (*Contract, error) {
 		Infra     []string `json:"infra"`
 		Stub      bool     `json:"stub"`
 		Deps      []Dep    `json:"deps"`
+		// ErrorKinds: see Contract.ErrorKinds.
+		ErrorKinds map[string]string `json:"errorKinds"`
 	}
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		return nil, fmt.Errorf("contract %s: metadata: %w", key, err)
@@ -58,7 +66,7 @@ func ParseContract(key string, raw json.RawMessage) (*Contract, error) {
 	return &Contract{
 		Key: key, Component: meta.Component, Layer: meta.Layer,
 		GoPackage: meta.GoPackage, Infra: meta.Infra, Stub: meta.Stub,
-		Deps: meta.Deps, Doc: doc,
+		Deps: meta.Deps, ErrorKinds: meta.ErrorKinds, Doc: doc,
 	}, nil
 }
 
@@ -66,7 +74,7 @@ func ParseContract(key string, raw json.RawMessage) (*Contract, error) {
 // parses a newer document; ValidateContract refuses it, because a field no schema defines is a
 // misspelling (goPackge) or a guess that no generator will ever read.
 var (
-	contractFields  = fieldSet("component", "layer", "goPackage", "infra", "stub", "deps", "title", "$id", "$schema", "$defs", "interface", "notes", "railAuthority", "ownedPaths")
+	contractFields  = fieldSet("component", "layer", "goPackage", "infra", "stub", "deps", "title", "$id", "$schema", "$defs", "interface", "notes", "railAuthority", "ownedPaths", "errorKinds")
 	interfaceFields = fieldSet("name", "layer", "operations")
 	operationFields = fieldSet("name", "params", "result", "error", "readOnly", "blocking", "ui")
 	paramFields     = fieldSet("name", "pointer", "schema")

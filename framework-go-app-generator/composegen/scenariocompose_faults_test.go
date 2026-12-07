@@ -91,11 +91,13 @@ func TestScenarioCompose_FaultSeams(t *testing.T) {
 
 	// Error mapping: a Manager's through the kind table, a ResourceAccess's non-retryable.
 	for _, want := range []string{
-		"func faultError(code string) error {",
+		"func faultError(component, code string) error {",
 		"return fwm.New(kind, \"scenario fault: \"+code)",
-		"func raFaultError(code string) error {",
+		"func raFaultError(component, code string) error {",
 		"for _, k := range fwra.Kinds() {",
-		"k.String() == code",
+		"k.String() == name",
+		"mapped, ok := contractErrorKinds[component][code]",
+		"var contractErrorKinds = map[string]map[string]string{",
 		"kind := fwra.Infrastructure",
 		"e.Retryable = false",
 	} {

@@ -4528,6 +4528,12 @@
             "readOnly": true
           }
         ]
+      },
+      "errorKinds": {
+        "Refused": "Unauthorized",
+        "TodoNotFound": "NotFound",
+        "InvalidRequest": "ContractMisuse",
+        "Unavailable": "Infrastructure"
       }
     },
     "listRulingEngine": {
@@ -5360,6 +5366,11 @@
             "error": true
           }
         ]
+      },
+      "errorKinds": {
+        "TodoNotFound": "NotFound",
+        "InvalidRequest": "ContractMisuse",
+        "StoreUnavailable": "Infrastructure"
       }
     },
     "todoMcpServer": {

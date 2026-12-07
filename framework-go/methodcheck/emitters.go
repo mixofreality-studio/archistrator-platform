@@ -88,9 +88,9 @@ func emittedRuleIDs() map[RuleID]bool {
 		// ---- Code↔model conformance (rules_conformance.go) ----
 		ruleCodeEdgeNotInModel, ruleModelEdgeNotInCode,
 
-		// ---- Design rules over the contracts (rules_contract.go, rules_contract_error.go, rules_contract_key.go) ----
+		// ---- Design rules over the contracts (rules_contract.go, rules_contract_error.go, rules_contract_key.go, rules_error_kind.go) ----
 		ruleContractOpReached, ruleContractClient, ruleContractClientOps, ruleContractLabelOp, ruleClientMachineMirror,
-		ruleContractOpError, ruleContractKeyReserved,
+		ruleContractOpError, ruleContractKeyReserved, ruleContractErrorKind,
 
 		// ---- Use-case I/O kinds (rules_usecase_io.go) ----
 		ruleUCIOKinds, ruleUCNoIO, ruleUCStartRedundant,

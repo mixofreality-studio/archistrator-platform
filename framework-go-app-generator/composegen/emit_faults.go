@@ -3,6 +3,8 @@ package composegen
 import (
 	"fmt"
 	"go/format"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -44,6 +46,7 @@ func emitFaults(m *projectmodel.Model, r *resolved) ([]byte, error) {
 	b.WriteString("// transport at once. A test instrument: the local profile only.\n\n")
 	b.WriteString(g.imp.render())
 	b.WriteString(faultsSource)
+	b.WriteString(errorKindsSource(m))
 	b.WriteString(g.body.String())
 	b.WriteString(applyFaultsSource(r))
 	src, err := format.Source([]byte(b.String()))
@@ -91,10 +94,10 @@ func (g *scenarioGen) emitFaultMethod(comp scenarioComp, op projectmodel.Operati
 	switch {
 	case op.Error && op.Result != nil:
 		t := scenarioGoType(op.Result, false, comp.alias)
-		fmt.Fprintf(&g.body, "\tif code, ok := f.take(%q, %q); ok {\n\t\tvar zero %s\n\t\treturn zero, %s(code)\n\t}\n", comp.key, op.Name, t, errFn)
+		fmt.Fprintf(&g.body, "\tif code, ok := f.take(%q, %q); ok {\n\t\tvar zero %s\n\t\treturn zero, %s(%q, code)\n\t}\n", comp.key, op.Name, t, errFn, comp.key)
 		fmt.Fprintf(&g.body, "\treturn %s\n}\n\n", call)
 	case op.Error:
-		fmt.Fprintf(&g.body, "\tif code, ok := f.take(%q, %q); ok {\n\t\treturn %s(code)\n\t}\n", comp.key, op.Name, errFn)
+		fmt.Fprintf(&g.body, "\tif code, ok := f.take(%q, %q); ok {\n\t\treturn %s(%q, code)\n\t}\n", comp.key, op.Name, errFn, comp.key)
 		fmt.Fprintf(&g.body, "\treturn %s\n}\n\n", call)
 	case ret == "":
 		fmt.Fprintf(&g.body, "\t%s\n}\n\n", call)
@@ -179,10 +182,16 @@ func faultKindsSource() string {
 	return b.String()
 }
 
-const managerFaultErrorSource = `// faultError is the error an operation told to fail with code answers with; its detail names the
-// code, so the refusal a client sees says the failure was arranged.
-func faultError(code string) error {
-	kind, ok := faultKinds[code]
+const managerFaultErrorSource = `// faultError is the error an operation of component told to fail with code answers with: the kind
+// the component's contract maps the code to (its errorKinds), else the kind the code names, so the
+// failure reaches a caller as the component's own would. Its detail names the code, so the refusal a
+// client sees says the failure was arranged.
+func faultError(component, code string) error {
+	name := code
+	if mapped, ok := contractErrorKinds[component][code]; ok {
+		name = mapped
+	}
+	kind, ok := faultKinds[name]
 	if !ok {
 		kind = fwm.Infrastructure
 	}
@@ -190,3 +199,28 @@ func faultError(code string) error {
 }
 
 `
+
+// errorKindsSource is the generated contractErrorKinds: each contract's errorKinds (the platform kind
+// each code of its own error model reaches the wire as, CONTRACT-ERROR-KIND), by contract key. The
+// fault seams read it, so an arranged failure named by a contract's code is answered as that kind.
+func errorKindsSource(m *projectmodel.Model) string {
+	var b strings.Builder
+	b.WriteString("// contractErrorKinds is the platform error kind each contract's own error codes map to, by contract key.\n")
+	b.WriteString("var contractErrorKinds = map[string]map[string]string{\n")
+	for _, key := range slices.Sorted(maps.Keys(m.Contracts)) {
+		c := m.Contracts[key]
+		if c == nil || len(c.ErrorKinds) == 0 {
+			continue
+		}
+		fmt.Fprintf(&b, "\t%q: {", key)
+		for i, code := range slices.Sorted(maps.Keys(c.ErrorKinds)) {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			fmt.Fprintf(&b, "%q: %q", code, c.ErrorKinds[code])
+		}
+		b.WriteString("},\n")
+	}
+	b.WriteString("}\n\n")
+	return b.String()
+}

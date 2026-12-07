@@ -954,6 +954,9 @@ func (g *scenarioGen) subjectPlumbing() string {
 	if g.usesRAFault {
 		b.WriteString(raFaultSource)
 	}
+	if g.usesMgrFault || g.usesRAFault {
+		b.WriteString(errorKindsSource(g.m))
+	}
 	if g.usesTemporal {
 		b.WriteString(temporalSource)
 	}
@@ -1060,13 +1063,18 @@ func (s *subject) postgres() *pgxpool.Pool {
 // Kind of the code's name (fwra.Kinds() by String()), Infrastructure for a code of none, and
 // never retryable. A failNext is one arranged failure that must reach the caller; a retryable
 // kind would be retried by the activity RetryPolicy and succeed, hiding the fault.
-const raFaultSource = `// raFaultError is the error an operation told to fail with code answers with: the
-// ResourceAccess kind of that name (Infrastructure for a code of none), marked not retryable so
-// the activity retry policy cannot retry the one arranged failure away.
-func raFaultError(code string) error {
+const raFaultSource = `// raFaultError is the error an operation of component told to fail with code answers with: the
+// ResourceAccess kind the component's contract maps the code to (its errorKinds), else the kind of
+// that name (Infrastructure for a code of none), marked not retryable so the activity retry policy
+// cannot retry the one arranged failure away.
+func raFaultError(component, code string) error {
+	name := code
+	if mapped, ok := contractErrorKinds[component][code]; ok {
+		name = mapped
+	}
 	kind := fwra.Infrastructure
 	for _, k := range fwra.Kinds() {
-		if k.String() == code {
+		if k.String() == name {
 			kind = k
 			break
 		}

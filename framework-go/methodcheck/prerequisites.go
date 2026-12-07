@@ -370,7 +370,7 @@ var rulePrerequisites = func() map[RuleID][]Prerequisite {
 		ruleContractOpReached, ruleContractClient, ruleContractLabelOp, ruleContractClientOps, ruleClientMachineMirror)
 
 	// ---- a contract's own shape: the contract alone ----
-	add([]Prerequisite{RequiresContracts{}}, ruleContractOpError, ruleContractKeyReserved)
+	add([]Prerequisite{RequiresContracts{}}, ruleContractOpError, ruleContractKeyReserved, ruleContractErrorKind)
 
 	// ---- UI designs ----
 	add(onUIDesign, ruleUIDRole, ruleUIDName, ruleUIDIDUnique, ruleUIDWithin)

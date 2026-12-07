@@ -96,23 +96,34 @@ var faultKinds = map[string]fwm.Kind{
 	"infrastructure":      fwm.Infrastructure,
 }
 
-// faultError is the error an operation told to fail with code answers with; its detail names the
-// code, so the refusal a client sees says the failure was arranged.
-func faultError(code string) error {
-	kind, ok := faultKinds[code]
+// faultError is the error an operation of component told to fail with code answers with: the kind
+// the component's contract maps the code to (its errorKinds), else the kind the code names, so the
+// failure reaches a caller as the component's own would. Its detail names the code, so the refusal a
+// client sees says the failure was arranged.
+func faultError(component, code string) error {
+	name := code
+	if mapped, ok := contractErrorKinds[component][code]; ok {
+		name = mapped
+	}
+	kind, ok := faultKinds[name]
 	if !ok {
 		kind = fwm.Infrastructure
 	}
 	return fwm.New(kind, "scenario fault: "+code)
 }
 
-// raFaultError is the error an operation told to fail with code answers with: the
-// ResourceAccess kind of that name (Infrastructure for a code of none), marked not retryable so
-// the activity retry policy cannot retry the one arranged failure away.
-func raFaultError(code string) error {
+// raFaultError is the error an operation of component told to fail with code answers with: the
+// ResourceAccess kind the component's contract maps the code to (its errorKinds), else the kind of
+// that name (Infrastructure for a code of none), marked not retryable so the activity retry policy
+// cannot retry the one arranged failure away.
+func raFaultError(component, code string) error {
+	name := code
+	if mapped, ok := contractErrorKinds[component][code]; ok {
+		name = mapped
+	}
 	kind := fwra.Infrastructure
 	for _, k := range fwra.Kinds() {
-		if k.String() == code {
+		if k.String() == name {
 			kind = k
 			break
 		}
@@ -121,6 +132,9 @@ func raFaultError(code string) error {
 	e.Retryable = false
 	return e
 }
+
+// contractErrorKinds is the platform error kind each contract's own error codes map to, by contract key.
+var contractErrorKinds = map[string]map[string]string{}
 
 // temporal is the Temporal client every Manager and Temporal-backed component shares,
 // dialled like the composition root dials it (the principal propagator included).
@@ -310,14 +324,14 @@ type faultFulfillmentManager struct {
 func (f faultFulfillmentManager) GetShipmentStatus(rc fwm.Context, p0 fulfillment.ShipmentID, p1 string) (fulfillment.ShipmentStatus, error) {
 	if code, ok := f.take("fulfillmentManager", "GetShipmentStatus"); ok {
 		var zero fulfillment.ShipmentStatus
-		return zero, faultError(code)
+		return zero, faultError("fulfillmentManager", code)
 	}
 	return f.inner.GetShipmentStatus(rc, p0, p1)
 }
 
 func (f faultFulfillmentManager) PingCarrier(rc fwm.Context, p0 fulfillment.ShipmentID) error {
 	if code, ok := f.take("fulfillmentManager", "PingCarrier"); ok {
-		return faultError(code)
+		return faultError("fulfillmentManager", code)
 	}
 	return f.inner.PingCarrier(rc, p0)
 }
@@ -435,7 +449,7 @@ type faultOrderManager struct {
 func (f faultOrderManager) PlaceOrder(rc fwm.Context, p0 order.Order) (order.Order, error) {
 	if code, ok := f.take("orderManager", "PlaceOrder"); ok {
 		var zero order.Order
-		return zero, faultError(code)
+		return zero, faultError("orderManager", code)
 	}
 	return f.inner.PlaceOrder(rc, p0)
 }
@@ -540,7 +554,7 @@ type faultAccess struct {
 func (f faultAccess) ReadOrder(rc fwra.Context, p0 orderstate.OrderID) (orderstate.Order, error) {
 	if code, ok := f.take("orderStateAccess", "ReadOrder"); ok {
 		var zero orderstate.Order
-		return zero, raFaultError(code)
+		return zero, raFaultError("orderStateAccess", code)
 	}
 	return f.inner.ReadOrder(rc, p0)
 }
@@ -548,7 +562,7 @@ func (f faultAccess) ReadOrder(rc fwra.Context, p0 orderstate.OrderID) (ordersta
 func (f faultAccess) PutOrder(rc fwra.Context, p0 orderstate.OrderID, p1 orderstate.Version, p2 orderstate.Order) (orderstate.Version, error) {
 	if code, ok := f.take("orderStateAccess", "PutOrder"); ok {
 		var zero orderstate.Version
-		return zero, raFaultError(code)
+		return zero, raFaultError("orderStateAccess", code)
 	}
 	return f.inner.PutOrder(rc, p0, p1, p2)
 }
@@ -556,7 +570,7 @@ func (f faultAccess) PutOrder(rc fwra.Context, p0 orderstate.OrderID, p1 orderst
 func (f faultAccess) CancelOrder(rc fwra.Context, p0 orderstate.OrderID, p1 orderstate.Version, p2 string) (orderstate.Version, error) {
 	if code, ok := f.take("orderStateAccess", "CancelOrder"); ok {
 		var zero orderstate.Version
-		return zero, raFaultError(code)
+		return zero, raFaultError("orderStateAccess", code)
 	}
 	return f.inner.CancelOrder(rc, p0, p1, p2)
 }
@@ -564,7 +578,7 @@ func (f faultAccess) CancelOrder(rc fwra.Context, p0 orderstate.OrderID, p1 orde
 func (f faultAccess) ArchiveOrder(rc fwra.Context, p0 orderstate.OrderID, p1 orderstate.Version, p2 fwra.IdempotencyKey) (orderstate.Version, error) {
 	if code, ok := f.take("orderStateAccess", "ArchiveOrder"); ok {
 		var zero orderstate.Version
-		return zero, raFaultError(code)
+		return zero, raFaultError("orderStateAccess", code)
 	}
 	return f.inner.ArchiveOrder(rc, p0, p1, p2)
 }
@@ -572,14 +586,14 @@ func (f faultAccess) ArchiveOrder(rc fwra.Context, p0 orderstate.OrderID, p1 ord
 func (f faultAccess) ChargeOrder(rc fwra.Context, p0 orderstate.OrderID, p1 int64, p2 fwra.IdempotencyKey) (orderstate.Version, error) {
 	if code, ok := f.take("orderStateAccess", "ChargeOrder"); ok {
 		var zero orderstate.Version
-		return zero, raFaultError(code)
+		return zero, raFaultError("orderStateAccess", code)
 	}
 	return f.inner.ChargeOrder(rc, p0, p1, p2)
 }
 
 func (f faultAccess) PurgeOrder(rc fwra.Context, p0 orderstate.OrderID) error {
 	if code, ok := f.take("orderStateAccess", "PurgeOrder"); ok {
-		return raFaultError(code)
+		return raFaultError("orderStateAccess", code)
 	}
 	return f.inner.PurgeOrder(rc, p0)
 }
@@ -587,7 +601,7 @@ func (f faultAccess) PurgeOrder(rc fwra.Context, p0 orderstate.OrderID) error {
 func (f faultAccess) ReceiptForOrder(rc fwra.Context, p0 orderstate.OrderID) (orderstate.OrderReceipt, error) {
 	if code, ok := f.take("orderStateAccess", "ReceiptForOrder"); ok {
 		var zero orderstate.OrderReceipt
-		return zero, raFaultError(code)
+		return zero, raFaultError("orderStateAccess", code)
 	}
 	return f.inner.ReceiptForOrder(rc, p0)
 }

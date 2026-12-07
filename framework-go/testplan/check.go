@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
@@ -1353,9 +1354,36 @@ func (c *checker) env(s site, h Hole, v Env) {
 				c.shape(es, h.ID, fmt.Sprintf("%s.%s is no call the subject makes into a component with a fault seam on an op with an error", e.Component, e.Op), pick)
 			case strings.TrimSpace(e.Code) == "":
 				c.value(CodeValueFailsCode, es, h.ID, "a FailNext must name the error code the call fails with", FillHole{Hole: h.ID, Constraint: "a non-empty error code"})
+			default:
+				if codes := failNextCodes(c.d, e.Component); !slices.Contains(codes, e.Code) {
+					c.value(CodeValueFailsCode, es, h.ID, fmt.Sprintf("%s fails with no code %q: its error model's codes are %s", e.Component, e.Code, strings.Join(codes, ", ")),
+						FillHole{Hole: h.ID, Constraint: "one of " + strings.Join(codes, ", ")})
+				}
 			}
 		}
 	}
+}
+
+// failNextCodes is the codes a FailNext into component may name: its contracts' error model
+// (methodcheck.ErrorCodes, each of which reaches the wire as its mapped platform kind,
+// CONTRACT-ERROR-KIND), else the platform's own error kinds when it declares none.
+func failNextCodes(d design, component string) []string {
+	var codes []string
+	for _, sc := range contractsOf(d, component) {
+		for _, code := range methodcheck.ErrorCodes(sc) {
+			if !slices.Contains(codes, code) {
+				codes = append(codes, code)
+			}
+		}
+	}
+	if len(codes) > 0 {
+		slices.Sort(codes)
+		return codes
+	}
+	for _, k := range errorcode.Kinds() {
+		codes = append(codes, k.Name)
+	}
+	return codes
 }
 
 // advanceClock: offered only where the harness controls the clock, by a positive Go duration.

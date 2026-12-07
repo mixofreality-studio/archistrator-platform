@@ -724,6 +724,9 @@ type ServiceContract struct {
 	Title      string                     `json:"title,omitempty"`
 	Defs       map[string]json.RawMessage `json:"$defs,omitempty"`
 	Interface  ContractInterface          `json:"interface"`
+	// ErrorKinds maps each code of the contract's error model that is not a platform error kind to
+	// the kind it reaches a caller as (CONTRACT-ERROR-KIND; projectmodel.Contract.ErrorKinds).
+	ErrorKinds map[string]string `json:"errorKinds,omitempty"`
 }
 
 // ContractInterface mirrors the contract document's `interface`: the RPC surface's
