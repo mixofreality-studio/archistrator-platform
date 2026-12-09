@@ -382,9 +382,13 @@ func TestDisc_K1CountsADeclaredErrorWithoutAReachableFailure(t *testing.T) {
 	if fails, ok := r.Holes[ExpectHole(scn, 1)].(Fails); !ok || len(r.Holes[EnvHole(scn)].(Env).Steps) != 0 {
 		t.Fatalf("witness: expect %+v env %+v, want a Fails with no environment step", fails, r.Holes[EnvHole(scn)])
 	}
-	delete(r.Holes, EffectHole(scn, 1)) // no k3: the Fails alone
-	if !killed(formOf(t, p, key), r, "RecordTodo") {
-		t.Fatal("killed(RecordTodo) with a Fails = false, want true (k1 as the spec reads today)")
+	// No k3: the Fails alone. The step is judged on its own (stepKillsOp): deleting the effect answer
+	// would leave the scenario incomplete, and an incomplete scenario kills nothing (Task 6.12b).
+	delete(r.Holes, EffectHole(scn, 1))
+	f := formOf(t, p, key)
+	sf, _ := scenarioFormOf(f, scn)
+	if !stepKillsOp(f, r, sf.Steps[0]) {
+		t.Fatal("stepKillsOp(RecordTodo) with a Fails = false, want true (k1 as the spec reads today)")
 	}
 }
 
@@ -392,8 +396,11 @@ func TestDisc_K1CountsADeclaredErrorWithoutAReachableFailure(t *testing.T) {
 
 // synthForm is two scenarios a and b, each with a step on op X at every seq of steps (its replies
 // copied, re-keyed to the scenario), whose expect takes Returns over schema "r" ({n: integer}, required).
+// Its digest is one no hand-made record answers (their FormDigest is ""), so the evaluator judges each
+// record whole, partial answers included: a partial fill of the current form is incomplete
+// (IncompleteScenarios), which these tests of the per-assertion evaluator do not exercise.
 func synthForm(steps ...StepForm) PlanForm {
-	f := PlanForm{Schemas: map[SchemaKey]json.RawMessage{"r": json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)}}
+	f := PlanForm{Digest: "synth", Schemas: map[SchemaKey]json.RawMessage{"r": json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)}}
 	for _, scn := range []string{"a", "b"} {
 		sf := ScenarioForm{ID: scn}
 		for _, st := range steps {

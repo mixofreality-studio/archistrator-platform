@@ -111,26 +111,10 @@ func derivedSkipReason(sk testplan.DerivedSkip) string {
 	case testplan.NoHost:
 		return fmt.Sprintf("runs through %s, which the platform cannot host yet (it lacks %s)", v.Surface, v.Capability)
 	case testplan.Incomplete:
-		return incompleteReason(v.Holes)
+		return v.Reason()
 	case nil:
 	}
 	return ""
-}
-
-// shownHoles is how many unanswered holes a skip message names; the count covers the rest.
-const shownHoles = 5
-
-// incompleteReason is the bounded skip message of an incomplete scenario: the count and the first holes.
-func incompleteReason(holes []testplan.HoleID) string {
-	shown := make([]string, 0, shownHoles)
-	for _, h := range holes[:min(len(holes), shownHoles)] {
-		shown = append(shown, string(h))
-	}
-	more := ""
-	if len(holes) > shownHoles {
-		more = ", …"
-	}
-	return fmt.Sprintf("incomplete plan: %d unanswered hole(s): %s%s", len(holes), strings.Join(shown, ", "), more)
 }
 
 // incompleteWarnings is the one warning of plan key whose fill leaves scenarios incomplete (none when it

@@ -29,11 +29,17 @@ const (
 //   - k4: a browser step's replies observe something other than the gesture's own state (ownState: the
 //     web null nulls the server op, never the page; only what the server confirms can fail).
 //
-// A kill counts in every scenario, skipped or not: a derived skip (SPEC §8) is transient, the scenario
-// waiting on another component's activity to integrate, so the plan is judged whole, and the runtime
-// discrimination (TP-DISCRIMINATE) covers the scenario once it runs.
+// A kill counts in every scenario, skipped (WaitsOn) or not: that derived skip (SPEC §8) is transient, the
+// scenario waiting on another component's activity to integrate, so the plan is judged whole, and the
+// runtime discrimination (TP-DISCRIMINATE) covers the scenario once it runs. An incomplete scenario
+// (IncompleteScenarios, Task 6.12b) is the exception: it has no complete assertion set and never runs, so
+// it kills nothing.
 func killed(f PlanForm, r TestPlanRecord, op string) bool {
+	incomplete := IncompleteScenarios(f, r)
 	for _, sf := range f.Scenarios {
+		if _, never := incomplete[sf.ID]; never {
+			continue
+		}
 		for _, st := range sf.Steps {
 			if st.Op == op && stepKillsOp(f, r, st) {
 				return true
@@ -98,11 +104,17 @@ func gesture(r TestPlanRecord, st StepForm) []methodcheck.UIAction {
 // separates by Fails, as the witness does), the expectation of the probe both chose (different probes do
 // not separate on their own), and its replies' observations. A superset, an added member or a reordered
 // observation list conflicts with nothing. An assertion one of them lacks is undecidable and separates
-// nothing.
+// nothing. An incomplete scenario (IncompleteScenarios) never runs, so it separates from nothing.
 func separated(f PlanForm, r TestPlanRecord, s Separate) bool {
 	a, okA := scenarioFormOf(f, s.A)
 	b, okB := scenarioFormOf(f, s.B)
 	if !okA || !okB {
+		return false
+	}
+	incomplete := IncompleteScenarios(f, r)
+	_, neverA := incomplete[s.A]
+	_, neverB := incomplete[s.B]
+	if neverA || neverB {
 		return false
 	}
 	for _, sa := range a.Steps {
@@ -287,7 +299,10 @@ func arraysConflict(xs, ys []any) bool {
 // pair asserted identically. It judges only obligations whose assertion holes earlier phases all admit:
 // one with a refused (or missing) assertion hole is not reported, since that hole's finding comes first
 // and its fix may meet it. killed and separated read only those holes, so the fill is judged as written.
+// An incomplete scenario (IncompleteScenarios) never runs: its steps are no step of an obligation, so it
+// neither kills, nor separates, nor is named by a finding.
 func (c *checker) disc() {
+	c.incomplete = IncompleteScenarios(c.f, c.r)
 	refused := c.refusedHoles()
 	for _, o := range c.obs {
 		c.judgeDisc(o, refused)
@@ -343,6 +358,9 @@ func (c *checker) refusedLoci() []HoleID {
 func (c *checker) stepsOn(op string) []StepForm {
 	var out []StepForm
 	for _, sf := range c.f.Scenarios {
+		if _, never := c.incomplete[sf.ID]; never {
+			continue
+		}
 		for _, st := range sf.Steps {
 			if st.Op == op {
 				out = append(out, st)
@@ -354,6 +372,11 @@ func (c *checker) stepsOn(op string) []StepForm {
 
 // separateSteps is the later scenario's steps at and after From, then the earlier one's.
 func (c *checker) separateSteps(s Separate) []StepForm {
+	_, neverA := c.incomplete[s.A]
+	_, neverB := c.incomplete[s.B]
+	if neverA || neverB {
+		return nil // a pair one of which never runs separates nothing, and is judged once both run
+	}
 	var out []StepForm
 	for _, id := range []string{s.B, s.A} {
 		sf, _ := scenarioFormOf(c.f, id)

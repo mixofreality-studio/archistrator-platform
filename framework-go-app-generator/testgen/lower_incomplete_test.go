@@ -1,6 +1,7 @@
 package testgen
 
 import (
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -78,6 +79,26 @@ func TestLower_IncompleteOnlyOnTheCurrentDigest(t *testing.T) {
 	rec.FormDigest = "0000"
 	if _, err := Lower(f, rec); err == nil || !strings.Contains(err.Error(), "no answer") {
 		t.Fatalf("Lower of a stale fill with unanswered holes: err %v, want the unanswered hole refused", err)
+	}
+}
+
+// Tier 1 (Check's phase 7) admits a fill whose scenario is incomplete: Lower skips it, so the generator
+// can emit the plan (Check's earlier phases refuse the unanswered hole itself at a write).
+func TestTier1_IncompleteScenarioIsAdmitted(t *testing.T) {
+	raw := readFile(t, filepath.Join(testplanKits, "engine_zero_refusal.json"))
+	p := designOfDoc(t, raw)
+	w, f := witnessAndForm(t, p, "policyEngine")
+	gone := f.Scenarios[1].Steps[0].Expect.ID
+	delete(w.Holes, gone)
+	if fs := Tier1(raw)(f, w); len(fs) != 0 {
+		t.Fatalf("Tier1 = %s, want the incomplete scenario admitted as a skip", renderTier1(fs))
+	}
+	lp, err := Lower(f, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := testplan.DerivedSkip(testplan.Incomplete{Holes: []testplan.HoleID{gone}}); !reflect.DeepEqual(lp.Scenarios[1].Skip, want) {
+		t.Fatalf("%s: skip %+v, want %+v", f.Scenarios[1].ID, lp.Scenarios[1].Skip, want)
 	}
 }
 

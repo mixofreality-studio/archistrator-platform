@@ -116,12 +116,29 @@ type NoHost struct {
 }
 
 // Incomplete: the fill, answering the current form, leaves Holes unanswered (in form order): the scenario's
-// own top-level holes, and the principal hole of an actor it runs something as. testgen.Lower derives it.
-// Check refuses every unanswered hole when a plan is written (no waiver covers a plan write), so an
-// incomplete plan is committed legacy state; it is skipped visibly rather than failing every other
-// scenario's generation. A stale fill is never Incomplete: STALE owns it.
+// own top-level holes, and the principal hole of an actor it runs something as (IncompleteScenarios;
+// testgen.Lower derives it). Check refuses every unanswered hole when a plan is written (no waiver covers a
+// plan write), so an incomplete plan is committed legacy state; it is skipped visibly rather than failing
+// every other scenario's generation. A stale fill is never Incomplete: STALE owns it.
 type Incomplete struct {
 	Holes []HoleID `json:"holes"`
+}
+
+// IncompleteShown is how many unanswered holes Reason names; its count covers the rest.
+const IncompleteShown = 5
+
+// Reason is the bounded message of the skip, for a generated test and the plan view alike: the count of
+// unanswered holes and the first IncompleteShown of them.
+func (v Incomplete) Reason() string {
+	shown := make([]string, 0, IncompleteShown)
+	for _, h := range v.Holes[:min(len(v.Holes), IncompleteShown)] {
+		shown = append(shown, string(h))
+	}
+	more := ""
+	if len(v.Holes) > IncompleteShown {
+		more = ", …"
+	}
+	return fmt.Sprintf("incomplete plan: %d unanswered hole(s): %s%s", len(v.Holes), strings.Join(shown, ", "), more)
 }
 
 func (WaitsOn) derivedSkip()    {}

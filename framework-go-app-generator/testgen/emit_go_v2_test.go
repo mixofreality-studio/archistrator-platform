@@ -8,12 +8,14 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/composegen"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/internal/testfixtures"
 	projectmodel "github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // generateMutated emits the shared fixture after mutate has edited its decoded document.
@@ -85,7 +87,7 @@ func TestGo_PrincipalFromPlan(t *testing.T) {
 // A fill missing the principal of an actor the form runs a call as never runs the call as a made-up
 // identity, or as none: on the current form every scenario running as the actor is skipped as Incomplete,
 // naming its principal hole (Task 6.12b); a stale fill is refused.
-func TestGo_MissingPrincipalIsRefused(t *testing.T) {
+func TestGo_MissingPrincipalSkipsItsScenariosOrRefusesAStaleFill(t *testing.T) {
 	doc := fixtureDoc(t)
 	planOfDoc(t, doc, "billingManager")["principals"] = map[string]any{}
 	out, err := generateDoc(t, doc)
@@ -93,8 +95,9 @@ func TestGo_MissingPrincipalIsRefused(t *testing.T) {
 		t.Fatalf("a current fill without a principal skips its scenarios, got %v", err)
 	}
 	src := string(out.Generated[billingGen])
-	if strings.Contains(src, `principal("customer")`) || !strings.Contains(src, "principal/customer") {
-		t.Errorf("want every scenario run as customer skipped naming principal/customer, got\n%s", src)
+	skip := "t.Skip(" + strconv.Quote(testplan.Incomplete{Holes: []testplan.HoleID{"principal/customer"}}.Reason()) + ")"
+	if strings.Contains(src, `principal("customer")`) || strings.Count(src, skip) == 0 || strings.Count(src, skip) != strings.Count(src, "t.Skip(") {
+		t.Errorf("want every scenario run as customer skipped with %s and no call run as customer, got\n%s", skip, src)
 	}
 	planOfDoc(t, doc, "billingManager")["formDigest"] = "0000"
 	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), `no principal for actor "customer"`) {

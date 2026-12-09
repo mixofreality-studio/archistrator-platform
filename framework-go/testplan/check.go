@@ -271,7 +271,9 @@ type checker struct {
 	obs       []Obligation
 	plans     map[string]TestPlanRecord // CheckOptions.Plans
 	digests   map[string]string         // formDigest's memo
-	out       [phaseCount][]entry
+	// incomplete is IncompleteScenarios of the fill, set by phase 6 (disc): the scenarios that never run.
+	incomplete map[string][]HoleID
+	out        [phaseCount][]entry
 }
 
 func newChecker(d design, key string, f PlanForm, r TestPlanRecord, dec decoded, obs []Obligation) *checker {
