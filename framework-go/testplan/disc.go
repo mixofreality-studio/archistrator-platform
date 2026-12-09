@@ -18,6 +18,31 @@ const (
 	CodeDiscSeparateFill = "DISC/separate" // a Separate pair the plan asserts identically at and after its step
 )
 
+// KillVerdicts is DISC's static verdict over r, a filled plan of contract, by op: for every op the plan owes
+// a Kill, whether some step on it kills it under its null (killed: k1–k4, over the scenarios that run; an
+// incomplete scenario kills nothing). An op the plan owes no Kill has no entry. The runtime discrimination
+// (TP-DISCRIMINATE) is judged against it: gate 9 (SPEC §12.9) fails a release whose static verdict and
+// runtime verdict disagree. A contract whose form or obligations the design cannot derive is an error.
+func KillVerdicts(p methodcheck.Project, contract string, r TestPlanRecord) (map[string]bool, error) {
+	d := newDesign(p)
+	f, err := planFormWith(d, contract, d.capabilities())
+	if err != nil {
+		return nil, err
+	}
+	obs, err := planObligations(d, contract)
+	if err != nil {
+		return nil, err
+	}
+	incomplete := IncompleteScenarios(f, r)
+	out := map[string]bool{}
+	for _, o := range obs {
+		if k, ok := o.(Kill); ok {
+			out[k.Op] = killed(f, r, incomplete, k.Op)
+		}
+	}
+	return out, nil
+}
+
 // killed reports Kill(op) over a filled plan (SPEC §5.11): some step on op, in some scenario, has a
 // decidable kill. An assertion the evaluator cannot decide (absent, of a kind its hole does not accept, an
 // undecidable zero) kills nothing.

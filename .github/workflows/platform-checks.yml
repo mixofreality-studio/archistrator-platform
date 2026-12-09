@@ -104,8 +104,8 @@ jobs:
   # POST /mcp initialize + tools/list) and a double boot must leave no Docker
   # orphans. Docker is preinstalled on ubuntu-24.04. The job names are load-bearing:
   # release-gate.yml requires a green check run of each of `conformance`,
-  # `conformance-proof`, `conformance-mcpapp`, `conformance-manifests`, `conformance-discriminate` and
-  # `conformance-discriminate-impl` on the tagged SHA.
+  # `conformance-proof`, `conformance-mcpapp`, `conformance-manifests`, `conformance-discriminate`,
+  # `conformance-discriminate-impl` and `testplan-algebra` on the tagged SHA.
   #
   # The RUN-021 proof (TestConformance_RUN021Proof) is split by subtest into three
   # parallel jobs. Run in one process it outlasted its 100 minute budget (run
@@ -283,15 +283,66 @@ jobs:
           temporal --version
           git --version
           docker info --format '{{.ServerVersion}}'
-      # Discrimination over the harvest's hand-written bodies, Go and browser scenarios (measured 73 minutes, the long pole).
-      - name: RUN-021 proof (discriminate_impl)
+      # Discrimination over the harvest's hand-written bodies, Go and browser scenarios (measured 73 minutes, the long pole),
+      # and gate 9 (SPEC §12.9, TestGate9_StaticDiscAgreesWithRuntime): the static DISC verdict of the fixture's plans
+      # must equal that discrimination's, op by op. Both read one discrimination per process (harvestedDiscrimination),
+      # so gate 9 adds no run; AIARCH_CONFORMANCE_IMPL=1 is what lets it run at all.
+      - name: RUN-021 proof (discriminate_impl) and gate 9 (static DISC agrees with runtime)
         working-directory: framework-go-conformance
+        env:
+          AIARCH_CONFORMANCE_IMPL: '1'
         run: |
           set -euo pipefail
-          GOWORK=off go test -tags conformance ./ -run '^TestConformance_RUN021Proof$/^(discriminate_impl)$' -v -timeout 145m | tee proof.log
+          GOWORK=off go test -tags conformance ./ -run '^(TestConformance_RUN021Proof|TestGate9_StaticDiscAgreesWithRuntime)$/^(discriminate_impl)$' -v -timeout 145m | tee proof.log
           for sub in discriminate_impl; do
             grep -q -- "--- PASS: TestConformance_RUN021Proof/${sub} " proof.log || { echo "::error::RUN-021 subtest ${sub} did not run and pass"; exit 1; }
           done
+          grep -q -- "--- PASS: TestGate9_StaticDiscAgreesWithRuntime " proof.log || { echo "::error::gate 9 (TestGate9_StaticDiscAgreesWithRuntime) did not run and pass"; exit 1; }
+  # The rule-algebra gates (SPEC §12), blocking: gate 1 (TestWitness_ExistsForSatisfiableFixtures, every
+  # witness of an admitted design checks clean), 2 (remedy closure), 3 (design-gate soundness), 4 (one
+  # predicate per concept), 5 (facet matrix), 6 (teaching is generated) and 7 (no prose read), with the
+  # witness unit tests. They run on every push, so a tagged commit carries the check run release-gate.yml
+  # requires, and on every PR touching what they judge; a PR touching none of it skips the step and passes.
+  # Gates 4 and 7 type-check framework-go-app-generator/testgen from framework-go through go/packages:
+  # under GOWORK=off the app generator's go.mod resolves framework-go to this checkout (replace), so a clean
+  # checkout and the module downloads are all they need. Gate 9's Tier 1 half
+  # (TestGate9_Tier1CleanOnEveryWitness) runs with the conformance module's untagged tests in `go`.
+  testplan-algebra:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+      - name: Scope (does the change touch what the rule algebra judges?)
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT}" != "pull_request" ]; then
+            echo "run=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          if git diff --name-only "${BASE}...HEAD" | grep -qE '^(framework-go/(scenario|testplan|methodcheck)/|framework-go-app-generator/testgen/|framework-go-scenariohost/|method-assets/)'; then
+            echo "run=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "run=false" >> "${GITHUB_OUTPUT}"
+            echo "no change under framework-go/{scenario,testplan,methodcheck}, framework-go-app-generator/testgen, framework-go-scenariohost or method-assets: the gates are not rerun"
+          fi
+      - name: Rule algebra gates (testplan TestWitness|TestGate)
+        if: steps.scope.outputs.run == 'true'
+        working-directory: framework-go
+        run: |
+          set -euo pipefail
+          ( cd ../framework-go-app-generator && GOWORK=off go mod download )
+          GOWORK=off go test ./testplan -run 'TestWitness|TestGate' -count=1 -v | tee gates.log
+          grep -q -- "--- PASS: TestWitness_ExistsForSatisfiableFixtures " gates.log || { echo "::error::gate 1 (TestWitness_ExistsForSatisfiableFixtures) did not run and pass"; exit 1; }
   web:
     runs-on: ubuntu-24.04
     permissions:

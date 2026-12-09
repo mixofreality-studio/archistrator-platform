@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -142,10 +143,40 @@ func TestConformance_RUN021Proof(t *testing.T) {
 // 16 scenarios are specs run in the harness host), are not Go scenarios and are not in this count.
 const nullBuildBroken = 106
 
-// run021DiscriminateImpl builds the fixture with the harvest's hand-written component bodies in
-// place of the null implementations and requires the discrimination to be clean over them: every
-// generated Go scenario passes against the real subject, and nulling any stimulus operation fails it.
-func run021DiscriminateImpl(t *testing.T, raw []byte) {
+// harvestedResult is the one discrimination over the harvested bodies a test process makes, and what the
+// built tree held: the browser scenarios and the count of generated Go scenarios. The tree itself is gone
+// once the test that built it returns.
+type harvestedResult struct {
+	run     discriminateRun
+	web     []browserScenario
+	goCount int
+}
+
+// harvestedMemo holds harvestedDiscrimination's one result. tried and ok are set by the first caller;
+// a failed run fails every later caller at once instead of running again (the run is the release job's
+// long pole).
+var harvestedMemo struct {
+	mu        sync.Mutex
+	tried, ok bool
+	by        string
+	res       harvestedResult
+}
+
+// harvestedDiscrimination builds the fixture with the harvest's hand-written component bodies in place of
+// the null implementations and runs testgen -discriminate over it, once per test process:
+// TestConformance_RUN021Proof/discriminate_impl and gate 9 (TestGate9_StaticDiscAgreesWithRuntime) both
+// read it, so the job that runs both pays for one discrimination.
+func harvestedDiscrimination(t *testing.T, raw []byte) harvestedResult {
+	t.Helper()
+	harvestedMemo.mu.Lock()
+	defer harvestedMemo.mu.Unlock()
+	if harvestedMemo.tried {
+		if !harvestedMemo.ok {
+			t.Fatalf("the discrimination over the harvested bodies already failed in %s", harvestedMemo.by)
+		}
+		return harvestedMemo.res
+	}
+	harvestedMemo.tried, harvestedMemo.by = true, t.Name()
 	impl, err := FixtureImpl(run021Fixture)
 	if err != nil {
 		t.Fatalf("FixtureImpl: %v", err)
@@ -156,7 +187,36 @@ func run021DiscriminateImpl(t *testing.T, raw []byte) {
 	if _, err := RunChainOn(ctx, run021Fixture, raw, dir, WithImpl(impl)); err != nil {
 		t.Fatalf("RunChain (harvested bodies): %v", err)
 	}
-	got := discriminate(t, dir)
+	res := harvestedResult{run: discriminate(t, dir)}
+	res.web, res.goCount = browserScenarios(t, dir), goScenarios(t, dir)
+	harvestedMemo.ok, harvestedMemo.res = true, res
+	return res
+}
+
+// The conformance build gives gate 9 the harvested discrimination, by op.
+func init() {
+	gate9Harvest = func(t *testing.T, raw []byte) harvestedRun {
+		t.Helper()
+		res := harvestedDiscrimination(t, raw)
+		out := harvestedRun{survivors: map[discOp]bool{}, unjudged: map[discOp]bool{}}
+		for _, s := range res.run.list {
+			out.survivors[discOp{s.component, s.op}] = true
+		}
+		for _, line := range res.run.unjudged {
+			if m := unjudgedLine.FindStringSubmatch(line); m != nil {
+				out.unjudged[discOp{m[1], m[2]}] = true
+			}
+		}
+		return out
+	}
+}
+
+// run021DiscriminateImpl requires the discrimination over the harvested bodies (harvestedDiscrimination)
+// to be clean: every generated Go scenario passes against the real subject, and nulling any stimulus
+// operation fails it.
+func run021DiscriminateImpl(t *testing.T, raw []byte) {
+	res := harvestedDiscrimination(t, raw)
+	got := res.run
 	for _, s := range got.list {
 		t.Errorf("%s scenario %s op %s survives the null subject over the real bodies", s.component, s.scenario, s.op)
 	}
@@ -165,7 +225,7 @@ func run021DiscriminateImpl(t *testing.T, raw []byte) {
 	// harvest's hand-written one, against which webPasses pass and the rest are TP-BROKEN. So TP-BROKEN
 	// names exactly the browser scenarios outside webPasses, on the web surface and on the MCP App (which
 	// reuses the same SPA and runs in the harness MCP host): both are browser surfaces, never Go ones.
-	web := browserScenarios(t, dir)
+	web := res.web
 	broken := map[browserScenario]bool{}
 	for _, b := range got.brokenList {
 		if !browserSurfaces[b.component] {
@@ -182,7 +242,7 @@ func run021DiscriminateImpl(t *testing.T, raw []byte) {
 	if got.survivors != 0 {
 		t.Errorf("%d survivor(s), want 0", got.survivors)
 	}
-	if want := goScenarios(t, dir); want != implScenarios {
+	if want := res.goCount; want != implScenarios {
 		t.Errorf("%d Go scenario(s) generated, want %d: a scenario was dropped or added", want, implScenarios)
 	}
 	if want := implScenarios + len(web); got.scenarios != want {

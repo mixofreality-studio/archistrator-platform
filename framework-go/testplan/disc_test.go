@@ -10,6 +10,37 @@ import (
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
+// TestKillVerdicts_AreDISCs: KillVerdicts is DISC's own verdict, op by op. The witness of
+// ra_empty_list~required's todoListAccess kills every op it owes a Kill; with RecallList's outcomes zeroed
+// (zeroExpect: its null now passes every step on it) RecallList alone is not killed, and Check's DISC/kill
+// names exactly it.
+func TestKillVerdicts_AreDISCs(t *testing.T) {
+	m := newMutationSubject(t, contradictionKit(t, "ra_empty_list.json~required"), "todoListAccess")
+	got, err := KillVerdicts(m.p, m.key, m.w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]bool{"RecallList": true, "RecordTodo": true}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("KillVerdicts(witness) = %v, want %v", got, want)
+	}
+	out := zeroExpect(t, m)
+	if out.skip != "" || !strings.HasPrefix(out.target, "RecallList ") {
+		t.Fatalf("zeroExpect = %+v, want RecallList's outcomes zeroed", out)
+	}
+	if got, err = KillVerdicts(m.p, m.key, out.r); err != nil || !reflect.DeepEqual(got, map[string]bool{"RecallList": false, "RecordTodo": true}) {
+		t.Fatalf("KillVerdicts(zeroed) = %v, %v; want RecallList unkilled", got, err)
+	}
+	var kills []string
+	for _, f := range m.check(t, out.r) {
+		if f.Code == CodeDiscKill {
+			kills = append(kills, f.Message())
+		}
+	}
+	if len(kills) != 1 || !strings.Contains(kills[0], "kills RecallList") {
+		t.Fatalf("Check DISC/kill = %q, want exactly RecallList's", kills)
+	}
+}
+
 // ---- kits ----
 
 // opOf is operation op of contract key in a kit document.
