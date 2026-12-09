@@ -145,6 +145,7 @@ func (g *goEmit) clientDiscriminations(out *Output, plan componentPlan, routes m
 		if bs.runnable() {
 			g.clientScenarioRuns(out, plan, bs, routes)
 		}
+		out.waiting(bs, func(runs *Output) { g.clientScenarioRuns(runs, plan, bs, routes) })
 	}
 }
 

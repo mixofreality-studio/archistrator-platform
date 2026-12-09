@@ -79,6 +79,9 @@ type Output struct {
 	// with why (emit_null.go).
 	Discriminate []Discrimination
 	Skipped      []DiscriminationSkip
+	// Waiting is every (scenario, stimulus operation) pair of a scenario that waits on an unintegrated
+	// component (testplan.WaitsOn): it makes no run, but its assertions count toward the plan.
+	Waiting []DiscriminationWait
 }
 
 // boundStep is one projected stimulus paired with its lowered step and the contract operation it

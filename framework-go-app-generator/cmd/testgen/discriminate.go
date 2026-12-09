@@ -386,6 +386,11 @@ type opVerdict struct {
 	killed    bool     // some scenario failed with the operation nulled
 	killedBy  []string // the scenarios that failed with it nulled, in run order
 	broken    []string // scenarios stimulating it that are TP-BROKEN, so were never nulled
+	// waiting are the scenarios stimulating it that wait on an unintegrated component, so made no run:
+	// killers those expected to kill it (they assert on it), others the rest; waitsOn names what they
+	// wait on, once each ("<component> (<activity>)").
+	killers, others []string
+	waitsOn         []string
 }
 
 // opLedger accumulates the null runs by operation (TP-DISCRIMINATE's unit): an operation survives only
@@ -433,9 +438,44 @@ func (l *opLedger) record(d testgen.Discrimination, survived bool) {
 	}
 }
 
+// wait notes a scenario that would stimulate w's operation but waits on an unintegrated component. One
+// expected to kill the operation (it asserts on it: Holes) leaves it unjudged unless a run killed it.
+func (l *opLedger) wait(w testgen.DiscriminationWait) {
+	v := l.entry(w.Discrimination)
+	list := &v.others
+	if w.Holes != "" {
+		list = &v.killers
+	}
+	if !slices.Contains(*list, w.Scenario) {
+		*list = append(*list, w.Scenario)
+	}
+	if on := w.WaitsOn + " (" + w.Activity + ")"; !slices.Contains(v.waitsOn, on) {
+		v.waitsOn = append(v.waitsOn, on)
+	}
+}
+
+// waits: no run killed the operation and what could judge it waits: a scenario expected to kill it, or,
+// when no scenario ran or broke, any scenario stimulating it.
+func (v *opVerdict) waits() bool {
+	return !v.killed && (len(v.killers) > 0 || (len(v.scenarios) == 0 && len(v.broken) == 0 && len(v.others) > 0))
+}
+
+// unjudged: no run judged the operation: it waits (waits), or every scenario stimulating it is broken.
+func (v *opVerdict) unjudged() bool {
+	return v.waits() || (!v.killed && len(v.scenarios) == 0)
+}
+
 // line is the report of one operation: its survivor line, its unjudged line, or its kill line (TP-KILLED,
 // no finding: the positive evidence a caller comparing verdicts reads, naming the scenarios that killed it).
 func (v *opVerdict) line(k opKey) string {
+	if v.waits() {
+		waiting := v.killers
+		if len(waiting) == 0 {
+			waiting = v.others
+		}
+		return fmt.Sprintf("TP-DISCRIMINATE %s %s: unjudged \u2014 waits on %s: every scenario expected to kill it is skipped until it integrates (%s)",
+			k.component, v.op, strings.Join(v.waitsOn, ", "), strings.Join(waiting, ", "))
+	}
 	if len(v.scenarios) == 0 {
 		return fmt.Sprintf("TP-DISCRIMINATE %s %s: unjudged \u2014 every scenario stimulating it is broken (%s)", k.component, v.op, strings.Join(v.broken, ", "))
 	}
@@ -458,7 +498,7 @@ func (l *opLedger) report(out io.Writer, t *tally) error {
 	for _, k := range l.order {
 		v := l.by[k]
 		msg := v.line(k)
-		if len(v.scenarios) > 0 && !v.killed {
+		if !v.killed && !v.unjudged() {
 			t.survivors++
 		}
 		if err := say(out, msg); err != nil {
@@ -638,10 +678,12 @@ func runAll(o options, runs []testgen.Discrimination, out io.Writer, run goTestR
 //	    then, when there are any: ; the assertions expected to kill it are <hole>, ...
 //	    then, when there are any:  (not judged in broken scenario(s): <scenario>, ...)
 //	TP-DISCRIMINATE <component> <op>: unjudged — every scenario stimulating it is broken (<scenario>, ...)
+//	TP-DISCRIMINATE <component> <op>: unjudged — waits on <component> (<activity>), ...: every scenario expected to kill it is skipped until it integrates (<scenario>, ...)
 //	TP-KILLED <component> <op>: killed by <scenario>, ...
 //
-// The first is a survivor (counted, exit 1), printed on one line; the second an operation no scenario
-// could judge (its scenarios are all TP-BROKEN); the third the positive evidence of a kill (no
+// The first is a survivor (counted, exit 1), printed on one line; the second and third an operation no
+// scenario could judge (its scenarios are all TP-BROKEN, or those expected to kill it wait on an
+// unintegrated component: testgen.Output.Waiting); the last the positive evidence of a kill (no
 // finding). testgen.DiscriminateSampleLog is a whole sample log, pinned by
 // TestDiscriminate_OutputGolden.
 //
@@ -662,6 +704,9 @@ func discriminate(o options, gen testgen.Output, out io.Writer, run goTestRunner
 	var t tally
 	if err := runAll(o, gen.Discriminate, out, run, &t); err != nil {
 		return err
+	}
+	for _, w := range gen.Waiting {
+		t.ops.wait(w)
 	}
 	if err := t.ops.report(out, &t); err != nil {
 		return err

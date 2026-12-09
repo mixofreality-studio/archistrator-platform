@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // Null-subject discrimination (TP-DISCRIMINATE). A scenario that passes against a subject whose
@@ -87,6 +89,32 @@ type DiscriminationSkip struct {
 	Reason    string
 }
 
+// DiscriminationWait is the null run a scenario would make, were it not skipped until a component it
+// calls integrates (testplan.WaitsOn). Its assertions count toward the plan, so an operation whose every
+// scenario expected to kill it (Holes non-empty) waits is unjudged until that component integrates,
+// never a survivor.
+type DiscriminationWait struct {
+	Discrimination
+	WaitsOn  string // the component the scenario waits on
+	Activity string // the activity that builds it
+}
+
+// waiting lists, as Waiting, the runs emit would make for bs when bs waits on an unintegrated
+// component; any other scenario lists nothing. emit writes the runs into the Output it is given, and a
+// run it could not name (Skipped) is kept as a skip.
+func (o *Output) waiting(bs boundScenario, emit func(*Output)) {
+	w, ok := bs.Low.Skip.(testplan.WaitsOn)
+	if !ok || len(bs.Steps) == 0 {
+		return
+	}
+	var runs Output
+	emit(&runs)
+	for _, d := range runs.Discriminate {
+		o.Waiting = append(o.Waiting, DiscriminationWait{Discrimination: d, WaitsOn: w.Component, Activity: w.Blocking})
+	}
+	o.Skipped = append(o.Skipped, runs.Skipped...)
+}
+
 // Reasons a runnable scenario is not part of the Go run.
 const (
 	// reasonWebOp is a web client's operation that reaches no single generated Manager operation:
@@ -117,6 +145,7 @@ func (o *Output) webDiscriminations(cfg Config, web webEnv, plan componentPlan) 
 		if bs.runnable() {
 			o.webScenarioRuns(web, plan, bs, uiDir, uiConfig)
 		}
+		o.waiting(bs, func(runs *Output) { runs.webScenarioRuns(web, plan, bs, uiDir, uiConfig) })
 	}
 }
 
@@ -165,6 +194,9 @@ func (o *Output) DeferWeb() int {
 		o.Skipped = append(o.Skipped, DiscriminationSkip{Component: d.Component, Scenario: d.Scenario, Reason: ReasonWebUnseated})
 	}
 	o.Discriminate = kept
+	// A waiting web scenario is judged by nothing until the web project is seated either: its operations
+	// are the deferred web scenarios', which report no line.
+	o.Waiting = slices.DeleteFunc(o.Waiting, func(w DiscriminationWait) bool { return w.Web() })
 	sortDiscriminations(o)
 	return len(deferred)
 }
@@ -215,6 +247,16 @@ func (g *goEmit) discriminations(plans []componentPlan) []Discrimination {
 		}
 	}
 	return out
+}
+
+// waitings lists, as Waiting, the runs of a Go package's scenarios that wait on an unintegrated
+// component.
+func (g *goEmit) waitings(out *Output, plans []componentPlan) {
+	for _, plan := range plans {
+		for _, bs := range plan.Scenarios {
+			out.waiting(bs, func(runs *Output) { runs.Discriminate = g.scenarioRuns(plan, bs) })
+		}
+	}
 }
 
 // scenarioRuns is one scenario's runs: one per distinct stimulus operation, in step order.

@@ -138,6 +138,7 @@ func emitGo(out *Output, cfg Config, goPkg, stereotype string, plans []component
 	}
 	out.Generated[path.Join(goPkg, nullFileName)] = nullSrc
 	out.Discriminate = append(out.Discriminate, g.discriminations(plans)...)
+	g.waitings(out, plans)
 	return nil
 }
 
