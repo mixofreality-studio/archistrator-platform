@@ -46,7 +46,7 @@ func TestDisc_SeparateIgnoresNonFinalStages(t *testing.T) {
 		ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("A", 1, "synced"): status("Synced"),
 		ReplyHole("B", 1, "failed"): status("Failed"), ReplyHole("B", 1, "synced"): status("Synced"),
 	}}
-	if separated(f, r, Separate{A: "A", B: "B", From: 1}) {
+	if separated(f, r, IncompleteScenarios(f, r), Separate{A: "A", B: "B", From: 1}) {
 		t.Error("stage-1 Saved against Failed, both ending on Synced: separated = true, want false (one run passes both)")
 	}
 }
@@ -74,7 +74,8 @@ func TestDisc_SeparateOnFinalPageConflict(t *testing.T) {
 			[]string{"saved"}, []string{"synced!"},
 			map[HoleID]Fill{ReplyHole("A", 1, "saved"): status("Saved"), ReplyHole("B", 1, "synced"): status("Synced")}, false},
 	} {
-		if got := separated(stagedForm(kitStages, c.a, c.b), TestPlanRecord{Holes: c.holes}, sep); got != c.want {
+		f, r := stagedForm(kitStages, c.a, c.b), TestPlanRecord{Holes: c.holes}
+		if got := separated(f, r, IncompleteScenarios(f, r), sep); got != c.want {
 			t.Errorf("%s: separated = %v, want %v", name, got, c.want)
 		}
 	}

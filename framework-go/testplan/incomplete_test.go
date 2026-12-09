@@ -16,27 +16,27 @@ func TestDisc_IncompleteScenarioKillsAndSeparatesNothing(t *testing.T) {
 		ExpectHole("a", 1): returnsOf(`{"n":1}`), ExpectHole("a", 2): returnsOf(`{"n":1}`),
 		ExpectHole("b", 1): returnsOf(`{"n":2}`), ExpectHole("b", 2): returnsOf(`{"n":2}`),
 	}}
-	if !killed(f, r, "X") || !separated(f, r, sep) {
+	if !killed(f, r, IncompleteScenarios(f, r), "X") || !separated(f, r, IncompleteScenarios(f, r), sep) {
 		t.Fatal("the whole fill kills X and separates a from b")
 	}
 	delete(r.Holes, ExpectHole("b", 2))
 	if got := IncompleteScenarios(f, r); !reflect.DeepEqual(got, map[string][]HoleID{"b": {ExpectHole("b", 2)}}) {
 		t.Fatalf("IncompleteScenarios = %v, want b missing its step-2 expect", got)
 	}
-	if separated(f, r, sep) {
+	if separated(f, r, IncompleteScenarios(f, r), sep) {
 		t.Fatal("an incomplete scenario separates, want not: it never runs")
 	}
 	stale := r
 	stale.FormDigest = "stale"
-	if len(IncompleteScenarios(f, stale)) != 0 || !separated(f, stale, sep) {
+	if len(IncompleteScenarios(f, stale)) != 0 || !separated(f, stale, IncompleteScenarios(f, stale), sep) {
 		t.Fatal("a stale fill is judged whole: no scenario is incomplete, and b's answers separate it from a")
 	}
 	delete(r.Holes, ExpectHole("a", 1))
-	if killed(f, r, "X") {
+	if killed(f, r, IncompleteScenarios(f, r), "X") {
 		t.Fatal("only incomplete scenarios kill X, yet it counts as killed")
 	}
 	stale.FormDigest = "stale"
-	if !killed(f, stale, "X") {
+	if !killed(f, stale, IncompleteScenarios(f, stale), "X") {
 		t.Fatal("a stale fill is judged whole: its answers kill X")
 	}
 }

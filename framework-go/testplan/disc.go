@@ -33,9 +33,9 @@ const (
 // scenario waiting on another component's activity to integrate, so the plan is judged whole, and the
 // runtime discrimination (TP-DISCRIMINATE) covers the scenario once it runs. An incomplete scenario
 // (IncompleteScenarios, Task 6.12b) is the exception: it has no complete assertion set and never runs, so
-// it kills nothing.
-func killed(f PlanForm, r TestPlanRecord, op string) bool {
-	incomplete := IncompleteScenarios(f, r)
+// it kills nothing. incomplete is IncompleteScenarios(f, r), computed once by the caller for every
+// obligation it judges.
+func killed(f PlanForm, r TestPlanRecord, incomplete map[string][]HoleID, op string) bool {
 	for _, sf := range f.Scenarios {
 		if _, never := incomplete[sf.ID]; never {
 			continue
@@ -104,14 +104,14 @@ func gesture(r TestPlanRecord, st StepForm) []methodcheck.UIAction {
 // separates by Fails, as the witness does), the expectation of the probe both chose (different probes do
 // not separate on their own), and its replies' observations. A superset, an added member or a reordered
 // observation list conflicts with nothing. An assertion one of them lacks is undecidable and separates
-// nothing. An incomplete scenario (IncompleteScenarios) never runs, so it separates from nothing.
-func separated(f PlanForm, r TestPlanRecord, s Separate) bool {
+// nothing. An incomplete scenario (incomplete: IncompleteScenarios(f, r), as killed takes it) never
+// runs, so it separates from nothing.
+func separated(f PlanForm, r TestPlanRecord, incomplete map[string][]HoleID, s Separate) bool {
 	a, okA := scenarioFormOf(f, s.A)
 	b, okB := scenarioFormOf(f, s.B)
 	if !okA || !okB {
 		return false
 	}
-	incomplete := IncompleteScenarios(f, r)
 	_, neverA := incomplete[s.A]
 	_, neverB := incomplete[s.B]
 	if neverA || neverB {
@@ -313,11 +313,11 @@ func (c *checker) disc() {
 func (c *checker) judgeDisc(o Obligation, refused func(HoleID) bool) {
 	switch o := o.(type) {
 	case Kill:
-		if steps := c.stepsOn(o.Op); judgeable(steps, refused) && !killed(c.f, c.r, o.Op) {
+		if steps := c.stepsOn(o.Op); judgeable(steps, refused) && !killed(c.f, c.r, c.incomplete, o.Op) {
 			c.killFinding(o.Op, steps)
 		}
 	case Separate:
-		if steps := c.separateSteps(o); judgeable(steps, refused) && !separated(c.f, c.r, o) {
+		if steps := c.separateSteps(o); judgeable(steps, refused) && !separated(c.f, c.r, c.incomplete, o) {
 			c.separateFinding(o, steps)
 		}
 	case ObserveEffect, ObserveReply, Precondition, RunAs:

@@ -109,11 +109,11 @@ func TestDisc_Run039_KilledByPermittedTrue(t *testing.T) {
 	}
 	// The kill is the granted scenario's: the refusal alone kills nothing.
 	f := formOf(t, p, key)
-	if !killed(f, r, "Evaluate") {
+	if !killed(f, r, IncompleteScenarios(f, r), "Evaluate") {
 		t.Fatal("killed(Evaluate) = false, want true")
 	}
 	r.Holes[ExpectHole(granted, 1)] = returnsOf(`{"permitted":false}`)
-	if killed(f, r, "Evaluate") {
+	if killed(f, r, IncompleteScenarios(f, r), "Evaluate") {
 		t.Fatal("two {permitted:false} kill Evaluate, want not: the null answers exactly that")
 	}
 }
@@ -177,11 +177,11 @@ func TestDisc_EffectProbeKills(t *testing.T) {
 		t.Fatalf("DISC findings = %s, want none: the effect probe kills RecordTodo", renderFindings(fs))
 	}
 	f := formOf(t, p, key)
-	if !killed(f, r, "RecordTodo") {
+	if !killed(f, r, IncompleteScenarios(f, r), "RecordTodo") {
 		t.Fatal("killed(RecordTodo) = false, want true (k3)")
 	}
 	delete(r.Holes, EffectHole(scn, 1))
-	if killed(f, r, "RecordTodo") {
+	if killed(f, r, IncompleteScenarios(f, r), "RecordTodo") {
 		t.Fatal("killed(RecordTodo) without its probe = true, want false: Succeeds kills nothing")
 	}
 }
@@ -334,11 +334,11 @@ func TestDisc_SeparateEqualAssertionsFinding(t *testing.T) {
 	// A Fails against a Returns differs: Separate falls back to Fails where the result cannot vary.
 	sep := Separate{A: granted, B: refused, Decision: "d1", From: 1}
 	form := formOf(t, p, key)
-	if separated(form, r, sep) {
+	if separated(form, r, IncompleteScenarios(form, r), sep) {
 		t.Fatal("separated(equal) = true")
 	}
 	r.Holes[ExpectHole(refused, 1)] = returnsOf(`{"permitted":false}`)
-	if !separated(form, r, sep) {
+	if !separated(form, r, IncompleteScenarios(form, r), sep) {
 		t.Fatal("separated(true vs false) = false")
 	}
 }
@@ -423,16 +423,16 @@ func TestDisc_SeparatedReadsFromTheSeparatingStepOnly(t *testing.T) {
 		ExpectHole("a", 1): returnsOf(`{"n":1}`), ExpectHole("b", 1): returnsOf(`{"n":2}`), // before From
 		ExpectHole("a", 2): returnsOf(`{"n":3}`), ExpectHole("b", 2): returnsOf(`{"n":3}`),
 	}}
-	if separated(f, r, sep) {
+	if separated(f, r, IncompleteScenarios(f, r), sep) {
 		t.Fatal("a difference before From separates, want not: the decision is read at From")
 	}
 	delete(r.Holes, ExpectHole("b", 2))
 	r.Holes[ExpectHole("a", 2)] = returnsOf(`{"n":4}`)
-	if separated(f, r, sep) {
+	if separated(f, r, IncompleteScenarios(f, r), sep) {
 		t.Fatal("an assertion B lacks separates, want not: undecidable")
 	}
 	r.Holes[ExpectHole("b", 2)] = returnsOf(`{"n":5}`)
-	if !separated(f, r, sep) {
+	if !separated(f, r, IncompleteScenarios(f, r), sep) {
 		t.Fatal("different values at From do not separate")
 	}
 }
@@ -594,11 +594,11 @@ func TestDisc_DifferentProbesDoNotSeparate(t *testing.T) {
 		ExpectHole("a", 1): returnsOf(`{"n":1}`), ExpectHole("b", 1): returnsOf(`{"n":1}`),
 		EffectHole("a", 1): choose("a", "probe:x.P", `{"v":1}`), EffectHole("b", 1): choose("b", "probe:x.Q", `{"v":2}`),
 	}}
-	if separated(f, r, sep) {
+	if separated(f, r, IncompleteScenarios(f, r), sep) {
 		t.Fatal("two different probes with conflicting values separate, want not")
 	}
 	r.Holes[EffectHole("b", 1)] = choose("b", "probe:x.P", `{"v":2}`)
-	if !separated(f, r, sep) {
+	if !separated(f, r, IncompleteScenarios(f, r), sep) {
 		t.Fatal("one probe's two conflicting expectations do not separate")
 	}
 }
@@ -625,11 +625,11 @@ func TestDisc_ReplyTheHarnessCannotObserveKillsNothing(t *testing.T) {
 	r := TestPlanRecord{Holes: map[HoleID]Fill{
 		ReplyHole("a", 1, "r"): UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIVisible{Target: methodcheck.UITarget{Element: "x"}}}},
 	}}
-	if killed(f, r, "X") {
+	if killed(f, r, IncompleteScenarios(f, r), "X") {
 		t.Fatal("an observation on a reply hole that takes none kills, want not")
 	}
 	f.Scenarios[0].Steps[0].Replies[0].Accepts = []FillKind{FillUIObservations}
-	if !killed(f, r, "X") {
+	if !killed(f, r, IncompleteScenarios(f, r), "X") {
 		t.Fatal("an observation past the gesture on an observable reply does not kill (k4)")
 	}
 }
