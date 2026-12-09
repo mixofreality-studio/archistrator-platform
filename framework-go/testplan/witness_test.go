@@ -954,3 +954,25 @@ func TestBaseline_HaltFixturesLoad(t *testing.T) {
 		t.Error("no halt fixture carries a service contract")
 	}
 }
+
+// TestWitness_ProbeFallbackNoStricterThanDiscE: the witness's probe is the one whose outcomes conflict on
+// the most variant pairs, preferring one that conflicts on (0, 1), never simply the first listed. DISC-E
+// admits a pair on a probe that conflicts for that pair alone, so when no probe conflicts on every pair
+// (a 3-way decision over a boolean probe: (0,1) and (1,2) conflict, (0,2) does not), the fallback must
+// still pick the probe that separates what it can; the first listed may separate nothing.
+func TestWitness_ProbeFallbackNoStricterThanDiscE(t *testing.T) {
+	for name, c := range map[string]struct {
+		scores []probeScore
+		want   int
+	}{
+		"one conflicts on every pair":             {[]probeScore{{0, false}, {2, true}, {3, true}}, 2},
+		"none on every pair: the most pairs wins": {[]probeScore{{0, false}, {1, false}, {2, true}}, 2},
+		"a tie prefers (0, 1)":                    {[]probeScore{{0, false}, {1, false}, {1, true}}, 2},
+		"the first listed separates nothing":      {[]probeScore{{0, false}, {1, false}}, 1},
+		"a full tie keeps the first":              {[]probeScore{{1, true}, {1, true}}, 0},
+	} {
+		if got := bestProbe(c.scores); got != c.want {
+			t.Errorf("%s: bestProbe = %d, want %d", name, got, c.want)
+		}
+	}
+}

@@ -75,8 +75,13 @@ func resultConflicts(sc methodcheck.ServiceContract, op methodcheck.ContractOper
 		return false
 	}
 	v, err := inlineDecoded(sc.Defs, op.Result)
-	return err == nil && variantsConflict(v, "w", a, b)
+	return err == nil && variantsConflict(v, a, b)
 }
+
+// conflictSeed is the seed variantsConflict generates both variants with, for DISC-E and the witness alike.
+// A seed only prefixes a generated string, which every variant suffixes with its own number, so whether two
+// variants conflict never depends on it; one seed keeps the two callers on one judgement anyway.
+const conflictSeed = "w"
 
 // variantsConflict is the one Separate-∃ value predicate (SPEC §5.11): the witness generator's canonical
 // values of schema (decoded, inlined) at variants a and b conflict under the plan's own rule
@@ -85,12 +90,12 @@ func resultConflicts(sc methodcheck.ServiceContract, op methodcheck.ContractOper
 // (a superset, members of disjoint branches, an enum member that wraps back to another variant's) do not
 // separate. A value the generator cannot spell (a platform gap the witness reports) is judged by the
 // schema alone (admitsTwo).
-func variantsConflict(schema any, seed string, a, b int) bool {
+func variantsConflict(schema any, a, b int) bool {
 	if a == b || !admitsTwo(schema) {
 		return false
 	}
-	x, errA := witnessValue(schema, seed, a)
-	y, errB := witnessValue(schema, seed, b)
+	x, errA := witnessValue(schema, conflictSeed, a)
+	y, errB := witnessValue(schema, conflictSeed, b)
 	var noValue ErrNoCanonicalValue
 	if errors.As(errA, &noValue) || errors.As(errB, &noValue) {
 		return true

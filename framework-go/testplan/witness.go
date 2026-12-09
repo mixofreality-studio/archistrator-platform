@@ -311,47 +311,68 @@ func (w witness) input(h Hole, v int) (Fill, error) {
 	return nil, fmt.Errorf("hole %s: %q is not an input", h.ID, h.Kind)
 }
 
-// effect takes, of the probes whose holes it can fill, the first whose outcome can differ (its op has an
-// error, or its result admits two values), else the first: the same probe at every variant, so a Separate
-// pair separates on that probe's two expectations (different probes do not separate on their own).
+// effect takes, of the probes whose holes it can fill, the one whose outcomes conflict on the most pairs of
+// the variants the witness generates (bestProbe): the same probe at every variant, so a Separate pair
+// separates on that probe's two expectations (different probes do not separate on their own).
 func (w witness) effect(h Hole, v int) (Fill, error) {
 	var filled []Choose
+	var scores []probeScore
 	var firstErr error
-	varying := -1
 	for _, o := range h.Options {
 		c, err := w.probe(o, v)
 		if err != nil {
 			firstErr = cmpOr(firstErr, err)
 			continue
 		}
-		if varying < 0 && w.probeVaries(o) {
-			varying = len(filled)
-		}
 		filled = append(filled, c)
+		scores = append(scores, w.probeScore(o))
 	}
 	if len(filled) == 0 {
 		return nil, cmpOr(firstErr, fmt.Errorf("hole %s has no probe", h.ID))
 	}
-	return filled[max(varying, 0)], nil
+	return filled[bestProbe(scores)], nil
 }
 
-// probeVaries: probe option o's outcomes conflict between every two variants the witness generates (at
-// least 0 and 1), by DISC-E's own predicate (probeOutcomeVaries), so every Separate pair that chooses it
-// separates on it.
-func (w witness) probeVaries(o Option) bool {
+// probeScore is how well a probe separates: on how many pairs of the variants the witness generates (0 to
+// max(maxVariant, 1)) its outcomes conflict, by DISC-E's own predicate (probeOutcomeVaries), and whether
+// the pair (0, 1) is one of them.
+type probeScore struct {
+	pairs int
+	first bool
+}
+
+func (w witness) probeScore(o Option) probeScore {
 	pv, ok := o.Discharge.(ProbeVia)
 	if !ok {
-		return false
+		return probeScore{}
 	}
+	var s probeScore
 	top := max(w.maxVariant(), 1)
 	for a := 0; a < top; a++ {
 		for b := a + 1; b <= top; b++ {
-			if !probeOutcomeVaries(w.u.s.p, pv, a, b) {
-				return false
+			if probeOutcomeVaries(w.u.s.p, pv, a, b) {
+				s.pairs++
+				s.first = s.first || (a == 0 && b == 1)
 			}
 		}
 	}
-	return true
+	return s
+}
+
+// bestProbe is the index of the probe that conflicts on the most variant pairs, on a tie one that
+// conflicts on (0, 1), on a further tie the first. It is never stricter than DISC-E, which accepts a probe
+// conflicting on the pair it judges: a probe that separates every pair wins outright, and otherwise the
+// probe that separates the most pairs (above all the first pair, which every Separate obligation's first
+// pair takes) is kept rather than the first listed.
+func bestProbe(ss []probeScore) int {
+	best := 0
+	for i, s := range ss {
+		b := ss[best]
+		if s.pairs > b.pairs || (s.pairs == b.pairs && s.first && !b.first) {
+			best = i
+		}
+	}
+	return best
 }
 
 func cmpOr(a, b error) error {
@@ -487,7 +508,7 @@ func (w witness) varies(h Hole, v int) bool {
 		return false
 	}
 	for u := range v {
-		if !variantsConflict(schema, "w-"+string(h.ID), u, v) {
+		if !variantsConflict(schema, u, v) {
 			return false
 		}
 	}

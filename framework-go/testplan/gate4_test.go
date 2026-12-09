@@ -27,11 +27,40 @@ var gate4Packages = []struct{ dir, pattern string }{
 	{"../../framework-go-app-generator", "./testgen"},
 }
 
-// srcFunc is one function or method declared in the judged code.
+// srcFunc is one function or method declared in the judged code, or a package-level var initializer
+// judged as a pseudo-function (var zeroFn = ZeroResult refers to a decider as surely as a call does).
 type srcFunc struct {
-	key  string // pkg.Func or pkg.Recv.Method
-	decl *ast.FuncDecl
+	key  string        // pkg.Func, pkg.Recv.Method, or pkg.Var for a var initializer
+	body ast.Node      // the function body, or the var's initializer expressions
+	typ  *ast.FuncType // nil for a var initializer
 	info *types.Info
+}
+
+// declsOf is every function and package-level var initializer of a file, by key.
+func declsOf(f *ast.File, info *types.Info) map[string]srcFunc {
+	out := map[string]srcFunc{}
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			if obj, ok := info.Defs[d.Name].(*types.Func); ok && d.Body != nil {
+				out[funcKey(obj)] = srcFunc{key: funcKey(obj), body: d.Body, typ: d.Type, info: info}
+			}
+		case *ast.GenDecl:
+			for _, s := range d.Specs {
+				vs, ok := s.(*ast.ValueSpec)
+				if !ok || d.Tok.String() != "var" || len(vs.Values) == 0 {
+					continue
+				}
+				for _, name := range vs.Names {
+					if obj, ok := info.Defs[name].(*types.Var); ok && obj.Pkg() != nil {
+						k := obj.Pkg().Name() + "." + name.Name
+						out[k] = srcFunc{key: k, body: &ast.CompositeLit{Elts: vs.Values}, info: info}
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 var (
@@ -61,17 +90,7 @@ func gate4Source(t *testing.T) map[string]srcFunc {
 					if strings.HasSuffix(p.Fset.Position(f.Pos()).Filename, "_test.go") {
 						continue
 					}
-					for _, d := range f.Decls {
-						fd, ok := d.(*ast.FuncDecl)
-						if !ok || fd.Body == nil {
-							continue
-						}
-						obj, _ := p.TypesInfo.Defs[fd.Name].(*types.Func)
-						if obj == nil {
-							continue
-						}
-						gate4Funcs[funcKey(obj)] = srcFunc{key: funcKey(obj), decl: fd, info: p.TypesInfo}
-					}
+					maps.Copy(gate4Funcs, declsOf(f, p.TypesInfo))
 				}
 			}
 		}
@@ -108,7 +127,7 @@ func namedOf(t types.Type) *types.Named {
 // uses is every function a function's body refers to (a call, or a function value passed on), by key.
 func (f srcFunc) uses() map[string]bool {
 	out := map[string]bool{}
-	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
+	ast.Inspect(f.body, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident)
 		if !ok {
 			return true
@@ -147,7 +166,7 @@ func reaches(src map[string]srcFunc, entries ...string) map[string]bool {
 // is a write, not a read).
 func (f srcFunc) fieldReads(pkgSuffix, typeName string, fields ...string) []string {
 	written := map[*ast.SelectorExpr]bool{}
-	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
+	ast.Inspect(f.body, func(n ast.Node) bool {
 		if as, ok := n.(*ast.AssignStmt); ok {
 			for _, l := range as.Lhs {
 				if sel, ok := l.(*ast.SelectorExpr); ok {
@@ -158,7 +177,7 @@ func (f srcFunc) fieldReads(pkgSuffix, typeName string, fields ...string) []stri
 		return true
 	})
 	var out []string
-	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
+	ast.Inspect(f.body, func(n ast.Node) bool {
 		sel, ok := n.(*ast.SelectorExpr)
 		if !ok || written[sel] {
 			return true
@@ -206,12 +225,15 @@ func decodedJSONShape(t types.Type) bool {
 // them: it type-switches or type-asserts a value to a decoded object or array, or calls reflect.DeepEqual or
 // bytes.Equal. Why is the signal found, "" when none.
 func (f srcFunc) jsonComparator() string {
-	res := f.decl.Type.Results
+	if f.typ == nil {
+		return "" // a var initializer: a function literal in it is judged by its references, not its signature
+	}
+	res := f.typ.Results
 	if res == nil || len(res.List) != 1 || !types.Identical(f.info.TypeOf(res.List[0].Type), types.Typ[types.Bool]) {
 		return ""
 	}
 	values := 0
-	for _, fld := range f.decl.Type.Params.List {
+	for _, fld := range f.typ.Params.List {
 		if jsonValueParam(f.info.TypeOf(fld.Type)) {
 			values += max(len(fld.Names), 1)
 		}
@@ -220,7 +242,7 @@ func (f srcFunc) jsonComparator() string {
 		return ""
 	}
 	why := ""
-	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
+	ast.Inspect(f.body, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.CaseClause:
 			for _, e := range x.List {
@@ -293,12 +315,12 @@ var familyAnchors = map[Family]string{
 func familySites(src map[string]srcFunc, f Family) []string {
 	var out []string
 	for _, k := range slices.Sorted(maps.Keys(src)) {
-		if pkgOf(k) != "testplan" {
+		if pkgOf(k) != "testplan" || src[k].typ == nil { // a var initializer emits no finding
 			continue
 		}
 		fn := src[k]
 		named := false
-		ast.Inspect(fn.decl.Body, func(n ast.Node) bool {
+		ast.Inspect(fn.body, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok {
 				if c, ok := fn.info.Uses[id].(*types.Const); ok && c.Pkg() != nil && c.Pkg().Name() == "testplan" &&
 					namedOf(c.Type()) != nil && namedOf(c.Type()).Obj().Name() == "Family" && c.Val().ExactString() == fmt.Sprintf("%q", string(f)) {
@@ -327,7 +349,7 @@ var notDeciding = map[Family]map[string]string{
 	OBSE: {
 		"testplan.checker.unobservable":  "an effect hole with no option: effectHole built its options through Discharges",
 		"testplan.drawnNoReader":         "architecture scope: drawn ops, classified by accessOf; no contract to discharge yet",
-		"testplan.unsat.noReaderFinding": "the constructor; its callers (obligationFindings, readAsWriteFindings) decide through usableProbes → discharges",
+		"testplan.unsat.noReaderFinding": "picks the finding's remedies (MarkReadOnly, AddReadOp, MarkNonBlocking); whether a reader exists was decided by its callers (obligationFindings, readAsWriteFindings) through usableProbes → discharges",
 		"testplan.unsat.replyFindings":   "a machine reply's discharge (ResponseIsReply) is unconditional; this judges outcomeStatable",
 	},
 	PRE: {
@@ -423,7 +445,7 @@ func TestGate4_TwinsSharePredicate(t *testing.T) {
 			anchor := familyAnchors[fam]
 			ar := reaches(src, anchor)
 			switch {
-			case anchor == "" || src[anchor].decl == nil:
+			case anchor == "" || src[anchor].body == nil:
 				t.Errorf("%s: anchor %q is no function of the judged code", fam, anchor)
 			case !ar[impl]:
 				t.Errorf("%s: anchor %s never calls %s (%s), the predicate it shares with its twin", fam, anchor, s.SharedPredicate, impl)
@@ -486,6 +508,14 @@ func callsAll(f srcFunc, groups ...[]string) string {
 }
 
 // concepts is what gate 4 holds to one function each (SPEC §5.2, §5.11; the predicates S6 shares).
+//
+// Known limits of the heuristics (a second decider written these ways is not caught; review must):
+//   - a renamed value-zero: a function that hard-codes the zero of a type ("" / 0 / false) without calling
+//     ZeroResult and without "zero" in its name;
+//   - a comparator that returns no bool (a string verdict, an int ordering) or compares values of named
+//     types other than any / json.RawMessage / []byte;
+//   - a read through a JSON round trip: marshalling a ContractOperation or an InputEv and reading
+//     "readOnly" or "actor" out of the decoded map evades the typed field-read rules.
 var concepts = []concept{
 	{
 		name:     "access (a contracted op's readOnly / blocking flags)",
@@ -550,6 +580,17 @@ var concepts = []concept{
 			// the ∃ side: the witness's values for two variants, judged by valuesConflict / codesConflict
 			"testplan.variantsConflict", "testplan.resultConflicts", "testplan.outcomeConflicts"},
 		nameRe: regexp.MustCompile(`(?i)conflict`),
+	},
+	{
+		// Separate-∃: whether two variants' values can conflict. admitsTwo is variantsConflict's own
+		// precondition (and its whole judgement for an unspellable value); calling it directly decides
+		// separation past the plan's conflict rule.
+		name:     "Separate value (two variants' values can conflict)",
+		deciders: []string{"testplan.variantsConflict", "testplan.admitsTwo", "testplan.objectAdmitsTwo", "testplan.arrayAdmitsTwo"},
+		body:     func(f srcFunc) string { return callsAny(f, "testplan.admitsTwo") },
+		allowed: map[string]string{
+			"testplan.witnessArray": "generates an array value: when its items cannot vary, the variant varies its length; decides no separation",
+		},
 	},
 	{
 		name:     "incomplete (a scenario with unanswered holes never runs)",
@@ -623,7 +664,7 @@ func funcName(key string) string { return key[strings.LastIndex(key, ".")+1:] }
 // referencesAny: the body refers to one of keys, a function or a type (pkg.Name).
 func referencesAny(f srcFunc, keys []string) bool {
 	found := false
-	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
+	ast.Inspect(f.body, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident)
 		if !ok || found {
 			return !found
@@ -657,7 +698,7 @@ func deciderViolations(src map[string]srcFunc, c concept) []string {
 				continue
 			}
 		}
-		if c.nameRe != nil && c.nameRe.MatchString(funcName(k)) && !referencesAny(f, append(slices.Clone(c.deciders), c.products...)) {
+		if c.nameRe != nil && f.typ != nil && c.nameRe.MatchString(funcName(k)) && !referencesAny(f, append(slices.Clone(c.deciders), c.products...)) {
 			out = append(out, fmt.Sprintf("%s is named for it and consults none of %s", k, strings.Join(c.deciders, ", ")))
 		}
 	}
@@ -742,6 +783,9 @@ var gate4Evasions = map[string]string{
 	"testplan.gate4EvadeActorLocal":  "principal",            // InputEv.Actor read off a local copy
 	"testplan.gate4EvadeDrawn":       "access (a drawn",      // the drawn classifier, called outside accessOf
 	"testplan.gate4EvadeWrites":      "path writes",          // segmentWrites, called outside the per-path deciders
+	"testplan.gate4EvadeSeparate":    "Separate value",       // admitsTwo, called past variantsConflict
+	"testplan.gate4EvadeZeroVar":     "zero",                 // a package-level var bound to ZeroResult
+	"testplan.gate4EvadeAccessVar":   "access (a contracted", // a package-level func literal reading ReadOnly
 }
 
 // gate4EvasionFile is second deciders written the ways a review proved the first heuristics missed.
@@ -803,6 +847,15 @@ func gate4EvadeWrites(m *managerChains, c methodcheck.Component, scn string, st 
 	w, _ := m.segmentWrites(c, scn, st)
 	return w
 }
+
+func gate4EvadeSeparate(sc methodcheck.ServiceContract, op methodcheck.ContractOperation) bool {
+	v, err := inlineDecoded(sc.Defs, op.Result)
+	return err == nil && admitsTwo(v)
+}
+
+var gate4EvadeZeroVar = ZeroResult
+
+var gate4EvadeAccessVar = func(o methodcheck.ContractOperation) bool { return o.ReadOnly }
 `
 
 // gate4EvasionSource is testplan with gate4EvasionFile overlaid, type-checked.
@@ -830,13 +883,7 @@ func gate4EvasionSource(t *testing.T) map[string]srcFunc {
 			if !strings.HasSuffix(p.Fset.Position(f.Pos()).Filename, "zz_gate4_evasion.go") {
 				continue
 			}
-			for _, d := range f.Decls {
-				if fd, ok := d.(*ast.FuncDecl); ok {
-					if obj, ok := p.TypesInfo.Defs[fd.Name].(*types.Func); ok {
-						out[funcKey(obj)] = srcFunc{key: funcKey(obj), decl: fd, info: p.TypesInfo}
-					}
-				}
-			}
+			maps.Copy(out, declsOf(f, p.TypesInfo))
 		}
 	}
 	return out
