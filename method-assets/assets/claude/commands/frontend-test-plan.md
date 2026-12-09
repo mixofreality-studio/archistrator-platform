@@ -2,7 +2,7 @@
 
 > The Flows step of a frontend activity: fill this UI surface's generated plan form, in parallel with construction, so the integration task can generate the black-box flow tests from the fill and run them against the integrated surface.
 
-**Arguments** — `$ARGUMENTS` is `<component_id> <activity_id>` (two space-separated tokens). Parse once; do not swap them. Work lands on the shared activity branch `activity/<activity_id>` and its single PR — you are contributing commits to a PR that already exists. Do NOT open a second PR.
+**Arguments** — `$ARGUMENTS` is `<component_id> <activity_id>`. Parse once; do not swap them. Work lands on the shared activity branch `activity/<activity_id>` and its single, existing PR. Do NOT open a second PR.
 
 **Agent + skills.** Work to the standard of the **`test-engineer`** agent (`.claude/agents/test-engineer.md`). Follow **[[the-method-testing]]** (§ Writing a test plan) and **[[the-method-project-state]]** for the shape of `.aiarch/state/project.json`: read it only through the `aiarch-state` MCP read tools (`getTestPlanForm`, `getCommittedSlot`, `projectStateReadProject`); this step has no shell, so no jq. Write it only through `recordPhaseArtifact`.
 
@@ -16,6 +16,6 @@
 
 > **Operator notes first.** First call `getOperatorNotes`; if it returns notes, act on them before anything else. They are the operator's steer for this attempt (a send-back, retry or re-queue note) and outrank the defaults below.
 
-1. Run the procedure of [[the-method-testing]] (§ Writing a test plan) for each contract of the surface (its own and every facet filed under it): `getTestPlanForm` with the contract key, fill it, `checkTestPlan` until it reports nothing, then `recordPhaseArtifact` once with mapKey = the contract key and payload `{"testPlan": <fill>}`. Say what the user does, not how the control is built: the platform checks that the design's role takes the action and that the built surface has every element the design names. When the check lists findings this plan does not own and its own findings are clean, the procedure's last step (`reportPlanBlocker` with the references it prints) replaces the record.
+1. Run the procedure of [[the-method-testing]] (§ Writing a test plan) for each contract of the surface (its own and every facet filed under it): `getTestPlanForm` with the contract key (a large form arrives as a saved file path: Read it in pages with offset/limit), fill `.aiarch/fill/<contract key>.json`, `checkTestPlan` with its `fillPath` until it reports nothing, then `recordPhaseArtifact` once with mapKey = the contract key and that `fillPath`. Say what the user does, not how the control is built: the platform checks that the design's role takes the action and that the built surface has every element the design names. When the check lists findings this plan does not own and its own findings are clean, the procedure's last step (`reportPlanBlocker` with the references it prints) replaces the record.
 2. `publishDraft`.
 3. **Stop.** Do not mark phase status (the Manager owns that) and do not merge. Leave the PR open for the gate.

@@ -173,10 +173,16 @@ exist in component code, and no test is composed by hand).
 The test-plan step of a service, frontend or acceptance activity runs this
 procedure, once per contract (a component publishing several contract facets
 has one plan per facet). The tools are MCP tools; there is no shell, and none is
-needed: the fill is JSON you write.
+needed: the fill is a JSON file you write at `.aiarch/fill/<planKey>.json` in the
+activity worktree (`<planKey>` is the contract key, or `acceptance`; the file is
+untracked). Write it once, then change it with Edit, and pass its path as
+`fillPath` to `checkTestPlan` and `recordPhaseArtifact`; never resend the fill
+inline.
 
 1. **Get the form.** Call `getTestPlanForm` with the contract key (`acceptance`
-   for the acceptance plan). It lays out every scenario with its title, guards,
+   for the acceptance plan). A large form arrives as a saved file path instead
+   of inline text: Read it in pages with offset/limit until you have all of it.
+   It lays out every scenario with its title, guards,
    path and steps, and every hole with the fill kinds it accepts, its schema,
    its options and the earlier results it may reference; the table below says
    what each kind is. The form fixes the scenarios and the steps: you never add,
@@ -207,6 +213,9 @@ needed: the fill is JSON you write.
       "<scenario>/s2/expect":   {"kind":"fails","model":{"code":"NotFound"}},
       "<scenario>/s3/expect":   {"kind":"succeeds","model":{}}}}
    ```
+
+   A `fails` names one of its expect hole's `codes` (the codes the callee
+   declares) or a kind of the callee's layer `[VALUE]`.
 
    A browser step has an `act` hole (`uiActions`) and reply holes
    (`uiObservations`), and every item of either is itself an envelope:
@@ -243,16 +252,18 @@ needed: the fill is JSON you write.
    expected to fail is no differential `[OBS]`. Two scenarios a decision splits
    must assert in conflict at or after the deciding step: two `returns` that
    disagree at a shared path (a superset is no conflict), a success against a
-   `fails`, two `fails` codes neither of which contains the other, or
-   conflicting expectations of the same chosen probe. A browser
+   `fails`, two `fails` codes of the hole's `codes` neither of which contains
+   the other, or conflicting expectations of the same chosen probe. A browser
    pair is judged on its final page only, which the generated test re-asserts
    once the page settles `[DISC]`.
-6. **Check, then record.** Call `checkTestPlan` with `partial: true` while you
-   fill scenario by scenario, then without it until it reports nothing. Then
-   call `recordPhaseArtifact` once, mapKey = the contract key and payload
-   `{"testPlan": <fill>}` (the acceptance plan: mapKey `acceptance`, payload
-   `{"acceptancePlan": <fill>}`). The record runs the same gate, and no waiver
-   covers a plan write: an unanswered hole always refuses. Then `publishDraft`.
+6. **Check, then record.** Call `checkTestPlan` with `partial: true` and
+   `fillPath` (the fill file's path) after each scenario you fill: Edit the
+   file, then check it again by its path. Then call it without `partial`
+   until it reports nothing. Then call `recordPhaseArtifact` once, mapKey = the
+   contract key (the acceptance plan: `acceptance`) and `fillPath`, in place of
+   an inline `{"testPlan": <fill>}` (acceptance: `{"acceptancePlan": <fill>}`)
+   payload. The record runs the same gate, and no waiver covers a plan write: an
+   unanswered hole always refuses. Then `publishDraft`.
 7. **When the design blocks the plan.** The plan's gate judges only the plan's
    own findings. Once none of the check's findings is the plan's own,
    `checkTestPlan` adds a section "Blocked by findings this plan does not own",
@@ -281,7 +292,7 @@ needed: the fill is JSON you write.
 | `kind` | What it is |
 |---|---|
 | `literal` | Literal is a value written out, {"json": the value}, valid against the hole's schema (full JSON Schema) and taken from the contract, the SRS, the glossary or the use case, never from an implementation. |
-| `ref` | Ref is an earlier result, {"target": a target id}: one of the hole's refTargets (a probeK.N target only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal. |
+| `ref` | Ref is an earlier result, {"target": a target id}: one of the hole's targets, the first refTargetCount ids of its scenario's refTargetLists under the hole's schema then its own refTargets (a probeK.N target only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal. |
 | `omit` | Omit, {}, leaves out an optional (pointer) parameter. |
 | `returns` | Returns asserts the call answers with a result containing {"value": the expected JSON}: a non-empty subset of the result, valid against its schema, written as raw JSON and never as JSON in a string. |
 | `fails` | Fails asserts the call fails with an error carrying {"code": the code}: one of the hole's codes (the callee's declared error codes) or a kind of its layer, for that refusal; accepted only on an operation that declares an error. |

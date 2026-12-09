@@ -158,6 +158,38 @@ func TestManifest_StpTools(t *testing.T) {
 		if slices.Contains(tools, "listComponentScenarios") {
 			t.Errorf("%s still grants listComponentScenarios", slug)
 		}
+		// A large form arrives as a saved file the step pages through with Read, and the fill is a file
+		// the step Writes and Edits (fillPath), so the three built-ins are granted.
+		for _, w := range []string{"Read", "Write", "Edit"} {
+			if !slices.Contains(m.BuiltinTools(), w) {
+				t.Errorf("%s does not grant %s: %v", slug, w, m.BuiltinTools())
+			}
+		}
+	}
+}
+
+// The plan form can exceed what a tool result carries inline, so it arrives as a saved file path the step
+// reads in pages; and the fill is written once to .aiarch/fill/<planKey>.json and passed by path
+// (fillPath) to checkTestPlan and recordPhaseArtifact, never resent inline. The skill teaches both, and
+// each test-plan command says the form may arrive as a file.
+func TestPrompts_StpReadsTheFormInPagesAndFillsByPath(t *testing.T) {
+	files, err := ClaudeFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := string(files[testingSkillPath])
+	for _, want := range []string{"offset", "limit", "`fillPath`", "`.aiarch/fill/<planKey>.json`", "`partial: true`"} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("%s does not teach %s", testingSkillPath, want)
+		}
+	}
+	for _, p := range testPlanCommands {
+		body := string(files[p])
+		for _, want := range []string{"saved file path", "offset/limit", "`fillPath`"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s does not teach %q", p, want)
+			}
+		}
 	}
 }
 
