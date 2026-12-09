@@ -12153,7 +12153,7 @@
       },
       "todoApi": {
         "contract": "todoApi",
-        "formDigest": "fdb719f931fb126c246711457bbcb89453bdb35169cba36abf07e19aa57f3ff6",
+        "formDigest": "1a073d4bc0b8d0dac002d089038d54a86befbe725a7e02e1200f8baae29aec54",
         "principals": {
           "team-agent": {
             "subject": "agent-1",
@@ -16516,7 +16516,7 @@
       },
       "todoMcpServer": {
         "contract": "todoMcpServer",
-        "formDigest": "5c1ac402e8a2341df2283765f58ae23f4b13a92bd3f1ec2e5d2c3ecbc66241a1",
+        "formDigest": "12f3d21fccb3ca35066e58b701b82380c34f5aa6aeb8b2c68f22f311695007b8",
         "principals": {
           "team-agent": {
             "subject": "agent-1",
@@ -19717,7 +19717,7 @@
       },
       "todoWebApp": {
         "contract": "todoWebApp",
-        "formDigest": "8a3d2f5af164be321546aab517a7aa3426d35c1c03b4d3bad61a697c97b3b41c",
+        "formDigest": "a45d365d58e9dbd76e0974ef6b0f980b3f77213ad53b20aca94cce2f523683cd",
         "principals": {
           "team-member": {
             "subject": "alice",
@@ -22095,7 +22095,7 @@
       },
       "todoMcpApp": {
         "contract": "todoMcpApp",
-        "formDigest": "368d1886ca60d4098866390ce4df13f8f55e3b031374d06602c9ca8d24c8247c",
+        "formDigest": "def90443f7032fbf5d62ccd0770b30be0456e0288e2c9ee4e85bc0da41bfc5cc",
         "principals": {
           "team-member": {
             "subject": "alice",
@@ -24398,7 +24398,7 @@
     },
     "acceptancePlan": {
       "contract": "acceptance",
-      "formDigest": "e2fdec8e9f06db33632204fb624fe9f41ff6ebc55fec64d47d4930fb5f37f4e0",
+      "formDigest": "eca2e59246d04038997a8448a7986449224fc2ac69b070aea4efce885db34485",
       "principals": {
         "team-agent": {
           "subject": "agent-1",

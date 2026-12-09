@@ -479,9 +479,8 @@ func (a *acceptance) buildCatalog(root *formBuilder) error {
 			envs = append(envs, Option{ID: failNextOption(t.Component, t.Op)})
 		}
 	}
-	if root.h.Clock {
-		envs = append(envs, Option{ID: advanceClockOption})
-	}
+	// No advanceClock: the acceptance plan drives the launched app, which runs on its own clock until it
+	// takes a controlled one (E17), so moving the harness clock would move nothing the app reads.
 	root.setups = addOptions(root, setups)
 	root.envs = addOptions(root, envs)
 	return nil

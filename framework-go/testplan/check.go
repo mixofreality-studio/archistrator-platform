@@ -29,6 +29,7 @@ const (
 	CodeValueRefTarget       = "VALUE/ref-target"       // a Ref to no legal earlier result
 	CodeValueUITarget        = "VALUE/ui-target"        // a UI action or observable on nothing the UI design has
 	CodeValueFailsCode       = "VALUE/fails-code"       // a Fails outside the op's error model
+	CodeValueNoClock         = "VALUE/no-clock"         // an advanceClock on a form whose subject does not run on the harness clock
 	CodeObsProbeSelf         = "OBS/probe-self"         // an effect probe that re-reads the step with the step's own inputs
 	CodeObsIllegalOption     = "OBS/illegal-option"     // an effect choice the hole does not offer
 	CodePreIllegalOption     = "PRE/illegal-option"     // a Precondition choice the hole does not offer
@@ -1476,10 +1477,13 @@ func codeIn(code string, codes []string) bool {
 	return false
 }
 
-// advanceClock: offered only where the harness controls the clock, by a positive Go duration.
-func (c *checker) advanceClock(s site, h Hole, e AdvanceClock, pick PickOption) {
+// advanceClock: offered only where the harness controls the clock the subject runs on, by a positive Go
+// duration. Elsewhere (a browser surface, a machine client, the acceptance plan: the launched app keeps its
+// own clock) the step moves nothing the subject reads, so it is the plan's to remove (VALUE/no-clock).
+func (c *checker) advanceClock(s site, h Hole, e AdvanceClock, _ PickOption) {
 	if !slices.Contains(h.Catalog, advanceClockOption) {
-		c.shape(s, h.ID, "the harness does not control the clock", pick)
+		c.value(CodeValueNoClock, s, h.ID, "advanceClock moves the harness clock, but this subject runs in the launched app, whose clock the harness does not control: the step changes nothing it reads",
+			FillHole{Hole: h.ID, Constraint: "the same env steps without the advanceClock step: remove it, and arrange the state another way (setup, failNext)"})
 		return
 	}
 	if d, err := time.ParseDuration(e.Duration); err != nil || d <= 0 {

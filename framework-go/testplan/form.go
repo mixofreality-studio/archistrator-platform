@@ -831,16 +831,27 @@ func (b formBuilder) envHole(scn string) Hole {
 }
 
 // envOptions is a FailNext per failNextTargets entry, then AdvanceClock when the harness controls the
-// clock.
+// clock the subject runs on (onHostClock).
 func (b formBuilder) envOptions() []Option {
 	var out []Option
 	for _, c := range b.failNextTargets() {
 		out = append(out, Option{ID: failNextOption(c.Component, c.Op)})
 	}
-	if b.h.Clock {
+	if b.h.Clock && b.onHostClock() {
 		out = append(out, Option{ID: advanceClockOption})
 	}
 	return out
+}
+
+// onHostClock: the subject is composed in the test's own process, whose clock the harness controls. A
+// browser surface and a machine client are reached through the launched app, which runs on its own
+// clock until it takes a controlled one (E17), so an advanceClock would move nothing they read.
+func (b formBuilder) onHostClock() bool {
+	if b.s.browser {
+		return false
+	}
+	c, ok := systemComponent(b.s.p, b.s.component)
+	return !ok || !isMachineSurface(c)
 }
 
 // failNextTargets is every declared op with Error that the subject is drawn calling on another,

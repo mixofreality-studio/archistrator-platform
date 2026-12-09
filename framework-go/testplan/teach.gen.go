@@ -30,7 +30,7 @@ var teachDischarge = map[string]string{
 
 // teachEnv is one teaching line per EnvStep variant, by its wire kind.
 var teachEnv = map[string]string{
-	"advanceClock": "AdvanceClock moves the harness clock forward by {\"duration\": a positive Go duration}, after the setup has run, and is offered only when the harness controls the clock (HarnessCapabilities.Clock).",
+	"advanceClock": "AdvanceClock moves the harness clock forward by {\"duration\": a positive Go duration}, after the setup has run, and is offered only when the harness controls the clock the subject runs on (never on a browser surface, a machine client or the acceptance plan, which drive the launched app).",
 	"failNext":     "FailNext, {\"component\", \"op\", \"code\", \"every\"}, makes a call the subject makes (drawn) into a component with a fault seam, on an op that can fail, fail with a code of the callee's error model: with \"every\": true for a code the component decides (a refusal), which every call of the op then meets for the rest of the scenario, and without it, once, for a transient kind such as Infrastructure.",
 }
 

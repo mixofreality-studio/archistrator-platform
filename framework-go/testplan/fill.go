@@ -166,7 +166,8 @@ type SetupCall struct {
 type EnvStep interface{ envStep() }
 
 // AdvanceClock moves the harness clock forward by {"duration": a positive Go duration}, after the
-// setup has run, and is offered only when the harness controls the clock (HarnessCapabilities.Clock).
+// setup has run, and is offered only when the harness controls the clock the subject runs on (never on a
+// browser surface, a machine client or the acceptance plan, which drive the launched app).
 type AdvanceClock struct {
 	Duration string `json:"duration"`
 }
