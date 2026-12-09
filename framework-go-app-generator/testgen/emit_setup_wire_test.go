@@ -30,7 +30,8 @@ func TestAcceptance_SetupThroughAMachineClientIsItsTool(t *testing.T) {
 		"setupArgs1 := `{\"owner\":\"alice\",\"wording\":\"Walk dog\",\"requestId\":\"r1\"}`",
 		`aout, aerr = scenariohost.RESTClient(t, app, principal("team-agent"), setupRoutes).Call(h.Context(t), "todoApi.listAddTodo", setupArgs1)`,
 	)
-	requireContains(t, "acceptance Go", src, "var setupRoutes = map[string]scenariohost.Route{", `"todoApi.listAddTodo": {Verb: "POST"`)
+	flat := strings.Join(strings.Fields(src), " ") // gofmt aligns the table's values
+	requireContains(t, "acceptance Go", flat, "var setupRoutes = map[string]scenariohost.Route{", `"todoApi.listAddTodo": {Verb: "POST"`)
 	// The REST client's tool answers with the Manager's result as it is.
 	requireAbsent(t, accGoVariant, goTestOf(t, src, accGoVariant), `map[string]any{"result": aout}`)
 }

@@ -228,19 +228,11 @@ func (g *goEmit) toolSetupCall(key string, sc methodcheck.ServiceContract, label
 		g.fail(fmt.Errorf("testgen: %s: %s: operation %q is not on the contract", key, label, c.Op))
 		return
 	}
-	route, ok := g.routes[op.Name]
-	if !ok {
-		g.fail(fmt.Errorf("testgen: %s: %s: %s is no Manager's generated route, so its setup cannot reach the real component", key, label, op.Name))
-		return
-	}
-	d, err := clientDialect(key, sc)
+	name, toolShaped, err := g.arrangeRoute(key, sc, op)
 	if err != nil {
-		g.fail(err)
+		g.fail(fmt.Errorf("testgen: %s: %s: %w", key, label, err))
 		return
 	}
-	// Keyed by the client and the tool: two clients' tools of one name front their own routes.
-	name := key + "." + toolName(op)
-	g.setupRoutes[name] = route
 	args := fmt.Sprintf("setupArgs%d", n)
 	lines, err := g.toolArgs(sc, op, c.Inputs, args, label, 0)
 	if err != nil {
@@ -256,7 +248,7 @@ func (g *goEmit) toolSetupCall(key string, sc methodcheck.ServiceContract, label
 	g.body.WriteString("\t\t{\n\t\t\tvar aout any\n\t\t\tvar aerr error\n")
 	g.body.WriteString("\t\t\tfunc() {\n\t\t\t\tdefer h.BeginNonStimulus()()\n")
 	lines = append(lines, call)
-	if d == dialectMCP && hasResult(op) {
+	if toolShaped {
 		lines = append(lines, `if aerr == nil { aout = map[string]any{"result": aout} } // the tool's output shape`)
 	}
 	for _, l := range lines {
@@ -270,7 +262,28 @@ func (g *goEmit) toolSetupCall(key string, sc methodcheck.ServiceContract, label
 	g.body.WriteString("\t\t}\n")
 }
 
-// setupRouteTable is the generated table of the arrange routes a machine client's setup calls request:
+// arrangeRoute is the arrange-mount route a call on machine client key's operation op requests when it
+// is no stimulus (a setup call, an acceptance probe): the Manager route op fronts under
+// composegen.ArrangeContractPrefix, over the real components and outside the null-operation middleware
+// and the fault seam. It is registered in setupRoutes under the returned name, keyed by the client and
+// the tool (two clients' tools of one name front their own routes). toolShaped reports that the answer
+// is to be put in an MCP tool's output shape ({"result": …}) before it is matched or kept.
+func (g *goEmit) arrangeRoute(key string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) (name string, toolShaped bool, err error) {
+	route, ok := g.routes[op.Name]
+	if !ok {
+		return "", false, fmt.Errorf("%s is no Manager's generated route, so a call outside the stimulus cannot reach the real component", op.Name)
+	}
+	d, err := clientDialect(key, sc)
+	if err != nil {
+		return "", false, err
+	}
+	name = key + "." + toolName(op)
+	g.setupRoutes[name] = route
+	return name, d == dialectMCP && hasResult(op), nil
+}
+
+// setupRouteTable is the generated table of the arrange routes a machine client's setup calls (and an
+// acceptance probe of a client) request:
 // each Manager route under composegen.ArrangeContractPrefix, by tool.
 func setupRouteTable(routes map[string]restRoute) string {
 	var b strings.Builder

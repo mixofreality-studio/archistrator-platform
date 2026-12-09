@@ -222,17 +222,6 @@ func bindAcceptanceStep(p methodcheck.Project, v scenario.Scenario, st LoweredSt
 	return boundStep{Stim: stim, Low: st, Op: op}, t, nil
 }
 
-// probeTarget is the client a probe's component names, with its dialect; ok is false for a component
-// that is no client (or has no contract).
-func probeTarget(contracts map[string]methodcheck.ServiceContract, component string) (accTarget, bool, error) {
-	key, sc, ok := findContractIn(contracts, component)
-	if !ok || !isClient(sc) {
-		return accTarget{}, false, nil
-	}
-	d, err := clientDialect(key, sc)
-	return accTarget{key: key, sc: sc, client: true, dialect: d}, err == nil, err
-}
-
 // ---- the Go half ----
 
 // accGoEmit is the emission of the machine-only variants: a machine client's file shape, whose
@@ -298,7 +287,7 @@ func (a *accGoEmit) emitScenario(ab accBound) {
 	fmt.Fprintf(&g.body, "\t\tapp := h.LaunchDevstack(t, \"\"%s)\n", g.launchArgs(a.plan, bs))
 	sessions := a.sessionsOf(ab)
 	if len(sessions) == 0 {
-		g.body.WriteString("\t\t_ = app // no step or probe goes through a client\n")
+		g.body.WriteString("\t\t_ = app // no step goes through a client\n")
 	}
 	for _, s := range sessions {
 		a.openSession(s)
@@ -328,39 +317,22 @@ func (s accSession) variable() string {
 	return v
 }
 
-// sessionsOf is every session the variant's steps and probes call through, in first-use order.
+// sessionsOf is every session the variant's steps call through, in first-use order. A probe opens no
+// session: a probe of a client requests the arrange mount (accDialect.probeBody).
 func (a *accGoEmit) sessionsOf(ab accBound) []accSession {
 	var out []accSession
 	seen := map[string]bool{}
-	add := func(s accSession) {
-		if !seen[s.variable()] {
+	for _, st := range ab.Steps {
+		t := ab.targets[st.Low.Seq]
+		if !t.client {
+			continue
+		}
+		if s := (accSession{client: t.key, sc: t.sc, dialect: t.dialect, actor: st.Low.Principal}); !seen[s.variable()] {
 			seen[s.variable()] = true
 			out = append(out, s)
 		}
 	}
-	for _, st := range ab.Steps {
-		if t := ab.targets[st.Low.Seq]; t.client {
-			add(accSession{client: t.key, sc: t.sc, dialect: t.dialect, actor: st.Low.Principal})
-		}
-		for _, pr := range st.Low.Probes {
-			if s, ok := a.probeSession(pr); ok {
-				add(s)
-			}
-		}
-	}
 	return out
-}
-
-// probeSession is the session a probe of a client calls through, as the actor it runs as.
-func (a *accGoEmit) probeSession(pr LoweredProbe) (accSession, bool) {
-	t, ok, err := probeTarget(a.contracts, pr.Component)
-	if err != nil {
-		a.fail(err)
-	}
-	if !ok {
-		return accSession{}, false
-	}
-	return accSession{client: t.key, sc: t.sc, dialect: t.dialect, actor: pr.As}, true
 }
 
 // who is the Principal expression a session is opened as.
@@ -449,14 +421,27 @@ func (d accDialect) probeBody(plan componentPlan, bs boundScenario, st boundStep
 	}
 	actor := pr.As
 	if isClient(sc) {
+		// A probe is no stimulus: it requests the Manager route the client's operation fronts under the
+		// arrange mount (as a setup call does), never the client's own session, so neither a null run nor
+		// an armed fault reaches it.
+		name, toolShaped, err := g.arrangeRoute(key, sc, op)
+		if err != nil {
+			g.fail(fmt.Errorf("testgen: acceptance %s step %d probe %d: %w", bs.Scenario.ID, seq, n, err))
+			return nil
+		}
 		lines, err := g.toolArgs(sc, op, pr.Inputs, "args", bs.Scenario.ID, seq)
 		if err != nil {
 			g.fail(err)
 			return nil
 		}
-		session := accSession{client: key, actor: actor}.variable()
+		call := fmt.Sprintf("scenariohost.RESTClient(t, app, %s, setupRoutes).Call(%s.Context(t), %q, args)", d.a.who(actor), probeRecv, name)
 		lines = append([]string{probeOpen}, lines...)
-		return append(lines, fmt.Sprintf("return %s.Call(%s.Context(t), %q, args)", session, probeRecv, toolName(op)))
+		if !toolShaped {
+			return append(lines, "return "+call)
+		}
+		return append(lines, "out, err := "+call,
+			`if err == nil { out = map[string]any{"result": out} } // the tool's output shape`,
+			"return out, err")
 	}
 	tgt, err := g.targetFor(pr.Component)
 	if err != nil {

@@ -253,8 +253,11 @@ func TestAcceptance_MCPToolProbeIsARouteProbe(t *testing.T) {
 }
 
 // A variant with no browser step is a Go test over the wire in internal/acceptance: the app launched
-// with every principal allowlisted, one session per (client, actor), the step as its actor and the probe
-// as the principal its "as" hole chooses (here the member, not the step's agent).
+// with every principal allowlisted, one session per (client, actor) a step goes through, the step as its
+// actor, and the probe as the principal its "as" hole chooses (here the member, not the step's agent).
+// A probe of a client is no stimulus: it requests the Manager route the client's operation fronts under
+// the arrange mount (setupRoutes, as a setup call does: the real components, outside the null-operation
+// middleware and the fault seam), never the client's own session, so a null run cannot null it.
 func TestAcceptance_MachineOnlyVariantIsGo(t *testing.T) {
 	effect := accGoVariant + "/s1/effect"
 	out := acceptanceOutput(t, func(holes map[string]any) {
@@ -264,19 +267,50 @@ func TestAcceptance_MachineOnlyVariantIsGo(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing %s; have %v", accGoFile, keys(out.Generated))
 	}
-	requireContains(t, "acceptance Go", string(src),
+	requireContains(t, "acceptance Go", strings.Join(strings.Fields(string(src)), " "), // gofmt aligns tables
 		"package acceptance_test",
 		"func TestMain(m *testing.M) { scenariohost.Main(m, \"acceptance\") }",
 		"var clientRoutesTodoApi = map[string]scenariohost.Route{",
+		"var setupRoutes = map[string]scenariohost.Route{",
+		`"todoApi.listOpenList": {Verb: "POST", Path: "/__scenariohost/contractCall/api/v1/list/open-list"},`,
 	)
-	requireContains(t, accGoVariant, goTestOf(t, string(src), accGoVariant),
+	variant := goTestOf(t, string(src), accGoVariant)
+	requireContains(t, accGoVariant, variant,
 		`h.RunScenario(t, "acceptance", "`+accGoVariant+`"`,
 		`app := h.LaunchDevstack(t, "", principal("team-agent"), principal("team-member"))`,
 		`sessionTodoApiAsTeam_agent := scenariohost.RESTClient(t, app, principal("team-agent"), clientRoutesTodoApi)`,
-		`sessionTodoApiAsTeam_member := scenariohost.RESTClient(t, app, principal("team-member"), clientRoutesTodoApi)`,
 		`out1, err1 = sessionTodoApiAsTeam_agent.Call(h.Context(t), "listOpenList", args1)`,
-		`return sessionTodoApiAsTeam_member.Call(pc.Context(t), "listOpenList", args)`,
+		`return scenariohost.RESTClient(t, app, principal("team-member"), setupRoutes).Call(pc.Context(t), "todoApi.listOpenList", args)`,
 	)
+	requireAbsent(t, accGoVariant+" (probe over the client's session)", variant, "sessionTodoApiAsTeam_member")
+}
+
+// A Go acceptance probe of an MCP client's tool requests the Manager route the tool fronts on the
+// arrange mount, as the REST one does, and puts the route's answer in the tool's output shape
+// ({"result": …}, the shape the plan's expectation of the probe is written in) before it is matched;
+// it opens no MCP session.
+func TestAcceptance_GoMcpProbeIsARouteProbeInTheToolsShape(t *testing.T) {
+	effect := accGoVariant + "/s1/effect"
+	out := acceptanceOutput(t, func(holes map[string]any) {
+		holes[effect].(map[string]any)["model"].(map[string]any)["option"] = "probe:todo-mcp-server.ListOpenList"
+	})
+	src := string(out.Generated[accGoFile])
+	requireContains(t, "acceptance Go", strings.Join(strings.Fields(src), " "),
+		`"todoMcpServer.listOpenList": {Verb: "POST", Path: "/__scenariohost/contractCall/api/v1/list/open-list"},`)
+	variant := goTestOf(t, src, accGoVariant)
+	requireContains(t, accGoVariant, variant,
+		`out, err := scenariohost.RESTClient(t, app, principal("team-agent"), setupRoutes).Call(pc.Context(t), "todoMcpServer.listOpenList", args)`,
+		`if err == nil {`,
+		`out = map[string]any{"result": out}`,
+	)
+	requireAbsent(t, accGoVariant, variant, "sessionTodoMcpServer", "scenariohost.MCPClient(")
+	if testing.Short() {
+		return
+	}
+	root := writeModule(t, map[string]string{accGoFile: src}, moduleOpts{realHost: true})
+	if msg, err := goIn(root, nil, "vet", "./internal/..."); err != nil {
+		t.Fatalf("the generated acceptance file does not type-check: %v\n%s", err, msg)
+	}
 	if _, ok := out.Generated["uitests/generated/acceptance/"+accGoVariant+".spec.gen.ts"]; ok {
 		t.Error("a machine-only variant is not a Playwright spec")
 	}
