@@ -198,7 +198,8 @@ func runAsKit(t *testing.T, variant string) methodcheck.Project {
 }
 
 // gate3Corners is the design defects the Unsatisfiable tests build from the kits, one per remedy no
-// committed fixture offers first, by "<kit>~<defect>".
+// committed fixture offers first, and the agent corner whose fixpoint gate 2's RUNAS–RUNAS-E row replays
+// (agentNoActorKit), by "<kit>~<defect>".
 func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 	t.Helper()
 	out := map[string]methodcheck.Project{}
@@ -262,7 +263,73 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 	p.ServiceContracts = nil
 	out["reads_without_writer.json~architecture"] = p
 	out["failnext_branch.json~"+machineReadLater] = machineReadKit(t)
+	out["agent_actor.json~"+runAsStray] = agentNoActorKit(t)
 	return out
+}
+
+// agentNoActorKit is agent_actor with the agent's act of assign-task actorless (unlinked, in a lane naming
+// no actor, its call drawn from "someone"): RUNAS-E, whose remedy links the agent back. Its fixpoint has an
+// agent actor, whose delegator gate 2's remove-principal strips (RUNAS/delegation), so the RUNAS–RUNAS-E
+// interaction row tests its pair: no other corner with RUNAS-E has an agent.
+//
+// The kit's actors call TeamManager directly, which CC-ACTOR-EDGE refuses (an actor enters only through a
+// Client). The act made actorless therefore enters through a REST Client, team-api, fronting AssignTask, so
+// the remedies that draw the agent back draw a legal actor→Client edge and trade no finding for an Error.
+func agentNoActorKit(t *testing.T) methodcheck.Project {
+	t.Helper()
+	p := loadKitJSON(t, "agent_actor.json", func(doc map[string]any) {
+		sys := systemOf(doc)
+		sys["components"] = append(sys["components"].([]any), map[string]any{
+			"id": "team-api", "name": "TeamApi", "kind": "client", "layer": "client", "encapsulates": "team rest",
+			"atomicBusinessVerbs": []any{}, "surface": "rest",
+		})
+		sys["relationships"] = append(sys["relationships"].([]any), map[string]any{"from": "team-api", "to": "team-manager", "mode": "sync", "label": "assigns"})
+		for _, st := range nodeSteps(sys, "assign-task", "a") {
+			calls := st["calls"].([]any)
+			st["calls"] = append([]any{map[string]any{"from": "someone", "to": "team-api", "mode": "sync", "label": "AssignTask(title)", "alt": ""}}, calls...)
+		}
+		contracts := doc["serviceContracts"].(map[string]any)
+		contracts["teamApi"] = map[string]any{
+			"component": "teamApi", "layer": "Client", "$defs": map[string]any{},
+			"interface": map[string]any{"name": "TeamApi", "layer": "Client", "operations": []any{
+				map[string]any{"name": "AssignTask", "params": []any{map[string]any{"name": "title", "schema": map[string]any{"type": "string"}}}, "result": map[string]any{"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+			}},
+		}
+		for _, d := range objects(doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"]) {
+			uc := d["useCase"].(map[string]any)
+			if uc["id"] != "assign-task" {
+				continue
+			}
+			act := uc["activity"].(map[string]any)
+			for _, n := range objects(act["nodes"]) {
+				if n["id"] == "a" {
+					n["linkedActorId"], n["roleName"] = nil, "Front desk"
+				}
+			}
+			act["nodes"] = append(act["nodes"].([]any),
+				map[string]any{"id": "told", "kind": "sendSignal", "label": "Assignment proposed", "roleName": "Team assistant", "linkedActorId": "team-agent"},
+				map[string]any{"id": "noted", "kind": "sendSignal", "label": "Assignment noted", "roleName": "Team lead", "linkedActorId": "lead"})
+			for _, e := range objects(act["edges"]) {
+				if e["from"] == "a" && e["to"] == "b" {
+					e["to"] = "told"
+				}
+			}
+			act["edges"] = append(act["edges"].([]any),
+				map[string]any{"from": "told", "to": "noted", "kind": "controlFlow", "guard": ""},
+				map[string]any{"from": "noted", "to": "b", "kind": "controlFlow", "guard": ""})
+		}
+		for _, st := range nodeSteps(systemOf(doc), "assign-task", "a") {
+			for _, c := range objects(st["calls"]) {
+				if c["from"] == "team-agent" {
+					c["from"] = "team-api"
+				}
+			}
+		}
+	})
+	if !slices.ContainsFunc(designFindings(p), func(f Finding) bool { return f.Family == RUNASE }) {
+		t.Fatalf("agent_actor.json~%s raises no RUNAS-E: %s", runAsStray, renderFindings(designFindings(p)))
+	}
+	return p
 }
 
 // machineReadLater is the corner of a read a remedy draws into a Manager from a machine Client

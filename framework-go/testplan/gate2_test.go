@@ -187,7 +187,7 @@ func joinFamilies(fs []Family) string {
 
 // gate2Result is one (fixture, contract, mutation) sub-test's outcome, for the matrix and the
 // interaction rows: variant names a variant of the mutation ("stale"), orig the design families the
-// subject's original design had (gate2Subject).
+// subject's contract had on its original design (gate2Subject).
 type gate2Result struct {
 	fixture, contract, mutation, variant string
 	skip, target                         string
@@ -196,8 +196,9 @@ type gate2Result struct {
 }
 
 // gate2Subject is one design gate 2 mutates the witnesses of, and the design families its original design
-// had (designFindings, every scope): a design remedied to its fixpoint had them before its remedies, so a
-// cell on it replays a plan family beside the design family its design once raised.
+// had at the subject's contract (Unsatisfiable at its ContractScope): a design remedied to its fixpoint had
+// them before its remedies, so a cell on it replays a plan family beside the design family the contract
+// once raised.
 type gate2Subject struct {
 	p    methodcheck.Project
 	orig []Family
@@ -207,7 +208,8 @@ type gate2Subject struct {
 // the fixtures and kits, the halted runs, the recorded runs and the corners), by "<fixture>/<contract>";
 // and, by "<fixture>~fixed/<contract>", every contract with no witness there that has one once gate 3's
 // design remedies bring its design to their fixpoint (the corners' contracts, the recorded runs'). A
-// contract whose form has no scenario has nothing to mutate and is left out.
+// contract whose form has no scenario has nothing to mutate and is left out. Each subject's orig is judged
+// per contract on the original design, a ~fixed subject's too.
 func gate2Subjects(t *testing.T) map[string]gate2Subject {
 	t.Helper()
 	out := map[string]gate2Subject{}
@@ -220,13 +222,12 @@ func gate2Subjects(t *testing.T) map[string]gate2Subject {
 		}
 		return true
 	}
-	designs := gate3Subjects(t)
-	maps.Copy(designs, gate2Corners(t))
-	for name, p := range designs {
-		orig := familiesOf(designFindings(p))
+	for name, p := range gate3Subjects(t) {
+		a := NewAnalysis(p)
+		origOf := func(key string) []Family { return familiesOf(a.Unsatisfiable(ContractScope{Contract: key})) }
 		var unwitnessed []string
 		for _, key := range sortedKeys(p.ServiceContracts) {
-			if !add(name, key, p, orig) {
+			if !add(name, key, p, origOf(key)) {
 				unwitnessed = append(unwitnessed, key)
 			}
 		}
@@ -235,47 +236,13 @@ func gate2Subjects(t *testing.T) map[string]gate2Subject {
 		}
 		q, left, err := fixpoint(t, p)
 		if err != nil || len(left) > 0 {
-			continue // gate 3 fails it
+			continue // TestGate3_DesignRemedyYieldsWitness fails it: every gate-3 subject reaches its fixpoint
 		}
 		for _, key := range unwitnessed {
-			add(name+"~fixed", key, q, orig)
+			add(name+"~fixed", key, q, origOf(key))
 		}
 	}
 	return out
-}
-
-// gate2Corners is the designs gate 2 adds to gate 3's, each a design defect whose fixpoint carries a plan
-// family the corners of gate 3 cannot raise, by "<kit>~<defect>":
-//   - agent_actor.json~no-actor: the agent's act of assign-task actorless (unlinked, in a lane naming no
-//     actor, its call drawn from "someone"): RUNAS-E, whose remedy links the agent back; its fixpoint has
-//     an agent actor, whose delegator remove-principal strips (RUNAS/delegation), so the RUNAS–RUNAS-E row
-//     tests its pair (no gate-3 corner with RUNAS-E has an agent).
-func gate2Corners(t *testing.T) map[string]methodcheck.Project {
-	t.Helper()
-	p := loadKitJSON(t, "agent_actor.json", func(doc map[string]any) {
-		for _, d := range objects(doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"]) {
-			uc := d["useCase"].(map[string]any)
-			if uc["id"] != "assign-task" {
-				continue
-			}
-			for _, n := range objects(uc["activity"].(map[string]any)["nodes"]) {
-				if n["id"] == "a" {
-					n["linkedActorId"], n["roleName"] = nil, "Front desk"
-				}
-			}
-		}
-		for _, st := range nodeSteps(systemOf(doc), "assign-task", "a") {
-			for _, c := range objects(st["calls"]) {
-				if c["from"] == "team-agent" {
-					c["from"] = "someone"
-				}
-			}
-		}
-	})
-	if !slices.ContainsFunc(designFindings(p), func(f Finding) bool { return f.Family == RUNASE }) {
-		t.Fatalf("agent_actor.json~no-actor raises no RUNAS-E: %s", renderFindings(designFindings(p)))
-	}
-	return map[string]methodcheck.Project{"agent_actor.json~no-actor": p}
 }
 
 // assertClosure: the mutated plan is refused (Check finds at least one finding), and the remedy closure
@@ -574,8 +541,9 @@ func assertInteractionRows(t *testing.T, results []gate2Result) {
 }
 
 // assertPlanDesignRow holds a row of a plan family and a design family to a cell that tests the pair: under
-// the row's mutation, the plan family raised on a subject whose original design had the design family
-// (gate2Subject.orig: a design remedied to its fixpoint, as contradiction 8's bus is). Its remedies then
+// the row's mutation, the plan family raised on a subject whose contract had the design family on its
+// original design (gate2Subject.orig, Unsatisfiable at the contract's ContractScope: a design remedied to
+// its fixpoint, as contradiction 8's bus is). Its remedies then
 // clear the plan family on a design that the design family's own remedies shaped, raising nothing.
 func assertPlanDesignRow(t *testing.T, row Interaction, plan, design Family, results []gate2Result) {
 	t.Helper()
@@ -796,9 +764,9 @@ func remediesNameFormHoles(t *testing.T, m mutationSubject, fs []Finding) {
 	}
 }
 
-// noProbeOfARead: no DISC remedy (a) names a hole under a Reads step other than that step's own expect (a
-// probe, a reply or a gesture of a read), nor (b) offers a probe of the op it would kill (a read probing
-// itself).
+// noProbeOfARead: no DISC remedy (a) names a hole under a Reads step's id prefix (<scenario>/s<seq>/) other
+// than that step's own <step>/expect (a probe, a reply, a gesture or an input of a read, or any hole a later
+// step kind lays out there), nor (b) offers a probe of the op it would kill (a read probing itself).
 func noProbeOfARead(t *testing.T, m mutationSubject, fs []Finding) {
 	t.Helper()
 	checked := 0
@@ -817,8 +785,9 @@ func noProbeOfARead(t *testing.T, m mutationSubject, fs []Finding) {
 			h := remedyHole(rem)
 			for _, s := range m.steps() {
 				_, read := s.st.Access.(Reads)
-				if read && h != s.st.Expect.ID && slices.Contains(assertionHoles(s.st), h) {
-					t.Errorf("%s offers %T on %s, a hole of the read %s other than its expect", f.Code, rem, h, s.st.Op)
+				step := stepPrefix(s.sf.ID, s.st.Seq) + "/"
+				if read && h != HoleID(step+"expect") && strings.HasPrefix(string(h), step) {
+					t.Errorf("%s offers %T on %s, a hole under the read %s's step %s other than its expect", f.Code, rem, h, s.st.Op, step)
 				}
 			}
 			pk, ok := rem.(PickOption)
