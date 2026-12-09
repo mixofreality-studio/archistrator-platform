@@ -65,9 +65,9 @@ func proseFindings(mc *managerChains, scns []scenario.Scenario) []Finding {
 			}
 			call, _ := drawnCall(mc.sys, st.Input.Call)
 			at := ViewLocus{UseCase: sn.UseCase, Node: st.Node}
-			relabel, more := relabelRemedies(mc.p, mc, at, st.Input.Call, call)
+			relabel, more, placeholder := relabelRemedies(mc.p, mc, at, st.Input.Call, call)
 			fs = append(fs, viewFinding(DISCE, CodeProseLabel, at, fmt.Sprintf(
-				"the call %s→%s is %s, which names no operation: its stimulus carries no op, so nothing about it can be asserted", call.From, call.To, labelled(call)),
+				"the call %s→%s is %s, which names no operation: its stimulus carries no op, so nothing about it can be asserted%s", call.From, call.To, labelled(call), relabelAdvice(placeholder)),
 				relabel, more...))
 		}
 	}
@@ -86,19 +86,29 @@ func labelled(call methodcheck.TraceCall) string { return fmt.Sprintf("labelled 
 // rest, each tier in declaration order. The label is never read as prose (gate 7): a label that leads
 // with no op name ranks by the drawing alone. A callee that declares no op is offered the name the label
 // leads with, else the ops other calls draw into it (those its use case draws at no call first), else the
-// placeholder "Operation". mc may be nil.
-func relabelRemedies(p design, mc *managerChains, at ViewLocus, provenance string, call methodcheck.TraceCall) (AmendView, []AmendView) {
-	names := relabelNames(p, mc, at.UseCase, call)
+// placeholder "Operation", and then placeholder is true. mc may be nil.
+func relabelRemedies(p design, mc *managerChains, at ViewLocus, provenance string, call methodcheck.TraceCall) (first AmendView, more []AmendView, placeholder bool) {
+	names, placeholder := relabelNames(p, mc, at.UseCase, call)
 	rs := make([]AmendView, 0, len(names))
 	for _, n := range names {
 		rs = append(rs, AmendView{UseCase: at.UseCase, Node: at.Node, Change: Relabel{Call: provenance, Op: n}})
 	}
-	return rs[0], rs[1:]
+	return rs[0], rs[1:], placeholder
 }
 
-// relabelNames is the op names relabelRemedies offers for call, drawn in use case uc, in rank order. Never
-// empty.
-func relabelNames(p design, mc *managerChains, uc string, call methodcheck.TraceCall) []string {
+// relabelAdvice is what a relabel finding adds when its Relabel's op is the placeholder: nothing names the
+// op, so the design must. The flag is the ranking's (relabelNames), never a reading of the label.
+func relabelAdvice(placeholder bool) string {
+	if !placeholder {
+		return ""
+	}
+	return "; neither the callee's contract nor any drawn call names an op it could be, so name the op this call invokes (the remedy's \"Operation\" is a placeholder)"
+}
+
+// relabelNames is the op names relabelRemedies offers for call, drawn in use case uc, in rank order, and
+// whether the one name is the placeholder "Operation" (nothing declares or draws an op into the callee).
+// Never empty.
+func relabelNames(p design, mc *managerChains, uc string, call methodcheck.TraceCall) ([]string, bool) {
 	wants := call.OpNames()
 	var ops []methodcheck.ContractOperation
 	for _, sc := range contractsOf(p, call.To) {
@@ -115,17 +125,17 @@ func relabelNames(p design, mc *managerChains, uc string, call methodcheck.Trace
 		if len(wants) > 0 {
 			a = drawnAccess(p, mc, call.To, wants[0])
 		}
-		return rankOps(ops, wants, a, drawnHere)
+		return rankOps(ops, wants, a, drawnHere), false
 	case len(wants) > 0:
-		return wants[:1]
+		return wants[:1], false
 	}
 	all := p.chains().drawnOpsInto(call.To)
 	names := slices.DeleteFunc(slices.Clone(all), func(n string) bool { return slices.Contains(drawnHere, n) })
 	names = append(names, slices.DeleteFunc(all, func(n string) bool { return !slices.Contains(drawnHere, n) })...)
 	if len(names) == 0 {
-		return []string{"Operation"}
+		return []string{"Operation"}, true
 	}
-	return names
+	return names, false
 }
 
 // useCaseOpsInto is the op names use case uc's views draw into component, in first-seen order.

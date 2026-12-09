@@ -788,7 +788,7 @@ func noProbeOfARead(t *testing.T, m mutationSubject, fs []Finding) {
 			for _, s := range m.steps() {
 				_, read := s.st.Access.(Reads)
 				step := stepPrefix(s.sf.ID, s.st.Seq) + "/"
-				if read && h != HoleID(step+"expect") && strings.HasPrefix(string(h), step) {
+				if read && h != ExpectHole(s.sf.ID, s.st.Seq) && strings.HasPrefix(string(h), step) {
 					t.Errorf("%s offers %T on %s, a hole under the read %s's step %s other than its expect", f.Code, rem, h, s.st.Op, step)
 				}
 			}

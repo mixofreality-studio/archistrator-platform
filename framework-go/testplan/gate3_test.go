@@ -754,6 +754,59 @@ func TestGate3_RelabelRanksTheDeclaredOp(t *testing.T) {
 	}
 }
 
+// TestRelabel_EveryRankBranch: one kit case per branch of relabelNames and rankOps the corners above do not
+// reach, each judged by the finding's first Relabel and by whether its message says the op is a
+// placeholder (a typed flag of the ranking, never a reading of the label).
+//   - access match (rankOps tier 1): show-list's recall into todo-list-access relabelled FetchRows(),
+//     which names no declared op and matches none by name; its drawn classification (a read, by its verb
+//     and the ResourceAccess layer) ranks RecallList, the declared read, over RecordTodo, first by
+//     declaration.
+//   - wants[:1]: policy-engine's contract declares no op, so the name the label leads with is offered.
+//   - the placeholder: the same contract, and a prose label no other call names an op beside: "Operation",
+//     and the finding asks for the op this call invokes.
+func TestRelabel_EveryRankBranch(t *testing.T) {
+	noOps := func(p methodcheck.Project) methodcheck.Project {
+		editOps(p, "policyEngine", func([]methodcheck.ContractOperation) []methodcheck.ContractOperation { return nil })
+		return p
+	}
+	cases := []struct {
+		name        string
+		p           methodcheck.Project
+		want        string
+		placeholder bool
+	}{
+		{"access match", loadKitEdited(t, "ra_empty_list.json",
+			`{"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecallList()", "alt": ""},
+              {"from": "todo-list-access", "to": "todo-store", "mode": "sync", "label": "read the todo rows", "alt": ""}`,
+			`{"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "FetchRows()", "alt": ""},
+              {"from": "todo-list-access", "to": "todo-store", "mode": "sync", "label": "read the todo rows", "alt": ""}`), "RecallList", false},
+		{"the name the label leads with", noOps(loadKit(t, "engine_zero_refusal.json")), "Evaluate", false},
+		{"the placeholder", noOps(loadKitEdited(t, "engine_zero_refusal.json", `"label": "Evaluate(resource)"`, `"label": "evaluates the resource"`)), "Operation", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var f *Finding
+			for _, g := range designFindings(c.p) {
+				if av, ok := g.Remedies()[0].(AmendView); ok {
+					if _, ok := av.Change.(Relabel); ok {
+						f = &g
+						break
+					}
+				}
+			}
+			if f == nil {
+				t.Fatalf("no finding offers a Relabel: %s", renderFindings(designFindings(c.p)))
+			}
+			if got := f.Remedies()[0].(AmendView).Change.(Relabel); got.Op != c.want {
+				t.Errorf("first Relabel = %s, want %s (%s)", got.Op, c.want, renderFindings([]Finding{*f}))
+			}
+			if got := strings.Contains(f.Message(), "name the op this call invokes"); got != c.placeholder {
+				t.Errorf("message %q asks for the op = %v, want %v", f.Message(), got, c.placeholder)
+			}
+		})
+	}
+}
+
 // TestApplyRemedy_DoesNotMutateInput: ApplyRemedy returns a new design and leaves its input as decoded,
 // for every remedy (not only the first) of every finding of every subject.
 func TestApplyRemedy_DoesNotMutateInput(t *testing.T) {

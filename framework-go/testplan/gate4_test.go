@@ -861,6 +861,13 @@ var gate4EvadeAccessVar = func(o methodcheck.ContractOperation) bool { return o.
 // gate4EvasionSource is testplan with gate4EvasionFile overlaid, type-checked.
 func gate4EvasionSource(t *testing.T) map[string]srcFunc {
 	t.Helper()
+	return overlaySource(t, "zz_gate4_evasion.go", gate4EvasionFile)
+}
+
+// overlaySource is the functions of file name, holding content, overlaid on testplan and type-checked
+// with it: evasions a gate must report, written as code the package would hold.
+func overlaySource(t *testing.T, name, content string) map[string]srcFunc {
+	t.Helper()
 	dir, err := filepath.Abs(".")
 	if err != nil {
 		t.Fatal(err)
@@ -868,7 +875,7 @@ func gate4EvasionSource(t *testing.T) map[string]srcFunc {
 	cfg := &packages.Config{
 		Dir:     dir,
 		Mode:    packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo,
-		Overlay: map[string][]byte{filepath.Join(dir, "zz_gate4_evasion.go"): []byte(gate4EvasionFile)},
+		Overlay: map[string][]byte{filepath.Join(dir, name): []byte(content)},
 	}
 	pkgs, err := packages.Load(cfg, ".")
 	if err != nil {
@@ -880,7 +887,7 @@ func gate4EvasionSource(t *testing.T) map[string]srcFunc {
 			t.Fatalf("loading the evasions: %v", p.Errors)
 		}
 		for _, f := range p.Syntax {
-			if !strings.HasSuffix(p.Fset.Position(f.Pos()).Filename, "zz_gate4_evasion.go") {
+			if !strings.HasSuffix(p.Fset.Position(f.Pos()).Filename, name) {
 				continue
 			}
 			maps.Copy(out, declsOf(f, p.TypesInfo))

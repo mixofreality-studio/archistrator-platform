@@ -124,7 +124,7 @@ type DrawRead struct{ Into, Over string }
 // read (gate 7), so its order rests on the drawing alone and is only an existence proof: tooling must not
 // auto-apply it, and the finding stays the architecture's to decide. A callee with no contract is offered
 // the name the label leads with, else the ops other calls draw into it, else the placeholder "Operation",
-// the same existence proof.
+// the same existence proof; with the placeholder the finding asks for the op this call invokes.
 type Relabel struct{ Call, Op string }
 
 // DrawWriter draws a call into component Into that writes this state in the same layer.
