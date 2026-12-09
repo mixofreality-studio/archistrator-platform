@@ -1,27 +1,40 @@
 name: Release Gate
 
 # A module tag is a release. The platform has no tagging workflow (tags are
-# pushed by hand: `git push origin fpc/main --tags`), so this workflow gates
-# them after the fact: when a tag for a module that apps consume is pushed, the
-# conformance jobs of Platform Checks (conformance, conformance-proof,
-# conformance-mcpapp, conformance-manifests, conformance-discriminate, conformance-discriminate-impl) and the
-# rule-algebra gates (testplan-algebra) must have passed on the SAME commit,
-# otherwise this run fails and the tag must be deleted and re-cut from a green SHA.
+# pushed by hand, by the release train: each module's release commit is tagged
+# and pushed with fpc/main, one module after another in dependency order, and
+# the train ends by pushing fpc/main to main), so this workflow gates them after
+# the fact.
 #
-# Wait budget: with one `git push origin fpc/main --tags` this run starts at the
-# same moment as Platform Checks, whose `go` job (build, lint, test of every
-# module) must finish before the conformance jobs even start. They run in
-# parallel; the longest, conformance-discriminate-impl, measured 73 minutes and
-# has a 150 minute budget, so the gate polls for up to 170 minutes (170 x 60s)
-# under a 180 minute job timeout, which covers the go job and the longest
-# conformance job end to end even at its timeout. A job that times out ends
-# `timed_out`, which fails the gate at once rather than at the end of the poll.
+# A tag is judged by its TRAIN, not by its own commit. An intermediate commit of
+# the train is red by construction: it requires the modules released before it
+# while the modules after it are not yet published, so its own Platform Checks
+# cannot pass. What a consumer gets is the tagged module's tree, so the gate asks
+# two things of the train head (the first main that contains the tag):
+#   1. every Platform Checks run on the head concluded success (the go job, the
+#      conformance jobs, conformance-discriminate-impl with gate 9, and the rule
+#      algebra gates in testplan-algebra), and
+#   2. the tagged module's tree at the tag equals its tree at the head, so the
+#      head's green checks speak for exactly what the tag released.
+# Either failing fails this run, and the tag must be deleted and re-cut from a
+# green train.
+#
+# Wait budget: the train takes up to 15 minutes per module for the module proxy,
+# then Platform Checks takes up to its longest job (conformance-discriminate-impl,
+# a 150 minute budget) after its go job. The gate waits up to 150 minutes for the
+# train head and up to 190 minutes for its checks, under a 355 minute job timeout
+# (GitHub's limit is 360). A run that ends any way but success fails the gate at
+# once rather than at the end of the wait.
 
 on:
   push:
     tags:
       - 'framework-go/v*'
+      - 'framework-go-projectmodel/v*'
+      - 'framework-go-http-generator/v*'
+      - 'framework-go-mcp-generator/v*'
       - 'framework-go-app-generator/v*'
+      - 'framework-go-scenariohost/v*'
       - 'framework-go-conformance/v*'
       - 'method-assets/v*'
 
@@ -47,19 +60,19 @@ jobs:
       - name: Refuse a method-assets tag whose scaffold pins a module below its newest tag
         working-directory: method-assets
         run: GOWORK=off go run ./cmd/gen-scaffold-mod -check
-  require-conformance:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
+  require-train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
     permissions:
       contents: read
-      checks: read
+      actions: read
     steps:
       # Annotated tags peel to a commit; resolve it explicitly rather than
       # trusting github.sha to be the commit and not the tag object.
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - name: Require green conformance, conformance-proof, conformance-mcpapp, conformance-manifests, conformance-discriminate, conformance-discriminate-impl and testplan-algebra check runs on the tagged commit
+      - name: Require the train head green and the tagged module's tree unchanged at it
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -67,23 +80,52 @@ jobs:
         run: |
           set -euo pipefail
           SHA="$(git rev-parse "refs/tags/${TAG}^{commit}")"
-          echo "tag ${TAG} resolves to commit ${SHA}"
-          for check in conformance conformance-proof conformance-mcpapp conformance-manifests conformance-discriminate conformance-discriminate-impl testplan-algebra; do
-            passed=0
-            for attempt in $(seq 1 170); do
-              conclusion="$(gh api "repos/${REPO}/commits/${SHA}/check-runs?check_name=${check}" \
-                --jq "[.check_runs[] | select(.name == \"${check}\")] | sort_by(.started_at) | last | .conclusion // \"none\"")"
-              echo "${check} on ${SHA} for ${TAG}: ${conclusion} (attempt ${attempt})"
-              case "${conclusion}" in
-                success) passed=1; break ;;
-                failure|cancelled|timed_out|action_required|skipped|neutral|stale)
-                  echo "::error::${check} did not pass on ${SHA}; ${TAG} must not be released"
-                  exit 1 ;;
-              esac
-              sleep 60
-            done
-            if [ "${passed}" -ne 1 ]; then
-              echo "::error::no finished ${check} run on ${SHA}; ${TAG} must not be released"
+          MOD="${TAG%/v*}"
+          echo "tag ${TAG} (module ${MOD}) resolves to commit ${SHA}"
+
+          # 1. The train head: the first main that contains the tagged commit.
+          HEAD=""
+          for attempt in $(seq 1 150); do
+            git fetch -q origin main
+            if git merge-base --is-ancestor "${SHA}" origin/main; then
+              HEAD="$(git rev-parse origin/main)"
+              break
+            fi
+            echo "main does not contain ${SHA} yet: the train is still running (attempt ${attempt})"
+            sleep 60
+          done
+          if [ -z "${HEAD}" ]; then
+            echo "::error::main never came to contain ${SHA}: the train that tagged ${TAG} did not finish; ${TAG} must not be released"
+            exit 1
+          fi
+          echo "train head ${HEAD}"
+
+          # 2. The tagged module's tree is the head's, so the head's checks judge what the tag released.
+          at_tag="$(git rev-parse "${SHA}:${MOD}")"
+          at_head="$(git rev-parse "${HEAD}:${MOD}")"
+          if [ "${at_tag}" != "${at_head}" ]; then
+            echo "::error::${MOD} at ${TAG} (tree ${at_tag}) differs from the train head ${HEAD} (tree ${at_head}); the head's checks do not speak for the tag, so ${TAG} must not be released"
+            git diff --stat "${SHA}" "${HEAD}" -- "${MOD}"
+            exit 1
+          fi
+
+          # 3. Every Platform Checks run on the head concluded success.
+          for attempt in $(seq 1 190); do
+            runs="$(gh api "repos/${REPO}/actions/runs?head_sha=${HEAD}&event=push&per_page=100" \
+              --jq '[.workflow_runs[] | select(.name == "Platform Checks") | {status, conclusion}]')"
+            total="$(jq 'length' <<<"${runs}")"
+            pending="$(jq '[.[] | select(.status != "completed")] | length' <<<"${runs}")"
+            failed="$(jq '[.[] | select(.status == "completed" and .conclusion != "success")] | length' <<<"${runs}")"
+            echo "Platform Checks on ${HEAD} for ${TAG}: ${total} run(s), ${pending} pending, ${failed} not successful (attempt ${attempt})"
+            if [ "${failed}" -gt 0 ]; then
+              echo "::error::Platform Checks did not pass on the train head ${HEAD}; ${TAG} must not be released"
               exit 1
             fi
+            if [ "${total}" -gt 0 ] && [ "${pending}" -eq 0 ]; then
+              echo "Platform Checks passed on the train head ${HEAD}; ${MOD} is unchanged there since ${TAG}"
+              exit 0
+            fi
+            sleep 60
           done
+          echo "::error::no finished Platform Checks run on the train head ${HEAD}; ${TAG} must not be released"
+          exit 1

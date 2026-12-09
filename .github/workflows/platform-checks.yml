@@ -1,7 +1,8 @@
 name: Platform Checks
 
-# fpc/main is the release rail (tags are cut there), so Platform Checks, and
-# with it the `conformance` job that release-gate.yml requires, must run on it.
+# fpc/main is the release rail (tags are cut there) and main receives the
+# train's head, whose Platform Checks release-gate.yml requires green, so
+# Platform Checks runs on both.
 on:
   push:
     branches: [main, fpc/main]
@@ -102,10 +103,9 @@ jobs:
   # command chain (gen-models, gen, gen-null, gen-tests, webgen, go build, go vet,
   # npm typecheck), then the composed todomvc app is booted and probed (GET /,
   # POST /mcp initialize + tools/list) and a double boot must leave no Docker
-  # orphans. Docker is preinstalled on ubuntu-24.04. The job names are load-bearing:
-  # release-gate.yml requires a green check run of each of `conformance`,
-  # `conformance-proof`, `conformance-mcpapp`, `conformance-manifests`, `conformance-discriminate`,
-  # `conformance-discriminate-impl` and `testplan-algebra` on the tagged SHA.
+  # orphans. Docker is preinstalled on ubuntu-24.04. release-gate.yml requires every
+  # Platform Checks run on a release train's head (the first main containing the tag)
+  # to conclude success, and the tagged module's tree to be the head's.
   #
   # The RUN-021 proof (TestConformance_RUN021Proof) is split by subtest into three
   # parallel jobs. Run in one process it outlasted its 100 minute budget (run
@@ -143,9 +143,19 @@ jobs:
           temporal --version
           git --version
           docker info --format '{{.ServerVersion}}'
+      # A -run that stops matching a test exits 0, so every test the job owns must report PASS.
       - name: Conformance chain, boot and probe
         working-directory: framework-go-conformance
-        run: GOWORK=off go test -tags conformance ./ -run 'TestConformance_(Chain|ChainOverContractPrefixes|Boot|BootTwice_NoOrphans|ClientsOverWire|Discriminate_Web)$|TestConformance_Acceptance(_RedRoutesToTheClient)?$|TestDevPrincipals_PerRequestHeaderOnlyWhenAllowlisted|TestDevstackLaunch_|TestMCP_OverWire|TestREST_OverWire|TestPlaywright_ArrangeFailNextRoundTrip' -v -timeout 115m
+        run: |
+          set -euo pipefail
+          GOWORK=off go test -tags conformance ./ -run 'TestConformance_(Chain|ChainOverContractPrefixes|Boot|BootTwice_NoOrphans|ClientsOverWire|Discriminate_Web)$|TestConformance_Acceptance(_RedRoutesToTheClient)?$|TestDevPrincipals_PerRequestHeaderOnlyWhenAllowlisted|TestDevstackLaunch_|TestMCP_OverWire|TestREST_OverWire|TestPlaywright_ArrangeFailNextRoundTrip' -v -timeout 115m | tee conformance.log
+          for test in TestConformance_Chain TestConformance_ChainOverContractPrefixes TestConformance_Boot TestConformance_BootTwice_NoOrphans \
+            TestConformance_ClientsOverWire TestConformance_Discriminate_Web TestConformance_Acceptance TestConformance_Acceptance_RedRoutesToTheClient \
+            TestDevPrincipals_PerRequestHeaderOnlyWhenAllowlisted TestDevstackLaunch_UsesHostSubstrates TestDevstackLaunch_ParallelIsolated \
+            TestDevstackLaunch_StopKillsProcessGroup TestMCP_OverWire_UsesRealPolicy TestREST_OverWire_ErrorEnvelopeMatchesContract \
+            TestPlaywright_ArrangeFailNextRoundTrip; do
+            grep -q -- "--- PASS: ${test} " conformance.log || { echo "::error::${test} did not run and pass"; exit 1; }
+          done
   conformance-proof:
     needs: go
     runs-on: ubuntu-24.04
@@ -302,7 +312,7 @@ jobs:
   # witness of an admitted design checks clean), 2 (remedy closure), 3 (design-gate soundness), 4 (one
   # predicate per concept), 5 (facet matrix), 6 (teaching is generated) and 7 (no prose read), with the
   # witness unit tests; the kit defect table (every kit raises only its named defect); and gate 9's Tier 1
-  # half (TestGate9_Tier1CleanOnEveryWitness). They run on every push, so a tagged commit carries the check run release-gate.yml
+  # half (TestGate9_Tier1CleanOnEveryWitness). They run on every push, so a release train's head carries the run release-gate.yml
   # requires, and on every PR touching what they judge; a PR touching none of it skips the step and passes.
   # Gates 4 and 7 type-check framework-go-app-generator/testgen from framework-go through go/packages:
   # under GOWORK=off the app generator's go.mod resolves framework-go to this checkout (replace), so a clean
