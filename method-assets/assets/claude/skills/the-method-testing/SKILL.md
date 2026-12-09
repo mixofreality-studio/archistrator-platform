@@ -32,28 +32,28 @@ the network), ch12 (quality multiplication), ch13 (TradeMe staffing), ch14
   proof that the system works.
 - **Smoke tests** — daily clean build + power-up to "exercise the plumbing."
 - **Black-box testing against the test plan** (per service, App A) — here the
-  plan is the component's bound scenarios.
+  plan is the component's filled plan form.
 
 > **No BDD/Gherkin.** Löwy never mentions it. In aiarch we removed the BDD
 > layer entirely. The load-bearing tests are **black-box integration tests**
-> generated from each component's bound scenarios (see §7): **Go** scenario
+> generated from each component's filled plan form (see §7): **Go** scenario
 > tests booting the real downstream stack through `scenariohost` (Temporal dev
 > server, Postgres testcontainer, the in-process `FakeGitHub` + `LocalGitRepo`
 > for GitHub, …); **Playwright** flows for
 > any SPA/UI surface (browser-driven, hence inherently out-of-process even
 > though TS). Every Client has a contract with ops, derived rather than authored, and its ops say how it is
 > driven: a **web** client has one op per user action, each taking the
-> param `action`, a typed UI action `{kind, model}` (a step binds one or more, in order, as one gesture) whose target is an element id
+> param `action`, a typed UI action `{kind, model}` (a step's act hole holds one or more, in order, as one gesture) whose target is an element id
 > of the surface's typed UI design, found by the role and accessible name that
 > design gives it, never by test id (Playwright); an
 > **MCP** client has one op per generated MCP tool (op = the tool's Go method
 > name, tool = its lower-camel form, params = the tool's input properties), and
 > its Go scenario test calls those tools on an in-process MCP server, served by
-> the generated tools handlers that the generated `scenariocompose` package binds
+> the generated tools handlers that the generated `scenariocompose` package wires
 > to real managers. A **REST**
 > machine client has one op per generated route, spelled the same way
 > (ManagerBase + op), and its Go scenario test requests that route on an
-> in-process server of the generated handlers, bound the same way. Each surface
+> in-process server of the generated handlers, composed the same way. Each surface
 > is tested on its own, through that client: the same Manager method over HTTP
 > and over MCP are separate tests of separate clients, and a machine client's
 > contract is derived from the Manager, never authored. Hand-written
@@ -68,10 +68,10 @@ Per-service life cycle (App A, Figure A-1): `Requirements → Detailed Design`,
 then two parallel branches — `Construction → Integration` and `Test Plan` —
 that join at the integration phase's `testing` gate.
 
-- The test-engineer binds the component's **derived scenarios** — Löwy's
+- The test-engineer fills the plan form of the component's **derived scenarios** — Löwy's
   *"list of all the ways the developer will later demonstrate the service does
   not work,"* here fixed by the use cases rather than invented. The test plan
-  follows the design review (bindings need the frozen contract) and runs in
+  follows the design review (the form needs the frozen contract) and runs in
   parallel with construction: construction does not wait for it.
 - Construction builds the component only — no tests.
 - The integration task generates the black-box scenario tests from the
@@ -90,7 +90,7 @@ Löwy (ch09) prescribes three *distinct* roles. QA ≠ testing.
 
 | Role | What | Owns | Agent |
 |---|---|---|---|
-| **Test engineer** | A full engineer who writes code to *break* the system. Not a tester. *"Every software project should have a test engineer."* | Each component's scenario bindings on its test-plan task (early, high-float); a perf rig only when a justified additive calls for one | `test-engineer` |
+| **Test engineer** | A full engineer who writes code to *break* the system. Not a tester. *"Every software project should have a test engineer."* | Each component's plan, the fill of its generated form, on its test-plan task (early, high-float); a perf rig only when a justified additive calls for one | `test-engineer` |
 | **QA engineer** | A *single senior* expert on the *process*: "what will it take to assure quality?" *Not* test execution. *"A sign of organizational maturity."* | Quality gates, process audit, defect taxonomy — a phase-spanning **role**, booked as indirect cost, not an activity | `qa-engineer` |
 
 Löwy's third role, the **software tester** who *runs* system testing and
@@ -98,13 +98,13 @@ regression and files defects (ch09), has no agent here: the activity's own
 integration task generates the scenario tests, runs them and records the run, so nobody is dispatched just to run tests. In Löwy's projects the
 Regression Test Harness is developer-owned and the System Test Harness
 test-engineer-owned (ch13); on this platform **the platform generates the
-scenario tests from the bindings**, so neither harness is an activity.
+scenario tests from the fill**, so neither harness is an activity.
 
 ## 4. Where testing sits in the activity graph
 
 State is git-as-DB: these testing outputs are typed records in
 `.aiarch/state/project.json`, NOT `designs/*.md` files. The per-component test
-plan the test-engineer binds is `.phaseArtifacts.testPlan[<contractKey>]`
+plan the test-engineer fills is `.phaseArtifacts.testPlan[<contractKey>]`
 (the `.serviceContracts` key, the only key a plan is filed under); the
 job's check runs land in `.testingState.checkRuns[]`, recorded only by the workflow (never by an
 agent); the perf rig, quality gates and
@@ -113,7 +113,7 @@ defects stay under `.testingState`. Per-activity status lives in
 
 Testing contributes **no activity of its own** to the network. Table 11-1's #4
 (Test Plan) and #21 (System Testing) are carried by every coding activity's own
-lifecycle (App A): the `test_plan` phase binds the component's scenarios after
+lifecycle (App A): the `test_plan` phase fills the component's plan form after
 the design review, in parallel with construction, and the `testing` review task
 inside the `integration` phase joins the two branches: it gates on the
 CheckRun the integration job recorded for those scenarios at the current revision. The network's sink is the project-end milestone, with every
@@ -121,15 +121,15 @@ terminal activity feeding it directly.
 
 | Lifecycle task | Position | Owner | project.json target |
 |---|---|---|---|
-| `stp` — bind the component's derived scenarios | after `designReview`, parallel to `construction` | test-engineer | `.phaseArtifacts.testPlan[<contractKey>]` |
+| `stp` — fill the component's plan form | after `designReview`, parallel to `construction` | test-engineer | `.phaseArtifacts.testPlan[<contractKey>]` |
 | `integration` — the job generates the tests from the plan; the agent wires and writes no test code; the job runs the checks and records the run | after `codeReview` | the workflow records the CheckRun (never the agent) | `.testingState.checkRuns[]` |
 | `testing` — review the run at the current revision | gate of the `integration` phase; joins `integration` and `stpReview` | reviewers read the run | — |
 
-**When integration finds the plan wrong.** A plan cannot run against an implementation before integration, so a wrong binding can only be found there. Integration never edits the fill: it alleges, naming the hole ids whose answer is wrong and citing the clause each answer contradicts (`reportPlanDefect`). The red run still stands. If the allegation is admissible the platform opens a system-authored send-back round on `stpReview`: the test-engineer re-derives the named holes blind to the implementation and may let an answer stand; the review rules on fault; the tests regenerate and every scenario re-runs. It is rework inside the activity, not a scope change, and it is bounded at two round trips per activity, after which the activity escalates and the record names the dispute.
+**When integration finds the plan wrong.** A plan cannot run against an implementation before integration, so a wrong answer can only be found there. Integration never edits the fill: it alleges, naming the hole ids whose answer is wrong and citing the clause each answer contradicts (`reportPlanDefect`). The red run still stands. If the allegation is admissible the platform opens a system-authored send-back round on `stpReview`: the test-engineer re-derives the named holes blind to the implementation and may let an answer stand; the review rules on fault; the tests regenerate and every scenario re-runs. It is rework inside the activity, not a scope change, and it is bounded at two round trips per activity, after which the activity escalates and the record names the dispute.
 
 **Not activities:**
 - **Scenario tests** (Table 11-1 #5's harness) — generated by the platform from
-  the bindings (`testgen`).
+  the fill (`testgen`).
 - **Daily build + smoke** — build automation is platform infrastructure (CI
   runs `GOWORK=off go build/test` from the module root).
 - **QA process + gates** — the `qa-engineer` is a phase-spanning role, booked
@@ -187,11 +187,12 @@ needed: the fill is JSON you write.
    take it. Build that state with the scenario's `setup` (real contract calls
    from the form's catalog) and `env` (`failNext`, `advanceClock`) only. There
    is no storage to reach. Setup runs on the real components, never takes a
-   fault, and runs before the environment; a ref names only an earlier setup
-   call's result, and `probe<k>.<n>` only when step k's effect chose option n
-   `[VALUE]`. A refusal the component decides (a decision code) is armed with
-   `"every": true`, so a retry meets the same answer; a transient kind such as
-   Infrastructure is the one-shot; the code must be in the callee's error model
+   fault, and runs before the environment; a `setup<i>.result…` ref names only
+   an earlier setup call, and a `probe<k>.<n>` ref only a probe step k's effect
+   chose `[VALUE]`. A refusal the component decides (a decision code) is armed
+   with `"every": true`, so a retry meets the same answer; a transient kind such
+   as Infrastructure is the one-shot. The code must be one of the callee's error
+   model, or, for a callee with no `errorModel`, one of its layer's error kinds
    `[VALUE]`.
 3. **Fill every hole.** Each answer is an envelope of a kind the hole accepts,
    and every hole is answered, the options' own holes of each `choose` too:
@@ -208,8 +209,18 @@ needed: the fill is JSON you write.
    ```
 
    A browser step has an `act` hole (`uiActions`) and reply holes
-   (`uiObservations`). Targets are design element ids: `{"element": "<id>"}`,
-   with `"nth"` for an instance of a repeating element, never the DOM `[VALUE]`.
+   (`uiObservations`), and every item of either is itself an envelope:
+
+   ```json
+   "<scenario>/s1/act": {"kind":"uiActions","model":{"items":[
+       {"kind":"fill","model":{"target":{"element":"new-todo"},"value":"Buy milk"}},
+       {"kind":"press","model":{"target":{"element":"new-todo"},"key":"Enter"}}]}},
+   "<scenario>/s1/reply/<node>": {"kind":"uiObservations","model":{"items":[
+       {"kind":"text","model":{"target":{"element":"todo-label","nth":0},"text":"Buy milk"}}]}}
+   ```
+
+   Targets are design element ids: `{"element": "<id>"}`, with a zero-based
+   `"nth"` for an instance of a repeating element, never the DOM `[VALUE]`.
    Actions: `navigate` (`route`); `click`, `dblclick`, `hover`, `check`,
    `uncheck` (`target`); `fill` (`target`, `value`); `press` (`target`, `key`);
    `select` (`target`, `option`). Observables: `visible`, `hidden`, `absent`,
@@ -232,7 +243,8 @@ needed: the fill is JSON you write.
    expected to fail is no differential `[OBS]`. Two scenarios a decision splits
    must assert in conflict at or after the deciding step: two `returns` that
    disagree at a shared path (a superset is no conflict), a success against a
-   `fails`, or two `fails` codes neither of which contains the other. A browser
+   `fails`, two `fails` codes neither of which contains the other, or
+   conflicting expectations of the same chosen probe. A browser
    pair is judged on its final page only, which the generated test re-asserts
    once the page settles `[DISC]`.
 6. **Check, then record.** Call `checkTestPlan` with `partial: true` while you
@@ -241,12 +253,23 @@ needed: the fill is JSON you write.
    `{"testPlan": <fill>}` (the acceptance plan: mapKey `acceptance`, payload
    `{"acceptancePlan": <fill>}`). The record runs the same gate, and no waiver
    covers a plan write: an unanswered hole always refuses. Then `publishDraft`.
-7. **When the design blocks the plan.** When every remaining finding names an
-   owner other than this plan (a contract, a dynamic view, a use case, the
-   platform), call `reportPlanBlocker` with your best fill, each finding as
-   `<code>@<locus>` exactly as the check prints it and a rationale naming the
-   hole ids it blocks, then `publishDraft` and stop. Never contort a fill to
-   pass: asserting a refusal on a path that permits is a wrong plan, not a cure.
+7. **When the design blocks the plan.** The plan's gate judges only the plan's
+   own findings. Beside its verdict, `checkTestPlan` (and a refused record)
+   prints a section "Blocked by findings this plan does not own", listing each
+   finding of a contract, a dynamic view, a use case or the platform that blocks
+   this plan, with its owner and its reference `<code>@<locus>`; the section
+   changes no verdict. When the check's own findings are clean but that section
+   is non-empty:
+   - a service or frontend plan calls `reportPlanBlocker` with the fill, those
+     references exactly as printed, and a rationale naming the hole ids they
+     block, then `publishDraft` and stops;
+   - the acceptance plan has no `reportPlanBlocker`: its design findings are
+     raised while the use cases and the architecture are drawn, before this step
+     runs, so if it is blocked anyway, finish the task with a summary naming each
+     listed finding for the operator to route.
+
+   Never contort a fill to pass: asserting a refusal on a path that permits is a
+   wrong plan, not a cure.
 
 <!-- teach:begin -->
 <!-- Generated by framework-go/cmd/gen-teach from the testplan variants' Go doc comments; do not edit by hand. -->
@@ -263,8 +286,8 @@ needed: the fill is JSON you write.
 | `succeeds` | Succeeds, {}, asserts the call returns without error: on an operation with no result (never as a machine client's reply, which is its response), or on a setup call. |
 | `choose` | Choose picks one option, {"option": an option id, "holes": {hole id: fill, …}}, of the hole's options or of the form's catalog the hole names, and fills every one of that option's own holes. |
 | `principal` | Principal is the identity an actor's calls run as, {"subject", "roles", "onBehalfOf", "intents"}, written in the plan's principals under the actor: onBehalfOf, the delegating human's subject, is required for an agent actor and refused for any other, and intents are allowed only with it. |
-| `uiActions` | UIActions are a browser step's gesture, {"items": [action, …]}: at least one UI action, performed in order, each on a UI-design element (or a route) of the step's screen. |
-| `uiObservations` | UIObservations are what the user is shown, {"items": [observable, …]}: at least one UI observable, each on a UI-design element (or a route) of the asking screen. |
+| `uiActions` | UIActions are a browser step's gesture, {"items": [action, …]}: at least one UI action, performed in order, each itself an envelope {"kind": …, "model": …} (a click is {"kind":"click","model":{"target":{"element":"add"}}}) on a UI-design element (or a route) of the step's screen. |
+| `uiObservations` | UIObservations are what the user is shown, {"items": [observable, …]}: at least one UI observable, each itself an envelope {"kind": …, "model": …} (a text is {"kind":"text","model":{"target":{"element":"count"},"text":"1 item left"}}) on a UI-design element (or a route) of the asking screen. |
 | `setup` | Setup is the scenario's free setup list, {"calls": [{"op", "as", "inputs", "expect"}, …]}: real contract calls from the setup catalog, made in order before the precondition mints, the environment and the first step, each expecting returns or succeeds and never fails. |
 | `env` | Env is the scenario's environment list, {"steps": [env step, …]}: failNext steps (with "every": true for a code the component decides, once for a transient kind) and advanceClock steps from the env catalog, taken after every setup call and before the first step, which change the test's environment and never its stored state. |
 | `subjects` | Subjects are other identities of an actor role the plan uses (another member, say), written in the plan's subjects as {key: {"actor", "subject", "roles"}}, and a call may run as one by its key. |
@@ -299,7 +322,7 @@ needed: the fill is JSON you write.
 ## 5. Layers and testing (structural, not type-per-layer)
 
 Löwy does **not** map a test *type* to each layer. The mapping is structural:
-- Each **service** (any layer) gets its bound scenarios + generated
+- Each **service** (any layer) gets its filled plan form + generated
   integration tests, run on its own testing task.
 - The **system** gets no test activity of its own; the union of passing
   component runs is the proof, and the scenario tests are platform-generated.
@@ -374,10 +397,10 @@ applies to archistrator itself and to **every system archistrator builds**.
   through the real policy, arrive in a later platform release; until then a
   machine client's scenarios run in-process through its generated handlers.
 - **R5 — Author separation is binding.** The tests have no human (or agent)
-  author: they are **generated** from the component's bound scenarios
+  author: they are **generated** from the component's plan, the fill of its form
   (`.phaseArtifacts.testPlan[<contractKey>]`) by the platform's `testgen`. The
   scenarios themselves are not authored either — they derive from the committed
-  use cases. What *is* authored is the **binding** — concrete values, expected
+  use cases. What *is* authored is the **fill** — concrete values, expected
   results and probes — written by `test-engineer` on the component's test-plan
   task, and that authoring is **blind to the implementation**: it sees only the
   use cases + the component's contract, never the component source. The
@@ -391,9 +414,9 @@ applies to archistrator itself and to **every system archistrator builds**.
   than the generated scenario tests and the generated null-subject file, both
   external-package, and no hooks file (`ARCH-TEST-COMPOSE`: the subject of every
   generated test comes from the generated `scenariocompose` package);
-  (b) `make gen-tests-check` — the generated tests match the committed bindings;
+  (b) `make gen-tests-check` — the generated tests match the committed fills;
   and `make test-discriminate` (`TP-DISCRIMINATE`) — every Go scenario also fails when
-  its stimulus operation does nothing, so a binding that would pass without the
+  its stimulus operation does nothing, so a plan that would pass without the
   behavior it claims to test is an error, not a pass;
   (c) `…/internal/…` is never imported cross-tree (compiler-true, asserted for
   clarity). **Architecture-fitness tests (the layering arch checker) are not
@@ -416,9 +439,9 @@ applies to archistrator itself and to **every system archistrator builds**.
   "accelerates the schedule like nothing else."
 - **White-box / in-package internals-reaching tests** (§7 R1) — not Löwy (App A
   is black-box-against-the-test-plan), and the primary agent cheating surface.
-- **One agent authoring a component *and* the bindings that judge it**
-  (§7 R5) — the binding's author must be blind to the implementation; the tests
-  themselves have no author at all, since they are generated from the bindings.
+- **One agent authoring a component *and* the plan that judges it**
+  (§7 R5) — the plan's author must be blind to the implementation; the tests
+  themselves have no author at all, since they are generated from the fill.
 - **Inventing scenarios** — the set is derived from the use cases; a missing
   case is a missing use-case path, fixed in system design, not in the plan.
 - **A hand-written `_test.go` beside the generated ones** (§7 R1) — the

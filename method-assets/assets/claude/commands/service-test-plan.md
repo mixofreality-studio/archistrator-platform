@@ -4,7 +4,7 @@
 
 **Arguments** — `$ARGUMENTS` is `<component_id> <activity_id>` (two space-separated tokens). Parse once; do not swap them. Work lands on the shared activity branch `activity/<activity_id>` and its single PR — you are contributing commits to a PR that already exists. Do NOT open a second PR.
 
-**Agent + skills.** Work to the standard of the **`test-engineer`** agent (`.claude/agents/test-engineer.md`). Follow **[[the-method-testing]]** (§ Writing a test plan) and **[[the-method-project-state]]** for all reading/updating of `.aiarch/state/project.json`.
+**Agent + skills.** Work to the standard of the **`test-engineer`** agent (`.claude/agents/test-engineer.md`). Follow **[[the-method-testing]]** (§ Writing a test plan) and **[[the-method-project-state]]** for the shape of `.aiarch/state/project.json`: read it only through the `aiarch-state` MCP read tools (`getTestPlanForm`, `getCommittedSlot`, `projectStateReadProject`); this step has no shell, so no jq. Write it only through `recordPhaseArtifact`.
 
 **Goal / intention.** Per ch. 9, a test engineer is "not a tester, but a full-fledged software engineer" whose code exists to break the system; per App A the Service Test Plan is its own branch of the activity, written beside construction and joined with it at testing. On this platform the scenarios are derived from the committed use-case activity diagrams, and the platform lays them out as the contract's plan form: one hole per value or choice. Your job is the fill. "Done" means every hole of the form is filled and `checkTestPlan` reports nothing `[VALUE]`. This step writes no test code, adds or drops no scenario, and never reads the component source: you see the contract, the SRS, the glossary and the use cases.
 
@@ -16,6 +16,6 @@
 
 > **Operator notes first.** First call `getOperatorNotes`; if it returns notes, act on them before anything else. They are the operator's steer for this attempt (a send-back, retry or re-queue note) and outrank the defaults below.
 
-1. Run the procedure of [[the-method-testing]] (§ Writing a test plan) for each contract of the component: `getTestPlanForm` with the contract key (the `.serviceContracts` key, e.g. `billingEngine` for `billing-engine`), fill it, `checkTestPlan` until it reports nothing, then `recordPhaseArtifact` once with mapKey = the contract key and payload `{"testPlan": <fill>}`. A component publishing several contract facets has one plan per facet, each under its facet's key. When the design blocks the plan, the procedure's last step (`reportPlanBlocker`) replaces the record.
+1. Run the procedure of [[the-method-testing]] (§ Writing a test plan) for each contract of the component: `getTestPlanForm` with the contract key (the `.serviceContracts` key, e.g. `billingEngine` for `billing-engine`), fill it, `checkTestPlan` until it reports nothing, then `recordPhaseArtifact` once with mapKey = the contract key and payload `{"testPlan": <fill>}`. A component publishing several contract facets has one plan per facet, each under its facet's key. When the check lists findings this plan does not own and its own findings are clean, the procedure's last step (`reportPlanBlocker` with the references it prints) replaces the record.
 2. `publishDraft`.
 3. **Stop.** Do not mark phase status (the Manager owns that) and do not merge. Leave the PR open for the gate.

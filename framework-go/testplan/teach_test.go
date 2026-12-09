@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -67,31 +68,76 @@ func TestGenTeach_RegenerationIsNoOp(t *testing.T) {
 	}
 }
 
-// Every variant of every taught sum has its line, and none is blank.
+// implementers is, by marker method, the types of this package's non-test source that declare it: the
+// variants of each sealed sum, derived from the source rather than listed by hand.
+func implementers(t *testing.T) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	fset := token.NewFileSet()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, e.Name(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv == nil || fd.Type.Params.NumFields() != 0 || fd.Type.Results.NumFields() != 0 {
+				continue
+			}
+			if id, ok := fd.Recv.List[0].Type.(*ast.Ident); ok {
+				out[fd.Name.Name] = append(out[fd.Name.Name], id.Name)
+			}
+		}
+	}
+	return out
+}
+
+// Every variant of every taught sum has its line, and none is blank. The variants are derived from the
+// source (implementers); a wire kind a decoder knows is held to that decoder.
 func TestGenTeach_EveryVariantIsTaught(t *testing.T) {
+	variants := implementers(t)
 	for _, k := range fillKinds {
 		if strings.TrimSpace(teachFill[k]) == "" {
 			t.Errorf("fill kind %s has no teaching line", k)
 		}
 	}
-	if len(teachFill) != len(fillKinds) {
-		t.Errorf("teachFill has %d lines, want one per fill kind (%d)", len(teachFill), len(fillKinds))
+	if n := len(variants["fill"]); len(teachFill) != n || len(fillKinds) != n {
+		t.Errorf("teachFill has %d lines and the codec %d fill kinds, want one per Fill variant (%d: %v)", len(teachFill), len(fillKinds), n, variants["fill"])
 	}
-	for name, table := range map[string]struct {
-		got  map[string]string
-		want []string
-	}{
-		"discharge": {teachDischarge, []string{"probeVia", "uiObserve", "responseIsReply", "mintBySetup", "principalFor"}},
-		"env":       {teachEnv, []string{"advanceClock", "failNext"}},
-		"skip":      {teachSkip, []string{"waitsOn", "noHost", "incomplete"}},
-	} {
-		if len(table.got) != len(table.want) {
-			t.Errorf("teach %s has %d lines, want %d", name, len(table.got), len(table.want))
+	known := func(decode func([]byte) error) func(string) bool {
+		return func(k string) bool {
+			err := decode([]byte(`{"kind":` + strconv.Quote(k) + `,"model":{}}`))
+			return err == nil || !strings.Contains(err.Error(), "unknown kind")
 		}
-		for _, k := range table.want {
-			if strings.TrimSpace(table.got[k]) == "" {
-				t.Errorf("teach %s: %s has no teaching line", name, k)
+	}
+	for marker, table := range map[string]struct {
+		got   map[string]string
+		known func(string) bool
+	}{
+		"discharge":   {teachDischarge, func(string) bool { return true }},
+		"envStep":     {teachEnv, known(func(b []byte) error { _, err := UnmarshalEnvStep(b); return err })},
+		"derivedSkip": {teachSkip, known(func(b []byte) error { _, err := UnmarshalDerivedSkip(b); return err })},
+	} {
+		if n := len(variants[marker]); len(table.got) != n || n == 0 {
+			t.Errorf("%s: %d teaching lines, want one per variant (%d: %v)", marker, len(table.got), n, variants[marker])
+		}
+		for k, line := range table.got {
+			if strings.TrimSpace(line) == "" || !table.known(k) {
+				t.Errorf("%s: %q has no teaching line or is no wire kind its decoder knows", marker, k)
 			}
+		}
+	}
+	// A browser step's items are envelopes themselves (Task 6.13 I-3).
+	for _, k := range []FillKind{FillUIActions, FillUIObservations} {
+		if !strings.Contains(teachFill[k], `{"kind": …, "model": …}`) {
+			t.Errorf("%s's line does not say each item is an envelope: %q", k, teachFill[k])
 		}
 	}
 	// FailNext teaches both of its modes: the sticky one for a decision and the one-shot for a transient.

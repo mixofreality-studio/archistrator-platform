@@ -8424,7 +8424,7 @@
     "setup": "Setup is the scenario's free setup list, {\"calls\": [{\"op\", \"as\", \"inputs\", \"expect\"}, …]}: real contract calls from the setup catalog, made in order before the precondition mints, the environment and the first step, each expecting returns or succeeds and never fails.",
     "subjects": "Subjects are other identities of an actor role the plan uses (another member, say), written in the plan's subjects as {key: {\"actor\", \"subject\", \"roles\"}}, and a call may run as one by its key.",
     "succeeds": "Succeeds, {}, asserts the call returns without error: on an operation with no result (never as a machine client's reply, which is its response), or on a setup call.",
-    "uiActions": "UIActions are a browser step's gesture, {\"items\": [action, …]}: at least one UI action, performed in order, each on a UI-design element (or a route) of the step's screen.",
-    "uiObservations": "UIObservations are what the user is shown, {\"items\": [observable, …]}: at least one UI observable, each on a UI-design element (or a route) of the asking screen."
+    "uiActions": "UIActions are a browser step's gesture, {\"items\": [action, …]}: at least one UI action, performed in order, each itself an envelope {\"kind\": …, \"model\": …} (a click is {\"kind\":\"click\",\"model\":{\"target\":{\"element\":\"add\"}}}) on a UI-design element (or a route) of the step's screen.",
+    "uiObservations": "UIObservations are what the user is shown, {\"items\": [observable, …]}: at least one UI observable, each itself an envelope {\"kind\": …, \"model\": …} (a text is {\"kind\":\"text\",\"model\":{\"target\":{\"element\":\"count\"},\"text\":\"1 item left\"}}) on a UI-design element (or a route) of the asking screen."
   }
 }

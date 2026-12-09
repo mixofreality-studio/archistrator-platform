@@ -208,3 +208,40 @@ func TestLifecycles_ExitCriteriaNameNoRuleIds(t *testing.T) {
 		}
 	}
 }
+
+// Step 7 is taught against what the check prints (Task 6.13 fix round 1, I-1/I-2): the blocked section
+// heading checkTestPlan writes, reportPlanBlocker for a contract's plan only, and the acceptance step,
+// which holds no reportPlanBlocker, ending with a summary for the operator. A browser step's items are
+// shown as envelopes (I-3), and the commands point reads at the MCP read tools (M-5).
+func TestPrompts_StpTeachesTheBlockedSectionAndUIEnvelopes(t *testing.T) {
+	files, err := ClaudeFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := string(files[testingSkillPath])
+	for _, want := range []string{
+		"Blocked by findings this plan does not own",
+		"a service or frontend plan calls `reportPlanBlocker`",
+		"the acceptance plan has no `reportPlanBlocker`",
+		"for the operator to route",
+		`{"kind":"uiActions","model":{"items":[`,
+		`{"kind":"press","model":{"target":{"element":"new-todo"},"key":"Enter"}}`,
+		`{"kind":"uiObservations","model":{"items":[`,
+		"a `setup<i>.result…` ref names only\n   an earlier setup call",
+		"for a callee with no `errorModel`, one of its layer's error kinds",
+		"conflicting expectations of the same chosen probe",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("%s does not say %q", testingSkillPath, want)
+		}
+	}
+	acceptance := string(files[".claude/commands/acceptance-test-plan.md"])
+	if !strings.Contains(acceptance, "for the operator to route") || !strings.Contains(acceptance, "holds no `reportPlanBlocker`") {
+		t.Error("the acceptance command does not end a blocked plan with a summary for the operator")
+	}
+	for _, p := range testPlanCommands {
+		if !strings.Contains(string(files[p]), "only through the `aiarch-state` MCP read tools") {
+			t.Errorf("%s does not point its reads at the MCP read tools", p)
+		}
+	}
+}

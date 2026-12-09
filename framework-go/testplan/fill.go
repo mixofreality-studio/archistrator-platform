@@ -70,13 +70,17 @@ type Principal struct {
 }
 
 // UIActions are a browser step's gesture, {"items": [action, …]}: at least one UI action, performed
-// in order, each on a UI-design element (or a route) of the step's screen.
+// in order, each itself an envelope {"kind": …, "model": …} (a click is
+// {"kind":"click","model":{"target":{"element":"add"}}}) on a UI-design element (or a route) of the
+// step's screen.
 type UIActions struct {
 	Items []methodcheck.UIAction `json:"items"`
 }
 
 // UIObservations are what the user is shown, {"items": [observable, …]}: at least one UI observable,
-// each on a UI-design element (or a route) of the asking screen.
+// each itself an envelope {"kind": …, "model": …} (a text is
+// {"kind":"text","model":{"target":{"element":"count"},"text":"1 item left"}}) on a UI-design element
+// (or a route) of the asking screen.
 type UIObservations struct {
 	Items []methodcheck.UIObservable `json:"items"`
 }
