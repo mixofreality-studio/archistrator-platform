@@ -111,8 +111,12 @@ type Hole struct {
 	Catalog []OptionID `json:"catalog,omitempty"`
 	// RefTargets is, for an input hole, the closed catalog of earlier results whose schema fits, by id;
 	// each is defined once in its scenario's ScenarioForm.Targets. (Teaching for the accepted fills is
-	// PlanForm.Teach, per FillKind.)
+	// PlanForm.Teach, per FillKind.) On the wire a scenario's hole carries only the ids beyond the prefix
+	// RefTargetCount names (form_reftargets.go); in memory it is always the whole catalog.
 	RefTargets []RefTargetID `json:"refTargets,omitempty"`
+	// RefTargetCount is set on the wire only: the hole's catalog starts with the first RefTargetCount ids
+	// of its scenario's ScenarioForm.RefTargetLists[Schema]. Zero in memory.
+	RefTargetCount int `json:"refTargetCount,omitempty"`
 	// Codes is, for an expect hole that accepts Fails, the error codes the callee declares it fails with:
 	// its contract's error model's codes, a machine Client's fronted Managers', else its layer's error
 	// kinds (declaredCodes). A Fails names one of them (or a kind of the callee's layer); two Fails

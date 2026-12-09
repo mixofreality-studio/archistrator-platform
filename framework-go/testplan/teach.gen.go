@@ -5,7 +5,7 @@ package testplan
 // teachFill is one teaching line per Fill variant, by its fill kind (PlanForm.Teach).
 var teachFill = map[FillKind]string{
 	FillLiteral:        "Literal is a value written out, {\"json\": the value}, valid against the hole's schema (full JSON Schema) and taken from the contract, the SRS, the glossary or the use case, never from an implementation.",
-	FillRef:            "Ref is an earlier result, {\"target\": a target id}: one of the hole's refTargets (a probeK.N target only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal.",
+	FillRef:            "Ref is an earlier result, {\"target\": a target id}: one of the hole's targets, the first refTargetCount ids of its scenario's refTargetLists under the hole's schema then its own refTargets (a probeK.N target only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal.",
 	FillOmit:           "Omit, {}, leaves out an optional (pointer) parameter.",
 	FillReturns:        "Returns asserts the call answers with a result containing {\"value\": the expected JSON}: a non-empty subset of the result, valid against its schema, written as raw JSON and never as JSON in a string.",
 	FillFails:          "Fails asserts the call fails with an error carrying {\"code\": the code}: one of the hole's codes (the callee's declared error codes) or a kind of its layer, for that refusal; accepted only on an operation that declares an error.",

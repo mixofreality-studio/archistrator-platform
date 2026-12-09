@@ -711,11 +711,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "add-a-todo-P1/s1/effect/in/view",
@@ -772,7 +768,14 @@
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title"
+        ]
+      }
     },
     {
       "id": "add-a-todo-P2",
@@ -1059,11 +1062,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "clear-completed-todos-P1/s1/effect/in/view",
@@ -1120,7 +1119,14 @@
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title"
+        ]
+      }
     },
     {
       "id": "come-back-to-an-intact-list-P1",
@@ -1380,11 +1386,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "discard-a-todo-P1/s1/effect/in/view",
@@ -1441,7 +1443,14 @@
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title"
+        ]
+      }
     },
     {
       "id": "drive-the-list-from-agent-tooling-P1",
@@ -1613,11 +1622,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s1/effect/in/view",
@@ -1677,15 +1682,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view"
-              ]
+              "refTargetCount": 7
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s2/in/todoId",
@@ -1695,15 +1692,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view"
-              ]
+              "refTargetCount": 7
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s2/in/wording",
@@ -1713,15 +1702,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view"
-              ]
+              "refTargetCount": 7
             }
           ],
           "expect": {
@@ -1764,18 +1745,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title"
-                    ]
+                    "refTargetCount": 10
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s2/effect/in/view",
@@ -1785,9 +1755,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view"
-                    ]
+                    "refTargetCount": 1
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s2/effect/expect",
@@ -1838,22 +1806,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view"
-              ]
+              "refTargetCount": 14
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s3/in/todoId",
@@ -1863,22 +1816,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view"
-              ]
+              "refTargetCount": 14
             }
           ],
           "expect": {
@@ -1921,25 +1859,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title"
-                    ]
+                    "refTargetCount": 17
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s3/effect/in/view",
@@ -1949,10 +1869,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view"
-                    ]
+                    "refTargetCount": 2
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s3/effect/expect",
@@ -2003,29 +1920,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view"
-              ]
+              "refTargetCount": 21
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s4/in/todoId",
@@ -2035,29 +1930,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view"
-              ]
+              "refTargetCount": 21
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s4/in/completed",
@@ -2067,14 +1940,7 @@
                 "ref"
               ],
               "schema": "sha256:7cb541e84f22",
-              "refTargets": [
-                "s1.result.todo.completed",
-                "probe1.1.result.todos[0].completed",
-                "s2.result.todo.completed",
-                "probe2.1.result.todos[0].completed",
-                "s3.result.todo.completed",
-                "probe3.1.result.todos[0].completed"
-              ]
+              "refTargetCount": 6
             }
           ],
           "expect": {
@@ -2117,32 +1983,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title"
-                    ]
+                    "refTargetCount": 24
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s4/effect/in/view",
@@ -2152,11 +1993,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s4/effect/expect",
@@ -2207,36 +2044,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title",
-                "probe4.1.result.owner",
-                "probe4.1.result.todos[0].id",
-                "probe4.1.result.todos[0].title",
-                "probe4.1.result.view"
-              ]
+              "refTargetCount": 28
             }
           ],
           "expect": {
@@ -2279,39 +2087,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title",
-                      "probe4.1.result.owner",
-                      "probe4.1.result.todos[0].id",
-                      "probe4.1.result.todos[0].title",
-                      "probe4.1.result.view",
-                      "s5.result.outcome",
-                      "s5.result.todo.id",
-                      "s5.result.todo.title"
-                    ]
+                    "refTargetCount": 31
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s5/effect/in/view",
@@ -2321,12 +2097,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view",
-                      "probe4.1.result.view"
-                    ]
+                    "refTargetCount": 4
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s5/effect/expect",
@@ -2377,43 +2148,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title",
-                "probe4.1.result.owner",
-                "probe4.1.result.todos[0].id",
-                "probe4.1.result.todos[0].title",
-                "probe4.1.result.view",
-                "s5.result.outcome",
-                "s5.result.todo.id",
-                "s5.result.todo.title",
-                "probe5.1.result.owner",
-                "probe5.1.result.todos[0].id",
-                "probe5.1.result.todos[0].title",
-                "probe5.1.result.view"
-              ]
+              "refTargetCount": 35
             }
           ],
           "expect": {
@@ -2456,46 +2191,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title",
-                      "probe4.1.result.owner",
-                      "probe4.1.result.todos[0].id",
-                      "probe4.1.result.todos[0].title",
-                      "probe4.1.result.view",
-                      "s5.result.outcome",
-                      "s5.result.todo.id",
-                      "s5.result.todo.title",
-                      "probe5.1.result.owner",
-                      "probe5.1.result.todos[0].id",
-                      "probe5.1.result.todos[0].title",
-                      "probe5.1.result.view",
-                      "s6.result.outcome",
-                      "s6.result.todo.id",
-                      "s6.result.todo.title"
-                    ]
+                    "refTargetCount": 38
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s6/effect/in/view",
@@ -2505,13 +2201,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view",
-                      "probe4.1.result.view",
-                      "probe5.1.result.view"
-                    ]
+                    "refTargetCount": 5
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s6/effect/expect",
@@ -2723,7 +2413,64 @@
           "id": "s6.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "View": [
+          "probe1.1.result.view",
+          "probe2.1.result.view",
+          "probe3.1.result.view",
+          "probe4.1.result.view",
+          "probe5.1.result.view"
+        ],
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title",
+          "probe1.1.result.owner",
+          "probe1.1.result.todos[0].id",
+          "probe1.1.result.todos[0].title",
+          "probe1.1.result.view",
+          "s2.result.outcome",
+          "s2.result.todo.id",
+          "s2.result.todo.title",
+          "probe2.1.result.owner",
+          "probe2.1.result.todos[0].id",
+          "probe2.1.result.todos[0].title",
+          "probe2.1.result.view",
+          "s3.result.outcome",
+          "s3.result.todo.id",
+          "s3.result.todo.title",
+          "probe3.1.result.owner",
+          "probe3.1.result.todos[0].id",
+          "probe3.1.result.todos[0].title",
+          "probe3.1.result.view",
+          "s4.result.outcome",
+          "s4.result.todo.id",
+          "s4.result.todo.title",
+          "probe4.1.result.owner",
+          "probe4.1.result.todos[0].id",
+          "probe4.1.result.todos[0].title",
+          "probe4.1.result.view",
+          "s5.result.outcome",
+          "s5.result.todo.id",
+          "s5.result.todo.title",
+          "probe5.1.result.owner",
+          "probe5.1.result.todos[0].id",
+          "probe5.1.result.todos[0].title",
+          "probe5.1.result.view",
+          "s6.result.outcome",
+          "s6.result.todo.id",
+          "s6.result.todo.title"
+        ],
+        "sha256:7cb541e84f22": [
+          "s1.result.todo.completed",
+          "probe1.1.result.todos[0].completed",
+          "s2.result.todo.completed",
+          "probe2.1.result.todos[0].completed",
+          "s3.result.todo.completed",
+          "probe3.1.result.todos[0].completed"
+        ]
+      }
     },
     {
       "id": "drive-the-list-from-agent-tooling-P2",
@@ -2889,11 +2636,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title"
-              ]
+              "refTargetCount": 3
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s2/in/todoId",
@@ -2903,11 +2646,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title"
-              ]
+              "refTargetCount": 3
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s2/in/wording",
@@ -2917,11 +2656,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title"
-              ]
+              "refTargetCount": 3
             }
           ],
           "expect": {
@@ -2958,14 +2693,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title"
-              ]
+              "refTargetCount": 6
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s3/in/todoId",
@@ -2975,14 +2703,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title"
-              ]
+              "refTargetCount": 6
             }
           ],
           "expect": {
@@ -3019,17 +2740,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title"
-              ]
+              "refTargetCount": 9
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s4/in/todoId",
@@ -3039,17 +2750,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title"
-              ]
+              "refTargetCount": 9
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s4/in/completed",
@@ -3059,11 +2760,7 @@
                 "ref"
               ],
               "schema": "sha256:7cb541e84f22",
-              "refTargets": [
-                "s1.result.todo.completed",
-                "s2.result.todo.completed",
-                "s3.result.todo.completed"
-              ]
+              "refTargetCount": 3
             }
           ],
           "expect": {
@@ -3100,20 +2797,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title"
-              ]
+              "refTargetCount": 12
             }
           ],
           "expect": {
@@ -3150,23 +2834,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title",
-                "s5.result.outcome",
-                "s5.result.todo.id",
-                "s5.result.todo.title"
-              ]
+              "refTargetCount": 15
             }
           ],
           "expect": {
@@ -3260,7 +2928,31 @@
           "id": "s5.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title",
+          "s2.result.outcome",
+          "s2.result.todo.id",
+          "s2.result.todo.title",
+          "s3.result.outcome",
+          "s3.result.todo.id",
+          "s3.result.todo.title",
+          "s4.result.outcome",
+          "s4.result.todo.id",
+          "s4.result.todo.title",
+          "s5.result.outcome",
+          "s5.result.todo.id",
+          "s5.result.todo.title"
+        ],
+        "sha256:7cb541e84f22": [
+          "s1.result.todo.completed",
+          "s2.result.todo.completed",
+          "s3.result.todo.completed"
+        ]
+      }
     },
     {
       "id": "mark-a-todo-completed-or-active-P1",
@@ -3409,11 +3101,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "mark-a-todo-completed-or-active-P1/s1/effect/in/view",
@@ -3470,7 +3158,14 @@
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title"
+        ]
+      }
     },
     {
       "id": "resume-the-list-P1",
@@ -4269,11 +3964,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "reword-a-todo-P2/s1/effect/in/view",
@@ -4330,7 +4021,14 @@
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title"
+        ]
+      }
     },
     {
       "id": "reword-a-todo-P3",
@@ -4518,11 +4216,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "reword-a-todo-P3/s1/effect/in/view",
@@ -4579,7 +4273,14 @@
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title"
+        ]
+      }
     },
     {
       "id": "see-how-many-todos-are-left-P1",
@@ -4853,11 +4554,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "toggle-all-todos-P1/s1/effect/in/view",
@@ -4914,7 +4611,14 @@
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title"
+        ]
+      }
     },
     {
       "id": "toggle-all-todos-P2",
@@ -5068,11 +4772,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "toggle-all-todos-P2/s1/effect/in/view",
@@ -5129,7 +4829,14 @@
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title"
+        ]
+      }
     },
     {
       "id": "work-the-list-P1",
@@ -5323,11 +5030,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "work-the-list-P1/s1/effect/in/view",
@@ -5387,15 +5090,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view"
-              ]
+              "refTargetCount": 7
             },
             {
               "id": "work-the-list-P1/s2/in/todoId",
@@ -5405,15 +5100,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view"
-              ]
+              "refTargetCount": 7
             },
             {
               "id": "work-the-list-P1/s2/in/wording",
@@ -5423,15 +5110,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view"
-              ]
+              "refTargetCount": 7
             }
           ],
           "expect": {
@@ -5474,18 +5153,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title"
-                    ]
+                    "refTargetCount": 10
                   },
                   {
                     "id": "work-the-list-P1/s2/effect/in/view",
@@ -5495,9 +5163,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view"
-                    ]
+                    "refTargetCount": 1
                   },
                   {
                     "id": "work-the-list-P1/s2/effect/expect",
@@ -5548,22 +5214,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view"
-              ]
+              "refTargetCount": 14
             },
             {
               "id": "work-the-list-P1/s3/in/todoId",
@@ -5573,22 +5224,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view"
-              ]
+              "refTargetCount": 14
             }
           ],
           "expect": {
@@ -5631,25 +5267,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title"
-                    ]
+                    "refTargetCount": 17
                   },
                   {
                     "id": "work-the-list-P1/s3/effect/in/view",
@@ -5659,10 +5277,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view"
-                    ]
+                    "refTargetCount": 2
                   },
                   {
                     "id": "work-the-list-P1/s3/effect/expect",
@@ -5713,29 +5328,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view"
-              ]
+              "refTargetCount": 21
             },
             {
               "id": "work-the-list-P1/s4/in/todoId",
@@ -5745,29 +5338,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view"
-              ]
+              "refTargetCount": 21
             },
             {
               "id": "work-the-list-P1/s4/in/completed",
@@ -5777,14 +5348,7 @@
                 "ref"
               ],
               "schema": "sha256:7cb541e84f22",
-              "refTargets": [
-                "s1.result.todo.completed",
-                "probe1.1.result.todos[0].completed",
-                "s2.result.todo.completed",
-                "probe2.1.result.todos[0].completed",
-                "s3.result.todo.completed",
-                "probe3.1.result.todos[0].completed"
-              ]
+              "refTargetCount": 6
             }
           ],
           "expect": {
@@ -5827,32 +5391,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title"
-                    ]
+                    "refTargetCount": 24
                   },
                   {
                     "id": "work-the-list-P1/s4/effect/in/view",
@@ -5862,11 +5401,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "work-the-list-P1/s4/effect/expect",
@@ -5917,36 +5452,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title",
-                "probe4.1.result.owner",
-                "probe4.1.result.todos[0].id",
-                "probe4.1.result.todos[0].title",
-                "probe4.1.result.view"
-              ]
+              "refTargetCount": 28
             }
           ],
           "expect": {
@@ -5989,39 +5495,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title",
-                      "probe4.1.result.owner",
-                      "probe4.1.result.todos[0].id",
-                      "probe4.1.result.todos[0].title",
-                      "probe4.1.result.view",
-                      "s5.result.outcome",
-                      "s5.result.todo.id",
-                      "s5.result.todo.title"
-                    ]
+                    "refTargetCount": 31
                   },
                   {
                     "id": "work-the-list-P1/s5/effect/in/view",
@@ -6031,12 +5505,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view",
-                      "probe4.1.result.view"
-                    ]
+                    "refTargetCount": 4
                   },
                   {
                     "id": "work-the-list-P1/s5/effect/expect",
@@ -6087,43 +5556,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title",
-                "probe4.1.result.owner",
-                "probe4.1.result.todos[0].id",
-                "probe4.1.result.todos[0].title",
-                "probe4.1.result.view",
-                "s5.result.outcome",
-                "s5.result.todo.id",
-                "s5.result.todo.title",
-                "probe5.1.result.owner",
-                "probe5.1.result.todos[0].id",
-                "probe5.1.result.todos[0].title",
-                "probe5.1.result.view"
-              ]
+              "refTargetCount": 35
             }
           ],
           "expect": {
@@ -6166,46 +5599,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title",
-                      "probe4.1.result.owner",
-                      "probe4.1.result.todos[0].id",
-                      "probe4.1.result.todos[0].title",
-                      "probe4.1.result.view",
-                      "s5.result.outcome",
-                      "s5.result.todo.id",
-                      "s5.result.todo.title",
-                      "probe5.1.result.owner",
-                      "probe5.1.result.todos[0].id",
-                      "probe5.1.result.todos[0].title",
-                      "probe5.1.result.view",
-                      "s6.result.outcome",
-                      "s6.result.todo.id",
-                      "s6.result.todo.title"
-                    ]
+                    "refTargetCount": 38
                   },
                   {
                     "id": "work-the-list-P1/s6/effect/in/view",
@@ -6215,13 +5609,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view",
-                      "probe4.1.result.view",
-                      "probe5.1.result.view"
-                    ]
+                    "refTargetCount": 5
                   },
                   {
                     "id": "work-the-list-P1/s6/effect/expect",
@@ -6433,7 +5821,64 @@
           "id": "s6.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "View": [
+          "probe1.1.result.view",
+          "probe2.1.result.view",
+          "probe3.1.result.view",
+          "probe4.1.result.view",
+          "probe5.1.result.view"
+        ],
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title",
+          "probe1.1.result.owner",
+          "probe1.1.result.todos[0].id",
+          "probe1.1.result.todos[0].title",
+          "probe1.1.result.view",
+          "s2.result.outcome",
+          "s2.result.todo.id",
+          "s2.result.todo.title",
+          "probe2.1.result.owner",
+          "probe2.1.result.todos[0].id",
+          "probe2.1.result.todos[0].title",
+          "probe2.1.result.view",
+          "s3.result.outcome",
+          "s3.result.todo.id",
+          "s3.result.todo.title",
+          "probe3.1.result.owner",
+          "probe3.1.result.todos[0].id",
+          "probe3.1.result.todos[0].title",
+          "probe3.1.result.view",
+          "s4.result.outcome",
+          "s4.result.todo.id",
+          "s4.result.todo.title",
+          "probe4.1.result.owner",
+          "probe4.1.result.todos[0].id",
+          "probe4.1.result.todos[0].title",
+          "probe4.1.result.view",
+          "s5.result.outcome",
+          "s5.result.todo.id",
+          "s5.result.todo.title",
+          "probe5.1.result.owner",
+          "probe5.1.result.todos[0].id",
+          "probe5.1.result.todos[0].title",
+          "probe5.1.result.view",
+          "s6.result.outcome",
+          "s6.result.todo.id",
+          "s6.result.todo.title"
+        ],
+        "sha256:7cb541e84f22": [
+          "s1.result.todo.completed",
+          "probe1.1.result.todos[0].completed",
+          "s2.result.todo.completed",
+          "probe2.1.result.todos[0].completed",
+          "s3.result.todo.completed",
+          "probe3.1.result.todos[0].completed"
+        ]
+      }
     },
     {
       "id": "work-the-list-P2",
@@ -6627,11 +6072,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "work-the-list-P2/s1/effect/in/view",
@@ -6691,15 +6132,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view"
-              ]
+              "refTargetCount": 7
             },
             {
               "id": "work-the-list-P2/s2/in/todoId",
@@ -6709,15 +6142,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view"
-              ]
+              "refTargetCount": 7
             },
             {
               "id": "work-the-list-P2/s2/in/wording",
@@ -6727,15 +6152,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view"
-              ]
+              "refTargetCount": 7
             }
           ],
           "expect": {
@@ -6778,18 +6195,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title"
-                    ]
+                    "refTargetCount": 10
                   },
                   {
                     "id": "work-the-list-P2/s2/effect/in/view",
@@ -6799,9 +6205,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view"
-                    ]
+                    "refTargetCount": 1
                   },
                   {
                     "id": "work-the-list-P2/s2/effect/expect",
@@ -6852,22 +6256,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view"
-              ]
+              "refTargetCount": 14
             },
             {
               "id": "work-the-list-P2/s3/in/todoId",
@@ -6877,22 +6266,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view"
-              ]
+              "refTargetCount": 14
             }
           ],
           "expect": {
@@ -6935,25 +6309,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title"
-                    ]
+                    "refTargetCount": 17
                   },
                   {
                     "id": "work-the-list-P2/s3/effect/in/view",
@@ -6963,10 +6319,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view"
-                    ]
+                    "refTargetCount": 2
                   },
                   {
                     "id": "work-the-list-P2/s3/effect/expect",
@@ -7017,29 +6370,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view"
-              ]
+              "refTargetCount": 21
             },
             {
               "id": "work-the-list-P2/s4/in/todoId",
@@ -7049,29 +6380,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view"
-              ]
+              "refTargetCount": 21
             },
             {
               "id": "work-the-list-P2/s4/in/completed",
@@ -7081,14 +6390,7 @@
                 "ref"
               ],
               "schema": "sha256:7cb541e84f22",
-              "refTargets": [
-                "s1.result.todo.completed",
-                "probe1.1.result.todos[0].completed",
-                "s2.result.todo.completed",
-                "probe2.1.result.todos[0].completed",
-                "s3.result.todo.completed",
-                "probe3.1.result.todos[0].completed"
-              ]
+              "refTargetCount": 6
             }
           ],
           "expect": {
@@ -7131,32 +6433,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title"
-                    ]
+                    "refTargetCount": 24
                   },
                   {
                     "id": "work-the-list-P2/s4/effect/in/view",
@@ -7166,11 +6443,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view"
-                    ]
+                    "refTargetCount": 3
                   },
                   {
                     "id": "work-the-list-P2/s4/effect/expect",
@@ -7221,36 +6494,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title",
-                "probe4.1.result.owner",
-                "probe4.1.result.todos[0].id",
-                "probe4.1.result.todos[0].title",
-                "probe4.1.result.view"
-              ]
+              "refTargetCount": 28
             }
           ],
           "expect": {
@@ -7293,39 +6537,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title",
-                      "probe4.1.result.owner",
-                      "probe4.1.result.todos[0].id",
-                      "probe4.1.result.todos[0].title",
-                      "probe4.1.result.view",
-                      "s5.result.outcome",
-                      "s5.result.todo.id",
-                      "s5.result.todo.title"
-                    ]
+                    "refTargetCount": 31
                   },
                   {
                     "id": "work-the-list-P2/s5/effect/in/view",
@@ -7335,12 +6547,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view",
-                      "probe4.1.result.view"
-                    ]
+                    "refTargetCount": 4
                   },
                   {
                     "id": "work-the-list-P2/s5/effect/expect",
@@ -7391,43 +6598,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "probe1.1.result.owner",
-                "probe1.1.result.todos[0].id",
-                "probe1.1.result.todos[0].title",
-                "probe1.1.result.view",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "probe2.1.result.owner",
-                "probe2.1.result.todos[0].id",
-                "probe2.1.result.todos[0].title",
-                "probe2.1.result.view",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "probe3.1.result.owner",
-                "probe3.1.result.todos[0].id",
-                "probe3.1.result.todos[0].title",
-                "probe3.1.result.view",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title",
-                "probe4.1.result.owner",
-                "probe4.1.result.todos[0].id",
-                "probe4.1.result.todos[0].title",
-                "probe4.1.result.view",
-                "s5.result.outcome",
-                "s5.result.todo.id",
-                "s5.result.todo.title",
-                "probe5.1.result.owner",
-                "probe5.1.result.todos[0].id",
-                "probe5.1.result.todos[0].title",
-                "probe5.1.result.view"
-              ]
+              "refTargetCount": 35
             }
           ],
           "expect": {
@@ -7470,46 +6641,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargets": [
-                      "s1.result.outcome",
-                      "s1.result.todo.id",
-                      "s1.result.todo.title",
-                      "probe1.1.result.owner",
-                      "probe1.1.result.todos[0].id",
-                      "probe1.1.result.todos[0].title",
-                      "probe1.1.result.view",
-                      "s2.result.outcome",
-                      "s2.result.todo.id",
-                      "s2.result.todo.title",
-                      "probe2.1.result.owner",
-                      "probe2.1.result.todos[0].id",
-                      "probe2.1.result.todos[0].title",
-                      "probe2.1.result.view",
-                      "s3.result.outcome",
-                      "s3.result.todo.id",
-                      "s3.result.todo.title",
-                      "probe3.1.result.owner",
-                      "probe3.1.result.todos[0].id",
-                      "probe3.1.result.todos[0].title",
-                      "probe3.1.result.view",
-                      "s4.result.outcome",
-                      "s4.result.todo.id",
-                      "s4.result.todo.title",
-                      "probe4.1.result.owner",
-                      "probe4.1.result.todos[0].id",
-                      "probe4.1.result.todos[0].title",
-                      "probe4.1.result.view",
-                      "s5.result.outcome",
-                      "s5.result.todo.id",
-                      "s5.result.todo.title",
-                      "probe5.1.result.owner",
-                      "probe5.1.result.todos[0].id",
-                      "probe5.1.result.todos[0].title",
-                      "probe5.1.result.view",
-                      "s6.result.outcome",
-                      "s6.result.todo.id",
-                      "s6.result.todo.title"
-                    ]
+                    "refTargetCount": 38
                   },
                   {
                     "id": "work-the-list-P2/s6/effect/in/view",
@@ -7519,13 +6651,7 @@
                       "ref"
                     ],
                     "schema": "View",
-                    "refTargets": [
-                      "probe1.1.result.view",
-                      "probe2.1.result.view",
-                      "probe3.1.result.view",
-                      "probe4.1.result.view",
-                      "probe5.1.result.view"
-                    ]
+                    "refTargetCount": 5
                   },
                   {
                     "id": "work-the-list-P2/s6/effect/expect",
@@ -7737,7 +6863,64 @@
           "id": "s6.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "View": [
+          "probe1.1.result.view",
+          "probe2.1.result.view",
+          "probe3.1.result.view",
+          "probe4.1.result.view",
+          "probe5.1.result.view"
+        ],
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title",
+          "probe1.1.result.owner",
+          "probe1.1.result.todos[0].id",
+          "probe1.1.result.todos[0].title",
+          "probe1.1.result.view",
+          "s2.result.outcome",
+          "s2.result.todo.id",
+          "s2.result.todo.title",
+          "probe2.1.result.owner",
+          "probe2.1.result.todos[0].id",
+          "probe2.1.result.todos[0].title",
+          "probe2.1.result.view",
+          "s3.result.outcome",
+          "s3.result.todo.id",
+          "s3.result.todo.title",
+          "probe3.1.result.owner",
+          "probe3.1.result.todos[0].id",
+          "probe3.1.result.todos[0].title",
+          "probe3.1.result.view",
+          "s4.result.outcome",
+          "s4.result.todo.id",
+          "s4.result.todo.title",
+          "probe4.1.result.owner",
+          "probe4.1.result.todos[0].id",
+          "probe4.1.result.todos[0].title",
+          "probe4.1.result.view",
+          "s5.result.outcome",
+          "s5.result.todo.id",
+          "s5.result.todo.title",
+          "probe5.1.result.owner",
+          "probe5.1.result.todos[0].id",
+          "probe5.1.result.todos[0].title",
+          "probe5.1.result.view",
+          "s6.result.outcome",
+          "s6.result.todo.id",
+          "s6.result.todo.title"
+        ],
+        "sha256:7cb541e84f22": [
+          "s1.result.todo.completed",
+          "probe1.1.result.todos[0].completed",
+          "s2.result.todo.completed",
+          "probe2.1.result.todos[0].completed",
+          "s3.result.todo.completed",
+          "probe3.1.result.todos[0].completed"
+        ]
+      }
     },
     {
       "id": "work-the-list-P3",
@@ -7909,11 +7092,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title"
-              ]
+              "refTargetCount": 3
             },
             {
               "id": "work-the-list-P3/s2/in/todoId",
@@ -7923,11 +7102,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title"
-              ]
+              "refTargetCount": 3
             },
             {
               "id": "work-the-list-P3/s2/in/wording",
@@ -7937,11 +7112,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title"
-              ]
+              "refTargetCount": 3
             }
           ],
           "expect": {
@@ -7978,14 +7149,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title"
-              ]
+              "refTargetCount": 6
             },
             {
               "id": "work-the-list-P3/s3/in/todoId",
@@ -7995,14 +7159,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title"
-              ]
+              "refTargetCount": 6
             }
           ],
           "expect": {
@@ -8039,17 +7196,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title"
-              ]
+              "refTargetCount": 9
             },
             {
               "id": "work-the-list-P3/s4/in/todoId",
@@ -8059,17 +7206,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title"
-              ]
+              "refTargetCount": 9
             },
             {
               "id": "work-the-list-P3/s4/in/completed",
@@ -8079,11 +7216,7 @@
                 "ref"
               ],
               "schema": "sha256:7cb541e84f22",
-              "refTargets": [
-                "s1.result.todo.completed",
-                "s2.result.todo.completed",
-                "s3.result.todo.completed"
-              ]
+              "refTargetCount": 3
             }
           ],
           "expect": {
@@ -8120,20 +7253,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title"
-              ]
+              "refTargetCount": 12
             }
           ],
           "expect": {
@@ -8170,23 +7290,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargets": [
-                "s1.result.outcome",
-                "s1.result.todo.id",
-                "s1.result.todo.title",
-                "s2.result.outcome",
-                "s2.result.todo.id",
-                "s2.result.todo.title",
-                "s3.result.outcome",
-                "s3.result.todo.id",
-                "s3.result.todo.title",
-                "s4.result.outcome",
-                "s4.result.todo.id",
-                "s4.result.todo.title",
-                "s5.result.outcome",
-                "s5.result.todo.id",
-                "s5.result.todo.title"
-              ]
+              "refTargetCount": 15
             }
           ],
           "expect": {
@@ -8280,7 +7384,31 @@
           "id": "s5.result.todo.title",
           "schema": "sha256:00404e686415"
         }
-      ]
+      ],
+      "refTargetLists": {
+        "sha256:00404e686415": [
+          "s1.result.outcome",
+          "s1.result.todo.id",
+          "s1.result.todo.title",
+          "s2.result.outcome",
+          "s2.result.todo.id",
+          "s2.result.todo.title",
+          "s3.result.outcome",
+          "s3.result.todo.id",
+          "s3.result.todo.title",
+          "s4.result.outcome",
+          "s4.result.todo.id",
+          "s4.result.todo.title",
+          "s5.result.outcome",
+          "s5.result.todo.id",
+          "s5.result.todo.title"
+        ],
+        "sha256:7cb541e84f22": [
+          "s1.result.todo.completed",
+          "s2.result.todo.completed",
+          "s3.result.todo.completed"
+        ]
+      }
     }
   ],
   "catalog": [
@@ -8841,11 +7969,11 @@
   "teach": {
     "choose": "Choose picks one option, {\"option\": an option id, \"holes\": {hole id: fill, …}}, of the hole's options or of the form's catalog the hole names, and fills every one of that option's own holes.",
     "env": "Env is the scenario's environment list, {\"steps\": [env step, …]}: failNext steps (with \"every\": true for a code the component decides, once for a transient kind) and advanceClock steps from the env catalog, taken after every setup call and before the first step, which change the test's environment and never its stored state.",
-    "fails": "Fails asserts the call fails with an error carrying {\"code\": the code}, the contract's code (or error kind) for that refusal, and is accepted only on an operation that declares an error.",
+    "fails": "Fails asserts the call fails with an error carrying {\"code\": the code}: one of the hole's codes (the callee's declared error codes) or a kind of its layer, for that refusal; accepted only on an operation that declares an error.",
     "literal": "Literal is a value written out, {\"json\": the value}, valid against the hole's schema (full JSON Schema) and taken from the contract, the SRS, the glossary or the use case, never from an implementation.",
     "omit": "Omit, {}, leaves out an optional (pointer) parameter.",
     "principal": "Principal is the identity an actor's calls run as, {\"subject\", \"roles\", \"onBehalfOf\", \"intents\"}, written in the plan's principals under the actor: onBehalfOf, the delegating human's subject, is required for an agent actor and refused for any other, and intents are allowed only with it.",
-    "ref": "Ref is an earlier result, {\"target\": a target id}: one of the hole's refTargets (a probeK.N target only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal.",
+    "ref": "Ref is an earlier result, {\"target\": a target id}: one of the hole's targets, the first refTargetCount ids of its scenario's refTargetLists under the hole's schema then its own refTargets (a probeK.N target only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal.",
     "returns": "Returns asserts the call answers with a result containing {\"value\": the expected JSON}: a non-empty subset of the result, valid against its schema, written as raw JSON and never as JSON in a string.",
     "setup": "Setup is the scenario's free setup list, {\"calls\": [{\"op\", \"as\", \"inputs\", \"expect\"}, …]}: real contract calls from the setup catalog, made in order before the precondition mints, the environment and the first step, each expecting returns or succeeds and never fails.",
     "subjects": "Subjects are other identities of an actor role the plan uses (another member, say), written in the plan's subjects as {key: {\"actor\", \"subject\", \"roles\"}}, and a call may run as one by its key.",

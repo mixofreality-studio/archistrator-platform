@@ -26,8 +26,9 @@ type Literal struct {
 	JSON json.RawMessage `json:"json"`
 }
 
-// Ref is an earlier result, {"target": a target id}: one of the hole's refTargets (a probeK.N target only
-// when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own
+// Ref is an earlier result, {"target": a target id}: one of the hole's targets, the first refTargetCount
+// ids of its scenario's refTargetLists under the hole's schema then its own refTargets (a probeK.N target
+// only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own
 // setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal.
 type Ref struct {
 	Target RefTargetID `json:"target"`

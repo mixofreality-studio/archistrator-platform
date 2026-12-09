@@ -79,6 +79,9 @@ type ScenarioForm struct {
 	// Targets is every earlier result (or part of one) some input hole of the scenario may reference,
 	// once, in source order (step seq, then its probe options) and, within a source, depth first.
 	Targets []RefTarget `json:"targets"`
+	// RefTargetLists is set on the wire only (form_reftargets.go): per hole schema, the source-ordered
+	// ref targets its input holes draw their catalog's prefix from (Hole.RefTargetCount). Nil in memory.
+	RefTargetLists map[SchemaKey][]RefTargetID `json:"refTargetLists,omitempty"`
 	// UseCase is the use case the scenario walks: set on the acceptance form (a design finding of a variant
 	// names it); "" on a contract's own form, whose use cases are its Context's. It is not structure.
 	UseCase string `json:"useCase,omitempty"`
