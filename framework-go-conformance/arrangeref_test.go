@@ -63,9 +63,6 @@ func fillOf(kind string, model map[string]any) map[string]any {
 	return map[string]any{"kind": kind, "model": model}
 }
 
-// fillLiteral is a Literal fill of v.
-func fillLiteral(v any) map[string]any { return fillOf("literal", map[string]any{"json": v}) }
-
 func TestArrangeRef_DiscardFirstScenarioIsAdmittedAndThreaded(t *testing.T) {
 	raw, err := Fixture(arrangeRefFixture)
 	if err != nil {

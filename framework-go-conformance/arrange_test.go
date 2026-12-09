@@ -118,6 +118,9 @@ var (
 	refusedPage = []any{observed("hidden", "todo-item", nil), observed("value", "new-todo-input", map[string]any{"value": addWording})}
 )
 
+// fillLiteral is a Literal fill of v.
+func fillLiteral(v any) map[string]any { return fillOf("literal", map[string]any{"json": v}) }
+
 // failNextAddTodo is the environment step that makes the next listManager.AddTodo fail as Unavailable
 // (ListError: the store stayed unavailable; nothing was kept).
 var failNextAddTodo = fillOf("failNext", map[string]any{"component": "list-manager", "op": "AddTodo", "code": "Unavailable"})
