@@ -108,6 +108,7 @@
             }
           },
           {
+            "blocking": false,
             "error": true,
             "name": "Subscribe",
             "params": [

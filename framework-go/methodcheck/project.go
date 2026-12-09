@@ -764,6 +764,25 @@ type ContractOperation struct {
 	// contracted operation is blocking only if its contract says so; the name list behind
 	// PollingOperation classifies drawn, uncontracted operations only.
 	Blocking bool `json:"blocking"`
+	// BlockingDeclared is whether the decoded document carried a blocking key at all (UnmarshalJSON):
+	// a read-only operation named for a long poll must say either way (CONTRACT-BLOCKING-DECLARED).
+	BlockingDeclared bool `json:"-"`
+}
+
+// UnmarshalJSON decodes an operation and records whether it declared blocking (BlockingDeclared).
+func (o *ContractOperation) UnmarshalJSON(raw []byte) error {
+	type plain ContractOperation
+	var v plain
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return err
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		return err
+	}
+	_, v.BlockingDeclared = keys["blocking"]
+	*o = ContractOperation(v)
+	return nil
 }
 
 // ContractParam is one operation parameter. Schema is a JSON Schema node (raw) —

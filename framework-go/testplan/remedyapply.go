@@ -207,7 +207,10 @@ func changeContract(sc *methodcheck.ServiceContract, r AmendContract) error {
 	case AddReadOp:
 		return addOp(sc, declaredShape(*sc, "Read"+exportName(c.Over), readShape, c.Over))
 	case MarkNonBlocking:
-		return editOp(sc, r.Op, func(o *methodcheck.ContractOperation) error { o.Blocking = false; return nil })
+		return editOp(sc, r.Op, func(o *methodcheck.ContractOperation) error {
+			o.Blocking, o.BlockingDeclared = false, true
+			return nil
+		})
 	case AddMintOp:
 		return addMintOp(sc, c.Def)
 	case AddWriterOp:
@@ -217,7 +220,10 @@ func changeContract(sc *methodcheck.ServiceContract, r AmendContract) error {
 	case WidenParam:
 		return editOp(sc, r.Op, func(o *methodcheck.ContractOperation) error { return widenParam(sc, o, c.Param) })
 	case MarkReadOnly:
-		return editOp(sc, c.Op, func(o *methodcheck.ContractOperation) error { o.ReadOnly, o.Blocking = true, false; return nil })
+		return editOp(sc, c.Op, func(o *methodcheck.ContractOperation) error {
+			o.ReadOnly, o.Blocking, o.BlockingDeclared = true, false, true
+			return nil
+		})
 	case AddEntryRoute:
 		return errors.New("an entry route is the UI design's, not the contract's")
 	}

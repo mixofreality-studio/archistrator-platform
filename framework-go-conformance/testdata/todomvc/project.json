@@ -4817,7 +4817,8 @@
               "$ref": "#/$defs/ListChangedNotice"
             },
             "error": true,
-            "readOnly": true
+            "readOnly": true,
+            "blocking": true
           },
           {
             "name": "GetSequence",
@@ -11642,7 +11643,7 @@
       },
       "messageBus": {
         "contract": "messageBus",
-        "formDigest": "b588de95c3062594573d847fb50e5eca75cc2e940264984fa1d20eef49103e0e",
+        "formDigest": "3ccc030291c7776864c4c5e45f09cc62e4885f21b1ea0aa512e61db257a42382",
         "principals": {},
         "subjects": {},
         "holes": {

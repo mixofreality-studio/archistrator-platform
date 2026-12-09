@@ -27,6 +27,7 @@ func ValidateProject(p Project, o ValidateOptions) ([]Finding, error) {
 		contractOpErrorFindings,
 		contractKeyReservedFindings,
 		func(p Project) ([]Finding, error) { return errorKindFindings(p), nil },
+		func(p Project) ([]Finding, error) { return contractBlockingFindings(p), nil },
 		func(p Project) ([]Finding, error) { return surfaceFindings(p, o) },
 	} {
 		f, err := run(p)

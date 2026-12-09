@@ -5,7 +5,6 @@ package testplan
 import (
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/internal/sumwire"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
@@ -243,22 +242,7 @@ func operationReadOnly(layer, operation string) bool {
 	return slices.ContainsFunc(verbs, func(v string) bool { return strings.HasPrefix(operation, v) })
 }
 
-// pollingVerbs are the Utility long-poll verbs: an operation named with one of them as its leading
-// word waits for something to happen.
-var pollingVerbs = []string{"Subscribe", "Await", "Wait"}
-
-// pollingOperation reports a drawn operation name whose leading word is a long-poll verb: the verb
-// itself, or the verb followed by a capitalised word (SubscribeInvoice, WaitForInvoice). A contracted
-// operation is blocking only if its contract says so.
-func pollingOperation(name string) bool {
-	for _, v := range pollingVerbs {
-		rest, ok := strings.CutPrefix(name, v)
-		if !ok {
-			continue
-		}
-		if rest == "" || unicode.IsUpper([]rune(rest)[0]) {
-			return true
-		}
-	}
-	return false
-}
+// pollingOperation reports a drawn operation name whose leading word is a long-poll verb
+// (methodcheck.PollingOperation, the one name list). A contracted operation is blocking only if its
+// contract says so, which CONTRACT-BLOCKING-DECLARED holds it to for such a name.
+func pollingOperation(name string) bool { return methodcheck.PollingOperation(name) }

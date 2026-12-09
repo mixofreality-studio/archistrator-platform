@@ -572,12 +572,22 @@ var concepts = []concept{
 			}
 			return ""
 		},
+		allowed: map[string]string{
+			"methodcheck.contractBlockingFindings": "CONTRACT-BLOCKING-DECLARED: whether a read-only op named for a long poll declared blocking at all (its document's key); decides no op's access",
+		},
 	},
 	{
+		// The polling name list lives in methodcheck (PollingOperation), which a contract rule reads too;
+		// testplan.pollingOperation delegates to it.
 		name:     "access (a drawn op's classification by name and layer)",
-		deciders: []string{"testplan.accessOf", "testplan.operationReadOnly", "testplan.pollingOperation"},
-		body:     func(f srcFunc) string { return callsAny(f, "testplan.operationReadOnly", "testplan.pollingOperation") },
-		nameRe:   regexp.MustCompile(`(?i)readonly|polling`),
+		deciders: []string{"testplan.accessOf", "testplan.operationReadOnly", "testplan.pollingOperation", "methodcheck.PollingOperation"},
+		body: func(f srcFunc) string {
+			return callsAny(f, "testplan.operationReadOnly", "testplan.pollingOperation", "methodcheck.PollingOperation")
+		},
+		nameRe: regexp.MustCompile(`(?i)readonly|polling`),
+		allowed: map[string]string{
+			"methodcheck.contractBlockingFindings": "CONTRACT-BLOCKING-DECLARED: a contracted op named for a long poll must declare blocking; classifies no drawn op",
+		},
 	},
 	{
 		// Any walk of the Defs a schema reaches is a mint decision in waiting, so every call of

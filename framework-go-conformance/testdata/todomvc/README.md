@@ -52,6 +52,9 @@ holds the result to zero Error findings, with no waiver. Every judgement made:
 - `readOnly: true` on the operations a probe reads: `TodoListAccess.RecallList`,
   `MessageBus.Subscribe`, `ListManager.OpenList` (a browser can probe only through a
   Manager route) and every operation of the two pure Engines.
+- `blocking: true` on `MessageBus.Subscribe` (final-review F6, CONTRACT-BLOCKING-DECLARED): it is
+  a long poll (it blocks until the next Publish), so no plan is offered it as a probe;
+  `GetSequence` is the bus's non-blocking read. The messageBus plan is re-stamped on its form.
 
 ### Test plans
 
