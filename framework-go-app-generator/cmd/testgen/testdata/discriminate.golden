@@ -1,0 +1,8 @@
+discriminate: skipped shopClient browse-orders-P1: a web client's operation reaches no single generated Manager operation, so there is nothing to null: OpenOrders
+TP-BROKEN billingManager process-order-P2
+TP-BROKEN orderManager process-order-P2
+TP-DISCRIMINATE billingManager RecordPayment: unjudged — every scenario stimulating it is broken (process-order-P2)
+TP-KILLED billingManager GetInvoice: killed by track-order-P1
+TP-DISCRIMINATE orderManager PlaceOrder: no scenario kills it (stimulated by process-order-P1); the assertions expected to kill it are process-order-P1/s1/expect, process-order-P1/s1/effect (not judged in broken scenario(s): process-order-P2)
+TP-KILLED orderManager GetOrder: killed by browse-orders-P1, track-order-P1
+discriminate: 6 scenario(s), 4 null run(s), 1 survivor(s), 2 broken

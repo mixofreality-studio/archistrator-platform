@@ -417,9 +417,16 @@ applies to archistrator itself and to **every system archistrator builds**.
   external-package, and no hooks file (`ARCH-TEST-COMPOSE`: the subject of every
   generated test comes from the generated `scenariocompose` package);
   (b) `make gen-tests-check` — the generated tests match the committed fills;
-  and `make test-discriminate` (`TP-DISCRIMINATE`) — every Go scenario also fails when
-  its stimulus operation does nothing, so a plan that would pass without the
-  behavior it claims to test is an error, not a pass;
+  and `make test-discriminate` (`TP-DISCRIMINATE`) — every stimulus operation is
+  killed by some scenario that stimulates it: with the operation doing nothing,
+  that scenario fails. The unit is the operation. One no scenario kills is a
+  survivor,
+  `TP-DISCRIMINATE <component> <op>: no scenario kills it (stimulated by …)`,
+  so a plan that would pass without the behavior it claims to test is an error,
+  not a pass; one whose every scenario fails against its real subject
+  (`TP-BROKEN <component> <scenario>`) is
+  `TP-DISCRIMINATE <component> <op>: unjudged — …`; a killed one is
+  `TP-KILLED <component> <op>: killed by …`, evidence and not a finding;
   (c) `…/internal/…` is never imported cross-tree (compiler-true, asserted for
   clarity). **Architecture-fitness tests (the layering arch checker) are not
   "tests" in this constitution's sense and stay** — they verify structure, not

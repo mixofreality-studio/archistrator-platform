@@ -22,9 +22,17 @@
 //	          printed as `TP-BROKEN <component> <scenario>`, is never nulled (its null
 //	          runs would fail for the wrong reason and prove nothing) and makes the exit
 //	          status 1. A scenario that passes is then run once per stimulus operation
-//	          with that operation nulled; a run that still passes is a survivor, printed
-//	          as `TP-DISCRIMINATE <component> <scenario> <op>`, and the exit status is 1.
-//	          The last line is `discriminate: N scenario(s), M null run(s), S survivor(s),
+//	          with that operation nulled. The operation is the unit: after every run, one
+//	          line per operation says what its null runs showed, over every scenario that
+//	          stimulates it. One no scenario kills is a survivor, printed as
+//	          `TP-DISCRIMINATE <component> <op>: no scenario kills it (stimulated by
+//	          <scenario>, ...)`, then `; the assertions expected to kill it are <hole>, ...`
+//	          and ` (not judged in broken scenario(s): <scenario>, ...)` when there are any,
+//	          and the exit status is 1. One whose every scenario is broken is printed as
+//	          `TP-DISCRIMINATE <component> <op>: unjudged — every scenario stimulating it
+//	          is broken (<scenario>, ...)`. One some scenario kills is printed as
+//	          `TP-KILLED <component> <op>: killed by <scenario>, ...`, which is not a
+//	          finding (testdata/discriminate.golden is a whole sample log). The last line is `discriminate: N scenario(s), M null run(s), S survivor(s),
 //	          B broken`. A run that did not execute the scenario (the package does not
 //	          build, the test skipped, no test matched, `[no test files]` with exit 0, or
 //	          the test binary died before reporting) is inconclusive: it is the tool's

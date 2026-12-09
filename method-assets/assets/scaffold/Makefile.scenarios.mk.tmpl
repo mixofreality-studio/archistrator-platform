@@ -32,10 +32,14 @@
 #   gen-tests-check  — drift gate over both the scenariocompose subject and the tests: fails on a stale generated file, an orphan generated
 #                      file, or a hooks file left from an earlier generation (no hooks file
 #                      is current: nothing emits one)
-#   test-discriminate — the null-subject run (TP-DISCRIMINATE): re-run every Go scenario once per
-#                      stimulus operation with that operation nulled (AIARCH_NULL_OPS); a scenario
-#                      that still passes would pass without the behavior it claims to test, and is
-#                      printed as `TP-DISCRIMINATE <component> <scenario> <op>` (exit 1). Run it on
+#   test-discriminate — the null-subject run (TP-DISCRIMINATE): re-run every scenario once per
+#                      stimulus operation with that operation nulled (AIARCH_NULL_OPS). The unit is
+#                      the operation: one no scenario stimulating it kills would pass without the
+#                      behavior the plan claims to test, and is printed as `TP-DISCRIMINATE
+#                      <component> <op>: no scenario kills it (stimulated by …)` (exit 1); one whose
+#                      every scenario fails against its real subject (`TP-BROKEN <component>
+#                      <scenario>`, exit 1) is `TP-DISCRIMINATE <component> <op>: unjudged — …`;
+#                      a killed one is `TP-KILLED <component> <op>: killed by …`. Run it on
 #                      a tree gen-tests-check has just passed. Machine-client scenarios null the
 #                      Manager operation a call reaches in the app the test launches; web scenarios
 #                      run through the scenario host (`go tool webscenarios`) with the Manager

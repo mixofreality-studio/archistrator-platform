@@ -149,6 +149,32 @@ func TestPrompts_DesignPromptsCiteTheirRules(t *testing.T) {
 	}
 }
 
+// The surfaces that teach the null-subject run teach the line format testgen -discriminate prints
+// (framework-go-app-generator/cmd/testgen/testdata/discriminate.golden): the operation is the unit, a
+// survivor is `TP-DISCRIMINATE <component> <op>: no scenario kills it`, an op of only broken scenarios is
+// unjudged, and TP-KILLED is evidence. The per-scenario line (`<component> <scenario> <op>`) is gone.
+func TestPrompts_TeachTheDiscriminateLineFormat(t *testing.T) {
+	files, err := ClaudeFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{
+		".claude/commands/service-integration.md",
+		".claude/commands/frontend-integration.md",
+		".claude/skills/the-method-testing/SKILL.md",
+	} {
+		body := string(files[path])
+		for _, want := range []string{": no scenario kills it (stimulated by", ": unjudged — ", "TP-BROKEN <component> <scenario>", "TP-KILLED <component> <op"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s does not teach %q", path, want)
+			}
+		}
+		if strings.Contains(body, "<component> <scenario> <op") {
+			t.Errorf("%s teaches the per-scenario TP-DISCRIMINATE line testgen no longer prints", path)
+		}
+	}
+}
+
 // The core-use-cases critique reads the coverage table (FPC Task 2.14): per derived path, the door
 // the actor enters through, the outcome nodes the actor is shown and the derivation's defect codes. The
 // table is a tool read (getUseCaseCoverage), derived on read from the draft and stored nowhere, so the

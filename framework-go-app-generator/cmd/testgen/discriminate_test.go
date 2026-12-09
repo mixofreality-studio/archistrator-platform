@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"flag"
 	"os"
 	"path/filepath"
 	"slices"
@@ -910,5 +911,44 @@ func TestDiscriminate_UnitIsOp(t *testing.T) {
 				t.Errorf("a survivor was named for an operation one scenario kills: %q", out.String())
 			}
 		})
+	}
+}
+
+// updateGolden rewrites testdata/discriminate.golden from the run TestDiscriminate_OutputGolden makes.
+var updateGolden = flag.Bool("update", false, "rewrite testdata/discriminate.golden")
+
+// TestDiscriminate_OutputGolden pins the whole -discriminate log of one fake run that prints every line
+// kind a consumer parses: TP-BROKEN, a TP-DISCRIMINATE survivor naming its holes and the broken scenario
+// it was not judged in, a TP-DISCRIMINATE unjudged op, TP-KILLED, the skip notices and the summary.
+// testdata/discriminate.golden is the published sample of the format: archistrator's check runner parses
+// it in its own test (it finds the file in this module), so a change to any line here breaks that test
+// too, at its next pin bump. Rewrite it with -update and change every parser with it.
+func TestDiscriminate_OutputGolden(t *testing.T) {
+	args := discriminateArgs(t)
+	r := &recorder{answer: brokenP2}
+	var out, errOut bytes.Buffer
+	if err := runWith(args, &out, &errOut, r.run); !errors.Is(err, errBroken) || !errors.Is(err, errSurvivors) {
+		t.Fatalf("err = %v, want errBroken and errSurvivors\n%s", err, out.String())
+	}
+	for _, kind := range []string{"TP-BROKEN ", ": no scenario kills it (", "; the assertions expected to kill it are ", "(not judged in broken scenario(s): ", ": unjudged — ", "TP-KILLED "} {
+		if !strings.Contains(out.String(), kind) {
+			t.Fatalf("the golden run prints no %q line; it must show every line kind:\n%s", kind, out.String())
+		}
+	}
+	golden := filepath.Join("testdata", "discriminate.golden")
+	if *updateGolden {
+		if err := os.MkdirAll("testdata", 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(golden, out.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatalf("%v (write it with go test -run TestDiscriminate_OutputGolden -update)", err)
+	}
+	if out.String() != string(want) {
+		t.Fatalf("the -discriminate log changed: rewrite %s with -update and change every parser of it (archistrator's parseDiscriminateOutput)\ngot:\n%s\nwant:\n%s", golden, out.String(), want)
 	}
 }
