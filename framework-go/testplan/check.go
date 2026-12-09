@@ -14,6 +14,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // The sub-codes of the findings Check reports (SPEC §5.8 phases 1–5). STALE/extra is the one Warning
@@ -324,6 +325,10 @@ type site struct {
 	// contract is the contract the step a hole belongs to lands on (StepForm.Contract), "" for the plan's
 	// own: its UI targets resolve in that contract's UI design.
 	contract string
+	// callee is the component the call whose outcome an expect hole states is made into: the step's
+	// component for a step's holes, the probed component inside a probe option. A Fails names one of its
+	// codes (failsCodes).
+	callee string
 }
 
 // at is where a finding about hole h sits.
@@ -407,15 +412,16 @@ func (c *checker) run() {
 // scenario judges every top-level hole of one scenario, marking each in inForm.
 func (c *checker) scenario(sf ScenarioForm, inForm map[HoleID]bool) {
 	st := c.scenarioState(sf)
-	on := map[HoleID]string{} // a step's holes, by the contract the step lands on
+	on := map[HoleID]string{}     // a step's holes, by the contract the step lands on
+	callee := map[HoleID]string{} // a step's holes, by the component the step calls
 	for _, step := range sf.Steps {
 		for _, h := range stepHoles(step) {
-			on[h.ID] = step.Contract
+			on[h.ID], callee[h.ID] = step.Contract, c.componentOf(step)
 		}
 	}
 	for _, h := range ScenarioHoles(sf) {
 		inForm[h.ID] = true
-		c.top(site{scn: st, setups: len(st.calls), contract: on[h.ID]}, h)
+		c.top(site{scn: st, setups: len(st.calls), contract: on[h.ID], callee: callee[h.ID]}, h)
 	}
 	for _, step := range sf.Steps {
 		c.finalPageIsOnePage(site{scn: st, setups: len(st.calls)}, sf, step)
@@ -833,12 +839,29 @@ func (c *checker) valueFill(s site, h Hole, fill Fill) {
 	case Returns:
 		c.returns(s, h, v)
 	case Fails:
-		if strings.TrimSpace(v.Code) == "" {
-			c.value(CodeValueFailsCode, s, h.ID, "a Fails must name the error code the call fails with",
-				FillHole{Hole: s.at(h.ID), Constraint: "a non-empty error code"})
-		}
+		c.failsCode(s, h, v)
 	case Omit, Succeeds, Choose, Principal, UIActions, UIObservations, Setup, Env, Subjects:
 	}
+}
+
+// failsCode judges a Fails's code (VALUE): non-empty, and one of the codes the callee fails with
+// (failsCodes), spelled as the generated code match reads it (codeIn). A call answered with a code of
+// no error model the callee declares is no outcome any implementation can produce.
+func (c *checker) failsCode(s site, h Hole, v Fails) {
+	if strings.TrimSpace(v.Code) == "" {
+		c.value(CodeValueFailsCode, s, h.ID, "a Fails must name the error code the call fails with",
+			FillHole{Hole: s.at(h.ID), Constraint: "a non-empty error code"})
+		return
+	}
+	if s.callee == "" {
+		return
+	}
+	codes := failsCodes(c.d, s.callee)
+	if len(codes) == 0 || codeIn(v.Code, codes) {
+		return
+	}
+	c.value(CodeValueFailsCode, s, h.ID, fmt.Sprintf("%s fails with no code %q: its error model's codes and its layer's error kinds are %s", s.callee, v.Code, strings.Join(codes, ", ")),
+		FillHole{Hole: s.at(h.ID), Constraint: "one of " + strings.Join(codes, ", ")})
 }
 
 // wrongKind is a fill of a kind the hole does not accept. A Fails on a step's or probe's expect of an op
@@ -1155,6 +1178,9 @@ func (c *checker) effect(s site, h Hole, v Choose) {
 		c.add(phaseRules, OBS, CodeObsIllegalOption, s, h.ID, fmt.Sprintf("%s is not a probe option of hole %s", v.Option, h.ID), pick)
 		return
 	}
+	if pv, ok := o.Discharge.(ProbeVia); ok {
+		s.callee = pv.Component
+	}
 	c.optionHoles(s, o, v.Holes)
 }
 
@@ -1385,23 +1411,69 @@ func (c *checker) env(s site, h Hole, v Env) {
 // else its layer's own error kinds. A contract of a layer with no fault seam (an Engine) offers none,
 // so a FailNext into it is refused.
 func failNextCodes(d design, component string) []string {
+	return contractCodes(d, component, true, false)
+}
+
+// failsCodes is the codes a step's or a probe's Fails into component may name: every code its
+// contracts' error models declare (methodcheck.ErrorCodes) and every error kind of their layers
+// (methodcheck.LayerErrorKinds, which the errorKinds of a modelled code map onto), seam or no seam; a
+// machine Client adds the codes of every Manager it fronts (scenario.ManagerOpsThrough), whose errors
+// its REST message and MCP text carry. The generated code-carrying error (the contract's error
+// constructors) answers each with its kind and its code in the text, so each is an outcome a call can have.
+func failsCodes(d design, component string) []string {
+	codes := contractCodes(d, component, false, true)
+	c, ok := systemComponent(d, component)
+	if !ok || !isMachineSurface(c) {
+		return codes
+	}
+	in, err := d.scenarioInput()
+	if err != nil {
+		return codes
+	}
+	for _, key := range slices.Sorted(maps.Keys(scenario.ManagerOpsThrough(in, c.ID))) {
+		codes = append(codes, contractCodes(d, key, false, true)...)
+	}
+	slices.Sort(codes)
+	return slices.Compact(codes)
+}
+
+// contractCodes is the codes of component's contracts, sorted and without repeats: a contract's error
+// model's codes when it declares one, else its layer's kinds; with kinds, its layer's kinds as well. With
+// seamOnly, a contract of a layer with no fault seam (an Engine, a Client) offers none.
+func contractCodes(d design, component string, seamOnly, kinds bool) []string {
 	var codes []string
 	for _, sc := range contractsOf(d, component) {
-		kinds, seam := methodcheck.LayerErrorKinds(methodcheck.ContractLayer(sc))
-		if !seam {
+		layerKinds, seam := methodcheck.LayerErrorKinds(methodcheck.ContractLayer(sc))
+		if seamOnly && !seam {
 			continue
 		}
-		if sc.ErrorModel != nil {
-			kinds = methodcheck.ErrorCodes(sc)
-		}
-		for _, code := range kinds {
-			if !slices.Contains(codes, code) {
-				codes = append(codes, code)
-			}
+		switch {
+		case sc.ErrorModel == nil:
+			codes = append(codes, layerKinds...)
+		case kinds:
+			codes = append(codes, methodcheck.ErrorCodes(sc)...)
+			codes = append(codes, layerKinds...)
+		default:
+			codes = append(codes, methodcheck.ErrorCodes(sc)...)
 		}
 	}
 	slices.Sort(codes)
-	return codes
+	return slices.Compact(codes)
+}
+
+// codeIn: code is one of codes, by any spelling the generated code match reads (codeSpellings: the code,
+// or a known kind's wire code), compared normalized (normalizeCode): "NotFound", "not_found" and
+// "not found" are one code.
+func codeIn(code string, codes []string) bool {
+	want := normalizeCode(code)
+	for _, c := range codes {
+		for _, sp := range codeSpellings(c) {
+			if normalizeCode(sp) == want {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // advanceClock: offered only where the harness controls the clock, by a positive Go duration.

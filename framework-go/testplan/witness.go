@@ -459,11 +459,12 @@ func runAs(h Hole) (Fill, error) {
 // expect states the outcome of the call whose expect hole h is, at variant v. Returns when the result
 // admits a non-empty value that either kills the null (returnsKill over the hole's own schema, as DISC's
 // k2 judges it) and differs from variant 0's, or has no error to fall back on; else Fails (with the
-// variant's code) on an op with an error. A void call takes Succeeds when it may (preferSucceeds: it is
-// observed otherwise, or it is a probe) at variant 0, or when it cannot fail.
+// variant's declared code, failCode over the hole's Codes) on an op with an error. A void call takes
+// Succeeds when it may (preferSucceeds: it is observed otherwise, or it is a probe) at variant 0, or when
+// it cannot fail.
 func (w witness) expect(h Hole, v int, preferSucceeds bool) (Fill, error) {
-	canFail := slices.Contains(h.Accepts, FillFails)
-	fails := Fails{Code: failCode(v)}
+	canFail := slices.Contains(h.Accepts, FillFails) && len(h.Codes) > 0
+	fails := Fails{Code: failCode(h.Codes, v)}
 	if slices.Contains(h.Accepts, FillReturns) {
 		f, err := w.returnsOrFails(h, v, canFail, fails)
 		if errors.Is(err, errNothingToState) && slices.Contains(h.Accepts, FillSucceeds) {

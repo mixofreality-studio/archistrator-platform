@@ -200,9 +200,9 @@ func TestCheck_EmptyReturnsRefused(t *testing.T) {
 	onlyFinding(t, checkRecord(t, p, lm, r, CheckOptions{}), CodeValueSchema, hole)
 }
 
-// The contracts declare no error codes (ContractOperation carries Error alone), so the error model of an
-// op is "it can fail" or nothing: Fails on an op that declares no error is outside it, and a Fails must
-// name a code.
+// Fails on an op that declares no error is outside its error model, a Fails must name a code, and the
+// code is one the callee fails with (TestCheck_FailsCodeIsTheCalleesErrorModel): listManager's
+// "notAdded" is no ListError code and no Manager kind; Refused is.
 func TestCheck_FailsCodeOutsideErrorModel(t *testing.T) {
 	p := todomvc(t)
 	const bus = "messageBus"
@@ -215,8 +215,10 @@ func TestCheck_FailsCodeOutsideErrorModel(t *testing.T) {
 	r.Holes[hole] = Fails{Code: ""}
 	onlyFinding(t, checkRecord(t, p, lm, r, CheckOptions{}), CodeValueFailsCode, hole)
 	r.Holes[hole] = Fails{Code: "notAdded"}
+	onlyFinding(t, checkRecord(t, p, lm, r, CheckOptions{}), CodeValueFailsCode, hole)
+	r.Holes[hole] = Fails{Code: "Refused"}
 	if fs := checkRecord(t, p, lm, r, CheckOptions{}); len(fs) != 0 {
-		t.Fatalf("Fails with a code on an op with an error: %s", renderFindings(fs))
+		t.Fatalf("Fails with a declared code on an op with an error: %s", renderFindings(fs))
 	}
 }
 

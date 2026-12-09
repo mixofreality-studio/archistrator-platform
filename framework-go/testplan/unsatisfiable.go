@@ -841,7 +841,7 @@ func (u unsat) separateFindings(sp Separate) []Finding {
 // conflict, not merely differ), or an effect has a usable probe whose outcome can conflict (both scenarios
 // choose that probe). A browser reply is judged for the pair (repliesCanDiffer).
 func (u unsat) canDiffer(at StepRef, op string, a, b int) bool {
-	if o, ok := contractOp(u.s.contract, op); ok && !u.s.browser && outcomeConflicts(u.s.contract, o, a, b) {
+	if o, ok := contractOp(u.s.contract, op); ok && !u.s.browser && outcomeConflicts(declaredCodes(u.s.p, u.s.component, u.s.contract), u.s.contract, o, a, b) {
 		return true
 	}
 	return slices.ContainsFunc(u.obs, func(o Obligation) bool {

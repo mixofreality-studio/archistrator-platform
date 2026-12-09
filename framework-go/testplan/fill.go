@@ -42,8 +42,9 @@ type Returns struct {
 	Value json.RawMessage `json:"value"`
 }
 
-// Fails asserts the call fails with an error carrying {"code": the code}, the contract's code (or error
-// kind) for that refusal, and is accepted only on an operation that declares an error.
+// Fails asserts the call fails with an error carrying {"code": the code}: one of the hole's codes (the
+// callee's declared error codes) or a kind of its layer, for that refusal; accepted only on an operation
+// that declares an error.
 type Fails struct {
 	Code string `json:"code"`
 }

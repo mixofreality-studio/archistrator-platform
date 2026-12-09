@@ -530,6 +530,9 @@ func TestDisc_SeparateNeedsAConflict(t *testing.T) {
 		{"a success against a Fails", Succeeds{}, Fails{Code: "x"}, true},
 		{"a Returns against a Fails", Fails{Code: "x"}, returnsOf(`{"a":1}`), true},
 		{"two error codes", Fails{Code: "x"}, Fails{Code: "y"}, true},
+		// Fails separate only by codes the callee declares (F1 c): a code it does not declare, or a kind
+		// beside a modelled code, may be the very error the other names.
+		{"an undeclared code", Fails{Code: "x"}, Fails{Code: "undeclared"}, false},
 		{"one box in two states", obs(methodcheck.UIChecked{Target: urgent}), obs(methodcheck.UIUnchecked{Target: urgent}), true},
 		{"one element's two texts", obs(methodcheck.UIText{Target: status, Text: "a"}), obs(methodcheck.UIText{Target: status, Text: "b"}), true},
 		{"shown and absent", obs(methodcheck.UIVisible{Target: status}), obs(methodcheck.UIAbsent{Target: status}), true},
@@ -537,15 +540,16 @@ func TestDisc_SeparateNeedsAConflict(t *testing.T) {
 		{"two URLs", obs(methodcheck.UIURL{Route: "#/a"}), obs(methodcheck.UIURL{Route: "#/b"}), true},
 		{"two counts", obs(methodcheck.UICount{Target: status, N: 1}), obs(methodcheck.UICount{Target: status, N: 2}), true},
 	}
+	declared := []string{"x", "y", "invalid", "invalid title", "NotFound", "not_found", "list not_found", "Unauthorized"}
 	for _, c := range cases {
-		if got := fillsConflict(c.a, c.b); got != c.conflict {
+		if got := fillsConflict(declared, c.a, c.b); got != c.conflict {
 			t.Errorf("%s: fillsConflict = %v, want %v", c.name, got, c.conflict)
 		}
-		if got := fillsConflict(c.b, c.a); got != c.conflict {
+		if got := fillsConflict(declared, c.b, c.a); got != c.conflict {
 			t.Errorf("%s (swapped): fillsConflict = %v, want %v", c.name, got, c.conflict)
 		}
 	}
-	if fillsConflict(returnsOf(`{"a":1}`), nil) || fillsConflict(nil, Fails{Code: "x"}) {
+	if fillsConflict(declared, returnsOf(`{"a":1}`), nil) || fillsConflict(declared, nil, Fails{Code: "x"}) {
 		t.Error("an absent assertion conflicts, want not: undecidable")
 	}
 
@@ -568,28 +572,55 @@ func TestDisc_SeparateNeedsAConflict(t *testing.T) {
 	}
 }
 
-// The witness's error codes meet the code rule: two variants' codes never contain one another.
+// The witness's error codes are declared codes (the callee's error model's, else its layer's kinds), and
+// two variants separate by their codes only where those codes conflict: a callee with one code separates
+// nothing by its error.
 func TestDisc_WitnessFailCodesConflict(t *testing.T) {
-	for a := range 25 {
-		for b := range 25 {
-			if a != b && !codesConflict(failCode(a), failCode(b)) {
-				t.Fatalf("failCode(%d) %q and failCode(%d) %q do not conflict", a, failCode(a), b, failCode(b))
-			}
+	codes := []string{"Gone", "Taken"}
+	for v := range 5 {
+		if c := failCode(codes, v); !slices.Contains(codes, c) {
+			t.Fatalf("failCode(%v, %d) = %q, want a declared code", codes, v, c)
 		}
 	}
+	if !failCodesConflict(codes, 0, 1) || failCodesConflict(codes, 0, 2) {
+		t.Fatal("two declared codes: variants 0,1 conflict and 0,2 (one code) do not")
+	}
+	if failCodesConflict([]string{"Denied"}, 0, 1) || failCodesConflict(nil, 0, 1) {
+		t.Fatal("one code (or none) separates no pair")
+	}
+	if failCodesConflict([]string{"NotFound", "TodoNotFound"}, 0, 1) {
+		t.Fatal("a code containing another is no conflict (codesConflict)")
+	}
 	// A pair separated only by Fails (RUN-039's engine with an error and a result that cannot vary):
-	// DISC-E clean, and the witness separates it.
-	p := loadKitJSON(t, "engine_zero_refusal.json", func(doc map[string]any) {
+	// DISC-E clean, and the witness separates it with two of the Engine's kinds.
+	errorOnly := func(doc map[string]any) {
 		o := opOf(t, doc, "policyEngine", "Evaluate")
 		o["error"] = true
 		o["result"] = map[string]any{"type": "object", "properties": map[string]any{"permitted": map[string]any{"const": true}}, "required": []any{"permitted"}}
-	})
+	}
+	p := loadKitJSON(t, "engine_zero_refusal.json", errorOnly)
 	if fs := Unsatisfiable(p, ContractScope{Contract: "policyEngine"}); len(fs) != 0 {
 		t.Fatalf("Unsatisfiable = %s, want none", renderFindings(fs))
 	}
 	r := witnessOf(t, p, "policyEngine")
 	if fs := checkRecord(t, p, "policyEngine", r, CheckOptions{}); len(fs) != 0 {
 		t.Fatalf("Check(witness) = %s, want none", renderFindings(fs))
+	}
+	// The same pair over an error model of one code cannot separate: DISC-E says so.
+	p = loadKitJSON(t, "engine_zero_refusal.json", func(doc map[string]any) {
+		errorOnly(doc)
+		sc := doc["serviceContracts"].(map[string]any)["policyEngine"].(map[string]any)
+		defs, _ := sc["$defs"].(map[string]any)
+		if defs == nil {
+			defs = map[string]any{}
+			sc["$defs"] = defs
+		}
+		defs["PolicyError"] = map[string]any{"type": "object", "properties": map[string]any{"kind": map[string]any{"type": "string", "enum": []any{"Denied"}}}, "required": []any{"kind"}}
+		sc["errorModel"] = map[string]any{"def": "PolicyError", "discriminator": "kind"}
+		sc["errorKinds"] = map[string]any{"Denied": "InvalidInput"}
+	})
+	if fs := withCode(Unsatisfiable(p, ContractScope{Contract: "policyEngine"}), CodeDiscSeparate); len(fs) == 0 {
+		t.Fatal("a pair separated only by an error of one declared code: DISC-E silent, want DISC/separate")
 	}
 }
 

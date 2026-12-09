@@ -172,12 +172,12 @@ func stepFormAt(sf ScenarioForm, seq int) (StepForm, bool) {
 // assertionsConflict: steps a and b (one seq of a Separate pair, of scenarios sfA and sfB) assert in
 // conflict.
 func assertionsConflict(r TestPlanRecord, sfA, sfB ScenarioForm, a, b StepForm) bool {
-	if fillsConflict(r.Holes[a.Expect.ID], r.Holes[b.Expect.ID]) {
+	if fillsConflict(a.Expect.Codes, r.Holes[a.Expect.ID], r.Holes[b.Expect.ID]) {
 		return true
 	}
 	pa, okA := chosenProbe(r, a)
 	pb, okB := chosenProbe(r, b)
-	if okA && okB && pa.ID == pb.ID && fillsConflict(chosenProbeExpect(r, a, pa), chosenProbeExpect(r, b, pb)) {
+	if okA && okB && pa.ID == pb.ID && fillsConflict(optionCodes(pa), chosenProbeExpect(r, a, pa), chosenProbeExpect(r, b, pb)) {
 		return true
 	}
 	return repliesConflict(r, sfA, sfB, a, b)
@@ -238,15 +238,28 @@ func chosenProbeExpect(r TestPlanRecord, st StepForm, o Option) Fill {
 	return r.Holes[st.Effect.ID].(Choose).Holes[h.ID]
 }
 
+// optionCodes is the codes the call option o makes declares it fails with: its expect hole's (Hole.Codes).
+func optionCodes(o Option) []string {
+	h, _ := optionExpect(o)
+	return h.Codes
+}
+
+// declaredCodesConflict: Fails{a} and Fails{b} separate: both are codes the callee declares (codes) and
+// they conflict (codesConflict).
+func declaredCodesConflict(codes []string, a, b string) bool {
+	return codeIn(a, codes) && codeIn(b, codes) && codesConflict(a, b)
+}
+
 // fillsConflict: two present assertions no one outcome satisfies both of: a Fails against a success
-// (Returns or Succeeds), two Fails with different codes, two Returns values that conflict
-// (valuesConflict), or two observation lists that conflict (observationsConflict).
-func fillsConflict(a, b Fill) bool {
+// (Returns or Succeeds), two Fails with conflicting codes the callee declares (codes, Hole.Codes: a kind
+// beside a modelled code, or a code it does not declare, may be the same error), two Returns values that
+// conflict (valuesConflict), or two observation lists that conflict (observationsConflict).
+func fillsConflict(codes []string, a, b Fill) bool {
 	fa, aFails := a.(Fails)
 	fb, bFails := b.(Fails)
 	switch {
 	case aFails && bFails:
-		return codesConflict(fa.Code, fb.Code)
+		return declaredCodesConflict(codes, fa.Code, fb.Code)
 	case aFails:
 		return isSuccess(b)
 	case bFails:

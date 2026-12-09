@@ -2,7 +2,9 @@ package testplan
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	projectmodel "github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
@@ -65,4 +67,68 @@ func TestFailNextCodes_ByLayer(t *testing.T) {
 	if codes := failNextCodes(d, "modeled"); !slices.Equal(codes, []string{"Gone", "Taken"}) {
 		t.Errorf("modeled codes = %v, want its error model's", codes)
 	}
+}
+
+// A step's or a probe's Fails names a code of its callee's error model, or a kind of the callee's
+// layer: listManager declares ListError {InvalidRequest, Refused, TodoNotFound, Unavailable} and maps
+// Refused to the Manager kind Unauthorized (errorKinds), so Refused and Unauthorized are codes its call
+// fails with, and a code of neither is refused with the legal codes as its remedy. A machine Client
+// answers with the codes of the Managers it fronts: todoApi's Fails{Refused} is listManager's.
+func TestCheck_FailsCodeIsTheCalleesErrorModel(t *testing.T) {
+	p := todomvc(t)
+	const scn = "work-the-list-P3"
+	for _, key := range []string{"listManager", "todoApi", "todoMcpServer"} {
+		t.Run(key, func(t *testing.T) {
+			r := witnessOf(t, p, key)
+			h := ExpectHole(scn, 1)
+			check := func(code string) []Finding {
+				t.Helper()
+				r.Holes[h] = Fails{Code: code}
+				return withCode(checkRecord(t, p, key, r, CheckOptions{}), CodeValueFailsCode)
+			}
+			for _, legal := range []string{"Refused", "Unauthorized", "TodoNotFound"} {
+				if fs := check(legal); len(fs) != 0 {
+					t.Errorf("Fails{%s} refused: %s", legal, renderFindings(fs))
+				}
+			}
+			f := onlyFinding(t, check("TotallyBogusCode"), CodeValueFailsCode, h)
+			assertMessage(t, f, "TotallyBogusCode", "Refused", "Unauthorized")
+		})
+	}
+}
+
+// A probe's Fails is held to the probed op's error model the same way: todoListAccess's reads fail
+// with its AccessError codes or a ResourceAccess kind, never a code of neither.
+func TestCheck_ProbeFailsCodeIsTheProbedOpsErrorModel(t *testing.T) {
+	p := todomvc(t)
+	r := witnessOf(t, p, "todoListAccess")
+	var at HoleID
+	var probe Choose
+	for _, id := range slices.Sorted(maps.Keys(r.Holes)) {
+		if c, ok := r.Holes[id].(Choose); ok && strings.HasSuffix(string(id), "/effect") && c.Holes[id.expect()] != nil {
+			at, probe = id, c
+			break
+		}
+	}
+	if at == "" {
+		t.Fatal("the witness has no effect probe with an expect")
+	}
+	check := func(code string) []Finding {
+		t.Helper()
+		holes := maps.Clone(probe.Holes)
+		holes[at.expect()] = Fails{Code: code}
+		r.Holes[at] = Choose{Option: probe.Option, Holes: holes}
+		return withCode(checkRecord(t, p, "todoListAccess", r, CheckOptions{}), CodeValueFailsCode)
+	}
+	if fs := check("TodoNotFound"); len(fs) != 0 {
+		t.Errorf("Fails{TodoNotFound} on the probe refused: %s", renderFindings(fs))
+	}
+	if fs := check("NotFound"); len(fs) != 0 {
+		t.Errorf("Fails{NotFound} (a ResourceAccess kind) on the probe refused: %s", renderFindings(fs))
+	}
+	fs := check("TotallyBogusCode")
+	if len(fs) != 1 {
+		t.Fatalf("Fails{TotallyBogusCode} on probe %s = %s, want one VALUE/fails-code", at, renderFindings(fs))
+	}
+	assertMessage(t, fs[0], "TotallyBogusCode", "TodoNotFound")
 }

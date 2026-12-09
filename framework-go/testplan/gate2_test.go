@@ -379,11 +379,11 @@ func (m mutationSubject) holeSchema(t *testing.T, id HoleID) SchemaKey {
 func TestApplyPlanRemedy_TieMovesAwayFromRivals(t *testing.T) {
 	same, other := Returns{Value: json.RawMessage(`{"k":1}`)}, Returns{Value: json.RawMessage(`{"j":2}`)}
 	rivals := []Fill{Returns{Value: json.RawMessage(`{}`)}, same}
-	if got := mostApart([]Fill{same, other}, rivals, asIs); !sameFill(got, other) {
+	if got := mostApart(nil, []Fill{same, other}, rivals, asIs); !sameFill(got, other) {
 		t.Errorf("mostApart = %v, want %v (it conflicts with as many rivals and equals none)", got, other)
 	}
 	conflicting := Returns{Value: json.RawMessage(`{"k":2}`)}
-	if got := mostApart([]Fill{other, conflicting}, rivals, asIs); !sameFill(got, conflicting) {
+	if got := mostApart(nil, []Fill{other, conflicting}, rivals, asIs); !sameFill(got, conflicting) {
 		t.Errorf("mostApart = %v, want %v (it conflicts with a rival)", got, conflicting)
 	}
 }

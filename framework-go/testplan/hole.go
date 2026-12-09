@@ -113,6 +113,11 @@ type Hole struct {
 	// each is defined once in its scenario's ScenarioForm.Targets. (Teaching for the accepted fills is
 	// PlanForm.Teach, per FillKind.)
 	RefTargets []RefTargetID `json:"refTargets,omitempty"`
+	// Codes is, for an expect hole that accepts Fails, the error codes the callee declares it fails with:
+	// its contract's error model's codes, a machine Client's fronted Managers', else its layer's error
+	// kinds (declaredCodes). A Fails names one of them (or a kind of the callee's layer); two Fails
+	// separate only by two of them that conflict. It is not structure: the digest leaves it out.
+	Codes []string `json:"codes,omitempty"`
 }
 
 // Option is one legal answer to a choice hole, or one entry of a list hole's catalog.

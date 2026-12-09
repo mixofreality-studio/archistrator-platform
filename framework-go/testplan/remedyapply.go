@@ -1145,12 +1145,12 @@ func (e planEdit) valueFill(site holeSite, cur Fill) (Fill, error) {
 	switch h.Kind {
 	case HoleKindExpect:
 		prefer := site.step == nil || e.otherwiseKilled(*site.step)
-		return e.pickVariant(site, cur, func(v int) (Fill, error) { return e.w.expect(h, v, prefer) }, asIs)
+		return e.pickVariant(site, cur, h.Codes, func(v int) (Fill, error) { return e.w.expect(h, v, prefer) }, asIs)
 	case HoleKindReply:
-		return e.pickVariant(site, cur, func(v int) (Fill, error) { return e.observations(site, cur, v) }, asIs)
+		return e.pickVariant(site, cur, nil, func(v int) (Fill, error) { return e.observations(site, cur, v) }, asIs)
 	case HoleKindInput, HoleKindEffect, HoleKindAct, HoleKindPre, HoleKindSetup, HoleKindEnv, HoleKindPrincipal, HoleKindSubjects:
 	}
-	return e.pickVariant(site, cur, func(v int) (Fill, error) { return e.w.input(h, v) }, nil)
+	return e.pickVariant(site, cur, nil, func(v int) (Fill, error) { return e.w.input(h, v) }, nil)
 }
 
 // otherwiseKilled: an assertion of step st other than its expect kills its op (k3: a chosen probe; k4: a
@@ -1224,8 +1224,9 @@ func (e planEdit) finalRivals(site holeSite) []Fill {
 // separates, so the answer moves away from every rival at once. Where no variant conflicts with every
 // rival (a boolean against three branches), a tie may leave the answer conflicting with some rivals and
 // not others; the tie-break keeps it off every rival's value it can, so a pair it fails to separate is
-// one no witness variant separates either, which DISC-E reports at design time.
-func (e planEdit) pickVariant(site holeSite, cur Fill, gen func(int) (Fill, error), assertion func(Fill) Fill) (Fill, error) {
+// one no witness variant separates either, which DISC-E reports at design time. codes is the callee's
+// declared error codes the assertion's Fails are judged by (Hole.Codes).
+func (e planEdit) pickVariant(site holeSite, cur Fill, codes []string, gen func(int) (Fill, error), assertion func(Fill) Fill) (Fill, error) {
 	candidates, err := variantsBut(gen, cur)
 	if err != nil {
 		return nil, err
@@ -1239,16 +1240,16 @@ func (e planEdit) pickVariant(site holeSite, cur Fill, gen func(int) (Fill, erro
 			rivals = append(rivals, a)
 		}
 	}
-	return mostApart(candidates, rivals, assertion), nil
+	return mostApart(codes, candidates, rivals, assertion), nil
 }
 
 // mostApart is the candidate whose assertion conflicts with the most rivals; on a tie the one equal to the
 // fewest rivals, then the first.
-func mostApart(candidates, rivals []Fill, assertion func(Fill) Fill) Fill {
+func mostApart(codes []string, candidates, rivals []Fill, assertion func(Fill) Fill) Fill {
 	best, bestConflicts, bestEqual := candidates[0], -1, 0
 	for _, x := range candidates {
 		a := assertion(x)
-		n, eq := conflicts(a, rivals), equals(a, rivals)
+		n, eq := conflicts(codes, a, rivals), equals(a, rivals)
 		if n > bestConflicts || (n == bestConflicts && eq < bestEqual) {
 			best, bestConflicts, bestEqual = x, n, eq
 		}
@@ -1289,10 +1290,10 @@ func variantsBut(gen func(int) (Fill, error), cur Fill) ([]Fill, error) {
 }
 
 // conflicts is how many of rivals assertion a conflicts with (fillsConflict).
-func conflicts(a Fill, rivals []Fill) int {
+func conflicts(codes []string, a Fill, rivals []Fill) int {
 	n := 0
 	for _, r := range rivals {
-		if fillsConflict(a, r) {
+		if fillsConflict(codes, a, r) {
 			n++
 		}
 	}
@@ -1342,7 +1343,7 @@ func (e planEdit) effect(site holeSite, o Option, ok bool) (Fill, error) {
 		return nil
 	}
 	cur := fillAt(e.r.Holes, site.path, site.id)
-	return e.pickVariant(site, cur, func(v int) (Fill, error) { return e.w.option(o, v, e.firstOption) }, probeExpect)
+	return e.pickVariant(site, cur, optionCodes(o), func(v int) (Fill, error) { return e.w.option(o, v, e.firstOption) }, probeExpect)
 }
 
 // firstOption answers a choice hole with its first option, every hole of it the witness's at variant 0.

@@ -3,12 +3,13 @@ package testplan
 import (
 	"encoding/json"
 	"errors"
-	"strconv"
+	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // codeSpellings is every text a Fails{code} is matched by: the code, and its wire code when it names a
@@ -50,23 +51,73 @@ func codesConflict(a, b string) bool {
 	return true
 }
 
-// failCode is the witness's error code at variant v: "w<v>-fail". Two variants' codes never contain one
-// another (the only "w" leads, and the digits end at the "-"), so they conflict (codesConflict).
-func failCode(v int) string { return "w" + strconv.Itoa(v) + "-fail" }
+// declaredCodes is the codes a call into component (whose contract is sc) declares it fails with, as the
+// form offers them (Hole.Codes), the witness writes them and DISC judges them: the codes of its error
+// model (methodcheck.ErrorCodes) when it declares one; for a machine Client that declares none, those
+// of the Managers it fronts (its REST message and MCP text carry their codes); else its layer's error
+// kinds (methodcheck.LayerErrorKinds). Never a kind beside a model's codes: a modelled code reaches the
+// caller as its mapped kind, so one error satisfies both and they separate nothing. Every one is a code
+// Check admits on a Fails into it (failsCodes).
+func declaredCodes(d design, component string, sc methodcheck.ServiceContract) []string {
+	if codes := methodcheck.ErrorCodes(sc); len(codes) > 0 {
+		return codes
+	}
+	if codes := frontedCodes(d, component); len(codes) > 0 {
+		return codes
+	}
+	kinds, _ := methodcheck.LayerErrorKinds(methodcheck.ContractLayer(sc))
+	return kinds
+}
+
+// frontedCodes is the error-model codes of every Manager a machine Client component fronts
+// (scenario.ManagerOpsThrough), sorted and without repeats; nil for any other component.
+func frontedCodes(d design, component string) []string {
+	c, ok := systemComponent(d, component)
+	if !ok || !isMachineSurface(c) {
+		return nil
+	}
+	in, err := d.scenarioInput()
+	if err != nil {
+		return nil
+	}
+	var codes []string
+	for key := range scenario.ManagerOpsThrough(in, c.ID) {
+		codes = append(codes, methodcheck.ErrorCodes(d.ServiceContracts[key])...)
+	}
+	slices.Sort(codes)
+	return slices.Compact(codes)
+}
+
+// failCode is the witness's error code at variant v of a call into a callee that fails with codes: the
+// v-th declared code, wrapping. Two variants separate by their codes only where those codes conflict
+// (failCodesConflict); a callee with one code separates no pair by its error. "" when it declares none.
+func failCode(codes []string, v int) string {
+	if len(codes) == 0 {
+		return ""
+	}
+	return codes[v%len(codes)]
+}
+
+// failCodesConflict: the witness's codes at variants a and b of a callee failing with codes conflict
+// (codesConflict): separation by Fails is judged only between declared codes.
+func failCodesConflict(codes []string, a, b int) bool {
+	ca, cb := failCode(codes, a), failCode(codes, b)
+	return ca != "" && cb != "" && codesConflict(ca, cb)
+}
 
 // probeOutcomeVaries: a probe's outcome at variants a and b can conflict (outcomeConflicts): its op is not
 // declared yet (a read to come can be designed to), or its declared outcome conflicts. DISC-E
 // (probesCanDiffer) and the witness (effect) choose by it.
 func probeOutcomeVaries(p design, pv ProbeVia, a, b int) bool {
 	sc, op, declared := declaredContractOp(p, pv.Component, pv.Op)
-	return !declared || outcomeConflicts(sc, op, a, b)
+	return !declared || outcomeConflicts(declaredCodes(p, pv.Component, sc), sc, op, a, b)
 }
 
 // outcomeConflicts: op's outcomes at the witness's variants a and b can conflict under the plan's own
-// rules: it fails with each variant's code (failCode, codesConflict), or its result's canonical values at
-// a and b conflict (resultConflicts).
-func outcomeConflicts(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, a, b int) bool {
-	return (op.Error && codesConflict(failCode(a), failCode(b))) || resultConflicts(sc, op, a, b)
+// rules: it fails with each variant's declared code (codes, declaredCodes) and those conflict
+// (failCodesConflict), or its result's canonical values at a and b conflict (resultConflicts).
+func outcomeConflicts(codes []string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, a, b int) bool {
+	return (op.Error && failCodesConflict(codes, a, b)) || resultConflicts(sc, op, a, b)
 }
 
 // resultConflicts: op's result's canonical values at variants a and b conflict (variantsConflict).

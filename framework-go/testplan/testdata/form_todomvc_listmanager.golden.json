@@ -678,7 +678,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "add-a-todo-P1/s1/effect",
@@ -727,7 +733,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "add-a-todo-P1/s1/effect/as",
@@ -899,7 +911,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         }
@@ -1008,7 +1026,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "clear-completed-todos-P1/s1/effect",
@@ -1057,7 +1081,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "clear-completed-todos-P1/s1/effect/as",
@@ -1199,7 +1229,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ListView"
+            "schema": "ListView",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         }
@@ -1311,7 +1347,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "discard-a-todo-P1/s1/effect",
@@ -1360,7 +1402,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "discard-a-todo-P1/s1/effect/as",
@@ -1532,7 +1580,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "drive-the-list-from-agent-tooling-P1/s1/effect",
@@ -1581,7 +1635,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s1/effect/as",
@@ -1671,7 +1731,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "drive-the-list-from-agent-tooling-P1/s2/effect",
@@ -1730,7 +1796,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s2/effect/as",
@@ -1816,7 +1888,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "drive-the-list-from-agent-tooling-P1/s3/effect",
@@ -1883,7 +1961,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s3/effect/as",
@@ -2000,7 +2084,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "drive-the-list-from-agent-tooling-P1/s4/effect",
@@ -2075,7 +2165,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s4/effect/as",
@@ -2150,7 +2246,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "drive-the-list-from-agent-tooling-P1/s5/effect",
@@ -2233,7 +2335,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s5/effect/as",
@@ -2315,7 +2423,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "drive-the-list-from-agent-tooling-P1/s6/effect",
@@ -2406,7 +2520,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s6/effect/as",
@@ -2742,7 +2862,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -2805,7 +2931,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -2860,7 +2992,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -2935,7 +3073,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -2979,7 +3123,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -3026,7 +3176,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         }
@@ -3220,7 +3376,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "mark-a-todo-completed-or-active-P1/s1/effect",
@@ -3269,7 +3431,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "mark-a-todo-completed-or-active-P1/s1/effect/as",
@@ -3440,7 +3608,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ListView"
+            "schema": "ListView",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         }
@@ -3605,7 +3779,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ListView"
+            "schema": "ListView",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         }
@@ -3764,7 +3944,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ListView"
+            "schema": "ListView",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         }
@@ -3884,7 +4070,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ListView"
+            "schema": "ListView",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         }
@@ -4044,7 +4236,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "reword-a-todo-P2/s1/effect",
@@ -4093,7 +4291,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "reword-a-todo-P2/s1/effect/as",
@@ -4281,7 +4485,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "reword-a-todo-P3/s1/effect",
@@ -4330,7 +4540,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "reword-a-todo-P3/s1/effect/as",
@@ -4472,7 +4688,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ListView"
+            "schema": "ListView",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         }
@@ -4598,7 +4820,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "toggle-all-todos-P1/s1/effect",
@@ -4647,7 +4875,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "toggle-all-todos-P1/s1/effect/as",
@@ -4801,7 +5035,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "toggle-all-todos-P2/s1/effect",
@@ -4850,7 +5090,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "toggle-all-todos-P2/s1/effect/as",
@@ -5044,7 +5290,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P1/s1/effect",
@@ -5093,7 +5345,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P1/s1/effect/as",
@@ -5183,7 +5441,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P1/s2/effect",
@@ -5242,7 +5506,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P1/s2/effect/as",
@@ -5328,7 +5598,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P1/s3/effect",
@@ -5395,7 +5671,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P1/s3/effect/as",
@@ -5512,7 +5794,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P1/s4/effect",
@@ -5587,7 +5875,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P1/s4/effect/as",
@@ -5662,7 +5956,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P1/s5/effect",
@@ -5745,7 +6045,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P1/s5/effect/as",
@@ -5827,7 +6133,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P1/s6/effect",
@@ -5918,7 +6230,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P1/s6/effect/as",
@@ -6276,7 +6594,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P2/s1/effect",
@@ -6325,7 +6649,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P2/s1/effect/as",
@@ -6415,7 +6745,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P2/s2/effect",
@@ -6474,7 +6810,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P2/s2/effect/as",
@@ -6560,7 +6902,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P2/s3/effect",
@@ -6627,7 +6975,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P2/s3/effect/as",
@@ -6744,7 +7098,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P2/s4/effect",
@@ -6819,7 +7179,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P2/s4/effect/as",
@@ -6894,7 +7260,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P2/s5/effect",
@@ -6977,7 +7349,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P2/s5/effect/as",
@@ -7059,7 +7437,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "effect": {
             "id": "work-the-list-P2/s6/effect",
@@ -7150,7 +7534,13 @@
                       "returns",
                       "fails"
                     ],
-                    "schema": "ListView"
+                    "schema": "ListView",
+                    "codes": [
+                      "InvalidRequest",
+                      "Refused",
+                      "TodoNotFound",
+                      "Unavailable"
+                    ]
                   },
                   {
                     "id": "work-the-list-P2/s6/effect/as",
@@ -7492,7 +7882,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -7555,7 +7951,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -7610,7 +8012,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -7685,7 +8093,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -7729,7 +8143,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         },
@@ -7776,7 +8196,13 @@
               "returns",
               "fails"
             ],
-            "schema": "ChangeOutcome"
+            "schema": "ChangeOutcome",
+            "codes": [
+              "InvalidRequest",
+              "Refused",
+              "TodoNotFound",
+              "Unavailable"
+            ]
           },
           "replies": []
         }

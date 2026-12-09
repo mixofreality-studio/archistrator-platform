@@ -597,7 +597,7 @@ func (b formBuilder) stepExpect(at StepRef, op methodcheck.ContractOperation, ha
 	if b.s.browser {
 		return newHole(ExpectHole(at.Scenario, at.Seq), HoleKindExpect, nil), nil
 	}
-	return b.expectHole(ExpectHole(at.Scenario, at.Seq), b.s.contract, op, hasOp, allowSucceeds)
+	return b.expectHole(ExpectHole(at.Scenario, at.Seq), b.s.component, b.s.contract, op, hasOp, allowSucceeds)
 }
 
 // stepPrincipal is the principal key a step runs as: its PrincipalKey (the actor behind the stimulus),
@@ -944,7 +944,7 @@ func (b formBuilder) callHoles(parent HoleID, component string, sc methodcheck.S
 		}
 		out = append(out, h)
 	}
-	expect, err := b.callExpect(parent.expect(), sc, op, rule)
+	expect, err := b.callExpect(parent.expect(), component, sc, op, rule)
 	if err != nil {
 		return nil, err
 	}
@@ -956,12 +956,12 @@ func (b formBuilder) callHoles(parent HoleID, component string, sc methodcheck.S
 }
 
 // callExpect is the expect hole a call has under rule, if any.
-func (b formBuilder) callExpect(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, rule expectRule) ([]Hole, error) {
+func (b formBuilder) callExpect(id HoleID, component string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, rule expectRule) ([]Hole, error) {
 	switch rule {
 	case noExpect:
 		return nil, nil
 	case probeExpect:
-		h, err := b.expectHole(id, sc, op, true, true)
+		h, err := b.expectHole(id, component, sc, op, true, true)
 		return []Hole{h}, err
 	case setupExpect:
 		h, err := b.setupExpectHole(id, sc, op)
@@ -1013,7 +1013,7 @@ func (b formBuilder) valueSchema(sc methodcheck.ServiceContract, raw json.RawMes
 // expectHole is a call's own outcome: Returns on an op with a result, Fails on an op with Error, and
 // Succeeds on an op with no result when allowSucceeds (a machine reply IS the response, so it is never a
 // bare Succeeds). An unresolved op accepts nothing.
-func (b formBuilder) expectHole(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, hasOp, allowSucceeds bool) (Hole, error) {
+func (b formBuilder) expectHole(id HoleID, component string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, hasOp, allowSucceeds bool) (Hole, error) {
 	if !hasOp {
 		return newHole(id, HoleKindExpect, nil), nil
 	}
@@ -1028,6 +1028,9 @@ func (b formBuilder) expectHole(id HoleID, sc methodcheck.ServiceContract, op me
 		accepts = append(accepts, FillSucceeds)
 	}
 	h := newHole(id, HoleKindExpect, accepts)
+	if op.Error {
+		h.Codes = declaredCodes(b.s.p, component, sc)
+	}
 	var err error
 	h.Schema, err = b.valueSchema(sc, op.Result)
 	return h, err
