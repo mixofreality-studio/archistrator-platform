@@ -466,6 +466,49 @@ func TestGate4_TwinsSharePredicate(t *testing.T) {
 			}
 		}
 	}
+	provePrincipalAndEntryShared(t)
+}
+
+// provePrincipalAndEntryShared is RUN-040/041's closing reason (SPEC §13): the principal a stimulus runs
+// as (by InputEv.Actor) and the entry screen a browser scenario opens are each decided by one function
+// that RUNAS, RUNAS-E and testgen.Lower share. RUNAS and RUNAS-E name the one predicate PrincipalKey and
+// both their anchors reach it; the form (testplan.Form) reaches PrincipalKey and browserEntries, the
+// one producer of the entry screen, as RUNAS-E's analysis does; and Lower reaches neither and reads no
+// InputEv actor itself: it lowers the principal and entry the form decided (StepForm.Principal,
+// ScenarioForm.Entry), so the generated test runs as, and opens, what the gates judged.
+func provePrincipalAndEntryShared(t *testing.T) {
+	t.Helper()
+	src := gate4Source(t)
+	const principal, entry = "testplan.PrincipalKey", "testplan.browserEntries"
+	for _, fam := range []Family{RUNAS, RUNASE} {
+		s, ok := Spec(fam)
+		if !ok || s.SharedPredicate != PredicatePrincipalKey || predicateImpl[s.SharedPredicate] != principal {
+			t.Errorf("%s: shared predicate %q, want %s implemented by %s", fam, s.SharedPredicate, PredicatePrincipalKey, principal)
+		}
+		if !reaches(src, familyAnchors[fam])[principal] {
+			t.Errorf("%s: anchor %s does not reach %s", fam, familyAnchors[fam], principal)
+		}
+	}
+	for _, decider := range []string{"testplan.Form", "testplan.analyze"} {
+		r := reaches(src, decider)
+		if !r[principal] || !r[entry] {
+			t.Errorf("%s reaches %s=%v %s=%v, want both", decider, principal, r[principal], entry, r[entry])
+		}
+	}
+	lower := reaches(src, "testgen.Lower")
+	if len(lower) < 2 {
+		t.Fatal("testgen.Lower is not in the judged code")
+	}
+	for f := range lower {
+		if f == principal || f == entry || f == "testplan.originators" {
+			t.Errorf("testgen.Lower reaches %s: it decides the principal or entry itself instead of lowering the form's", f)
+		}
+		if fn, ok := src[f]; ok && fn.body != nil {
+			if r := fn.fieldReads("/scenario", "InputEv", "Actor", "ViaActors"); len(r) > 0 {
+				t.Errorf("testgen.Lower reaches %s, which reads %s: the principal is the form's", f, strings.Join(r, ", "))
+			}
+		}
+	}
 }
 
 // ---- gate 4, part 2: one predicate per concept ----

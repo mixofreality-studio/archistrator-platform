@@ -129,9 +129,19 @@ func returnsOf(raw string) Returns { return Returns{Value: json.RawMessage(raw)}
 
 // RUN-039: the refusal scenario's {permitted:false} is the null's own answer and kills nothing; the
 // sibling scenario's {permitted:true} kills Evaluate for the whole plan.
-func TestDisc_Run039_KilledByPermittedTrue(t *testing.T) {
+func TestDisc_Run039_KilledByPermittedTrue(t *testing.T) { proveRun039Closes(t) }
+
+// proveRun039Closes is RUN-039's closing reason (SPEC §13) on its shape, zeroRefusalKit: Evaluate is
+// killed by the {permitted:true} scenario, and the decision's Separate is satisfied by true against
+// false, so the plan needs no contrived contrast and passes Check with no finding.
+func proveRun039Closes(t *testing.T) {
+	t.Helper()
 	const key, granted, refused = "policyEngine", "request-access-P1", "request-access-P2"
 	p := zeroRefusalKit(t)
+	sep := Separate{A: granted, B: refused, Decision: "d1", From: 1}
+	if !slices.Contains(only[Separate](obligationsOf(t, p, key)), sep) {
+		t.Fatalf("no Separate %+v among %s's obligations", sep, key)
+	}
 	r := witnessOf(t, p, key)
 	r.Holes[ExpectHole(granted, 1)] = returnsOf(`{"permitted":true}`)
 	r.Holes[ExpectHole(refused, 1)] = returnsOf(`{"permitted":false}`)
@@ -143,9 +153,15 @@ func TestDisc_Run039_KilledByPermittedTrue(t *testing.T) {
 	if !killed(f, r, IncompleteScenarios(f, r), "Evaluate") {
 		t.Fatal("killed(Evaluate) = false, want true")
 	}
+	if !separated(f, r, IncompleteScenarios(f, r), sep) {
+		t.Fatal("separated(true vs false) = false, want true: no contrast is needed")
+	}
 	r.Holes[ExpectHole(granted, 1)] = returnsOf(`{"permitted":false}`)
 	if killed(f, r, IncompleteScenarios(f, r), "Evaluate") {
 		t.Fatal("two {permitted:false} kill Evaluate, want not: the null answers exactly that")
+	}
+	if separated(f, r, IncompleteScenarios(f, r), sep) {
+		t.Fatal("separated(false vs false) = true, want not")
 	}
 }
 
@@ -160,6 +176,7 @@ func TestDisc_Run043_EmptyBranchNeedsNoContrast(t *testing.T) {
 	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(fs) != 0 {
 		t.Fatalf("findings = %s, want none", renderFindings(fs))
 	}
+	proveRun043Closes(t)
 }
 
 // A plan whose every assertion on an op is the null's own answer is DISC/kill on that op, the plan's,

@@ -837,16 +837,17 @@ func TestApplyRemedy_DoesNotMutateInput(t *testing.T) {
 }
 
 // TestHalts_NoDesignCauseReachesStp replays the six halted runs (testdata/halts, never edited): no design
-// cause may reach the stp. Every contract a fixture carries has a non-empty Unsatisfiable at ContractScope
-// (the stp is never dispatched) or a Witness that succeeds. Most halt fixtures do not carry the halting
-// contract (task 5.2 carry), so the architecture scope over the drawn ops is read too, and the log names,
-// per fixture, which scope caught it. The spec (section 14, S5 table) reads run039, run040, run041 and
-// run043 as satisfiable designs whose halt was the stp's (a Kill scenario, a legal arrangement), so their
-// carried contracts must witness; run044's design cause is architectural and must be caught there. run042
-// and run043 halted before any contract was committed, so no scope of their fixtures can show the cause,
-// and the test says so rather than pass them silently: each is then closed on the kit of its shape
-// (haltKitProofs), which proves the reason SPEC §13's table gives. A fixture with neither a finding nor a
-// witnessed contract proves nothing and fails, unless a kit proof closes it.
+// cause may reach the stp, and each halt closes for the reason SPEC §13's table gives.
+//
+// First the fixture: every contract it carries has a non-empty Unsatisfiable at ContractScope (the stp is
+// never dispatched) or a Witness that succeeds. Most halt fixtures do not carry the halting contract (task
+// 5.2 carry), so the architecture scope over the drawn ops is read too, and the log names which scope
+// caught it. run039, run040 and run041 carry contracts that witness; run044's design cause is
+// architectural and is caught there; run042 and run043 halted before any contract was committed, so no
+// scope of their fixtures can show the cause, and the test says so rather than pass them silently.
+//
+// Then the reason: each halt has one proof (haltProofs), required, which asserts SPEC §13's closing
+// reason on the halt's shape. A halt with no proof fails.
 func TestHalts_NoDesignCauseReachesStp(t *testing.T) {
 	const (
 		witnessed = "carried contracts witness"
@@ -857,7 +858,7 @@ func TestHalts_NoDesignCauseReachesStp(t *testing.T) {
 		"run039": witnessed, "run040": witnessed, "run041": witnessed,
 		"run042": unproven, "run043": unproven, "run044": arch,
 	}
-	proofs := haltKitProofs()
+	proofs := haltProofs()
 	for _, n := range slices.Sorted(maps.Keys(want)) {
 		t.Run(n, func(t *testing.T) {
 			p := loadHalt(t, n+".json")
@@ -896,31 +897,37 @@ func TestHalts_NoDesignCauseReachesStp(t *testing.T) {
 			if got != want[n] {
 				t.Errorf("%s: caught by %q, want %q", n, got, want[n])
 			}
-			if got != unproven {
-				return
-			}
 			proof, ok := proofs[n]
 			if !ok {
-				t.Fatalf("%s: the fixture cannot show its cause and no kit proves SPEC §13's closing reason", n)
+				t.Fatalf("%s: no proof of SPEC §13's closing reason", n)
 			}
-			t.Logf("%s: closed on kit %s: %s", n, proof.kit, proof.reason)
+			t.Logf("%s: closes because %s (proved on %s)", n, proof.reason, proof.on)
 			proof.prove(t)
 		})
 	}
 }
 
-// haltKitProof closes a halt whose fixture carries no contract: kit is the fixture kit of the halt's
-// shape, reason is SPEC §13's closing reason, and prove asserts it on the kit.
-type haltKitProof struct {
-	kit, reason string
-	prove       func(t *testing.T)
+// haltProof is one halt's SPEC §13 closing reason: on names the shape it is proved on (the halt's kit,
+// or the judged code), and prove asserts it there.
+type haltProof struct {
+	on, reason string
+	prove      func(t *testing.T)
 }
 
-// haltKitProofs is the kit proof of each halt fixture that carries no contract.
-func haltKitProofs() map[string]haltKitProof {
-	return map[string]haltKitProof{
-		"run042": {kit: "first_stimulus_minted.json", reason: "Precondition on the minted id, with MintBySetup on the component's own create op. No seed exists to guess", prove: proveRun042Closes},
-		"run043": {kit: "ra_empty_list.json (emptyListKit)", reason: "The empty-list branch is legitimately zero; per-op Kill holds elsewhere. Arranging the read is legal", prove: proveRun043Closes},
+// haltProofs is the proof of each of the six halts, each a helper its own family's test also runs.
+func haltProofs() map[string]haltProof {
+	runas := haltProof{
+		on:     "the judged code (gate 4 source: testplan and testgen)",
+		reason: "The entry-screen precondition and the principal-by-InputEv.Actor are one function shared by RUNAS and Lower",
+		prove:  provePrincipalAndEntryShared,
+	}
+	return map[string]haltProof{
+		"run039": {on: "engine_zero_refusal.json (zeroRefusalKit)", reason: "AuthorizeListAccess is Kill-ed by the permitted:true scenario. Separate is satisfied by true against false. No contrast is needed", prove: proveRun039Closes},
+		"run040": runas,
+		"run041": runas,
+		"run042": {on: "first_stimulus_minted.json", reason: "Precondition on the minted id, with MintBySetup on the component's own create op. No seed exists to guess", prove: proveRun042Closes},
+		"run043": {on: "ra_empty_list.json (emptyListKit)", reason: "The empty-list branch is legitimately zero; per-op Kill holds elsewhere. Arranging the read is legal", prove: proveRun043Closes},
+		"run044": {on: "bus_longpoll_declared.json and the run044 fixture", reason: "No A1 attachment of Manager replies to Publish. ObserveEffect is discharged by the bus's non-blocking read; without it, OBS-E refuses the contract at design", prove: proveRun044Closes},
 	}
 }
 
@@ -930,6 +937,7 @@ func haltKitProofs() map[string]haltKitProof {
 // CreateList, every option of every precondition hole is such a mint (there is no seed to guess), no PRE-E
 // is raised, and the witness fill that chooses the mint passes Check.
 func proveRun042Closes(t *testing.T) {
+	t.Helper()
 	const key = "listManager"
 	p := loadKit(t, "first_stimulus_minted.json")
 	pre := Precondition{At: StepRef{Scenario: "rename-list-P1", Seq: 1}, Param: "listId", Def: "ListId"}
@@ -972,6 +980,7 @@ func proveRun042Closes(t *testing.T) {
 // which kills RecallList. The plan passes Check with no finding, RecallList is killed, and it is killed by
 // P2: with P2 zero too, nothing kills it.
 func proveRun043Closes(t *testing.T) {
+	t.Helper()
 	const key, empty, items = "todoListAccess", "show-list-P1", "show-list-P2"
 	p := emptyListKit(t, nil)
 	if !slices.Contains(only[Kill](obligationsOf(t, p, key)), Kill{Op: "RecallList"}) {

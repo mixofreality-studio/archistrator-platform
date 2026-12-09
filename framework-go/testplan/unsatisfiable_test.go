@@ -77,7 +77,15 @@ func assertMessage(t *testing.T, f Finding, parts ...string) {
 // nothing observes Publish. The detailed design of messageBus owns it: add a read, or make Subscribe
 // non-blocking. (RUN-044 halted on this; its archive lacks the messageBus contract, so the contract-scope
 // variant runs on the declared kit and the halt fixture is judged at ArchitectureScope below.)
-func TestUnsatisfiable_ObsE_BusLongPoll(t *testing.T) {
+func TestUnsatisfiable_ObsE_BusLongPoll(t *testing.T) { proveRun044Closes(t) }
+
+// proveRun044Closes is RUN-044's closing reason (SPEC §13) on its shape, bus_longpoll_declared: without a
+// non-blocking read of the bus, OBS-E refuses the messageBus contract at design (and the run044 fixture
+// at architecture); with Subscribe non-blocking, the ObserveEffect on Publish is discharged by probing
+// it, the contract is satisfiable and witnessed, and no Manager reply is attached to Publish (no A1: no
+// ObserveReply is owed on the bus).
+func proveRun044Closes(t *testing.T) {
+	t.Helper()
 	p := loadKit(t, "bus_longpoll_declared.json")
 	got := withCode(Unsatisfiable(p, ContractScope{Contract: "messageBus"}), CodeObsNoReader)
 	if len(got) != 1 {
@@ -97,6 +105,39 @@ func TestUnsatisfiable_ObsE_BusLongPoll(t *testing.T) {
 		return strings.Contains(f.Message(), "message-bus") && strings.Contains(f.Message(), "Publish")
 	}) {
 		t.Fatalf("run044 ArchitectureScope = %s, want OBS-E on message-bus Publish", renderFindings(arch))
+	}
+
+	// No A1: the bus owes no ObserveReply, and the blocking read discharges nothing.
+	for _, o := range obligationsOf(t, p, "messageBus") {
+		if _, reply := o.(ObserveReply); reply {
+			t.Fatalf("messageBus owes %+v: a Manager reply is attached to the bus", o)
+		}
+	}
+	effect := ObserveEffect{At: StepRef{Scenario: "place-order-P1", Seq: 1}}
+	if !slices.Contains(only[ObserveEffect](obligationsOf(t, p, "messageBus")), effect) {
+		t.Fatalf("messageBus owes no %+v", effect)
+	}
+	if ds := Discharges(p, "messageBus", effect, DefaultCapabilities(p)); len(ds) != 0 {
+		t.Fatalf("the long poll discharges %+v, want nothing", ds)
+	}
+	// The bus's non-blocking read discharges it.
+	editOps(p, "messageBus", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+		for i := range ops {
+			if ops[i].Name == "Subscribe" {
+				ops[i].Blocking = false
+			}
+		}
+		return ops
+	})
+	want := []Discharge{ProbeVia{Component: "message-bus", Op: "Subscribe"}}
+	if ds := Discharges(p, "messageBus", effect, DefaultCapabilities(p)); !reflect.DeepEqual(ds, want) {
+		t.Fatalf("with Subscribe non-blocking, Discharges = %+v, want %+v", ds, want)
+	}
+	if fs := Unsatisfiable(p, ContractScope{Contract: "messageBus"}); len(fs) != 0 {
+		t.Fatalf("with Subscribe non-blocking, messageBus = %s, want none", renderFindings(fs))
+	}
+	if _, err := Witness(p, "messageBus"); err != nil {
+		t.Fatalf("with Subscribe non-blocking, Witness(messageBus): %v", err)
 	}
 }
 
