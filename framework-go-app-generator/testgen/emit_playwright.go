@@ -726,6 +726,13 @@ const playwrightNavigationTimeoutMS = 30000
 
 // playwrightConfigWith is the generated config over the given projects (the entries of the
 // `projects` array, one per line).
+//
+// expect's timeout is the reply budget (AIARCH_UI_REPLY_MS, 15 s by default): how long a reply asserted
+// under the default timeout may take to show the server's answers. installLatency holds every call
+// 1.5 s and a reply may follow several calls in sequence (an MCP App's step is a tool call then a re-read
+// through the host, 3.6 s on a quiet machine), so Playwright's own 5 s left a slower runner a flake, not
+// a verdict. A longer budget hides no red: an assertion that cannot hold still fails, later; what the user
+// sees at once is asserted under immediate, and the final page under atRest once the calls have settled.
 func playwrightConfigWith(results, projects string) string {
 	return genHeader + `
 import { defineConfig } from '@playwright/test';
@@ -735,6 +742,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   timeout: Number(process.env.AIARCH_SCENARIO_TIMEOUT_MS ?? 300000),
+  expect: { timeout: Number(process.env.AIARCH_UI_REPLY_MS ?? 15000) },
   outputDir: ` + tsStr(results) + `,
   use: { actionTimeout: ` + strconv.Itoa(playwrightActionTimeoutMS) + `, navigationTimeout: ` + strconv.Itoa(playwrightNavigationTimeoutMS) + `, video: 'on', trace: 'on' },
   reporter: [

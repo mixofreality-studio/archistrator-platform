@@ -530,6 +530,18 @@ func TestPlaywright_ConfigsBoundTheActionAndNavigationTimeouts(t *testing.T) {
 	requireContains(t, "acceptancePlaywrightConfig", acceptancePlaywrightConfig("r"), want...)
 }
 
+// A reply asserted under the default timeout waits for the server's answers (installLatency holds every
+// call 1.5 s, and a reply may follow several in sequence: an MCP App's toggle-all is a tool call and a
+// re-read, 3.6 s before the page shows it on a quiet machine). Playwright's own 5 s default left a slower
+// runner under 2 s of margin (final-review F9: toggle-all-todos-P1 TP-BROKEN on unchanged code), so the
+// configs bound an expect by the reply budget, AIARCH_UI_REPLY_MS (15 s by default), and the immediate
+// and at-rest assertions keep their own short timeouts.
+func TestPlaywright_ConfigsBoundAReplyByTheReplyBudget(t *testing.T) {
+	want := "expect: { timeout: Number(process.env.AIARCH_UI_REPLY_MS ?? 15000) }"
+	requireContains(t, "playwrightConfig", playwrightConfig("r"), want)
+	requireContains(t, "acceptancePlaywrightConfig", acceptancePlaywrightConfig("r"), want)
+}
+
 // The step's final page (its replies after its last component call) is re-asserted once the step's calls
 // have completed: after its last reply, settled waits the calls out, then every final observation holds
 // at once under the short atRest timeout, in reply order. A run that passes through the final state and
