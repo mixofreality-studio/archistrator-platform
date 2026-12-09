@@ -5,6 +5,10 @@
 
 Both were taken at archistrator commit `41c9949d` (2026-12-09, test-plan redesign Task 6.15).
 
+One edit since: the final-review fix wave (F5) stopped offering advanceClock on machine-client and
+browser forms, which moves those forms' digests, so the eight web and MCP client plans' `formDigest`
+were re-stamped on their new forms (no answer changed). archistrator re-stamps its own the same way.
+
 They are archistrator's own project *as it is today*, as opposed to `archistrator.project.json`. That
 older file is a November snapshot, and it stays the realistic generator fixture that modelgen,
 transportgen and composegen test against.
