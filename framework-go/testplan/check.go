@@ -397,7 +397,7 @@ func (c *checker) scenario(sf ScenarioForm, inForm map[HoleID]bool) {
 			on[h.ID] = step.Contract
 		}
 	}
-	for _, h := range scenarioHoles(sf) {
+	for _, h := range ScenarioHoles(sf) {
 		inForm[h.ID] = true
 		c.top(site{scn: st, setups: len(st.calls), contract: on[h.ID]}, h)
 	}

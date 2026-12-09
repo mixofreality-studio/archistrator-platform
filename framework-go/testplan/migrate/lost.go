@@ -73,7 +73,7 @@ func lostOfBinding(sf testplan.ScenarioForm, inForm bool, b oldBinding, alone bo
 
 // hasHoles: the scenario has a hole that takes a fill.
 func hasHoles(sf testplan.ScenarioForm) bool {
-	return slices.ContainsFunc(topHoles(sf), func(h testplan.Hole) bool { return len(h.Accepts) > 0 })
+	return slices.ContainsFunc(testplan.ScenarioHoles(sf), func(h testplan.Hole) bool { return len(h.Accepts) > 0 })
 }
 
 func lostInBinding(sf testplan.ScenarioForm, b oldBinding) []Lost {

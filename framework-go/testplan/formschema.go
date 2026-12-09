@@ -64,8 +64,9 @@ func FormSchema(f PlanForm) json.RawMessage {
 	return raw
 }
 
-// scenarioHoles is every top-level hole of one scenario, in form order.
-func scenarioHoles(sf ScenarioForm) []Hole {
+// ScenarioHoles is every top-level hole of one scenario, in form order: what a fill answers (those that
+// accept something) and what testgen.Lower names when it skips a scenario as Incomplete.
+func ScenarioHoles(sf ScenarioForm) []Hole {
 	out := []Hole{sf.Setup, sf.Env}
 	if sf.Browser != nil {
 		out = append(out, *sf.Browser)
@@ -182,7 +183,7 @@ func (g schemaGen) scenarioHolesSchema(f PlanForm) (map[string]any, []string) {
 	holes := map[string]any{}
 	var ids []string
 	for _, sf := range f.Scenarios {
-		for _, h := range scenarioHoles(sf) {
+		for _, h := range ScenarioHoles(sf) {
 			holes[string(h.ID)] = g.fillSchema(h)
 			if len(h.Accepts) > 0 {
 				ids = append(ids, string(h.ID))

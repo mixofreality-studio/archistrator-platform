@@ -125,28 +125,11 @@ func formHoles(f testplan.PlanForm) []testplan.HoleID {
 		out = append(out, h.ID)
 	}
 	for _, sf := range f.Scenarios {
-		for _, h := range topHoles(sf) {
+		for _, h := range testplan.ScenarioHoles(sf) {
 			if len(h.Accepts) > 0 {
 				out = append(out, h.ID)
 			}
 		}
-	}
-	return out
-}
-
-// topHoles is a scenario's top-level holes in form order (testplan's scenarioHoles).
-func topHoles(sf testplan.ScenarioForm) []testplan.Hole {
-	out := []testplan.Hole{sf.Setup, sf.Env}
-	if sf.Browser != nil {
-		out = append(out, *sf.Browser)
-	}
-	out = append(out, sf.Pre...)
-	for _, st := range sf.Steps {
-		out = append(append(out, st.Inputs...), st.Expect)
-		if st.Effect != nil {
-			out = append(out, *st.Effect)
-		}
-		out = append(out, st.Replies...)
 	}
 	return out
 }

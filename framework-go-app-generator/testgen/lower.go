@@ -152,11 +152,15 @@ func Lower(form testplan.PlanForm, rec testplan.TestPlanRecord) (LoweredPlan, er
 	if rec.Contract != form.Contract {
 		return LoweredPlan{}, fmt.Errorf("testgen: lower: the fill is %q's, the form %q's", rec.Contract, form.Contract)
 	}
-	principals, err := lowerPrincipals(form, rec)
+	// A fill of the current form that leaves holes unanswered is committed legacy state (Check refuses it
+	// at every write): its incomplete scenarios are skipped, visibly, and the rest run. A stale fill is
+	// STALE's, so it is lowered strictly and its first unanswered hole is an error.
+	current := rec.FormDigest == form.Digest
+	principals, missing, err := lowerPrincipals(form, rec, current)
 	if err != nil {
 		return LoweredPlan{}, err
 	}
-	l := lowering{form: form, rec: rec, catalog: map[testplan.OptionID]testplan.Option{}}
+	l := lowering{form: form, rec: rec, catalog: map[testplan.OptionID]testplan.Option{}, current: current, missing: missing}
 	for _, o := range form.Catalog {
 		l.catalog[o.ID] = o
 	}
@@ -172,23 +176,32 @@ func Lower(form testplan.PlanForm, rec testplan.TestPlanRecord) (LoweredPlan, er
 }
 
 // lowerPrincipals is the fill's principals, one per RunAs hole of the form, and its extra subjects, by key.
-func lowerPrincipals(form testplan.PlanForm, rec testplan.TestPlanRecord) (map[string]methodcheck.TestPrincipal, error) {
+// An actor the fill gives no principal fails the plan, unless the fill answers the current form (lenient):
+// then its principal hole is returned in missing, by actor, and only the scenarios that run as it skip.
+func lowerPrincipals(form testplan.PlanForm, rec testplan.TestPlanRecord, lenient bool) (map[string]methodcheck.TestPrincipal, map[string]testplan.HoleID, error) {
 	out := map[string]methodcheck.TestPrincipal{}
+	missing := map[string]testplan.HoleID{}
 	for _, h := range form.Principals {
 		actor := strings.TrimPrefix(string(h.ID), "principal/")
 		p, ok := rec.Principals[actor]
-		if !ok {
-			return nil, fmt.Errorf("testgen: lower %s: no principal for actor %q (%s)", form.Contract, actor, h.ID)
+		switch {
+		case ok:
+			out[actor] = methodcheck.TestPrincipal{Subject: p.Subject, Roles: p.Roles, OnBehalfOf: p.OnBehalfOf, Intents: p.Intents}
+		case lenient:
+			missing[actor] = h.ID
+		default:
+			return nil, nil, fmt.Errorf("testgen: lower %s: no principal for actor %q (%s)", form.Contract, actor, h.ID)
 		}
-		out[actor] = methodcheck.TestPrincipal{Subject: p.Subject, Roles: p.Roles, OnBehalfOf: p.OnBehalfOf, Intents: p.Intents}
 	}
 	for key, s := range rec.Subjects {
-		if _, taken := out[key]; taken {
-			return nil, fmt.Errorf("testgen: lower %s: extra subject %q has a principal's key", form.Contract, key)
+		_, taken := out[key]
+		_, unanswered := missing[key]
+		if taken || unanswered {
+			return nil, nil, fmt.Errorf("testgen: lower %s: extra subject %q has a principal's key", form.Contract, key)
 		}
 		out[key] = methodcheck.TestPrincipal{Subject: s.Subject, Roles: s.Roles}
 	}
-	return out, nil
+	return out, missing, nil
 }
 
 // lowering is one Lower call's state.
@@ -196,13 +209,39 @@ type lowering struct {
 	form    testplan.PlanForm
 	rec     testplan.TestPlanRecord
 	catalog map[testplan.OptionID]testplan.Option
+	// current: the fill answers this form (its digest). Only then is a scenario skipped as Incomplete.
+	current bool
+	// missing is the principal hole of every actor the fill gives no principal, by actor (current only).
+	missing map[string]testplan.HoleID
 }
 
+// scenario lowers one scenario of the form, or skips it: the form's skip (NoHost), Incomplete (the fill
+// answers the current form but leaves a hole of it unanswered, or gives no principal to an actor it runs
+// something as), else WaitsOn (derivedSkip).
 func (l lowering) scenario(sf testplan.ScenarioForm) (LoweredScenario, error) {
-	ls := LoweredScenario{ID: sf.ID, Entry: sf.Entry, Skip: sf.Skip}
+	skipped := LoweredScenario{ID: sf.ID, Entry: sf.Entry, Skip: sf.Skip}
 	if sf.Skip != nil {
-		return ls, nil // the platform does not run it: it has no holes
+		return skipped, nil // the platform does not run it: it has no holes
 	}
+	if holes := l.unanswered(sf); l.current && len(holes) > 0 {
+		skipped.Skip = testplan.Incomplete{Holes: holes}
+		return skipped, nil
+	}
+	ls, err := l.lowerScenario(sf)
+	if err != nil {
+		return ls, err
+	}
+	if holes := l.missingPrincipals(ls); len(holes) > 0 {
+		skipped.Skip = testplan.Incomplete{Holes: holes}
+		return skipped, nil
+	}
+	ls.Skip = l.derivedSkip(ls)
+	return ls, nil
+}
+
+// lowerScenario lowers every answer of a scenario the platform runs.
+func (l lowering) lowerScenario(sf testplan.ScenarioForm) (LoweredScenario, error) {
+	ls := LoweredScenario{ID: sf.ID, Entry: sf.Entry}
 	var err error
 	if ls.Browser, err = l.browser(sf); err != nil {
 		return ls, err
@@ -229,8 +268,51 @@ func (l lowering) scenario(sf testplan.ScenarioForm) (LoweredScenario, error) {
 		}
 		ls.Steps = append(ls.Steps, step)
 	}
-	ls.Skip = l.derivedSkip(ls)
 	return ls, nil
+}
+
+// unanswered is, in form order, the principal hole of every actor with no principal that a step of sf
+// runs as, then every top-level hole of sf that takes an answer the fill does not give.
+func (l lowering) unanswered(sf testplan.ScenarioForm) []testplan.HoleID {
+	var keys []string
+	for _, st := range sf.Steps {
+		keys = append(keys, st.Principal)
+	}
+	out := l.principalHoles(keys)
+	for _, h := range testplan.ScenarioHoles(sf) {
+		if _, answered := l.rec.Holes[h.ID]; len(h.Accepts) > 0 && !answered {
+			out = append(out, h.ID)
+		}
+	}
+	return out
+}
+
+// missingPrincipals is the principal hole of every actor with no principal that the lowered scenario runs
+// something as besides its steps (unanswered named theirs): its browser, a setup call or mint, a probe.
+func (l lowering) missingPrincipals(ls LoweredScenario) []testplan.HoleID {
+	keys := []string{ls.Browser}
+	for _, c := range ls.Setup {
+		keys = append(keys, c.As)
+	}
+	for _, st := range ls.Steps {
+		for _, pr := range st.Probes {
+			keys = append(keys, pr.As)
+		}
+	}
+	return l.principalHoles(keys)
+}
+
+// principalHoles is the principal hole of each actor among keys the fill gives no principal, once each,
+// in the form's order.
+func (l lowering) principalHoles(keys []string) []testplan.HoleID {
+	var out []testplan.HoleID
+	for _, h := range l.form.Principals {
+		actor := strings.TrimPrefix(string(h.ID), "principal/")
+		if _, missing := l.missing[actor]; missing && slices.Contains(keys, actor) {
+			out = append(out, h.ID)
+		}
+	}
+	return out
 }
 
 // browser is the principal key an acceptance variant's browser hole chooses, "" when it has none.

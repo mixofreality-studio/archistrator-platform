@@ -115,8 +115,18 @@ type NoHost struct {
 	Surface    string `json:"surface"`
 }
 
-func (WaitsOn) derivedSkip() {}
-func (NoHost) derivedSkip()  {}
+// Incomplete: the fill, answering the current form, leaves Holes unanswered (in form order): the scenario's
+// own top-level holes, and the principal hole of an actor it runs something as. testgen.Lower derives it.
+// Check refuses every unanswered hole when a plan is written (no waiver covers a plan write), so an
+// incomplete plan is committed legacy state; it is skipped visibly rather than failing every other
+// scenario's generation. A stale fill is never Incomplete: STALE owns it.
+type Incomplete struct {
+	Holes []HoleID `json:"holes"`
+}
+
+func (WaitsOn) derivedSkip()    {}
+func (NoHost) derivedSkip()     {}
+func (Incomplete) derivedSkip() {}
 
 // UnmarshalDerivedSkip decodes a DerivedSkip from its {"kind","model"} envelope strictly: an unknown kind
 // or an unknown, missing or empty field is refused (GC-2).
@@ -127,19 +137,22 @@ func UnmarshalDerivedSkip(raw []byte) (DerivedSkip, error) {
 	}
 	switch kind {
 	case "waitsOn":
-		var v WaitsOn
-		if err := sumwire.StrictDecode(model, &v); err != nil || v.Blocking == "" || v.Component == "" {
-			return nil, fmt.Errorf("testplan: derived skip waitsOn: want a blocking activity and its component (%v)", err)
-		}
-		return v, nil
+		return decodeSkip(kind, model, "a blocking activity and its component", func(v WaitsOn) bool { return v.Blocking != "" && v.Component != "" })
 	case "noHost":
-		var v NoHost
-		if err := sumwire.StrictDecode(model, &v); err != nil || v.Capability == "" || v.Surface == "" {
-			return nil, fmt.Errorf("testplan: derived skip noHost: want a capability and a surface (%v)", err)
-		}
-		return v, nil
+		return decodeSkip(kind, model, "a capability and a surface", func(v NoHost) bool { return v.Capability != "" && v.Surface != "" })
+	case "incomplete":
+		return decodeSkip(kind, model, "the unanswered holes", func(v Incomplete) bool { return len(v.Holes) > 0 && !slices.Contains(v.Holes, "") })
 	}
-	return nil, fmt.Errorf("testplan: derived skip: unknown kind %q (want waitsOn | noHost)", kind)
+	return nil, fmt.Errorf("testplan: derived skip: unknown kind %q (want waitsOn | noHost | incomplete)", kind)
+}
+
+// decodeSkip decodes one DerivedSkip variant strictly and refuses it unless complete (what it wants).
+func decodeSkip[V DerivedSkip](kind string, model json.RawMessage, wants string, complete func(V) bool) (DerivedSkip, error) {
+	var v V
+	if err := sumwire.StrictDecode(model, &v); err != nil || !complete(v) {
+		return nil, fmt.Errorf("testplan: derived skip %s: want %s (%v)", kind, wants, err)
+	}
+	return v, nil
 }
 
 // MarshalJSON writes the {"kind","model"} envelope.
@@ -152,6 +165,12 @@ func (v WaitsOn) MarshalJSON() ([]byte, error) {
 func (v NoHost) MarshalJSON() ([]byte, error) {
 	type w NoHost
 	return sumwire.MarshalEnvelope("noHost", w(v))
+}
+
+// MarshalJSON writes the {"kind","model"} envelope.
+func (v Incomplete) MarshalJSON() ([]byte, error) {
+	type w Incomplete
+	return sumwire.MarshalEnvelope("incomplete", w(v))
 }
 
 // PathNodeView is one node of a scenario's path, rendered.

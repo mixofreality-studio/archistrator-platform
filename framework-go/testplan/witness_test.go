@@ -107,7 +107,7 @@ func checkWitness(t *testing.T, p methodcheck.Project, key string) {
 	}
 	var top []Hole
 	for _, sf := range f.Scenarios {
-		for _, h := range scenarioHoles(sf) {
+		for _, h := range ScenarioHoles(sf) {
 			if len(h.Accepts) > 0 { // a hole that accepts nothing (a browser step's expect) takes no answer
 				top = append(top, h)
 			} else if _, answered := r.Holes[h.ID]; answered {

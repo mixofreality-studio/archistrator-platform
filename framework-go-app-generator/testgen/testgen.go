@@ -110,9 +110,43 @@ func derivedSkipReason(sk testplan.DerivedSkip) string {
 		return fmt.Sprintf("waits on activity %s, which builds %s and has not integrated", v.Blocking, v.Component)
 	case testplan.NoHost:
 		return fmt.Sprintf("runs through %s, which the platform cannot host yet (it lacks %s)", v.Surface, v.Capability)
+	case testplan.Incomplete:
+		return incompleteReason(v.Holes)
 	case nil:
 	}
 	return ""
+}
+
+// shownHoles is how many unanswered holes a skip message names; the count covers the rest.
+const shownHoles = 5
+
+// incompleteReason is the bounded skip message of an incomplete scenario: the count and the first holes.
+func incompleteReason(holes []testplan.HoleID) string {
+	shown := make([]string, 0, shownHoles)
+	for _, h := range holes[:min(len(holes), shownHoles)] {
+		shown = append(shown, string(h))
+	}
+	more := ""
+	if len(holes) > shownHoles {
+		more = ", …"
+	}
+	return fmt.Sprintf("incomplete plan: %d unanswered hole(s): %s%s", len(holes), strings.Join(shown, ", "), more)
+}
+
+// incompleteWarnings is the one warning of plan key whose fill leaves scenarios incomplete (none when it
+// leaves none): how many scenarios it skips and how many holes they leave unanswered.
+func incompleteWarnings(key string, scenarios []LoweredScenario) []string {
+	n, holes := 0, 0
+	for _, ls := range scenarios {
+		if v, ok := ls.Skip.(testplan.Incomplete); ok {
+			n++
+			holes += len(v.Holes)
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("testgen: %s: %d scenario(s) skipped as incomplete, %d unanswered hole(s); the plan's fill must answer them", key, n, holes)}
 }
 
 // componentPlan is one contract's bound scenarios, sorted by scenario id.
@@ -304,6 +338,11 @@ func routePlans(out *Output, cfg Config, web webEnv, p methodcheck.Project, all 
 		if err != nil {
 			return nil, err
 		}
+		lowered := make([]LoweredScenario, 0, len(plan.Scenarios))
+		for _, bs := range plan.Scenarios {
+			lowered = append(lowered, bs.Low)
+		}
+		out.Warnings = append(out.Warnings, incompleteWarnings(comp, lowered)...)
 		pkg, err := routePlan(out, cfg, web, plan)
 		if err != nil {
 			return nil, err

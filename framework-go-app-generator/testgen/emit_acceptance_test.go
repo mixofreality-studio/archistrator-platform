@@ -365,13 +365,24 @@ func TestAcceptance_BrowserRunsAsTheChosenPrincipal(t *testing.T) {
 	}
 }
 
-// A hole of the acceptance form the fill does not answer is a generation error naming it (Check refuses
-// such a fill first): nothing is guessed.
-func TestAcceptance_UnansweredHoleIsAnError(t *testing.T) {
+// A hole of the acceptance form the fill does not answer is never guessed (Check refuses such a fill at
+// every write): on the current form its variant is skipped as Incomplete, naming it (Task 6.12b); on a
+// stale form it is a generation error naming it.
+func TestAcceptance_UnansweredHoleIsSkippedOrAnError(t *testing.T) {
 	hole := accGoVariant + "/s1/expect"
-	_, err := Generate(acceptanceDoc(t, func(holes map[string]any) { delete(holes, hole) }), Config{ModulePath: accModulePath})
-	if err == nil || !strings.Contains(err.Error(), hole) {
-		t.Fatalf("err %v, want a refusal naming %s", err, hole)
+	out := acceptanceOutput(t, func(holes map[string]any) { delete(holes, hole) })
+	requireContains(t, accGoVariant, goTestOf(t, string(out.Generated[accGoFile]), accGoVariant), "t.Skip(", "incomplete plan: 1 unanswered hole(s): "+hole)
+	var doc map[string]any
+	if err := json.Unmarshal(acceptanceDoc(t, func(holes map[string]any) { delete(holes, hole) }), &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["phaseArtifacts"].(map[string]any)["acceptancePlan"].(map[string]any)["formDigest"] = "0000"
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Generate(raw, Config{ModulePath: accModulePath}); err == nil || !strings.Contains(err.Error(), hole) {
+		t.Fatalf("a stale fill: err %v, want a refusal naming %s", err, hole)
 	}
 }
 

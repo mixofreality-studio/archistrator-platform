@@ -105,6 +105,7 @@ func emitAcceptanceLowered(out *Output, cfg Config, web webEnv, routes map[strin
 		return err
 	}
 	out.Warnings = append(out.Warnings, hostlessWarnings(lp)...)
+	out.Warnings = append(out.Warnings, incompleteWarnings(lp.Contract, lp.Scenarios)...)
 	var machine, browser []accBound
 	for _, ab := range bound {
 		if ab.web() {

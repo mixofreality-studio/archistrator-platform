@@ -82,13 +82,23 @@ func TestGo_PrincipalFromPlan(t *testing.T) {
 	}
 }
 
-// A fill missing the principal of an actor the form runs a call as is refused: the call would run as a
-// made-up identity, or as none.
+// A fill missing the principal of an actor the form runs a call as never runs the call as a made-up
+// identity, or as none: on the current form every scenario running as the actor is skipped as Incomplete,
+// naming its principal hole (Task 6.12b); a stale fill is refused.
 func TestGo_MissingPrincipalIsRefused(t *testing.T) {
 	doc := fixtureDoc(t)
 	planOfDoc(t, doc, "billingManager")["principals"] = map[string]any{}
+	out, err := generateDoc(t, doc)
+	if err != nil {
+		t.Fatalf("a current fill without a principal skips its scenarios, got %v", err)
+	}
+	src := string(out.Generated[billingGen])
+	if strings.Contains(src, `principal("customer")`) || !strings.Contains(src, "principal/customer") {
+		t.Errorf("want every scenario run as customer skipped naming principal/customer, got\n%s", src)
+	}
+	planOfDoc(t, doc, "billingManager")["formDigest"] = "0000"
 	if _, err := generateDoc(t, doc); err == nil || !strings.Contains(err.Error(), `no principal for actor "customer"`) {
-		t.Fatalf("want a refusal naming the actor with no principal, got %v", err)
+		t.Fatalf("a stale fill: want a refusal naming the actor with no principal, got %v", err)
 	}
 }
 

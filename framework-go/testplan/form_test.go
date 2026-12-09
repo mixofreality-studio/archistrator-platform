@@ -969,7 +969,7 @@ func scenarioOptionLists(t *testing.T, sf ScenarioForm) map[string]bool {
 			}
 		}
 	}
-	walk(scenarioHoles(sf)...)
+	walk(ScenarioHoles(sf)...)
 	return out
 }
 

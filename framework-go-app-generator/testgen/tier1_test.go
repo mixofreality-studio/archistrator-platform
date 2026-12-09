@@ -177,11 +177,13 @@ func TestTier1_LowerFailureIsPlatformOwned(t *testing.T) {
 	p := designOfDoc(t, raw)
 	const key = "policyEngine"
 	w, f := witnessAndForm(t, p, key)
-	gone := f.Scenarios[1].Steps[0].Expect.ID
-	delete(w.Holes, gone)
+	// An unanswered hole of the current form is a skip (Incomplete), not a refusal; an answer of a kind
+	// the hole does not take is one.
+	wrong := f.Scenarios[1].Steps[0].Expect.ID
+	w.Holes[wrong] = testplan.Env{}
 	fs := Tier1(raw)(f, w)
 	if len(fs) != 1 {
-		t.Fatalf("Tier1 = %s, want one finding for the one scenario that lost its expect", renderTier1(fs))
+		t.Fatalf("Tier1 = %s, want one finding for the one scenario whose expect Lower refuses", renderTier1(fs))
 	}
 	assertEmitFinding(t, fs[0])
 	if want := "Tier 1 (lower) cannot generate scenario " + f.Scenarios[1].ID + " of policyEngine"; !strings.HasPrefix(fs[0].Message(), want) {

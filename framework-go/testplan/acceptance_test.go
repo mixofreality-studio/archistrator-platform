@@ -630,10 +630,11 @@ func TestDerivedSkip_RoundTripsStrictly(t *testing.T) {
 	for _, sk := range []DerivedSkip{
 		WaitsOn{Blocking: "C-todo-api", Component: "todo-api"},
 		NoHost{Capability: CapabilityMCPAppAcceptanceHost, Surface: "todoMcpApp"},
+		Incomplete{Holes: []HoleID{"principal/team-agent", "add-a-todo-P1/s1/expect"}},
 	} {
 		raw := mustJSON(t, sk)
 		got, err := UnmarshalDerivedSkip(raw)
-		if err != nil || got != sk {
+		if err != nil || !reflect.DeepEqual(got, sk) {
 			t.Errorf("round trip of %s = %+v, %v; want %+v", raw, got, err, sk)
 		}
 	}
@@ -642,6 +643,10 @@ func TestDerivedSkip_RoundTripsStrictly(t *testing.T) {
 		`{"kind":"waitsOn","model":{"blocking":"a","component":"b","extra":1}}`,
 		`{"kind":"noHost","model":{"capability":"","surface":"s"}}`,
 		`{"kind":"waitsOn"}`,
+		`{"kind":"incomplete","model":{"holes":[]}}`,
+		`{"kind":"incomplete","model":{}}`,
+		`{"kind":"incomplete","model":{"holes":[""]}}`,
+		`{"kind":"incomplete","model":{"holes":["a"],"count":1}}`,
 	} {
 		if sk, err := UnmarshalDerivedSkip([]byte(bad)); err == nil {
 			t.Errorf("%s decoded as %+v, want a refusal", bad, sk)
