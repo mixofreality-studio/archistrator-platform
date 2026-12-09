@@ -203,3 +203,31 @@ func TestDerive_UncontractedClientOutsideAltGroupPassesThrough(t *testing.T) {
 		}
 	}
 }
+
+// Two uncontracted alternative Clients are two defects, one per target: with both the web app's and the
+// MCP app's contracts deleted, the scenario's SCN-UNADDRESSED problems name each target once, at the node
+// first reaching it, in stimulus order (the collapse is per (scenario, target), never per scenario).
+func TestDerive_TwoUncontractedAltClientsAreTwoUnaddressedProblems(t *testing.T) {
+	for _, webFirst := range []bool{true, false} {
+		in := altClientsInput(webFirst)
+		delete(in.Contracts, "webApp")
+		delete(in.Contracts, "mcpApp")
+		problem := func(target string) Problem {
+			return Problem{UseCase: "uc", Scenario: "uc-P1", Node: "n1a", Code: ProblemUnaddressed,
+				Message: "input stimuli into " + target + " name a component with no contract; no component test receives them"}
+		}
+		want := []Problem{problem("webapp"), problem("mcpapp")}
+		if !webFirst {
+			slices.Reverse(want)
+		}
+		var got []Problem
+		for _, p := range must2(DeriveReport(in)).Problems {
+			if p.Code == ProblemUnaddressed {
+				got = append(got, p)
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("webFirst=%v: got %+v, want %+v", webFirst, got, want)
+		}
+	}
+}
