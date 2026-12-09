@@ -149,15 +149,20 @@ func (g *goEmit) arrangesOwn(plan componentPlan, bs boundScenario) bool {
 	return false
 }
 
-// arrangeTarget is the component a setup call is made on and the expression calling it: the plan's
-// real subject (realSubjectVar) when it is the plan's own (a machine client's own tools are called over
+// arrangeTarget is the contract a setup call of op is made on (facetKey: a sibling facet of the plan's
+// own component is its own contract) and the expression calling it: the plan's real subject
+// (realSubjectVar) when it is the plan's own (a machine client's own tools are called over
 // its session instead: toolSetupCall), the generated compose package's NewReal constructor otherwise. Setup is real in both runtimes: neither the null wrapper nor the fault seam
 // applies to it, so a failNext is consumed only by the stimulus.
-func (g *goEmit) arrangeTarget(plan componentPlan, component string) (target, string, error) {
-	if sameComponent(plan, component) {
+func (g *goEmit) arrangeTarget(plan componentPlan, component, op string) (target, string, error) {
+	key := facetKey(g.contracts, component, op)
+	if key == plan.Key || key == "" && sameComponent(plan, component) {
 		return g.ownTarget(plan), realSubjectVar(plan), nil
 	}
-	tgt, err := g.targetFor(component)
+	if key == "" {
+		key = component
+	}
+	tgt, err := g.targetFor(key)
 	if err != nil {
 		return target{}, "", err
 	}
@@ -179,7 +184,7 @@ func (g *goEmit) setupCall(plan componentPlan, label string, n int, c LoweredCal
 			return
 		}
 	}
-	tgt, recv, err := g.arrangeTarget(plan, c.Component)
+	tgt, recv, err := g.arrangeTarget(plan, c.Component, c.Op)
 	if err != nil {
 		g.fail(fmt.Errorf("testgen: %s: %s: %w", plan.Key, label, err))
 		return

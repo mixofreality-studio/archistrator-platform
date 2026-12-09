@@ -43,11 +43,35 @@
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Rename the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "renamed", "kind": "sendSignal", "label": "List renamed", "roleName": "List owner", "linkedActorId": "owner"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "renamed", "kind": "controlFlow", "guard": ""},
+                {"from": "renamed", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "import-lists", "name": "Import lists",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Import lists", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "b", "kind": "action", "label": "Open the imported list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "c", "kind": "action", "label": "Watch the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "shown", "kind": "sendSignal", "label": "Imported list shown", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "b", "kind": "controlFlow", "guard": ""},
+                {"from": "b", "to": "c", "kind": "controlFlow", "guard": ""},
+                {"from": "c", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""}
@@ -77,7 +101,8 @@
               {"from": "owner", "to": "list-api", "mode": "sync", "label": "CreateList(title)", "alt": ""},
               {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "CreateList(title)", "alt": ""},
               {"from": "list-manager", "to": "title-engine", "mode": "sync", "label": "Validate(title)", "alt": ""},
-              {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "StoreList(title)", "alt": ""}
+              {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "StoreList(title)", "alt": ""},
+              {"from": "list-access", "to": "list-store", "mode": "sync", "label": "write the list row", "alt": ""}
             ]}
           ]},
           {"useCaseId": "rename-list", "key": "rename-list", "title": "Rename a list", "steps": [
@@ -85,6 +110,24 @@
               {"from": "owner", "to": "list-api", "mode": "sync", "label": "RenameList(listId, title)", "alt": ""},
               {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "RenameList(listId, title)", "alt": ""},
               {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "UpdateList(listId, title)", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "import-lists", "key": "import-lists", "title": "Import lists", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "ImportLists(source)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "ImportLists(source)", "alt": ""},
+              {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "StoreList(title)", "alt": ""}
+            ]},
+            {"activityNodeId": "b", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "GetList(listId)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "GetList(listId)", "alt": ""},
+              {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "FetchList(listId)", "alt": ""},
+              {"from": "list-access", "to": "list-store", "mode": "sync", "label": "read the list row", "alt": ""}
+            ]},
+            {"activityNodeId": "c", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "WatchList(listId)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "WatchList(listId)", "alt": ""},
+              {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "FetchList(listId)", "alt": ""}
             ]}
           ]}
         ]
@@ -97,15 +140,18 @@
       "layer": "Client",
       "$defs": {
         "ListId": {"type": "string"},
-        "List": {"type": "object", "properties": {"listId": {"$ref": "#/$defs/ListId"}, "title": {"type": "string"}}}
+        "List": {"type": "object", "properties": {"listId": {"$ref": "#/$defs/ListId"}, "title": {"type": "string"}}},
+        "Imported": {"type": "object", "properties": {"primary": {"$ref": "#/$defs/List"}, "archive": {"$ref": "#/$defs/List"}}}
       },
       "interface": {
         "name": "ListApi",
         "layer": "Client",
         "operations": [
-          {"name": "CreateList", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "RenameList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}, {"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "GetList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "ListCreateList", "params": [{"name": "Listtitle", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListRenameList", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}, {"name": "Listtitle", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListGetList", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "ListWatchList", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": true},
+          {"name": "ListImportLists", "params": [{"name": "Listsource", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/Imported"}, "error": true, "readOnly": false, "blocking": false}
         ]
       }
     },

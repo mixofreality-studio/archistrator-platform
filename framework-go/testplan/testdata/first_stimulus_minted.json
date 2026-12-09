@@ -18,11 +18,13 @@
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Rename the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "told", "kind": "sendSignal", "label": "List renamed", "roleName": "List owner", "linkedActorId": "owner"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "told", "kind": "controlFlow", "guard": ""},
+                {"from": "told", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""},
@@ -35,12 +37,14 @@
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Create the list", "roleName": "List owner", "linkedActorId": "owner"},
                 {"id": "b", "kind": "action", "label": "Rename it", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "told", "kind": "sendSignal", "label": "List created and renamed", "roleName": "List owner", "linkedActorId": "owner"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
                 {"from": "a", "to": "b", "kind": "controlFlow", "guard": ""},
-                {"from": "b", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "b", "to": "told", "kind": "controlFlow", "guard": ""},
+                {"from": "told", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""},
@@ -52,11 +56,37 @@
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Save the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "told", "kind": "sendSignal", "label": "List saved", "roleName": "List owner", "linkedActorId": "owner"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "told", "kind": "controlFlow", "guard": ""},
+                {"from": "told", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "set-up-list", "name": "Set up a list",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Register as owner", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "b", "kind": "action", "label": "Create the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "c", "kind": "action", "label": "Set its status", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "d", "kind": "action", "label": "Open the list", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "told", "kind": "sendSignal", "label": "List shown", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "b", "kind": "controlFlow", "guard": ""},
+                {"from": "b", "to": "c", "kind": "controlFlow", "guard": ""},
+                {"from": "c", "to": "d", "kind": "controlFlow", "guard": ""},
+                {"from": "d", "to": "told", "kind": "controlFlow", "guard": ""},
+                {"from": "told", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""}
@@ -68,26 +98,59 @@
       "kind": 5,
       "model": {
         "components": [
-          {"id": "list-manager", "name": "ListManager", "kind": "manager", "layer": "manager", "encapsulates": "list workflow", "atomicBusinessVerbs": ["create"]}
+          {"id": "list-api", "name": "ListApi", "kind": "client", "layer": "client", "encapsulates": "list rest", "atomicBusinessVerbs": [], "surface": "rest"},
+          {"id": "list-manager", "name": "ListManager", "kind": "manager", "layer": "manager", "encapsulates": "list workflow", "atomicBusinessVerbs": ["create"]},
+          {"id": "list-access", "name": "ListAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "list storage", "atomicBusinessVerbs": ["store"]},
+          {"id": "list-store", "name": "ListStore", "kind": "resource", "layer": "resource", "encapsulates": "list rows", "atomicBusinessVerbs": []}
         ],
-        "relationships": [],
+        "relationships": [
+          {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "manages lists"},
+          {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "stores | recalls"},
+          {"from": "list-access", "to": "list-store", "mode": "sync", "label": "reads / writes"}
+        ],
         "dynamicViews": [
           {"useCaseId": "rename-list", "key": "rename-list", "title": "Rename a list", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "RenameList(listId)", "alt": ""}
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "RenameList(listId)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "RenameList(listId)", "alt": ""}
             ]}
           ]},
           {"useCaseId": "create-and-rename", "key": "create-and-rename", "title": "Create then rename a list", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "CreateList(ownerId, title)", "alt": ""}
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "CreateList(ownerId, title)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "CreateList(ownerId, title)", "alt": ""}
             ]},
             {"activityNodeId": "b", "calls": [
-              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "RenameList(listId)", "alt": ""}
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "RenameList(listId)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "RenameList(listId)", "alt": ""}
             ]}
           ]},
           {"useCaseId": "save-list", "key": "save-list", "title": "Save a list", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "SaveList(list, status)", "alt": ""}
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "SaveList(list, status)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "SaveList(list, status)", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "set-up-list", "key": "set-up-list", "title": "Set up a list", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "CreateOwner(name)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "CreateOwner(name)", "alt": ""}
+            ]},
+            {"activityNodeId": "b", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "CreateList(ownerId, title)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "CreateList(ownerId, title)", "alt": ""},
+              {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "StoreList(title)", "alt": ""},
+              {"from": "list-access", "to": "list-store", "mode": "sync", "label": "write the list row", "alt": ""}
+            ]},
+            {"activityNodeId": "c", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "SetStatus(listId)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "SetStatus(listId)", "alt": ""}
+            ]},
+            {"activityNodeId": "d", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "GetList(listId)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "GetList(listId)", "alt": ""},
+              {"from": "list-manager", "to": "list-access", "mode": "sync", "label": "RecallList()", "alt": ""},
+              {"from": "list-access", "to": "list-store", "mode": "sync", "label": "read the list row", "alt": ""}
             ]}
           ]}
         ]
@@ -95,6 +158,28 @@
     }
   },
   "serviceContracts": {
+    "listApi": {
+      "component": "listApi",
+      "layer": "Client",
+      "$defs": {
+        "OwnerId": {"type": "string"},
+        "ListId": {"type": "string"},
+        "Status": {"type": "string", "enum": ["open", "closed"]},
+        "List": {"type": "object", "properties": {"listId": {"$ref": "#/$defs/ListId"}, "title": {"type": "string"}}}
+      },
+      "interface": {
+        "name": "ListApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "ListCreateOwner", "params": [{"name": "Listname", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/OwnerId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListCreateList", "params": [{"name": "ListownerId", "schema": {"$ref": "#/$defs/OwnerId"}}, {"name": "Listtitle", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/ListId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListRenameList", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListSetStatus", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/Status"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListSaveList", "params": [{"name": "Listlist", "schema": {"$ref": "#/$defs/List"}}, {"name": "Liststatus", "schema": {"$ref": "#/$defs/Status"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListGetList", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
     "listManager": {
       "component": "listManager",
       "layer": "Manager",
@@ -114,6 +199,19 @@
           {"name": "SetStatus", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/Status"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "SaveList", "params": [{"name": "list", "schema": {"$ref": "#/$defs/List"}}, {"name": "status", "schema": {"$ref": "#/$defs/Status"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "GetList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "listAccess": {
+      "component": "listAccess",
+      "layer": "ResourceAccess",
+      "$defs": {},
+      "interface": {
+        "name": "ListAccess",
+        "layer": "ResourceAccess",
+        "operations": [
+          {"name": "StoreList", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"title": {"type": "string"}}}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RecallList", "params": [], "result": {"type": "object", "properties": {"title": {"type": "string"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     }

@@ -1,6 +1,7 @@
 package testplan
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -219,22 +220,48 @@ func contractLayerOf(sc methodcheck.ServiceContract) string {
 // declareDrawn declares op name (of shape, over) on component's contract when the component has one and
 // none of its contracts declares the name yet: the first contract of the component by key.
 func declareDrawn(p methodcheck.Project, component, name string, shape opShape, over string) (methodcheck.Project, error) {
+	return declareOn(p, component, name, func(sc *methodcheck.ServiceContract) methodcheck.ContractOperation {
+		return declaredShape(*sc, name, shape, over)
+	})
+}
+
+// declareOn declares the op decl builds on component's first contract (by key, a copy decl may amend),
+// when the component has one and none of its contracts declares name yet.
+func declareOn(p methodcheck.Project, component, name string, decl func(*methodcheck.ServiceContract) methodcheck.ContractOperation) (methodcheck.Project, error) {
 	keys := contractKeysOf(newDesign(p), component)
-	if len(keys) == 0 {
+	if len(keys) == 0 || slices.ContainsFunc(keys, func(k string) bool { _, ok := contractOp(p.ServiceContracts[k], name); return ok }) {
 		return p, nil
 	}
-	for _, k := range keys {
-		if _, ok := contractOp(p.ServiceContracts[k], name); ok {
-			return p, nil
-		}
-	}
 	sc := cloneContract(p.ServiceContracts[keys[0]])
-	if err := addOp(&sc, declaredShape(sc, name, shape, over)); err != nil {
+	if err := addOp(&sc, decl(&sc)); err != nil {
 		return p, err
 	}
 	p.ServiceContracts = maps.Clone(p.ServiceContracts)
 	p.ServiceContracts[keys[0]] = sc
 	return p, nil
+}
+
+// declareMirror declares op name on machine Client component's contract (when it has one and none of its
+// contracts declares the name yet) as the Manager op it fronts, m: the app derives a machine Client's
+// contract from the Manager ops the views reach through it, each with the Manager op's parameters,
+// result, error and access (RecordMachineClientContracts), so a Client op in a shape of its own (a write
+// with no result and no error) would be an op no app holds, and one whose reply nothing can state. The
+// Manager contract's $defs the Client lacks come along, so the mirrored schemas resolve (a copy, not a walk
+// of what the op reaches). A Manager op not declared (an uncontracted Manager) is declared in d's shape, as
+// declareDrawn does.
+func declareMirror(p methodcheck.Project, component, name string, m OpRef, d drawSpec) (methodcheck.Project, error) {
+	src, op, ok := declaredContractOp(newDesign(p), m.Component, m.Op)
+	if !ok {
+		return declareDrawn(p, component, name, d.shape, d.over)
+	}
+	return declareOn(p, component, name, func(sc *methodcheck.ServiceContract) methodcheck.ContractOperation {
+		defs := map[string]json.RawMessage{}
+		maps.Copy(defs, src.Defs)
+		maps.Copy(defs, sc.Defs) // the Client's own $defs win: only the ones it lacks come along
+		sc.Defs = defs
+		op.Name, op.Params = name, slices.Clone(op.Params)
+		return op
+	})
 }
 
 // contractKeysOf is the keys of every contract that answers for the component (contractsOf), in key order.
@@ -285,7 +312,12 @@ func drawBeside(p methodcheck.Project, site callSite, d drawSpec) (methodcheck.P
 		return p, err
 	}
 	for _, c := range pl.declare {
-		if q, err = declareDrawn(q, c.component, c.name, d.shape, d.over); err != nil {
+		if c.mirrors != nil {
+			q, err = declareMirror(q, c.component, c.name, *c.mirrors, d)
+		} else {
+			q, err = declareDrawn(q, c.component, c.name, d.shape, d.over)
+		}
+		if err != nil {
 			return p, fmt.Errorf("declare %s on %s: %w", c.name, c.component, err)
 		}
 	}
@@ -302,8 +334,12 @@ type placement struct {
 }
 
 // declaration is an op a placement draws into a component, by the name that component's contract
-// declares it under.
-type declaration struct{ component, name string }
+// declares it under. mirrors, set on a machine Client's op, is the Manager op it fronts: the Client
+// declares it as the app derives it (declareMirror), never in a shape of its own.
+type declaration struct {
+	component, name string
+	mirrors         *OpRef
+}
 
 // placeDraw places d beside site's call (see the file comment).
 func placeDraw(p design, sys methodcheck.System, site callSite, d drawSpec) (placement, error) {
@@ -311,7 +347,7 @@ func placeDraw(p design, sys methodcheck.System, site callSite, d drawSpec) (pla
 	if !ok {
 		return placement{}, fmt.Errorf("%s is no component of the System", site.call.To)
 	}
-	pl := placement{at: site, before: !d.after, calls: []drawnCallSpec{{from: site.call.From, to: site.call.To, label: d.name}}, declare: []declaration{{callee.ID, d.name}}}
+	pl := placement{at: site, before: !d.after, calls: []drawnCallSpec{{from: site.call.From, to: site.call.To, label: d.name}}, declare: []declaration{{component: callee.ID, name: d.name}}}
 	caller, callerOK := findComponent(sys, site.call.From)
 	switch {
 	case isKind(callee, "manager"):
@@ -327,7 +363,7 @@ func placeDraw(p design, sys methodcheck.System, site callSite, d drawSpec) (pla
 		// a write joining a Manager read's chain would make that op a write: draw it in a chain of its own
 		pl = placement{at: opening, before: true,
 			calls:   []drawnCallSpec{{from: opening.call.From, to: caller.ID, label: d.name}, {from: caller.ID, to: callee.ID, label: d.name}},
-			declare: []declaration{{caller.ID, d.name}, {callee.ID, d.name}}}
+			declare: []declaration{{component: caller.ID, name: d.name}, {component: callee.ID, name: d.name}}}
 	}
 	return requested(p, sys, site, pl), nil
 }
@@ -362,7 +398,7 @@ func requested(p design, sys methodcheck.System, site callSite, pl placement) pl
 			op = scenario.ClientOpName(p.ServiceContracts[keys[0]].Interface.Name, c.label)
 		}
 		calls = append(calls, drawnCallSpec{from: req.From, to: client.ID, label: op, mode: req.Mode}, c)
-		pl.declare = append(pl.declare, declaration{client.ID, op})
+		pl.declare = append(pl.declare, declaration{component: client.ID, name: op, mirrors: &OpRef{Component: mgr.ID, Op: c.label}})
 	}
 	pl.calls = calls
 	return pl
@@ -400,7 +436,7 @@ func isBuilt(c methodcheck.Component) bool {
 func intoManager(sys methodcheck.System, site callSite, d drawSpec, mgr methodcheck.Component, pl placement) placement {
 	if d.chainTo != "" {
 		pl.calls = append(pl.calls, drawnCallSpec{from: mgr.ID, to: d.chainTo, label: d.name})
-		pl.declare = append(pl.declare, declaration{d.chainTo, d.name})
+		pl.declare = append(pl.declare, declaration{component: d.chainTo, name: d.name})
 	}
 	if d.after {
 		pl.at, pl.before = chainEnd(sys, site, mgr.ID)

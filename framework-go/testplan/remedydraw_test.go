@@ -1,6 +1,8 @@
 package testplan
 
 import (
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -175,7 +177,9 @@ func TestApplyRemedy_WriteJoinsAWriteChain(t *testing.T) {
 
 // TestApplyRemedy_WriteSplitsAReadChain: a write drawn from a Manager into a leaf inside the chain of a
 // Manager read (reads_without_writer: GetCatalog recalls the catalog) is drawn in a chain of its own, a
-// Manager op of the same name right before GetCatalog, so GetCatalog stays a read.
+// Manager op of the same name right before GetCatalog, so GetCatalog stays a read. The Manager is reached
+// through the machine Client catalog-api, so the Client is asked for the op too (requested), as the
+// Manager op's mirror (CatalogWriteCatalog).
 func TestApplyRemedy_WriteSplitsAReadChain(t *testing.T) {
 	p := loadKit(t, "reads_without_writer.json")
 	at := ContractLocus{Contract: "catalogAccess", Op: "RecallCatalog"}
@@ -186,11 +190,18 @@ func TestApplyRemedy_WriteSplitsAReadChain(t *testing.T) {
 	}
 	q := applyOrFatal(t, p, at, r)
 	name := "Write" + exportName(w.Over)
-	want := []string{"shopper->catalog-manager: " + name, "catalog-manager->catalog-access: " + name, "shopper->catalog-manager: GetCatalog()"}
+	want := []string{"shopper->catalog-api: Catalog" + name, "catalog-api->catalog-manager: " + name, "catalog-manager->catalog-access: " + name, "catalog-api->catalog-manager: GetCatalog()"}
 	calls := useCaseCallTexts(t, q, "browse-catalog")
 	i := indexOf(calls, want[0])
-	if i < 0 || i+2 >= len(calls) || calls[i+1] != want[1] || calls[i+2] != want[2] {
+	if i < 0 || i+len(want) > len(calls) || !slices.Equal(calls[i:i+len(want)], want) {
 		t.Fatalf("browse-catalog draws %q: want %q in a row", calls, want)
+	}
+	// The Client's op mirrors the Manager's: same parameters, result, error and access.
+	mgr, _ := contractOp(q.ServiceContracts["catalogManager"], name)
+	client, ok := contractOp(q.ServiceContracts["catalogApi"], "Catalog"+name)
+	mgr.Name = client.Name
+	if !ok || !reflect.DeepEqual(client, mgr) {
+		t.Fatalf("catalogApi declares %+v (ok=%v), want the mirror of catalogManager's %s %+v", client, ok, name, mgr)
 	}
 	if a, _ := AccessOf(q, "catalog-manager", "GetCatalog"); a != (Reads{}) {
 		t.Fatalf("GetCatalog is %T%v after the remedy, want a non-blocking read", a, a)

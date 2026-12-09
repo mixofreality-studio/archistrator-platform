@@ -68,7 +68,11 @@ func TestObligations_ObserveReplyOnClientOnly(t *testing.T) {
 		t.Fatalf("webApp ObserveReply = %+v, want %+v", web, want)
 	}
 	rest := only[ObserveReply](obligationsOf(t, p, "webApi"))
-	want = []ObserveReply{{At: StepRef{Scenario: "request-P1", Seq: 1}, Reply: asked, Surface: Machine}}
+	shown := scenario.Reply{Node: "shown", To: "user", Lane: "User", Immediate: false, Stage: 1, Final: true}
+	want = []ObserveReply{
+		{At: StepRef{Scenario: "request-P1", Seq: 1}, Reply: asked, Surface: Machine},
+		{At: StepRef{Scenario: "review-requests-P1", Seq: 1}, Reply: shown, Surface: Machine},
+	}
 	if !reflect.DeepEqual(rest, want) {
 		t.Fatalf("webApi (REST) ObserveReply = %+v, want %+v", rest, want)
 	}

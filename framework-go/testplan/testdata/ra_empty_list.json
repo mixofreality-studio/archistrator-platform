@@ -18,11 +18,13 @@
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Add a todo", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "added", "kind": "sendSignal", "label": "Todo added", "roleName": "List owner", "linkedActorId": "owner"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "added", "kind": "controlFlow", "guard": ""},
+                {"from": "added", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""},
@@ -59,26 +61,32 @@
       "kind": 5,
       "model": {
         "components": [
+          {"id": "list-api", "name": "ListApi", "kind": "client", "layer": "client", "encapsulates": "list rest", "atomicBusinessVerbs": [], "surface": "rest"},
           {"id": "list-manager", "name": "ListManager", "kind": "manager", "layer": "manager", "encapsulates": "list workflow", "atomicBusinessVerbs": ["add"]},
           {"id": "todo-list-access", "name": "TodoListAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "todo storage", "atomicBusinessVerbs": ["record"]},
           {"id": "todo-store", "name": "TodoStore", "kind": "resource", "layer": "resource", "encapsulates": "todo rows", "atomicBusinessVerbs": []}
         ],
         "relationships": [
+          {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "adds | shows"},
           {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "stores"},
           {"from": "todo-list-access", "to": "todo-store", "mode": "sync", "label": "persists"}
         ],
         "dynamicViews": [
           {"useCaseId": "add-todo", "key": "add-todo", "title": "Add a todo", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""},
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "AddTodo(title)", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""},
               {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecordTodo(title)", "alt": ""},
+              {"from": "todo-list-access", "to": "todo-store", "mode": "sync", "label": "append a todo row", "alt": ""},
               {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecallList()", "alt": ""}
             ]}
           ]},
           {"useCaseId": "show-list", "key": "show-list", "title": "Show the list", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "owner", "to": "list-manager", "mode": "sync", "label": "ShowList()", "alt": ""},
-              {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecallList()", "alt": ""}
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "ShowList()", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "ShowList()", "alt": ""},
+              {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecallList()", "alt": ""},
+              {"from": "todo-list-access", "to": "todo-store", "mode": "sync", "label": "read the todo rows", "alt": ""}
             ]}
           ]}
         ]
@@ -86,6 +94,19 @@
     }
   },
   "serviceContracts": {
+    "listApi": {
+      "component": "listApi",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {
+        "name": "ListApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "ListAddTodo", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListShowList", "params": [], "result": {"type": "object", "properties": {"active": {"type": "integer"}, "total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
     "listManager": {
       "component": "listManager",
       "layer": "Manager",

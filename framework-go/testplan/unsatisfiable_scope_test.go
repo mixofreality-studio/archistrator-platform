@@ -12,10 +12,11 @@ import (
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
-const showListThenRecall = `{"from": "owner", "to": "list-manager", "mode": "sync", "label": "ShowList()", "alt": ""},
-              {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecallList()", "alt": ""}`
+const showListThenRecall = `{"from": "list-api", "to": "list-manager", "mode": "sync", "label": "ShowList()", "alt": ""},
+              {"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecallList()", "alt": ""},
+              {"from": "todo-list-access", "to": "todo-store", "mode": "sync", "label": "read the todo rows", "alt": ""}`
 
-const showListAlone = `{"from": "owner", "to": "list-manager", "mode": "sync", "label": "ShowList()", "alt": ""}`
+const showListAlone = `{"from": "list-api", "to": "list-manager", "mode": "sync", "label": "ShowList()", "alt": ""}`
 
 // A drawn Manager op is classified by its drawn call chain, never by its name: ShowList has no read verb
 // but only recalls; AddTodo records. A segment with no call, or an op on no path, decides nothing.
@@ -141,10 +142,7 @@ func TestUnsatisfiable_PreE_InnermostUnminted(t *testing.T) {
 // At a contract record, a read still to come (drawn, uncontracted) satisfies OBS-E and skips the witness.
 // The witness judges the plan as it stands now, so it refuses.
 func TestUnsatisfiable_PredictedReadSkipsTheWitness(t *testing.T) {
-	p := loadKit(t, "drawn_peer_read.json")
-	editOps(p, "orderManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
-		return slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.Name == "ListOrders" })
-	})
+	p := dropOp(t, loadKit(t, "drawn_peer_read.json"), "orderManager", "ListOrders")
 	if fs := Unsatisfiable(p, ContractScope{Contract: "orderManager"}); len(fs) != 0 {
 		t.Fatalf("orderManager = %s, want none (audit-manager's drawn GetOrderTrail is a read to come)", renderFindings(fs))
 	}
@@ -163,8 +161,8 @@ func TestUnsatisfiable_ProseLabel(t *testing.T) {
 		t.Fatalf("ArchitectureScope prose = %s, want one", renderFindings(Unsatisfiable(p, ArchitectureScope{})))
 	}
 	assertFinding(t, got[0], DISCE, CodeProseLabel, ViewLocus{UseCase: "add-todo", Node: "a"}, Architecture{},
-		AmendView{UseCase: "add-todo", Node: "a", Change: Relabel{Call: "add-todo/a/2", Op: "RecallList"}},
-		AmendView{UseCase: "add-todo", Node: "a", Change: Relabel{Call: "add-todo/a/2", Op: "RecordTodo"}})
+		AmendView{UseCase: "add-todo", Node: "a", Change: Relabel{Call: "add-todo/a/4", Op: "RecallList"}},
+		AmendView{UseCase: "add-todo", Node: "a", Change: Relabel{Call: "add-todo/a/4", Op: "RecordTodo"}})
 	assertMessage(t, got[0], "reads the list back", "names no operation")
 	if !strings.Contains(got[0].Message(), "reads the list back") {
 		t.Fatalf("message %q does not quote the label", got[0].Message())
@@ -201,10 +199,7 @@ func TestUnsatisfiable_ReadDeclaredAsWrite(t *testing.T) {
 		AmendContract{Contract: "listManager", Op: "ShowList", Change: MarkReadOnly{Op: "ShowList"}})
 	assertMessage(t, got[0], "ShowList", "declared a write")
 
-	p = loadKit(t, "bus_longpoll_declared.json")
-	editOps(p, "messageBus", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
-		return slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.Name == "Subscribe" })
-	})
+	p = dropOp(t, loadKit(t, "bus_longpoll_declared.json"), "messageBus", "Subscribe")
 	got = Unsatisfiable(p, ContractScope{Contract: "messageBus"})
 	if len(got) != 2 {
 		t.Fatalf("stateless messageBus = %s, want OBS-E and DISC-E", renderFindings(got))
@@ -228,9 +223,7 @@ func TestUnsatisfiable_UndeterminedPeerMayBeTheRead(t *testing.T) {
 	p := loadKitEdited(t, "drawn_peer_read.json",
 		`{"from": "audit-manager", "to": "order-access", "mode": "sync", "label": "RecallOrders(orderId)", "alt": ""}`,
 		`{"from": "audit-manager", "to": "order-manager", "mode": "sync", "label": "PlaceOrder(item)", "alt": ""}`)
-	editOps(p, "orderManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
-		return slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.Name == "ListOrders" })
-	})
+	p = dropOp(t, p, "orderManager", "ListOrders")
 	if a, src := AccessOf(p, "audit-manager", "GetOrderTrail"); a != (Writes{}) || src != SourceUndetermined {
 		t.Fatalf("precondition: AccessOf(GetOrderTrail) = %v, %v; want undetermined (its one call is into a Manager)", a, src)
 	}
@@ -273,8 +266,8 @@ func TestUnsatisfiable_RunAsE_OnlyAuthorizingCallees(t *testing.T) {
 	p := loadKitEdited(t, "ra_empty_list.json",
 		`{"id": "a", "kind": "action", "label": "Add a todo", "roleName": "List owner", "linkedActorId": "owner"}`,
 		`{"id": "a", "kind": "acceptEvent", "label": "A todo arrives", "roleName": "List owner", "linkedActorId": null}`,
-		`{"from": "owner", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`,
-		`{"from": "someone", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`,
+		`{"from": "owner", "to": "list-api", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`,
+		`{"from": "someone", "to": "list-api", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`,
 		`{"from": "list-manager", "to": "todo-list-access", "mode": "sync", "label": "RecordTodo(title)", "alt": ""}`,
 		`{"from": "someone", "to": "todo-list-access", "mode": "sync", "label": "RecordTodo(title)", "alt": ""}`)
 	if got := withCode(Unsatisfiable(p, ContractScope{Contract: "listManager"}), CodeRunAsNoActor); len(got) != 1 {

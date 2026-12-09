@@ -172,9 +172,17 @@ func resolveRef(defs map[string]json.RawMessage, node json.RawMessage, path []Pa
 
 func TestDischarges_MachineReplyIsResponse(t *testing.T) {
 	p := loadKit(t, "failnext_branch.json")
+	// Every reply of the machine Client is its response: create-list's created and failed replies, and
+	// the replies of the use cases that rename and import lists.
 	replies := only[ObserveReply](obligationsOf(t, p, "listApi"))
-	if len(replies) != 2 {
-		t.Fatalf("listApi ObserveReplies = %+v, want the created and the failed reply", replies)
+	var created []string
+	for _, r := range replies {
+		if r.At.Scenario == "create-list-P1" || r.At.Scenario == "create-list-P2" {
+			created = append(created, r.Reply.Node)
+		}
+	}
+	if len(replies) != 4 || !slices.Equal(created, []string{"created", "failed"}) {
+		t.Fatalf("listApi ObserveReplies = %+v, want the created and the failed reply of create-list, and one each of rename-list and import-lists", replies)
 	}
 	for _, r := range replies {
 		if r.Surface != Machine {

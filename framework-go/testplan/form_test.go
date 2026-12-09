@@ -854,7 +854,7 @@ func envOptions(t *testing.T, f PlanForm) []OptionID {
 
 func TestForm_FailNextOnlyWithFaultSeam(t *testing.T) {
 	// failnext_branch: list-manager draws calls into title-engine (Validate) and list-access (StoreList,
-	// UpdateList); every op of both declares Error.
+	// UpdateList, FetchList); every op of both declares Error.
 	p := loadKit(t, "failnext_branch.json")
 	all := HarnessCapabilities{FaultSeam: map[string]bool{"list-access": true, "title-engine": true, "list-manager": true, "list-api": true}}
 	f, err := formWith(newDesign(p), "listManager", all)
@@ -863,7 +863,7 @@ func TestForm_FailNextOnlyWithFaultSeam(t *testing.T) {
 	}
 	// Never on an Engine (title-engine has a seam in the table and is still not offered), never on the
 	// subject itself (list-manager has a seam too).
-	want := []OptionID{"failNext:list-access.StoreList", "failNext:list-access.UpdateList"}
+	want := []OptionID{"failNext:list-access.StoreList", "failNext:list-access.UpdateList", "failNext:list-access.FetchList"}
 	if got := envOptions(t, f); !slices.Equal(got, want) {
 		t.Fatalf("env options = %v, want %v", got, want)
 	}

@@ -29,6 +29,42 @@
                 {"from": "n", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "review-requests", "name": "Review my requests",
+            "actors": [{"id": "user", "role": "User"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Open my requests", "roleName": "User", "linkedActorId": "user"},
+                {"id": "shown", "kind": "sendSignal", "label": "Requests shown", "roleName": "User", "linkedActorId": "user"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "audit-requests", "name": "Audit the requests",
+            "actors": [{"id": "auditor", "role": "Auditor"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Open the audit trail", "roleName": "Auditor", "linkedActorId": "auditor"},
+                {"id": "shown", "kind": "sendSignal", "label": "Audit trail shown", "roleName": "Auditor", "linkedActorId": "auditor"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
           }, "rejectionReason": ""}
         ]
       }
@@ -41,17 +77,22 @@
           {"id": "web-app", "name": "WebApp", "kind": "client", "layer": "client", "encapsulates": "ui", "atomicBusinessVerbs": [], "surface": "web"},
           {"id": "web-api", "name": "WebApi", "kind": "client", "layer": "client", "encapsulates": "rest", "atomicBusinessVerbs": [], "surface": "rest"},
           {"id": "mcp-server", "name": "McpServer", "kind": "client", "layer": "client", "encapsulates": "mcp tools", "atomicBusinessVerbs": [], "surface": "mcpTools"},
-          {"id": "audit-api", "name": "AuditApi", "kind": "client", "layer": "client", "encapsulates": "audit rest", "atomicBusinessVerbs": [], "surface": "rest"},
+          {"id": "audit-api", "name": "AuditApi", "kind": "client", "layer": "client", "encapsulates": "audit tools", "atomicBusinessVerbs": [], "surface": "mcpTools"},
           {"id": "request-manager", "name": "RequestManager", "kind": "manager", "layer": "manager", "encapsulates": "request workflow", "atomicBusinessVerbs": ["request"]},
           {"id": "audit-manager", "name": "AuditManager", "kind": "manager", "layer": "manager", "encapsulates": "audit workflow", "atomicBusinessVerbs": ["audit"]},
-          {"id": "policy-engine", "name": "PolicyEngine", "kind": "engine", "layer": "engine", "encapsulates": "policy", "atomicBusinessVerbs": ["decide"]}
+          {"id": "policy-engine", "name": "PolicyEngine", "kind": "engine", "layer": "engine", "encapsulates": "policy", "atomicBusinessVerbs": ["decide"]},
+          {"id": "request-access", "name": "RequestAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "request storage", "atomicBusinessVerbs": ["store"]},
+          {"id": "request-store", "name": "RequestStore", "kind": "resource", "layer": "resource", "encapsulates": "request rows", "atomicBusinessVerbs": []}
         ],
         "relationships": [
           {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "requests"},
           {"from": "web-api", "to": "request-manager", "mode": "sync", "label": "requests"},
           {"from": "mcp-server", "to": "request-manager", "mode": "sync", "label": "requests"},
           {"from": "audit-api", "to": "audit-manager", "mode": "sync", "label": "audits"},
-          {"from": "request-manager", "to": "policy-engine", "mode": "sync", "label": "decides"}
+          {"from": "request-manager", "to": "policy-engine", "mode": "sync", "label": "decides"},
+          {"from": "request-manager", "to": "audit-manager", "mode": "queued", "label": "audits"},
+          {"from": "request-manager", "to": "request-access", "mode": "sync", "label": "stores | recalls"},
+          {"from": "request-access", "to": "request-store", "mode": "sync", "label": "reads / writes"}
         ],
         "dynamicViews": [
           {"useCaseId": "request", "key": "request", "title": "Request", "steps": [
@@ -60,7 +101,26 @@
               {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner)", "alt": ""},
               {"from": "user", "to": "web-api", "mode": "sync", "label": "CreateRequest(owner) — over REST", "alt": ""},
               {"from": "web-api", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner)", "alt": ""},
-              {"from": "mcp-server", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner)", "alt": ""}
+              {"from": "user", "to": "mcp-server", "mode": "sync", "label": "CreateRequest(owner) — over MCP", "alt": ""},
+              {"from": "mcp-server", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner)", "alt": ""},
+              {"from": "request-manager", "to": "policy-engine", "mode": "sync", "label": "Decide(owner)", "alt": ""},
+              {"from": "request-manager", "to": "request-access", "mode": "sync", "label": "StoreRequest(owner)", "alt": ""},
+              {"from": "request-access", "to": "request-store", "mode": "sync", "label": "write the request row", "alt": ""},
+              {"from": "request-manager", "to": "audit-manager", "mode": "queued", "label": "RecordAudit()", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "review-requests", "key": "review-requests", "title": "Review my requests", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "user", "to": "web-api", "mode": "sync", "label": "ListRequests() — over REST", "alt": ""},
+              {"from": "web-api", "to": "request-manager", "mode": "sync", "label": "ListRequests()", "alt": ""},
+              {"from": "request-manager", "to": "request-access", "mode": "sync", "label": "RecallRequests()", "alt": ""},
+              {"from": "request-access", "to": "request-store", "mode": "sync", "label": "read the request rows", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "audit-requests", "key": "audit-requests", "title": "Audit the requests", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "auditor", "to": "audit-api", "mode": "sync", "label": "ListAudits()", "alt": ""},
+              {"from": "audit-api", "to": "audit-manager", "mode": "sync", "label": "ListAudits()", "alt": ""}
             ]}
           ]}
         ]
@@ -89,8 +149,8 @@
         "name": "WebApi",
         "layer": "Client",
         "operations": [
-          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "ListRequests", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "RequestCreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RequestListRequests", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },
@@ -102,7 +162,7 @@
         "name": "McpServer",
         "layer": "Client",
         "operations": [
-          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+          {"name": "RequestCreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
         ]
       }
     },
@@ -114,7 +174,20 @@
         "name": "AuditApi",
         "layer": "Client",
         "operations": [
-          {"name": "ListAudits", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "AuditListAudits", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "auditManager": {
+      "component": "auditManager",
+      "layer": "Manager",
+      "$defs": {},
+      "interface": {
+        "name": "AuditManager",
+        "layer": "Manager",
+        "operations": [
+          {"name": "RecordAudit", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListAudits", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },

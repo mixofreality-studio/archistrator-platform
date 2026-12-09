@@ -18,11 +18,31 @@
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Place an order", "roleName": "Customer", "linkedActorId": "customer"},
+                {"id": "placed", "kind": "sendSignal", "label": "Order placed", "roleName": "Customer", "linkedActorId": "customer"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "placed", "kind": "controlFlow", "guard": ""},
+                {"from": "placed", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "follow-order", "name": "Follow an order",
+            "actors": [{"id": "customer", "role": "Customer"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Open the order", "roleName": "Customer", "linkedActorId": "customer"},
+                {"id": "shown", "kind": "sendSignal", "label": "Order shown", "roleName": "Customer", "linkedActorId": "customer"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""}
@@ -34,17 +54,36 @@
       "kind": 5,
       "model": {
         "components": [
+          {"id": "order-api", "name": "OrderApi", "kind": "client", "layer": "client", "encapsulates": "order rest", "atomicBusinessVerbs": [], "surface": "rest"},
           {"id": "order-manager", "name": "OrderManager", "kind": "manager", "layer": "manager", "encapsulates": "order workflow", "atomicBusinessVerbs": ["place"]},
+          {"id": "order-access", "name": "OrderAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "order storage", "atomicBusinessVerbs": ["record"]},
+          {"id": "order-store", "name": "OrderStore", "kind": "resource", "layer": "resource", "encapsulates": "order rows", "atomicBusinessVerbs": []},
           {"id": "message-bus", "name": "MessageBus", "kind": "utility", "layer": "utility", "encapsulates": "message delivery", "atomicBusinessVerbs": []}
         ],
         "relationships": [
-          {"from": "order-manager", "to": "message-bus", "mode": "async", "label": "publishes"}
+          {"from": "order-api", "to": "order-manager", "mode": "sync", "label": "places | gets"},
+          {"from": "order-api", "to": "message-bus", "mode": "sync", "label": "subscribes"},
+          {"from": "order-manager", "to": "order-access", "mode": "sync", "label": "records | recalls"},
+          {"from": "order-access", "to": "order-store", "mode": "sync", "label": "reads / writes"},
+          {"from": "order-manager", "to": "message-bus", "mode": "queued", "label": "publishes"}
         ],
         "dynamicViews": [
           {"useCaseId": "place-order", "key": "place-order", "title": "Place an order", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "customer", "to": "order-manager", "mode": "sync", "label": "PlaceOrder(item)", "alt": ""},
-              {"from": "order-manager", "to": "message-bus", "mode": "async", "label": "Publish(event)", "alt": ""}
+              {"from": "customer", "to": "order-api", "mode": "sync", "label": "PlaceOrder(item)", "alt": ""},
+              {"from": "order-api", "to": "order-manager", "mode": "sync", "label": "PlaceOrder(item)", "alt": ""},
+              {"from": "order-manager", "to": "order-access", "mode": "sync", "label": "RecordOrder(item)", "alt": ""},
+              {"from": "order-access", "to": "order-store", "mode": "sync", "label": "write the order row", "alt": ""},
+              {"from": "order-manager", "to": "message-bus", "mode": "queued", "label": "Publish(event)", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "follow-order", "key": "follow-order", "title": "Follow an order", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "customer", "to": "order-api", "mode": "sync", "label": "GetOrder()", "alt": ""},
+              {"from": "order-api", "to": "order-manager", "mode": "sync", "label": "GetOrder()", "alt": ""},
+              {"from": "order-manager", "to": "order-access", "mode": "sync", "label": "RecallOrder()", "alt": ""},
+              {"from": "order-access", "to": "order-store", "mode": "sync", "label": "read the order row", "alt": ""},
+              {"from": "order-api", "to": "message-bus", "mode": "sync", "label": "Subscribe()", "alt": ""}
             ]}
           ]}
         ]
@@ -52,6 +91,32 @@
     }
   },
   "serviceContracts": {
+    "orderApi": {
+      "component": "orderApi",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {
+        "name": "OrderApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "OrderPlaceOrder", "params": [{"name": "item", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"item": {"type": "string"}}}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "OrderGetOrder", "params": [], "result": {"type": "object", "properties": {"item": {"type": "string"}}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
+    "orderAccess": {
+      "component": "orderAccess",
+      "layer": "ResourceAccess",
+      "$defs": {},
+      "interface": {
+        "name": "OrderAccess",
+        "layer": "ResourceAccess",
+        "operations": [
+          {"name": "RecordOrder", "params": [{"name": "item", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"item": {"type": "string"}}}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RecallOrder", "params": [], "result": {"type": "object", "properties": {"item": {"type": "string"}}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
     "orderManager": {
       "component": "orderManager",
       "layer": "Manager",

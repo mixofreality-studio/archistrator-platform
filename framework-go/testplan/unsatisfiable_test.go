@@ -126,14 +126,14 @@ func TestUnsatisfiable_ObsE_ArchitectureDrawn(t *testing.T) {
 // reply and neither a result nor an error cannot state it.
 func TestUnsatisfiable_ObsE_ReplyWithoutResult(t *testing.T) {
 	p := loadKit(t, "browser_surface.json")
-	setOp(p, "webApi", "CreateRequest", ``, false)
+	setOp(p, "webApi", "RequestCreateRequest", ``, false)
 	got := withCode(Unsatisfiable(p, ContractScope{Contract: "webApi"}), CodeObsReplyUnstated)
 	if len(got) != 1 {
 		t.Fatalf("webApi = %s, want one OBS-E reply finding", renderFindings(Unsatisfiable(p, ContractScope{Contract: "webApi"})))
 	}
-	assertFinding(t, got[0], OBSE, CodeObsReplyUnstated, ContractLocus{Contract: "webApi", Op: "CreateRequest"}, DetailedDesign{Component: "webApi"},
-		AmendContract{Contract: "webApi", Op: "CreateRequest", Change: WidenResult{}})
-	assertMessage(t, got[0], "CreateRequest", "neither an error nor a result")
+	assertFinding(t, got[0], OBSE, CodeObsReplyUnstated, ContractLocus{Contract: "webApi", Op: "RequestCreateRequest"}, DetailedDesign{Component: "webApi"},
+		AmendContract{Contract: "webApi", Op: "RequestCreateRequest", Change: WidenResult{}})
+	assertMessage(t, got[0], "RequestCreateRequest", "neither an error nor a result")
 }
 
 // TestUnsatisfiable_PreE_NoMint: approvalManager takes a ReportId only report-manager, off its Surface,
@@ -157,9 +157,8 @@ func TestUnsatisfiable_PreE_NoMint(t *testing.T) {
 // TestUnsatisfiable_PreE_Cycle: with CopyTag gone, every mint of TagId is cyclic (TagId → GroupId → TagId).
 // One finding per (contract, Def), however many steps and nested mints take it.
 func TestUnsatisfiable_PreE_Cycle(t *testing.T) {
-	p := loadKit(t, "mint_cycle.json")
+	p := dropOp(t, loadKit(t, "mint_cycle.json"), "tagManager", "CopyTag")
 	editOps(p, "tagManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
-		ops = slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.Name == "CopyTag" })
 		return append(ops, methodcheck.ContractOperation{Name: "ListTags", Result: json.RawMessage(`{"type":"object","properties":{"total":{"type":"integer"}}}`), Error: true, ReadOnly: true})
 	})
 	got := Unsatisfiable(p, ContractScope{Contract: "tagManager"})
@@ -195,8 +194,8 @@ func TestUnsatisfiable_RunAsE_EmptyActor(t *testing.T) {
 	p := loadKitEdited(t, "ra_empty_list.json",
 		`{"id": "a", "kind": "action", "label": "Add a todo", "roleName": "List owner", "linkedActorId": "owner"}`,
 		`{"id": "a", "kind": "action", "label": "Add a todo", "roleName": "List owner", "linkedActorId": null}`,
-		`{"from": "owner", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`,
-		`{"from": "someone", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`)
+		`{"from": "owner", "to": "list-api", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`,
+		`{"from": "someone", "to": "list-api", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`)
 	want := func(t *testing.T, fs []Finding) {
 		t.Helper()
 		got := withCode(fs, CodeRunAsNoActor)
@@ -389,8 +388,8 @@ func TestUnsatisfiable_UnresolvedStep(t *testing.T) {
 		t.Fatalf("listManager = %s, want one unresolved-op finding", renderFindings(got))
 	}
 	assertFinding(t, got[0], DISCE, CodeUnresolvedOp, ViewLocus{UseCase: "show-list", Node: "a"}, Architecture{},
-		AmendView{UseCase: "show-list", Node: "a", Change: Relabel{Call: "show-list/a/0", Op: "ShowAll"}},
-		AmendView{UseCase: "show-list", Node: "a", Change: Relabel{Call: "show-list/a/0", Op: "AddTodo"}})
+		AmendView{UseCase: "show-list", Node: "a", Change: Relabel{Call: "show-list/a/1", Op: "ShowAll"}},
+		AmendView{UseCase: "show-list", Node: "a", Change: Relabel{Call: "show-list/a/1", Op: "AddTodo"}})
 	assertMessage(t, got[0], "ShowList()", "listManager")
 }
 

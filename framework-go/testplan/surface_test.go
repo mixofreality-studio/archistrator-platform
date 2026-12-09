@@ -2,6 +2,7 @@ package testplan
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -46,7 +47,9 @@ func TestSurface_OwnOpsFirst(t *testing.T) {
 }
 
 func TestSurface_SameLayerPeerSharingResource(t *testing.T) {
-	p := loadKit(t, "cross_manager_precondition.json")
+	// The kit draws only declared ops (CONTRACT-LABEL-OP refuses a drawn op its contracted callee does not
+	// declare), so the drawn, uncontracted PurgeRequest is this test's own drawing.
+	p := withDrawnCall(t, "cross_manager_precondition.json", map[string]any{"from": "partner-api", "to": "request-manager", "mode": "sync", "label": "PurgeRequest(owner)"})
 	got := Surface(p, "approvalManager")
 	want := []opKey{
 		{"approval-manager", "ApproveRequest", true},
@@ -94,22 +97,38 @@ func TestSurface_BrowserIncludesMachineSiblings(t *testing.T) {
 	want := []opKey{
 		{"web-app", "AddRequest", true},
 		{"web-app", "CancelRequest", true},
-		{"mcp-server", "CreateRequest", true}, // siblings by id: mcp-server before web-api
-		{"web-api", "CreateRequest", true},
-		{"web-api", "ListRequests", true},
+		{"mcp-server", "RequestCreateRequest", true}, // siblings by id: mcp-server before web-api
+		{"web-api", "RequestCreateRequest", true},
+		{"web-api", "RequestListRequests", true},
 	}
 	if !reflect.DeepEqual(keysOf(got), want) {
 		t.Fatalf("Surface = %v, want %v", keysOf(got), want)
 	}
 	// A machine client over a different Manager is no sibling; the Manager itself is a lower layer.
-	if _, ok := find(got, "audit-api", "ListAudits"); ok {
+	if _, ok := find(got, "audit-api", "AuditListAudits"); ok {
 		t.Fatal("audit-api fronts another Manager")
 	}
 	if _, ok := find(got, "request-manager", "CreateRequest"); ok {
 		t.Fatal("a Manager is another layer")
 	}
-	// The sibling rule belongs to a browser surface alone.
-	for _, o := range Surface(p, "webApi") {
+	// The sibling rule belongs to a browser surface alone. In the kit web-api and mcp-server share the
+	// request store (both reach it through request-manager), so each is the other's sharing peer; with no
+	// state drawn or related (no call or relationship into request-access), only the sibling rule could put
+	// mcp-server on web-api's surface, and it does not.
+	stateless := loadKitJSON(t, "browser_surface.json", func(doc map[string]any) {
+		intoAccess := func(c any) bool {
+			m := c.(map[string]any)
+			return m["to"] == "request-access" || m["from"] == "request-access"
+		}
+		sys := systemOf(doc)
+		sys["relationships"] = slices.DeleteFunc(sys["relationships"].([]any), intoAccess)
+		for _, v := range objects(sys["dynamicViews"]) {
+			for _, st := range objects(v["steps"]) {
+				st["calls"] = slices.DeleteFunc(st["calls"].([]any), intoAccess)
+			}
+		}
+	})
+	for _, o := range Surface(stateless, "webApi") {
 		if o.Component == "mcp-server" {
 			t.Fatalf("machine client got a sibling: %v", o)
 		}
@@ -157,17 +176,18 @@ func TestSurface_SiblingFacetsFollowOwnOps(t *testing.T) {
 	}
 }
 
-// A machine client that is both a same-layer peer and a sibling of the browser surface is listed once.
+// A machine client that is both a same-layer peer and a sibling of the browser surface (web-api fronts the
+// Manager web-app fronts) is listed once.
 func TestSurface_MachineSiblingListedOnce(t *testing.T) {
-	p := loadKit(t, "cross_manager_precondition.json")
+	p := loadKit(t, "browser_surface.json")
 	n := 0
 	for _, o := range Surface(p, "webApp") {
-		if o.Component == "partner-api" && o.Op == "CreateRequest" {
+		if o.Component == "web-api" && o.Op == "RequestCreateRequest" {
 			n++
 		}
 	}
 	if n != 1 {
-		t.Fatalf("partner-api.CreateRequest listed %d times, want 1", n)
+		t.Fatalf("web-api.RequestCreateRequest listed %d times, want 1", n)
 	}
 }
 

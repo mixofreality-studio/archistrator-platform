@@ -18,27 +18,31 @@
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Place an order", "roleName": "Member", "linkedActorId": "member"},
+                {"id": "placed", "kind": "sendSignal", "label": "Order placed", "roleName": "Member", "linkedActorId": "member"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "placed", "kind": "controlFlow", "guard": ""},
+                {"from": "placed", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""},
           {"useCase": {
-            "id": "review-orders", "name": "Review orders",
-            "actors": [{"id": "auditor", "role": "Auditor"}],
+            "id": "list-orders", "name": "List my orders",
+            "actors": [{"id": "member", "role": "Member"}],
             "trigger": "userAction", "classification": "core", "variationOf": null,
             "activity": {
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
-                {"id": "a", "kind": "action", "label": "Review the order trail", "roleName": "Auditor", "linkedActorId": "auditor"},
+                {"id": "a", "kind": "action", "label": "Open my orders", "roleName": "Member", "linkedActorId": "member"},
+                {"id": "shown", "kind": "sendSignal", "label": "Orders shown", "roleName": "Member", "linkedActorId": "member"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""}
@@ -50,14 +54,15 @@
       "kind": 5,
       "model": {
         "components": [
-          {"id": "audit-api", "name": "AuditApi", "kind": "client", "layer": "client", "encapsulates": "audit rest", "atomicBusinessVerbs": [], "surface": "rest"},
+          {"id": "order-api", "name": "OrderApi", "kind": "client", "layer": "client", "encapsulates": "order rest", "atomicBusinessVerbs": [], "surface": "rest"},
           {"id": "order-manager", "name": "OrderManager", "kind": "manager", "layer": "manager", "encapsulates": "order workflow", "atomicBusinessVerbs": ["place"]},
           {"id": "audit-manager", "name": "AuditManager", "kind": "manager", "layer": "manager", "encapsulates": "audit workflow", "atomicBusinessVerbs": ["review"]},
           {"id": "order-access", "name": "OrderAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "order storage", "atomicBusinessVerbs": ["store"]},
           {"id": "order-store", "name": "OrderStore", "kind": "resource", "layer": "resource", "encapsulates": "order rows", "atomicBusinessVerbs": []}
         ],
         "relationships": [
-          {"from": "audit-api", "to": "audit-manager", "mode": "sync", "label": "calls"},
+          {"from": "order-api", "to": "order-manager", "mode": "sync", "label": "places | lists"},
+          {"from": "order-manager", "to": "audit-manager", "mode": "queued", "label": "trails"},
           {"from": "order-manager", "to": "order-access", "mode": "sync", "label": "stores"},
           {"from": "audit-manager", "to": "order-access", "mode": "sync", "label": "reads"},
           {"from": "order-access", "to": "order-store", "mode": "sync", "label": "writes"}
@@ -65,14 +70,18 @@
         "dynamicViews": [
           {"useCaseId": "place-order", "key": "place-order", "title": "Place an order", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "member", "to": "order-manager", "mode": "sync", "label": "PlaceOrder(item)", "alt": ""}
+              {"from": "member", "to": "order-api", "mode": "sync", "label": "PlaceOrder(item)", "alt": ""},
+              {"from": "order-api", "to": "order-manager", "mode": "sync", "label": "PlaceOrder(item)", "alt": ""},
+              {"from": "order-manager", "to": "order-access", "mode": "sync", "label": "StoreOrder(item)", "alt": ""},
+              {"from": "order-access", "to": "order-store", "mode": "sync", "label": "write the order row", "alt": ""},
+              {"from": "order-manager", "to": "audit-manager", "mode": "queued", "label": "GetOrderTrail(orderId)", "alt": ""},
+              {"from": "audit-manager", "to": "order-access", "mode": "sync", "label": "RecallOrders(orderId)", "alt": ""}
             ]}
           ]},
-          {"useCaseId": "review-orders", "key": "review-orders", "title": "Review orders", "steps": [
+          {"useCaseId": "list-orders", "key": "list-orders", "title": "List my orders", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "auditor", "to": "audit-api", "mode": "sync", "label": "GetOrderTrail(orderId)", "alt": ""},
-              {"from": "audit-api", "to": "audit-manager", "mode": "sync", "label": "GetOrderTrail(orderId)", "alt": ""},
-              {"from": "audit-manager", "to": "order-access", "mode": "sync", "label": "RecallOrders(orderId)", "alt": ""}
+              {"from": "member", "to": "order-api", "mode": "sync", "label": "ListOrders()", "alt": ""},
+              {"from": "order-api", "to": "order-manager", "mode": "sync", "label": "ListOrders()", "alt": ""}
             ]}
           ]}
         ]
@@ -80,6 +89,19 @@
     }
   },
   "serviceContracts": {
+    "orderApi": {
+      "component": "orderApi",
+      "layer": "Client",
+      "$defs": {"OrderId": {"type": "string"}},
+      "interface": {
+        "name": "OrderApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "OrderPlaceOrder", "params": [{"name": "Orderitem", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/OrderId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "OrderListOrders", "params": [], "result": {"type": "array", "items": {"$ref": "#/$defs/OrderId"}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
     "orderManager": {
       "component": "orderManager",
       "layer": "Manager",

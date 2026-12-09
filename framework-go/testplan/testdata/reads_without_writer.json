@@ -18,11 +18,31 @@
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Open the catalog", "roleName": "Shopper", "linkedActorId": "shopper"},
+                {"id": "shown", "kind": "sendSignal", "label": "Catalog shown", "roleName": "Shopper", "linkedActorId": "shopper"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "refresh-catalog", "name": "Refresh the catalog",
+            "actors": [{"id": "shopper", "role": "Shopper"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Refresh the catalog", "roleName": "Shopper", "linkedActorId": "shopper"},
+                {"id": "shown", "kind": "sendSignal", "label": "Catalog refreshed", "roleName": "Shopper", "linkedActorId": "shopper"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""}
@@ -34,18 +54,29 @@
       "kind": 5,
       "model": {
         "components": [
+          {"id": "catalog-api", "name": "CatalogApi", "kind": "client", "layer": "client", "encapsulates": "catalog rest", "atomicBusinessVerbs": [], "surface": "rest"},
           {"id": "catalog-manager", "name": "CatalogManager", "kind": "manager", "layer": "manager", "encapsulates": "catalog workflow", "atomicBusinessVerbs": ["browse"]},
           {"id": "catalog-access", "name": "CatalogAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "catalog storage", "atomicBusinessVerbs": ["recall"]},
           {"id": "catalog-store", "name": "CatalogStore", "kind": "resource", "layer": "resource", "encapsulates": "catalog rows", "atomicBusinessVerbs": []}
         ],
         "relationships": [
+          {"from": "catalog-api", "to": "catalog-manager", "mode": "sync", "label": "browses"},
           {"from": "catalog-manager", "to": "catalog-access", "mode": "sync", "label": "recalls"},
           {"from": "catalog-access", "to": "catalog-store", "mode": "sync", "label": "reads"}
         ],
         "dynamicViews": [
           {"useCaseId": "browse-catalog", "key": "browse-catalog", "title": "Browse the catalog", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "shopper", "to": "catalog-manager", "mode": "sync", "label": "GetCatalog()", "alt": ""},
+              {"from": "shopper", "to": "catalog-api", "mode": "sync", "label": "GetCatalog()", "alt": ""},
+              {"from": "catalog-api", "to": "catalog-manager", "mode": "sync", "label": "GetCatalog()", "alt": ""},
+              {"from": "catalog-manager", "to": "catalog-access", "mode": "sync", "label": "RecallCatalog()", "alt": ""},
+              {"from": "catalog-access", "to": "catalog-store", "mode": "sync", "label": "read the catalog rows", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "refresh-catalog", "key": "refresh-catalog", "title": "Refresh the catalog", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "shopper", "to": "catalog-api", "mode": "sync", "label": "GetCatalog()", "alt": ""},
+              {"from": "catalog-api", "to": "catalog-manager", "mode": "sync", "label": "GetCatalog()", "alt": ""},
               {"from": "catalog-manager", "to": "catalog-access", "mode": "sync", "label": "RecallCatalog()", "alt": ""}
             ]}
           ]}
@@ -54,6 +85,18 @@
     }
   },
   "serviceContracts": {
+    "catalogApi": {
+      "component": "catalogApi",
+      "layer": "Client",
+      "$defs": {"Catalog": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "string"}}}}},
+      "interface": {
+        "name": "CatalogApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "CatalogGetCatalog", "params": [], "result": {"$ref": "#/$defs/Catalog"}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
     "catalogManager": {
       "component": "catalogManager",
       "layer": "Manager",

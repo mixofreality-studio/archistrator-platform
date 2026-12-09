@@ -1,0 +1,33 @@
+# Kit defect table (TestKits_ErrorsAreTheirNamedDefects, framework-go/validate/kits_test.go).
+#
+# Every equivalence fixture, by name, with the Error rule ids it exists to demonstrate (its named defect),
+# or "-" for none. The gate holds each fixture's Error findings (validate.Run, every surface supported)
+# to exactly this set: an Error a kit does not name is a design the design gates refuse, and no test may
+# witness or replay a refused design. Edit a row only with the kit it describes.
+#
+# <fixture>                      <named defect>
+agent_actor                      -
+browser_facets                   -
+browser_surface                  -
+browser_surface_no_ui_design     OBS-E
+bus_longpoll                     -
+bus_longpoll_declared            DISC-E,OBS-E
+cross_manager_precondition       PRE-E
+drawn_peer_read                  -
+engine_zero_refusal              -
+failnext_branch                  -
+first_stimulus_minted            -
+greenfield                       -
+mint_cycle                       OBS-E
+nullable_minted                  -
+ra_empty_list                    -
+reads_without_writer             PRE-E
+todomvc                          -
+# The halted runs are archives of real bench runs (testdata/archives.txt): each is named by the defects
+# that halted it, recorded as the run left them.
+halts_run039                     CONTRACT-CLIENT,SCN-ACTOR-PATH-CLIENT,SCN-UNADDRESSED
+halts_run040                     CONTRACT-CLIENT,SCN-ACTOR-PATH-CLIENT,SCN-UNADDRESSED
+halts_run041                     CONTRACT-CLIENT,SCN-ACTOR-PATH-CLIENT,SCN-UNADDRESSED
+halts_run042                     -
+halts_run043                     -
+halts_run044                     CONTRACT-CLIENT,OBS-E,SCN-ACTOR-PATH-CLIENT,SCN-UNADDRESSED

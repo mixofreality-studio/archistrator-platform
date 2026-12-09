@@ -461,7 +461,7 @@ func (d goDialect) stepCall(plan componentPlan, bs boundScenario, st boundStep, 
 // reads its own contract, on the probe's component otherwise, as the principal the probe names.
 func (d goDialect) probeBody(plan componentPlan, bs boundScenario, st boundStep, n int, pr LoweredProbe) []string {
 	g := d.g
-	tgt, recv, err := g.probeTarget(plan, pr.Component)
+	tgt, recv, err := g.probeTarget(plan, pr.Component, pr.Op)
 	if err != nil {
 		g.fail(err)
 		return nil
@@ -479,14 +479,43 @@ func (d goDialect) probeBody(plan componentPlan, bs boundScenario, st boundStep,
 	return append([]string{probeOpen}, g.directLines(call, func(c string) string { return returnStmt(op, c) })...)
 }
 
-// probeTarget is the component a probe reads and the expression calling it: the subject when it is the
-// plan's own contract, the generated compose package's constructor otherwise.
-func (g *goEmit) probeTarget(plan componentPlan, component string) (target, string, error) {
-	if sameComponent(plan, component) {
+// probeTarget is the contract a probe of op reads and the expression calling it: the subject when the
+// plan's own contract declares it, the generated compose package's constructor otherwise (another
+// component's contract, or a sibling facet of the plan's own component: facetKey).
+func (g *goEmit) probeTarget(plan componentPlan, component, op string) (target, string, error) {
+	key := facetKey(g.contracts, component, op)
+	if key == plan.Key || key == "" && sameComponent(plan, component) {
 		return g.ownTarget(plan), "subject", nil
 	}
-	tgt, err := g.targetFor(component)
+	if key == "" {
+		key = component
+	}
+	tgt, err := g.targetFor(key)
 	return tgt, tgt.construct(), err
+}
+
+// facetKey is the key of the contract that declares op among those answering for component: the one
+// findContractIn resolves when it declares op, else a facet of the same component (a contract whose
+// `component` names it: its own interface, built by its own scenariocompose constructor) that does. ""
+// when none declares op, and the caller reports it.
+func facetKey(contracts map[string]methodcheck.ServiceContract, component, op string) string {
+	own, sc, ok := findContractIn(contracts, component)
+	if !ok {
+		return ""
+	}
+	if _, declared := operationNamed(sc, op); declared {
+		return own
+	}
+	want := scenario.Normalize(sc.Component)
+	for _, key := range sortedKeys(contracts) {
+		if key == own || scenario.Normalize(contracts[key].Component) != want {
+			continue
+		}
+		if _, declared := operationNamed(contracts[key], op); declared {
+			return key
+		}
+	}
+	return ""
 }
 
 // directCall is one call of a component's Go interface from a generated test.

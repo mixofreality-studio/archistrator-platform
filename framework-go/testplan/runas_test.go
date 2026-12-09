@@ -120,9 +120,19 @@ func TestUnsatisfiable_RunAsE_EventSenderOnABrowserIsAPerson(t *testing.T) {
 
 // TestUnsatisfiable_RunAsE_TimerIsThePlatforms: a chain a timer opens (a timeEvent drawn from "clock")
 // runs as no actor by design, so no RUNAS-E names the use case; the calls behind it need a principal the
-// harness gives, RUNAS-E/platform, never an underivable witness.
+// harness gives, RUNAS-E/platform, never an underivable witness. The kit's review-requests is undrawn
+// here: its user's act also reaches requestManager, and a form with any actor offers that actor to run the
+// timer's calls as.
 func TestUnsatisfiable_RunAsE_TimerIsThePlatforms(t *testing.T) {
-	p := runAsKit(t, runAsTimer)
+	p, err := editSlot(runAsKit(t, runAsTimer), systemKind, func(model map[string]any) error {
+		model["dynamicViews"] = slices.DeleteFunc(model["dynamicViews"].([]any), func(v any) bool {
+			return v.(map[string]any)["useCaseId"] == "review-requests"
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	fs := Unsatisfiable(p, ContractScope{Contract: "requestManager"})
 	noMisownedRunAs(t, fs)
 	if got := withCode(fs, CodeRunAsNoActor); len(got) != 0 {

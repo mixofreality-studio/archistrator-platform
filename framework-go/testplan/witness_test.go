@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 const greenfieldPath = "../../framework-go-conformance/testdata/greenfield/project.json"
@@ -55,6 +56,13 @@ func TestWitness_ExistsForSatisfiableFixtures(t *testing.T) {
 	witnessed := 0
 	for _, name := range sortedKeys(fx) {
 		p := fx[name]
+		// Gate 1 witnesses only designs the design gates admit: a fixture the methodcheck rules refuse is
+		// no design a project could hold, so a witness of it proves nothing (the kit defect table,
+		// testdata/defects.txt, names each kit's own defect, and none is a methodcheck Error).
+		if refused := methodcheckErrors(t, p); len(refused) > 0 {
+			t.Errorf("%s: the design gates refuse it (%s); gate 1 witnesses only admitted designs", name, strings.Join(refused, "; "))
+			continue
+		}
 		_, isGapKit := gapKits[name]
 		kitGaps := 0
 		for _, key := range sortedKeys(p.ServiceContracts) {
@@ -83,6 +91,23 @@ func TestWitness_ExistsForSatisfiableFixtures(t *testing.T) {
 	if witnessed < 20 {
 		t.Fatalf("only %d contracts witnessed: vacuous", witnessed)
 	}
+}
+
+// methodcheckErrors is every Error of the methodcheck rules over p on a platform that generates every
+// surface, as "RULE-ID: message".
+func methodcheckErrors(t *testing.T, p methodcheck.Project) []string {
+	t.Helper()
+	fs, err := methodcheck.ValidateProject(p, methodcheck.ValidateOptions{SupportedSurfaces: methodcheck.Surfaces()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, f := range fs {
+		if f.Severity == methodcheck.SeverityError {
+			out = append(out, string(f.RuleID)+": "+f.Message)
+		}
+	}
+	return out
 }
 
 // checkWitness asserts Witness succeeds, fills every hole of the form and nothing else, and validates
@@ -319,6 +344,40 @@ func editOps(p methodcheck.Project, key string, edit func([]methodcheck.Contract
 	p.ServiceContracts[key] = sc
 }
 
+// dropOp deletes op from contract key of p (a freshly loaded kit) and from the drawing: every drawn call
+// whose label names it, and the machine Clients' mirrors of it (their op and the calls asking for it). A
+// kit draws every op it declares (CONTRACT-OP-REACHED), so deleting only the declaration would leave
+// drawn calls naming no op, a defect of their own (DISC-E/unresolved-op).
+func dropOp(t *testing.T, p methodcheck.Project, key, op string) methodcheck.Project {
+	t.Helper()
+	names := []string{op, scenario.ClientOpName(p.ServiceContracts[key].Interface.Name, op)}
+	named := func(o methodcheck.ContractOperation) bool { return slices.Contains(names, o.Name) }
+	editOps(p, key, func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+		return slices.DeleteFunc(ops, named)
+	})
+	for k, sc := range p.ServiceContracts {
+		if strings.EqualFold(contractLayerOf(sc), "client") {
+			editOps(p, k, func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+				return slices.DeleteFunc(ops, named)
+			})
+		}
+	}
+	q, err := editSlot(p, systemKind, func(model map[string]any) error {
+		for _, v := range objects(model["dynamicViews"]) {
+			for _, st := range objects(v["steps"]) {
+				st["calls"] = slices.DeleteFunc(st["calls"].([]any), func(c any) bool {
+					return slices.ContainsFunc(scenario.LabelOpNames(stringOf(c.(map[string]any)["label"])), func(n string) bool { return slices.Contains(names, n) })
+				})
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return q
+}
+
 // setOp replaces op name's result and error.
 func setOp(p methodcheck.Project, key, name, result string, hasError bool) {
 	editOps(p, key, func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
@@ -359,10 +418,7 @@ func TestUnsatisfiable_PreconditionIsExistsOverOptions(t *testing.T) {
 	}
 	checkWitness(t, p, "tagManager")
 
-	cyclic := withRead()
-	editOps(cyclic, "tagManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
-		return slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.Name == "CopyTag" })
-	})
+	cyclic := dropOp(t, withRead(), "tagManager", "CopyTag")
 	gaps := Unsatisfiable(cyclic, ContractScope{Contract: "tagManager"})
 	if len(gaps) != 1 || gaps[0].Family != PREE || !strings.Contains(gaps[0].Message(), "cyclic mint chain TagId → GroupId → TagId") {
 		t.Fatalf("mint_cycle without CopyTag: Unsatisfiable = %s, want one PRE-E naming the cycle", renderFindings(gaps))
@@ -493,7 +549,7 @@ func TestUnsatisfiable_ReplyGaps(t *testing.T) {
 	})
 	t.Run("machine reply with neither result nor error", func(t *testing.T) {
 		p := loadKit(t, "browser_surface.json")
-		setOp(p, "webApi", "CreateRequest", ``, false)
+		setOp(p, "webApi", "RequestCreateRequest", ``, false)
 		gaps := Unsatisfiable(p, ContractScope{Contract: "webApi"})
 		if !slices.ContainsFunc(gaps, func(g Finding) bool { return g.Family == OBSE && g.Code == CodeObsReplyUnstated }) {
 			t.Fatalf("Unsatisfiable(webApi) = %s, want OBS-E on the machine reply", renderFindings(gaps))
@@ -502,7 +558,8 @@ func TestUnsatisfiable_ReplyGaps(t *testing.T) {
 }
 
 // TestUnsatisfiable_SeparateNeedsAVaryingAssertion: engine_zero_refusal's policyEngine separates its two
-// branches on {permitted: boolean}. Pinned to one value (const), with no error and no probe (an Engine owes
+// branches on {permitted: boolean}. Pinned to one value (const), with no error (the kit's Evaluate declares
+// one, as CONTRACT-OP-ERROR has every Engine op do; the corner takes it away) and no probe (an Engine owes
 // none), nothing can assert differently: DISC-E on the pair, and no witness. The Kill still holds: the
 // result is there to assert.
 func TestUnsatisfiable_SeparateNeedsAVaryingAssertion(t *testing.T) {
@@ -513,6 +570,7 @@ func TestUnsatisfiable_SeparateNeedsAVaryingAssertion(t *testing.T) {
 	sc := p.ServiceContracts["policyEngine"]
 	ops := slices.Clone(sc.Interface.Operations)
 	ops[0].Result = json.RawMessage(`{"type":"object","properties":{"permitted":{"const":true}}}`)
+	ops[0].Error = false
 	sc.Interface.Operations = ops
 	p.ServiceContracts["policyEngine"] = sc
 	got := Unsatisfiable(p, ContractScope{Contract: "policyEngine"})

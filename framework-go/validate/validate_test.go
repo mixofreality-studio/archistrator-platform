@@ -166,8 +166,8 @@ func TestRun_DedupesAcrossScopes(t *testing.T) {
 	raw := editRaw(t, readKit(t, "ra_empty_list.json"),
 		`{"id": "a", "kind": "action", "label": "Add a todo", "roleName": "List owner", "linkedActorId": "owner"}`,
 		`{"id": "a", "kind": "action", "label": "Add a todo", "roleName": "List owner", "linkedActorId": null}`,
-		`{"from": "owner", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`,
-		`{"from": "someone", "to": "list-manager", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`)
+		`{"from": "owner", "to": "list-api", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`,
+		`{"from": "someone", "to": "list-api", "mode": "sync", "label": "AddTodo(title)", "alt": ""}`)
 	p, _, err := methodcheck.DecodeProject(raw)
 	if err != nil {
 		t.Fatal(err)

@@ -34,6 +34,24 @@
                 {"from": "m", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "check-grants", "name": "Check my grants",
+            "actors": [{"id": "member", "role": "Member"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Ask for my grants", "roleName": "Member", "linkedActorId": "member"},
+                {"id": "shown", "kind": "sendSignal", "label": "Grants shown", "roleName": "Member", "linkedActorId": "member"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
           }, "rejectionReason": ""}
         ]
       }
@@ -43,17 +61,34 @@
       "kind": 5,
       "model": {
         "components": [
+          {"id": "access-api", "name": "AccessApi", "kind": "client", "layer": "client", "encapsulates": "access rest", "atomicBusinessVerbs": [], "surface": "rest"},
           {"id": "access-manager", "name": "AccessManager", "kind": "manager", "layer": "manager", "encapsulates": "access workflow", "atomicBusinessVerbs": ["request"]},
-          {"id": "policy-engine", "name": "PolicyEngine", "kind": "engine", "layer": "engine", "encapsulates": "access policy", "atomicBusinessVerbs": ["evaluate"]}
+          {"id": "policy-engine", "name": "PolicyEngine", "kind": "engine", "layer": "engine", "encapsulates": "access policy", "atomicBusinessVerbs": ["evaluate"]},
+          {"id": "grant-access", "name": "GrantAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "grant storage", "atomicBusinessVerbs": ["recall"]},
+          {"id": "grant-store", "name": "GrantStore", "kind": "resource", "layer": "resource", "encapsulates": "grant rows", "atomicBusinessVerbs": []}
         ],
         "relationships": [
-          {"from": "access-manager", "to": "policy-engine", "mode": "sync", "label": "evaluates"}
+          {"from": "access-api", "to": "access-manager", "mode": "sync", "label": "requests"},
+          {"from": "access-manager", "to": "policy-engine", "mode": "sync", "label": "evaluates"},
+          {"from": "access-manager", "to": "grant-access", "mode": "sync", "label": "records | recalls"},
+          {"from": "grant-access", "to": "grant-store", "mode": "sync", "label": "reads / writes"}
         ],
         "dynamicViews": [
           {"useCaseId": "request-access", "key": "request-access", "title": "Request access", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "member", "to": "access-manager", "mode": "sync", "label": "RequestAccess(resource)", "alt": ""},
-              {"from": "access-manager", "to": "policy-engine", "mode": "sync", "label": "Evaluate(resource)", "alt": ""}
+              {"from": "member", "to": "access-api", "mode": "sync", "label": "RequestAccess(resource)", "alt": ""},
+              {"from": "access-api", "to": "access-manager", "mode": "sync", "label": "RequestAccess(resource)", "alt": ""},
+              {"from": "access-manager", "to": "policy-engine", "mode": "sync", "label": "Evaluate(resource)", "alt": ""},
+              {"from": "access-manager", "to": "grant-access", "mode": "sync", "label": "RecordRequest(resource)", "alt": ""},
+              {"from": "grant-access", "to": "grant-store", "mode": "sync", "label": "write the member's request", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "check-grants", "key": "check-grants", "title": "Check my grants", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "member", "to": "access-api", "mode": "sync", "label": "ListGrants()", "alt": ""},
+              {"from": "access-api", "to": "access-manager", "mode": "sync", "label": "ListGrants()", "alt": ""},
+              {"from": "access-manager", "to": "grant-access", "mode": "sync", "label": "RecallGrants()", "alt": ""},
+              {"from": "grant-access", "to": "grant-store", "mode": "sync", "label": "read the member's grants", "alt": ""}
             ]}
           ]}
         ]
@@ -61,6 +96,19 @@
     }
   },
   "serviceContracts": {
+    "accessApi": {
+      "component": "accessApi",
+      "layer": "Client",
+      "$defs": {},
+      "interface": {
+        "name": "AccessApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "AccessRequestAccess", "params": [{"name": "resource", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"granted": {"type": "boolean"}}}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "AccessListGrants", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
+        ]
+      }
+    },
     "accessManager": {
       "component": "accessManager",
       "layer": "Manager",
@@ -69,7 +117,8 @@
         "name": "AccessManager",
         "layer": "Manager",
         "operations": [
-          {"name": "RequestAccess", "params": [{"name": "resource", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"granted": {"type": "boolean"}}}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "RequestAccess", "params": [{"name": "resource", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"granted": {"type": "boolean"}}}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListGrants", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },
@@ -81,7 +130,20 @@
         "name": "PolicyEngine",
         "layer": "Engine",
         "operations": [
-          {"name": "Evaluate", "params": [{"name": "resource", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"permitted": {"type": "boolean"}}}, "error": false, "readOnly": false, "blocking": false}
+          {"name": "Evaluate", "params": [{"name": "resource", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"permitted": {"type": "boolean"}}}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "grantAccess": {
+      "component": "grantAccess",
+      "layer": "ResourceAccess",
+      "$defs": {},
+      "interface": {
+        "name": "GrantAccess",
+        "layer": "ResourceAccess",
+        "operations": [
+          {"name": "RecordRequest", "params": [{"name": "resource", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RecallGrants", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     }

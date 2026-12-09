@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
-	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // gate3Rounds is the most rounds of remedy application a design may need to reach its fixpoint.
@@ -165,6 +164,9 @@ func runAsKit(t *testing.T, variant string) methodcheck.Project {
 	}
 	return loadKitJSON(t, "browser_surface.json", func(doc map[string]any) {
 		for _, d := range objects(doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"]) {
+			if d["useCase"].(map[string]any)["id"] != "request" {
+				continue
+			}
 			for _, n := range objects(d["useCase"].(map[string]any)["activity"].(map[string]any)["nodes"]) {
 				if n["id"] != "a" {
 					continue
@@ -204,9 +206,8 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 	t.Helper()
 	out := map[string]methodcheck.Project{}
 	// PRE-E/cycle (AddMintOp): TagId's only mint options are cyclic (TestUnsatisfiable_PreE_Cycle).
-	p := loadKit(t, "mint_cycle.json")
+	p := dropOp(t, loadKit(t, "mint_cycle.json"), "tagManager", "CopyTag")
 	editOps(p, "tagManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
-		ops = slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.Name == "CopyTag" })
 		return append(ops, methodcheck.ContractOperation{Name: "ListTags", Result: json.RawMessage(`{"type":"object","properties":{"total":{"type":"integer"}}}`), Error: true, ReadOnly: true})
 	})
 	out["mint_cycle.json~cycle"] = p
@@ -220,15 +221,20 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 	// DISC-E/prose-label (Relabel into a contracted callee): TestUnsatisfiable_ProseLabel.
 	out["ra_empty_list.json~prose"] = loadKitEdited(t, "ra_empty_list.json", `"label": "RecallList()"`, `"label": "reads the list back"`)
 	// DISC-E/unresolved-op (Relabel): the drawn ShowList names no declared op (TestUnsatisfiable_UnresolvedStep).
-	p = loadKit(t, "ra_empty_list.json")
-	editOps(p, "listManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
-		for i := range ops {
-			if ops[i].Name == "ShowList" {
-				ops[i].Name = "ShowAll"
+	// The Manager's op is renamed ShowAll, and with it what the app re-derives: list-api's mirror
+	// (ListShowAll) and the owner's request naming it, so only the Manager's own drawn call is unresolved.
+	p = loadKitEdited(t, "ra_empty_list.json", `{"from": "owner", "to": "list-api", "mode": "sync", "label": "ShowList()", "alt": ""}`,
+		`{"from": "owner", "to": "list-api", "mode": "sync", "label": "ShowAll()", "alt": ""}`)
+	for key, rename := range map[string][2]string{"listManager": {"ShowList", "ShowAll"}, "listApi": {"ListShowList", "ListShowAll"}} {
+		editOps(p, key, func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
+			for i := range ops {
+				if ops[i].Name == rename[0] {
+					ops[i].Name = rename[1]
+				}
 			}
-		}
-		return ops
-	})
+			return ops
+		})
+	}
 	out["ra_empty_list.json~unresolved"] = p
 	// OBS-E/no-reader (MarkReadOnly): a Manager op its drawn chain reads, declared a write.
 	p = loadKit(t, "ra_empty_list.json")
@@ -251,7 +257,7 @@ func gate3Corners(t *testing.T) map[string]methodcheck.Project {
 	out["engine_zero_refusal.json~dead-schema"] = p
 	// OBS-E/reply-unstated (WidenResult): TestUnsatisfiable_ObsE_ReplyWithoutResult.
 	p = loadKit(t, "browser_surface.json")
-	setOp(p, "webApi", "CreateRequest", ``, false)
+	setOp(p, "webApi", "RequestCreateRequest", ``, false)
 	out["browser_surface.json~reply-without-result"] = p
 	// OBS-E/no-ui-entry (AddEntryRoute): TestUnsatisfiable_UIDesignScope.
 	p = loadKit(t, "browser_surface.json")
@@ -339,8 +345,10 @@ func agentNoActorKit(t *testing.T) methodcheck.Project {
 const machineReadLater = "machine-read-later"
 
 // machineReadKit is failnext_branch with list-manager's reads removed (OBS-E/no-reader at CreateList,
-// AddReadOp), the owner's request into list-api in prose, and CreateList's store drawn in the step of
-// node created.
+// AddReadOp), the owner's request into list-api in prose, and CreateList's store (its call into list-access
+// and that one's into the store) drawn in the step of node created. list-api's contract is the one the app
+// derives (CLIENT-MACHINE-MIRROR): list-manager's ops as list-api exposes them, so a prose request into it
+// resolves through what it calls.
 func machineReadKit(t *testing.T) methodcheck.Project {
 	t.Helper()
 	p := loadKitJSON(t, "failnext_branch.json", func(doc map[string]any) {
@@ -348,35 +356,27 @@ func machineReadKit(t *testing.T) methodcheck.Project {
 			if v["useCaseId"] != "create-list" {
 				continue
 			}
-			var store any
+			var store []any
 			for _, st := range objects(v["steps"]) {
 				var kept []any
 				for _, c := range objects(st["calls"]) {
 					switch {
 					case c["from"] == "owner" && c["to"] == "list-api":
 						c["label"] = "submits a new list"
-					case c["to"] == "list-access":
-						store = c
+					case c["to"] == "list-access" || c["from"] == "list-access":
+						store = append(store, c)
 						continue
 					}
 					kept = append(kept, c)
 				}
 				st["calls"] = kept
 			}
-			v["steps"] = append(v["steps"].([]any), map[string]any{"activityNodeId": "created", "calls": []any{store}})
+			v["steps"] = append(v["steps"].([]any), map[string]any{"activityNodeId": "created", "calls": store})
 		}
 	})
-	editOps(p, "listManager", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
-		return slices.DeleteFunc(ops, func(o methodcheck.ContractOperation) bool { return o.ReadOnly })
-	})
-	// list-api's contract as the app derives it: list-manager's ops, as list-api exposes them
-	// (CLIENT-MACHINE-MIRROR), so a prose request into it resolves through what it calls.
-	editOps(p, "listApi", func(ops []methodcheck.ContractOperation) []methodcheck.ContractOperation {
-		for i := range ops {
-			ops[i].Name = scenario.ClientOpName("ListManager", ops[i].Name)
-		}
-		return ops
-	})
+	for _, read := range []string{"GetList", "WatchList"} {
+		p = dropOp(t, p, "listManager", read)
+	}
 	return p
 }
 
@@ -414,7 +414,7 @@ func TestGate3_MachineClientReadIsRequested(t *testing.T) {
 	}
 	read := add.Remedies()[0].(AmendContract).Change.(AddReadOp)
 	op := "Read" + exportName(read.Over)
-	want := []string{"list-manager→list-access StoreList(title)", "owner→list-api List" + op, "list-api→list-manager " + op}
+	want := []string{"list-manager→list-access StoreList(title)", "list-access→list-store write the list row", "owner→list-api List" + op, "list-api→list-manager " + op}
 	if !slices.Equal(created, want) {
 		t.Errorf("step created draws %q, want %q", created, want)
 	}

@@ -18,11 +18,37 @@
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Apply the tag", "roleName": "Editor", "linkedActorId": "editor"},
+                {"id": "applied", "kind": "sendSignal", "label": "Tag applied", "roleName": "Editor", "linkedActorId": "editor"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "applied", "kind": "controlFlow", "guard": ""},
+                {"from": "applied", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "set-up-tags", "name": "Set up tags",
+            "actors": [{"id": "editor", "role": "Editor"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a1", "kind": "action", "label": "Create a label", "roleName": "Editor", "linkedActorId": "editor"},
+                {"id": "a2", "kind": "action", "label": "Copy a tag from the label", "roleName": "Editor", "linkedActorId": "editor"},
+                {"id": "a3", "kind": "action", "label": "Group the tag", "roleName": "Editor", "linkedActorId": "editor"},
+                {"id": "a4", "kind": "action", "label": "Create a tag in the group", "roleName": "Editor", "linkedActorId": "editor"},
+                {"id": "done", "kind": "sendSignal", "label": "Tags set up", "roleName": "Editor", "linkedActorId": "editor"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a1", "kind": "controlFlow", "guard": ""},
+                {"from": "a1", "to": "a2", "kind": "controlFlow", "guard": ""},
+                {"from": "a2", "to": "a3", "kind": "controlFlow", "guard": ""},
+                {"from": "a3", "to": "a4", "kind": "controlFlow", "guard": ""},
+                {"from": "a4", "to": "done", "kind": "controlFlow", "guard": ""},
+                {"from": "done", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""}
@@ -34,13 +60,43 @@
       "kind": 5,
       "model": {
         "components": [
-          {"id": "tag-manager", "name": "TagManager", "kind": "manager", "layer": "manager", "encapsulates": "tag workflow", "atomicBusinessVerbs": ["tag"]}
+          {"id": "tag-api", "name": "TagApi", "kind": "client", "layer": "client", "encapsulates": "tag rest", "atomicBusinessVerbs": [], "surface": "rest"},
+          {"id": "tag-manager", "name": "TagManager", "kind": "manager", "layer": "manager", "encapsulates": "tag workflow", "atomicBusinessVerbs": ["tag"]},
+          {"id": "tag-access", "name": "TagAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "tag storage", "atomicBusinessVerbs": ["record"]},
+          {"id": "tag-store", "name": "TagStore", "kind": "resource", "layer": "resource", "encapsulates": "tag rows", "atomicBusinessVerbs": []}
         ],
-        "relationships": [],
+        "relationships": [
+          {"from": "tag-api", "to": "tag-manager", "mode": "sync", "label": "tags"},
+          {"from": "tag-manager", "to": "tag-access", "mode": "sync", "label": "records | recalls"},
+          {"from": "tag-access", "to": "tag-store", "mode": "sync", "label": "reads / writes"}
+        ],
         "dynamicViews": [
           {"useCaseId": "apply-tag", "key": "apply-tag", "title": "Apply a tag", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "editor", "to": "tag-manager", "mode": "sync", "label": "ApplyTag(tagId)", "alt": ""}
+              {"from": "editor", "to": "tag-api", "mode": "sync", "label": "ApplyTag(tagId)", "alt": ""},
+              {"from": "tag-api", "to": "tag-manager", "mode": "sync", "label": "ApplyTag(tagId)", "alt": ""},
+              {"from": "tag-manager", "to": "tag-access", "mode": "sync", "label": "RecordTag(tag)", "alt": ""},
+              {"from": "tag-access", "to": "tag-store", "mode": "sync", "label": "write the tag row", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "set-up-tags", "key": "set-up-tags", "title": "Set up tags", "steps": [
+            {"activityNodeId": "a1", "calls": [
+              {"from": "editor", "to": "tag-api", "mode": "sync", "label": "CreateLabel(name)", "alt": ""},
+              {"from": "tag-api", "to": "tag-manager", "mode": "sync", "label": "CreateLabel(name)", "alt": ""}
+            ]},
+            {"activityNodeId": "a2", "calls": [
+              {"from": "editor", "to": "tag-api", "mode": "sync", "label": "CopyTag(labelId)", "alt": ""},
+              {"from": "tag-api", "to": "tag-manager", "mode": "sync", "label": "CopyTag(labelId)", "alt": ""}
+            ]},
+            {"activityNodeId": "a3", "calls": [
+              {"from": "editor", "to": "tag-api", "mode": "sync", "label": "CreateGroup(tagId)", "alt": ""},
+              {"from": "tag-api", "to": "tag-manager", "mode": "sync", "label": "CreateGroup(tagId)", "alt": ""}
+            ]},
+            {"activityNodeId": "a4", "calls": [
+              {"from": "editor", "to": "tag-api", "mode": "sync", "label": "CreateTag(groupId)", "alt": ""},
+              {"from": "tag-api", "to": "tag-manager", "mode": "sync", "label": "CreateTag(groupId)", "alt": ""},
+              {"from": "tag-manager", "to": "tag-access", "mode": "sync", "label": "RecallTags()", "alt": ""},
+              {"from": "tag-access", "to": "tag-store", "mode": "sync", "label": "read the tag rows", "alt": ""}
             ]}
           ]}
         ]
@@ -48,6 +104,26 @@
     }
   },
   "serviceContracts": {
+    "tagApi": {
+      "component": "tagApi",
+      "layer": "Client",
+      "$defs": {
+        "TagId": {"type": "string"},
+        "GroupId": {"type": "string"},
+        "LabelId": {"type": "string"}
+      },
+      "interface": {
+        "name": "TagApi",
+        "layer": "Client",
+        "operations": [
+          {"name": "TagCreateTag", "params": [{"name": "groupId", "schema": {"$ref": "#/$defs/GroupId"}}], "result": {"$ref": "#/$defs/TagId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "TagCreateGroup", "params": [{"name": "tagId", "schema": {"$ref": "#/$defs/TagId"}}], "result": {"$ref": "#/$defs/GroupId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "TagCopyTag", "params": [{"name": "labelId", "schema": {"$ref": "#/$defs/LabelId"}}], "result": {"$ref": "#/$defs/TagId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "TagCreateLabel", "params": [{"name": "name", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/LabelId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "TagApplyTag", "params": [{"name": "tagId", "schema": {"$ref": "#/$defs/TagId"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
     "tagManager": {
       "component": "tagManager",
       "layer": "Manager",
@@ -65,6 +141,19 @@
           {"name": "CopyTag", "params": [{"name": "labelId", "schema": {"$ref": "#/$defs/LabelId"}}], "result": {"$ref": "#/$defs/TagId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "CreateLabel", "params": [{"name": "name", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/LabelId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "ApplyTag", "params": [{"name": "tagId", "schema": {"$ref": "#/$defs/TagId"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+        ]
+      }
+    },
+    "tagAccess": {
+      "component": "tagAccess",
+      "layer": "ResourceAccess",
+      "$defs": {},
+      "interface": {
+        "name": "TagAccess",
+        "layer": "ResourceAccess",
+        "operations": [
+          {"name": "RecordTag", "params": [{"name": "tag", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RecallTags", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     }

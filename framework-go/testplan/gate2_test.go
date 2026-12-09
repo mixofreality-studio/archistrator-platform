@@ -592,9 +592,11 @@ func gate2Contradictions(t *testing.T) {
 		// differently. Both scopes now decide through Discharges: neither reports the drawn peer read's
 		// write, and the probe the plan drops comes back from the same offer.
 		{"contradiction4_architecture_and_contract_agree_on_readers", "drawn_peer_read.json", "", MutationDropProbe, scopesAgreeOnReaders},
-		// 5. TP-NULL-SATISFIED c3 vs TP-STEP: the kill remedy said "add a step". RUN-039's zero refusal: every
-		// DISC remedy names a hole the form has.
-		{"contradiction5_kill_remedy_adds_no_step", "engine_zero_refusal.json~required", "policyEngine", MutationZeroExpect, remediesNameFormHoles},
+		// 5. TP-NULL-SATISFIED c3 vs TP-STEP: the kill remedy said "add a step". RUN-039's zero answer: every
+		// DISC remedy names a hole the form has. RUN-039's Evaluate declared no error, which CONTRACT-OP-ERROR
+		// now refuses (every Engine op returns one), so the Engine's refused branch is always killed by a
+		// Fails; the zero is replayed where the kit's null answers one, accessManager's ListGrants count.
+		{"contradiction5_kill_remedy_adds_no_step", "engine_zero_refusal.json~required", "accessManager", MutationZeroExpect, remediesNameFormHoles},
 		// 6. c3 vs TP-FALSIFIABLE: the kill remedy offered a probe of a read. RUN-043's empty list: no DISC
 		// remedy picks a probe on a Reads step.
 		{"contradiction6_kill_remedy_offers_no_probe_of_a_read", "ra_empty_list.json~required", "todoListAccess", MutationZeroExpect, noProbeOfARead},

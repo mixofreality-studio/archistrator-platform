@@ -18,11 +18,75 @@
               "nodes": [
                 {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
                 {"id": "a", "kind": "action", "label": "Approve the request", "roleName": "Approver", "linkedActorId": "approver"},
+                {"id": "b", "kind": "action", "label": "Review the approvals", "roleName": "Approver", "linkedActorId": "approver"},
+                {"id": "shown", "kind": "sendSignal", "label": "Approvals shown", "roleName": "Approver", "linkedActorId": "approver"},
                 {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
               ],
               "edges": [
                 {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
-                {"from": "a", "to": "end", "kind": "controlFlow", "guard": ""}
+                {"from": "a", "to": "b", "kind": "controlFlow", "guard": ""},
+                {"from": "b", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "submit-request", "name": "Submit a request",
+            "actors": [{"id": "requester", "role": "Requester"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Submit the request", "roleName": "Requester", "linkedActorId": "requester"},
+                {"id": "b", "kind": "action", "label": "Review my requests", "roleName": "Requester", "linkedActorId": "requester"},
+                {"id": "shown", "kind": "sendSignal", "label": "Requests shown", "roleName": "Requester", "linkedActorId": "requester"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "b", "kind": "controlFlow", "guard": ""},
+                {"from": "b", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "build-report", "name": "Build a report",
+            "actors": [{"id": "reporter", "role": "Reporter"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Build the report", "roleName": "Reporter", "linkedActorId": "reporter"},
+                {"id": "b", "kind": "action", "label": "Open the reports", "roleName": "Reporter", "linkedActorId": "reporter"},
+                {"id": "built", "kind": "sendSignal", "label": "Reports shown", "roleName": "Reporter", "linkedActorId": "reporter"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "b", "kind": "controlFlow", "guard": ""},
+                {"from": "b", "to": "built", "kind": "controlFlow", "guard": ""},
+                {"from": "built", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "keep-ledger", "name": "Keep the ledger",
+            "actors": [{"id": "clerk", "role": "Clerk"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Post an entry", "roleName": "Clerk", "linkedActorId": "clerk"},
+                {"id": "b", "kind": "action", "label": "Audit the entries", "roleName": "Clerk", "linkedActorId": "clerk"},
+                {"id": "shown", "kind": "sendSignal", "label": "Entries shown", "roleName": "Clerk", "linkedActorId": "clerk"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "b", "kind": "controlFlow", "guard": ""},
+                {"from": "b", "to": "shown", "kind": "controlFlow", "guard": ""},
+                {"from": "shown", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
           }, "rejectionReason": ""}
@@ -34,11 +98,10 @@
       "kind": 5,
       "model": {
         "components": [
-          {"id": "web-app", "name": "WebApp", "kind": "client", "layer": "client", "encapsulates": "ui", "atomicBusinessVerbs": [], "surface": "web"},
+          {"id": "partner-api", "name": "PartnerApi", "kind": "client", "layer": "client", "encapsulates": "partner rest", "atomicBusinessVerbs": [], "surface": "rest"},
           {"id": "request-manager", "name": "RequestManager", "kind": "manager", "layer": "manager", "encapsulates": "request workflow", "atomicBusinessVerbs": ["request"]},
           {"id": "approval-manager", "name": "ApprovalManager", "kind": "manager", "layer": "manager", "encapsulates": "approval workflow", "atomicBusinessVerbs": ["approve"]},
           {"id": "report-manager", "name": "ReportManager", "kind": "manager", "layer": "manager", "encapsulates": "report workflow", "atomicBusinessVerbs": ["report"]},
-          {"id": "partner-api", "name": "PartnerApi", "kind": "client", "layer": "client", "encapsulates": "partner rest", "atomicBusinessVerbs": [], "surface": "rest"},
           {"id": "ledger-manager", "name": "LedgerManager", "kind": "manager", "layer": "manager", "encapsulates": "ledger workflow", "atomicBusinessVerbs": ["post"]},
           {"id": "pricing-engine", "name": "PricingEngine", "kind": "engine", "layer": "engine", "encapsulates": "pricing rules", "atomicBusinessVerbs": ["price"]},
           {"id": "request-access", "name": "RequestAccess", "kind": "resourceAccess", "layer": "resourceAccess", "encapsulates": "request storage", "atomicBusinessVerbs": ["store"]},
@@ -47,8 +110,10 @@
           {"id": "report-store", "name": "ReportStore", "kind": "resource", "layer": "resource", "encapsulates": "report rows", "atomicBusinessVerbs": []}
         ],
         "relationships": [
-          {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "requests"},
           {"from": "partner-api", "to": "request-manager", "mode": "sync", "label": "requests"},
+          {"from": "partner-api", "to": "approval-manager", "mode": "sync", "label": "approves"},
+          {"from": "partner-api", "to": "report-manager", "mode": "sync", "label": "reports"},
+          {"from": "partner-api", "to": "ledger-manager", "mode": "sync", "label": "posts"},
           {"from": "request-manager", "to": "request-access", "mode": "sync", "label": "stores"},
           {"from": "approval-manager", "to": "request-access", "mode": "sync", "label": "loads"},
           {"from": "approval-manager", "to": "pricing-engine", "mode": "sync", "label": "prices"},
@@ -59,10 +124,52 @@
         "dynamicViews": [
           {"useCaseId": "approve", "key": "approve", "title": "Approve", "steps": [
             {"activityNodeId": "a", "calls": [
-              {"from": "approver", "to": "approval-manager", "mode": "sync", "label": "ApproveRequest(requestId, reportId)", "alt": ""},
-              {"from": "web-app", "to": "request-manager", "mode": "sync", "label": "CreateRequest(owner) | PurgeRequest(owner)", "alt": ""},
+              {"from": "approver", "to": "partner-api", "mode": "sync", "label": "ApproveRequest(requestId, reportId)", "alt": ""},
+              {"from": "partner-api", "to": "approval-manager", "mode": "sync", "label": "ApproveRequest(requestId, reportId)", "alt": ""},
+              {"from": "approval-manager", "to": "pricing-engine", "mode": "sync", "label": "Price()", "alt": ""},
               {"from": "approval-manager", "to": "request-access", "mode": "sync", "label": "LoadRequest(id)", "alt": ""},
               {"from": "request-access", "to": "request-store", "mode": "sync", "label": "reads the row", "alt": ""}
+            ]},
+            {"activityNodeId": "b", "calls": [
+              {"from": "approver", "to": "partner-api", "mode": "sync", "label": "ListApprovals()", "alt": ""},
+              {"from": "partner-api", "to": "approval-manager", "mode": "sync", "label": "ListApprovals()", "alt": ""},
+              {"from": "approval-manager", "to": "request-access", "mode": "sync", "label": "LoadRequest(id)", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "submit-request", "key": "submit-request", "title": "Submit a request", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "requester", "to": "partner-api", "mode": "sync", "label": "CreateRequest()", "alt": ""},
+              {"from": "partner-api", "to": "request-manager", "mode": "sync", "label": "CreateRequest()", "alt": ""},
+              {"from": "request-manager", "to": "request-access", "mode": "sync", "label": "StoreRequest()", "alt": ""},
+              {"from": "request-access", "to": "request-store", "mode": "sync", "label": "writes the row", "alt": ""}
+            ]},
+            {"activityNodeId": "b", "calls": [
+              {"from": "requester", "to": "partner-api", "mode": "sync", "label": "ListRequests()", "alt": ""},
+              {"from": "partner-api", "to": "request-manager", "mode": "sync", "label": "ListRequests()", "alt": ""},
+              {"from": "request-manager", "to": "request-access", "mode": "sync", "label": "LoadRequest(id)", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "build-report", "key": "build-report", "title": "Build a report", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "reporter", "to": "partner-api", "mode": "sync", "label": "BuildReport()", "alt": ""},
+              {"from": "partner-api", "to": "report-manager", "mode": "sync", "label": "BuildReport()", "alt": ""},
+              {"from": "report-manager", "to": "report-access", "mode": "sync", "label": "StoreReport()", "alt": ""},
+              {"from": "report-access", "to": "report-store", "mode": "sync", "label": "writes the report", "alt": ""}
+            ]},
+            {"activityNodeId": "b", "calls": [
+              {"from": "reporter", "to": "partner-api", "mode": "sync", "label": "ListReports()", "alt": ""},
+              {"from": "partner-api", "to": "report-manager", "mode": "sync", "label": "ListReports()", "alt": ""},
+              {"from": "report-manager", "to": "report-access", "mode": "sync", "label": "RecallReports()", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "keep-ledger", "key": "keep-ledger", "title": "Keep the ledger", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "clerk", "to": "partner-api", "mode": "sync", "label": "PostEntry()", "alt": ""},
+              {"from": "partner-api", "to": "ledger-manager", "mode": "sync", "label": "PostEntry()", "alt": ""}
+            ]},
+            {"activityNodeId": "b", "calls": [
+              {"from": "clerk", "to": "partner-api", "mode": "sync", "label": "ListEntries()", "alt": ""},
+              {"from": "partner-api", "to": "ledger-manager", "mode": "sync", "label": "ListEntries()", "alt": ""}
             ]}
           ]}
         ]
@@ -70,27 +177,22 @@
     }
   },
   "serviceContracts": {
-    "webApp": {
-      "component": "webApp",
-      "layer": "Client",
-      "$defs": {},
-      "interface": {
-        "name": "WebApp",
-        "layer": "Client",
-        "operations": [
-          {"name": "AddRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
-        ]
-      }
-    },
     "partnerApi": {
       "component": "partnerApi",
       "layer": "Client",
-      "$defs": {},
+      "$defs": {"RequestId": {"type": "string"}, "ReportId": {"type": "string"}},
       "interface": {
         "name": "PartnerApi",
         "layer": "Client",
         "operations": [
-          {"name": "CreateRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+          {"name": "RequestListRequests", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "RequestCreateRequest", "params": [], "result": {"$ref": "#/$defs/RequestId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ApprovalApproveRequest", "params": [{"name": "requestId", "schema": {"$ref": "#/$defs/RequestId"}}, {"name": "reportId", "schema": {"$ref": "#/$defs/ReportId"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ApprovalListApprovals", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "ReportBuildReport", "params": [], "result": {"$ref": "#/$defs/ReportId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ReportListReports", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "LedgerPostEntry", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "LedgerManagerAuditListEntries", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },
@@ -152,7 +254,8 @@
         "name": "ReportManager",
         "layer": "Manager",
         "operations": [
-          {"name": "BuildReport", "params": [], "result": {"$ref": "#/$defs/ReportId"}, "error": true, "readOnly": false, "blocking": false}
+          {"name": "BuildReport", "params": [], "result": {"$ref": "#/$defs/ReportId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListReports", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },

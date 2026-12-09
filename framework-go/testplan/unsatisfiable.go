@@ -346,13 +346,42 @@ func (u unsat) finding(fam Family, code, op, message string, rs []AmendContract)
 	return contractFinding(fam, code, ContractLocus{Contract: u.key, Op: op}, DetailedDesign{Component: u.key}, message, rs[0], rs[1:]...)
 }
 
-// amend is one AmendContract of op per change.
+// amend is one AmendContract of op per change. A change that declares an op (addedOp) on a machine
+// Client's contract amends the Manager op the Client's op mirrors instead (fronted): the app derives a
+// machine Client's contract from the Manager ops the views reach through it, so an op declared on the
+// Client alone mirrors no Manager op (CLIENT-MACHINE-MIRROR); declared on the Manager and drawn through the
+// Client, the Client's mirror follows (requested, declareMirror). A change to the Client's own op stays its.
 func (u unsat) amend(op string, changes ...ContractChange) []AmendContract {
 	rs := make([]AmendContract, 0, len(changes))
 	for _, c := range changes {
-		rs = append(rs, AmendContract{Contract: u.key, Op: op, Change: c})
+		r := AmendContract{Contract: u.key, Op: op, Change: c}
+		if _, adds := addedOp(c); adds {
+			if m, ok := u.fronted(op); ok {
+				r.Contract, r.Op = m.Contract, m.Op
+			}
+		}
+		rs = append(rs, r)
 	}
 	return rs
+}
+
+// fronted is the Manager op a machine Client's op op mirrors (scenario.ManagerOpsThrough: the Manager ops
+// the views reach through the Client, by the name the Client exposes each under). False when this
+// contract is no machine Client's, or op mirrors none.
+func (u unsat) fronted(op string) (scenario.ManagerOp, bool) {
+	c, ok := systemComponent(u.s.p, u.s.component)
+	if !ok || !isMachineSurface(c) {
+		return scenario.ManagerOp{}, false
+	}
+	through := scenario.ManagerOpsThrough(u.s.in, c.ID)
+	for _, key := range slices.Sorted(maps.Keys(through)) {
+		for _, m := range through[key] {
+			if m.Name() == op {
+				return m, true
+			}
+		}
+	}
+	return scenario.ManagerOp{}, false
 }
 
 // readDeclaredAsWrite: op is declared a write but is a read, and whether that is certain. Certain: a
