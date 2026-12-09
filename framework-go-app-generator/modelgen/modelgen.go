@@ -39,6 +39,8 @@ import (
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
+
+	projectmodel "github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
 )
 
 // Config parameterizes Generate.
@@ -73,6 +75,11 @@ type contractMeta struct {
 	Infra     []string      `json:"infra"`
 	Stub      bool          `json:"stub"`
 	Deps      []contractDep `json:"deps"`
+	// ErrorModel, ErrorKinds and Defs drive the generated error constructors (emitErrorConstructors):
+	// the codes the contract's error model declares and the layer kind each reaches a caller as.
+	ErrorModel *projectmodel.ErrorModel   `json:"errorModel"`
+	ErrorKinds map[string]string          `json:"errorKinds"`
+	Defs       map[string]json.RawMessage `json:"$defs"`
 }
 
 // Generate emits every built component's contract.gen.go from the project.json

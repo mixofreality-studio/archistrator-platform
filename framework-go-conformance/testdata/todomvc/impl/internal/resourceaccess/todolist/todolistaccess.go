@@ -10,17 +10,13 @@ import (
 	fwra "github.com/mixofreality-studio/archistrator-platform/framework-go/resourceaccess"
 )
 
-// Contract error kinds (AccessError.kind), carried in the error detail and mapped
-// onto the framework's shared ResourceAccess error model:
+// Contract error kinds (AccessError.kind) reach the caller through the generated
+// code-carrying errors (contract.gen.go), which map them onto the framework's shared
+// ResourceAccess error model by the contract's errorKinds:
 //
 //	TodoNotFound     -> fwra.NotFound       (terminal)
 //	InvalidRequest   -> fwra.ContractMisuse (terminal)
 //	StoreUnavailable -> fwra.Infrastructure (transient, retryable)
-const (
-	kindTodoNotFound     = "TodoNotFound"
-	kindInvalidRequest   = "InvalidRequest"
-	kindStoreUnavailable = "StoreUnavailable"
-)
 
 const schemaDDL = `
 CREATE TABLE IF NOT EXISTS todo_list_entry (
@@ -39,7 +35,7 @@ type postgresTodoListAccess struct {
 
 func newPostgresTodoListAccess(ctx context.Context, pool *pgxpool.Pool) (TodoListAccess, error) {
 	if pool == nil {
-		return nil, fwra.New(fwra.ContractMisuse, kindInvalidRequest+": nil pool")
+		return nil, invalid("nil pool")
 	}
 	if _, err := pool.Exec(ctx, schemaDDL); err != nil {
 		return nil, unavailable(err, "ensure schema")
@@ -48,15 +44,17 @@ func newPostgresTodoListAccess(ctx context.Context, pool *pgxpool.Pool) (TodoLis
 }
 
 func unavailable(err error, op string) error {
-	return fwra.Wrap(fwra.Infrastructure, err, kindStoreUnavailable+": "+op)
+	e := TodoListAccessStoreUnavailableError(op)
+	e.Cause = err
+	return e
 }
 
 func invalid(detail string) error {
-	return fwra.New(fwra.ContractMisuse, kindInvalidRequest+": "+detail)
+	return TodoListAccessInvalidRequestError(detail)
 }
 
 func notFound(detail string) error {
-	return fwra.New(fwra.NotFound, kindTodoNotFound+": "+detail)
+	return TodoListAccessTodoNotFoundError(detail)
 }
 
 func (a *postgresTodoListAccess) RecallList(rc fwra.Context, owner string) (TodoList, error) {

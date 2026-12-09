@@ -54,6 +54,10 @@ path the contract implies if new).
    - Existing code in the same layer (sibling packages alongside the contract's `goPackage`) — to match conventions.
 
 2. **Implement against the contract.** Do not extend or modify the contract. If the contract has a gap, escalate to senior-developer — do not silently widen it.
+   Return each error of the contract's error model through its generated constructor in
+   `contract.gen.go` (`<Iface><Code>Error(detail)`, or `<Iface>Error(code, detail)` for a
+   code held as a string). Its error carries the code that callers and the test plan match on.
+   An error you build yourself does not.
 
 3. **Stay inside the component.** This is critical:
    - A Manager workflow lives in the Manager

@@ -27,6 +27,9 @@ func emitImplSurface(buf *bytes.Buffer, iface Interface, meta contractMeta, modu
 	if _, known := layerContext[iface.Layer]; !known {
 		return fmt.Errorf("interface %q: unknown layer %q (want one of %s)", iface.Name, iface.Layer, strings.Join(layerNames(), ", "))
 	}
+	if err := emitErrorConstructors(buf, iface, meta); err != nil {
+		return fmt.Errorf("emit error constructors: %w", err)
+	}
 	switch {
 	case meta.Stub:
 		// STUB: the component is contracted (goPackage + $defs + interface) but

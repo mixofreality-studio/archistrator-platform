@@ -125,7 +125,7 @@ func (m *listManager) AddTodo(rc fwm.Context, owner string, wording string, requ
 func (m *listManager) RewordTodo(rc fwm.Context, owner string, todoID string, wording string) (ChangeOutcome, error) {
 	var out ChangeOutcome
 	if todoID == "" {
-		return out, facadeErr(kindInvalidRequest, "todoId is empty", "")
+		return out, ListManagerInvalidRequestError("todoId is empty")
 	}
 	in := m.input(rc, owner)
 	in.TodoID, in.Wording = todoID, wording
@@ -135,7 +135,7 @@ func (m *listManager) RewordTodo(rc fwm.Context, owner string, todoID string, wo
 func (m *listManager) DiscardTodo(rc fwm.Context, owner string, todoID string) (ChangeOutcome, error) {
 	var out ChangeOutcome
 	if todoID == "" {
-		return out, facadeErr(kindInvalidRequest, "todoId is empty", "")
+		return out, ListManagerInvalidRequestError("todoId is empty")
 	}
 	in := m.input(rc, owner)
 	in.TodoID = todoID
@@ -145,7 +145,7 @@ func (m *listManager) DiscardTodo(rc fwm.Context, owner string, todoID string) (
 func (m *listManager) MarkTodo(rc fwm.Context, owner string, todoID string, completed bool) (ChangeOutcome, error) {
 	var out ChangeOutcome
 	if todoID == "" {
-		return out, facadeErr(kindInvalidRequest, "todoId is empty", "")
+		return out, ListManagerInvalidRequestError("todoId is empty")
 	}
 	in := m.input(rc, owner)
 	in.TodoID, in.Completed = todoID, completed
@@ -167,7 +167,7 @@ func (m *listManager) OpenList(rc fwm.Context, owner string, view View) (ListVie
 	switch view {
 	case "all", "active", "completed":
 	default:
-		return out, facadeErr(kindInvalidRequest, "UnknownView: "+string(view), "")
+		return out, ListManagerInvalidRequestError("UnknownView: " + string(view))
 	}
 	in := m.input(rc, owner)
 	in.View = view
@@ -234,7 +234,7 @@ func (m *listManager) run(rc fwm.Context, name string, in opInput, out any) erro
 	}
 	run, err := m.client.ExecuteWorkflow(ctx, opts, name, in)
 	if err != nil {
-		return facadeErr(kindUnavailable, "start workflow failed", "")
+		return ListManagerUnavailableError("start workflow failed")
 	}
 	if err := run.Get(ctx, out); err != nil {
 		var app *temporal.ApplicationError
@@ -245,30 +245,17 @@ func (m *listManager) run(rc fwm.Context, name string, in opInput, out any) erro
 				if le.Reason != nil {
 					reason = *le.Reason
 				}
-				return facadeErr(le.Kind, le.Message, reason)
+				detail := le.Message
+				if reason != "" {
+					detail += " (" + reason + ")"
+				}
+				// The generated code-carrying error of the ListError's kind (contract.gen.go).
+				return ListManagerError(le.Kind, detail)
 			}
 		}
-		return facadeErr(kindUnavailable, "workflow failed", "")
+		return ListManagerUnavailableError("workflow failed")
 	}
 	return nil
-}
-
-// facadeErr maps a ListError kind onto the framework's Manager error model.
-func facadeErr(kind, message, reason string) error {
-	k := fwm.Infrastructure
-	switch kind {
-	case kindRefused:
-		k = fwm.Unauthorized
-	case kindTodoNotFound:
-		k = fwm.NotFound
-	case kindInvalidRequest:
-		k = fwm.ContractMisuse
-	}
-	detail := kind + ": " + message
-	if reason != "" {
-		detail += " (" + reason + ")"
-	}
-	return fwm.New(k, detail)
 }
 
 func randomHex() string {
