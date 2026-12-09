@@ -65,36 +65,80 @@ const (
 )
 
 // Registry is the ten families (SPEC §6).
+//
+// Each facet a family lists is one it judges; the comment beside it says how.
 var Registry = []RuleSpec{
 	{ID: OBS, Tier: PlanForAll, Partner: OBSE, SharedPredicate: PredicateDischarges,
-		Facets: []Facet{FacetObserve, FacetUI},
+		Facets: []Facet{
+			FacetObserve, // an effect is probed by a non-blocking read the hole offers; a probe never re-reads its step
+			FacetUI,      // a browser reply is observed through the UI design (OBS/no-host when the harness cannot)
+		},
 		Owners: []Owner{ThisPlan{}, Platform{}}},
 	{ID: PRE, Tier: PlanForAll, Partner: PREE, SharedPredicate: PredicateMints,
-		Facets: []Facet{FacetPrecondition, FacetInput, FacetRef},
+		Facets: []Facet{
+			FacetPrecondition, // a minted id is chosen among the mint options
+			FacetInput,        // the mint call's own inputs are holes of the option
+			FacetRef,          // the step's id is read from the mint call's result
+		},
 		Owners: []Owner{ThisPlan{}}},
 	{ID: RUNAS, Tier: PlanForAll, Partner: RUNASE, SharedPredicate: PredicatePrincipalKey,
-		Facets: []Facet{FacetIdentity},
+		Facets: []Facet{
+			FacetIdentity, // every call runs as a principal of the form; an agent names its delegator; one browser identity
+		},
 		Owners: []Owner{ThisPlan{}}},
 	{ID: DISC, Tier: PlanForAll, Partner: DISCE, SharedPredicate: PredicateReturnsKill,
-		Facets: []Facet{FacetVacuity, FacetExpect},
+		Facets: []Facet{
+			FacetVacuity, // every stimulated op is killed under its null; every Separate pair conflicts
+			FacetExpect,  // k1/k2: a Fails, or a Returns the null does not satisfy; Separate by Returns values and Fails codes
+			FacetObserve, // k3: an effect probe kills; Separate by the chosen probe's two expectations
+			FacetUI,      // k4: an observation past the gesture kills; Separate by conflicting final pages
+		},
 		Owners: []Owner{ThisPlan{}}},
 	{ID: VALUE, Tier: PlanForAll,
-		Facets: []Facet{FacetInput, FacetRef, FacetExpect, FacetUI, FacetContractSurface},
+		Facets: []Facet{
+			FacetInput,           // every Literal fits its schema
+			FacetRef,             // a Ref names a target of the hole whose schema fits
+			FacetExpect,          // a Returns fits as a subset and is non-empty; a Fails names a code of the error model
+			FacetUI,              // UI targets resolve in the surface's UI design; a final page is one page
+			FacetContractSurface, // a contract schema that admits no value, or cannot be read (the contract's to cure)
+			FacetIdentity,        // a principal or extra subject is well-formed (subject, roles, a key)
+			FacetCoverage,        // VALUE/shape: a hole missing, extra or of a kind it does not accept
+		},
 		Owners: []Owner{ThisPlan{}, DetailedDesign{}, Platform{}}},
 	{ID: STALE, Tier: PlanForAll,
-		Facets: []Facet{FacetCoverage},
+		Facets: []Facet{
+			FacetCoverage, // the fill answers the current form: a hole missing (or extra) after the form changed
+		},
 		Owners: []Owner{ThisPlan{}, Platform{}}},
 	{ID: OBSE, Tier: DesignExists, Partner: OBS, SharedPredicate: PredicateDischarges,
-		Facets: []Facet{FacetObserve, FacetUI, FacetContractSurface, FacetViewSurface},
+		Facets: []Facet{
+			FacetObserve,         // a stimulated write has a non-blocking read on its surface
+			FacetUI,              // a browser surface's replies need its UI-design entry route
+			FacetContractSurface, // AddReadOp / MarkNonBlocking / MarkReadOnly / WidenResult on a contract
+			FacetViewSurface,     // at architecture, a drawn read (DrawRead)
+		},
 		Owners: []Owner{DetailedDesign{}, Architecture{}}},
 	{ID: PREE, Tier: DesignExists, Partner: PRE, SharedPredicate: PredicateMints,
-		Facets: []Facet{FacetPrecondition, FacetContractSurface, FacetViewSurface},
+		Facets: []Facet{
+			FacetPrecondition,    // a Precondition has an acyclic mint option
+			FacetContractSurface, // AddMintOp / AddWriterOp on a contract
+			FacetViewSurface,     // at architecture, a drawn writer (DrawWriter)
+		},
 		Owners: []Owner{DetailedDesign{}, Architecture{}}},
 	{ID: RUNASE, Tier: DesignExists, Partner: RUNAS, SharedPredicate: PredicatePrincipalKey,
-		Facets: []Facet{FacetIdentity, FacetViewSurface},
+		Facets: []Facet{
+			FacetIdentity,    // an actor-originated stimulus resolves an actor; one browser actor per variant
+			FacetViewSurface, // LinkActor / DrawActorAct / DeclareActor on a use case or view
+		},
 		Owners: []Owner{UseCases{}, Architecture{}, Platform{}}},
 	{ID: DISCE, Tier: DesignExists, Partner: DISC, SharedPredicate: PredicateReturnsKill,
-		Facets: []Facet{FacetVacuity, FacetContractSurface, FacetViewSurface},
+		Facets: []Facet{
+			FacetVacuity,         // some assertion can kill each op; some can separate each pair
+			FacetContractSurface, // WidenResult / AddReadOp: an error, a result the null fails, values that conflict
+			FacetViewSurface,     // a drawn label names no declared op (Relabel)
+			FacetObserve,         // k3: a usable effect probe kills; a probe whose outcomes conflict separates
+			FacetUI,              // k4: the UI design admits a killing gesture (AddEntryRoute); final pages conflict
+		},
 		Owners: []Owner{DetailedDesign{}, Architecture{}, Platform{}}},
 }
 
@@ -116,6 +160,11 @@ var Mutations = []string{
 	MutationDeleteMint, MutationBlockingProbe, MutationLowerSetup, MutationJSONForString,
 }
 
+// MutationDesignRemedies marks a row of two design (∃) families: no plan mutation reaches it, so gate 3
+// (TestGate3_DesignRemedyYieldsWitness, which applies every design remedy to every fixture until a witness
+// exists) replays it, not gate 2. Only a row of two DesignExists families may name it.
+const MutationDesignRemedies = "design-remedies"
+
 // Interaction is one row gate 2 enumerates: a mutation under which families A and B, which judge a
 // facet in common, are replayed together, so a remedy of one never raises the other.
 type Interaction struct {
@@ -124,24 +173,32 @@ type Interaction struct {
 }
 
 // Interactions is the interaction table: at least one row per pair of families sharing a facet (gate 5).
-// Gate 2 (Task 7.2) replays each row and adds the rows it exercises.
+// Gate 2 (Task 7.2) replays each plan-mutation row and adds the rows it exercises; gate 3 replays the
+// MutationDesignRemedies rows.
 var Interactions = []Interaction{
 	{OBS, OBSE, MutationBlockingProbe},       // Observe, UI: the only probe turns blocking
 	{OBS, VALUE, MutationDropProbe},          // UI: a dropped probe's holes, then a reply's observation
-	{OBSE, VALUE, MutationBlockingProbe},     // UI, ContractSurface: AddReadOp / MarkNonBlocking meet the schemas
-	{OBSE, PREE, MutationDeleteMint},         // ContractSurface, ViewSurface: AddMintOp adds a write to observe
-	{OBSE, RUNASE, MutationRemovePrincipal},  // ViewSurface: an actorless chain's effects
-	{OBSE, DISCE, MutationDropProbe},         // ContractSurface, ViewSurface: AddReadOp is also a kill
+	{OBS, DISC, MutationDropProbe},           // Observe, UI: the dropped probe was the op's only kill (k3)
+	{OBS, DISCE, MutationBlockingProbe},      // Observe, UI: the only probe turns blocking, and with it the op's k3
 	{PRE, PREE, MutationDeleteMint},          // Precondition
 	{PRE, VALUE, MutationLowerSetup},         // Input, Ref: a setup call's inputs and its result refs
-	{PREE, VALUE, MutationDeleteMint},        // ContractSurface: AddMintOp's result schema
-	{PREE, RUNASE, MutationRemovePrincipal},  // ViewSurface
-	{PREE, DISCE, MutationDeleteMint},        // ContractSurface, ViewSurface
 	{RUNAS, RUNASE, MutationRemovePrincipal}, // Identity
-	{RUNASE, DISCE, MutationRemovePrincipal}, // ViewSurface: a Kill waits on its actor
+	{RUNAS, VALUE, MutationRemovePrincipal},  // Identity: a principal missing (RUNAS/missing) or malformed (VALUE)
 	{DISC, DISCE, MutationEqualSeparate},     // Vacuity
-	{DISC, VALUE, MutationZeroExpect},        // Expect: a zero Returns is valid and kills nothing
-	{DISCE, VALUE, MutationZeroExpect},       // ContractSurface: WidenResult meets the result schema
+	{DISC, VALUE, MutationZeroExpect},        // Expect, UI: a zero Returns is valid and kills nothing
+	{DISC, OBSE, MutationBlockingProbe},      // Observe, UI: the op's kill was its probe, which turns blocking
+	{VALUE, STALE, MutationDropProbe},        // Coverage: the probe's holes are missing (VALUE/shape) or stale (STALE)
+	{VALUE, OBSE, MutationBlockingProbe},     // UI, ContractSurface: AddReadOp / MarkNonBlocking meet the schemas
+	{VALUE, PREE, MutationDeleteMint},        // ContractSurface: AddMintOp's result schema
+	{VALUE, RUNASE, MutationRemovePrincipal}, // Identity: a principal for an actor the design does not resolve
+	{VALUE, DISCE, MutationZeroExpect},       // UI, ContractSurface: WidenResult meets the result schema
+	// Two design families: replayed by gate 3 under design remedies, not by a plan mutation.
+	{OBSE, PREE, MutationDesignRemedies},    // ContractSurface, ViewSurface: AddMintOp adds a write to observe
+	{OBSE, RUNASE, MutationDesignRemedies},  // ViewSurface: an actorless chain's effects
+	{OBSE, DISCE, MutationDesignRemedies},   // Observe, UI, ContractSurface, ViewSurface: AddReadOp is also a kill
+	{PREE, RUNASE, MutationDesignRemedies},  // ViewSurface: a drawn writer, a linked actor
+	{PREE, DISCE, MutationDesignRemedies},   // ContractSurface, ViewSurface: AddMintOp, WidenResult on one op
+	{RUNASE, DISCE, MutationDesignRemedies}, // ViewSurface: a Kill waits on its actor
 }
 
 // Spec is the RuleSpec of family f.

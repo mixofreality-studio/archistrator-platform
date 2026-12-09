@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/types"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -174,67 +175,89 @@ func (f srcFunc) fieldReads(pkgSuffix, typeName string, fields ...string) []stri
 	return out
 }
 
-// callsWithField: the body calls fn with an argument that reads field of named type typeName.
-func (f srcFunc) callsWithField(fn, pkgSuffix, typeName, field string) bool {
-	found := false
-	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok || found {
-			return !found
-		}
-		id, ok := call.Fun.(*ast.Ident)
-		if !ok {
-			return true
-		}
-		if o, ok := f.info.Uses[id].(*types.Func); !ok || funcKey(o) != fn {
-			return true
-		}
-		for _, arg := range call.Args {
-			sel, ok := arg.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != field {
-				continue
-			}
-			if s := f.info.Selections[sel]; s != nil {
-				if n := namedOf(s.Recv()); n != nil && n.Obj().Name() == typeName && n.Obj().Pkg() != nil && strings.HasSuffix(n.Obj().Pkg().Path(), pkgSuffix) {
-					found = true
-				}
-			}
-		}
-		return !found
-	})
-	return found
+// jsonValueParam: t is a JSON value as Go carries one, decoded (any) or encoded (json.RawMessage, []byte).
+func jsonValueParam(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	if types.Identical(t, types.Universe.Lookup("any").Type()) {
+		return true
+	}
+	if n := namedOf(t); n != nil && n.Obj().Name() == "RawMessage" && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "encoding/json" {
+		return true
+	}
+	s, ok := t.(*types.Slice)
+	return ok && types.Identical(s.Elem(), types.Typ[types.Byte])
 }
 
-// jsonComparator: the function answers a bool of two or more values of type any and type-switches one of
-// them over a decoded JSON object (map[string]any): a structural comparison of two JSON values.
-func (f srcFunc) jsonComparator() bool {
+// decodedJSONShape: t is a decoded JSON object or array (map[string]any, []any).
+func decodedJSONShape(t types.Type) bool {
+	anyT := types.Universe.Lookup("any").Type()
+	switch x := t.(type) {
+	case *types.Map:
+		return types.Identical(x.Key(), types.Typ[types.String]) && types.Identical(x.Elem(), anyT)
+	case *types.Slice:
+		return types.Identical(x.Elem(), anyT)
+	}
+	return false
+}
+
+// jsonComparator: the function answers a bool of two or more JSON values (decoded or encoded) and compares
+// them: it type-switches or type-asserts a value to a decoded object or array, or calls reflect.DeepEqual or
+// bytes.Equal. Why is the signal found, "" when none.
+func (f srcFunc) jsonComparator() string {
 	res := f.decl.Type.Results
 	if res == nil || len(res.List) != 1 || !types.Identical(f.info.TypeOf(res.List[0].Type), types.Typ[types.Bool]) {
-		return false
+		return ""
 	}
-	anys := 0
+	values := 0
 	for _, fld := range f.decl.Type.Params.List {
-		if t := f.info.TypeOf(fld.Type); t != nil && types.Identical(t, types.Universe.Lookup("any").Type()) {
-			anys += max(len(fld.Names), 1)
+		if jsonValueParam(f.info.TypeOf(fld.Type)) {
+			values += max(len(fld.Names), 1)
 		}
 	}
-	if anys < 2 {
-		return false
+	if values < 2 {
+		return ""
 	}
-	found := false
+	why := ""
 	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
-		cc, ok := n.(*ast.CaseClause)
-		if !ok {
-			return true
-		}
-		for _, e := range cc.List {
-			if m, ok := f.info.TypeOf(e).(*types.Map); ok && types.Identical(m.Key(), types.Typ[types.String]) {
-				found = true
+		switch x := n.(type) {
+		case *ast.CaseClause:
+			for _, e := range x.List {
+				if decodedJSONShape(f.info.TypeOf(e)) {
+					why = "type-switches two JSON values over their decoded shape"
+				}
+			}
+		case *ast.TypeAssertExpr:
+			if x.Type != nil && decodedJSONShape(f.info.TypeOf(x.Type)) {
+				why = "type-asserts two JSON values to their decoded shape"
+			}
+		case *ast.CallExpr:
+			if fn := calleeOf(f, x); fn == "reflect.DeepEqual" || fn == "bytes.Equal" {
+				why = "compares two JSON values with " + fn
 			}
 		}
-		return true
+		return why == ""
 	})
-	return found
+	return why
+}
+
+// calleeOf is the key of the function a call calls directly ("" for anything else).
+func calleeOf(f srcFunc, call *ast.CallExpr) string {
+	var id *ast.Ident
+	switch fn := call.Fun.(type) {
+	case *ast.Ident:
+		id = fn
+	case *ast.SelectorExpr:
+		id = fn.Sel
+	}
+	if id == nil {
+		return ""
+	}
+	if o, ok := f.info.Uses[id].(*types.Func); ok {
+		return funcKey(o.Origin())
+	}
+	return ""
 }
 
 // ---- gate 4, part 1: twins share their predicate ----
@@ -249,24 +272,120 @@ var predicateImpl = map[string]string{
 	PredicateReturnsKill:  "testplan.returnsKill",
 }
 
-// familyEntries is where each family with a twin is decided: the plan family's form constructor or Check
-// phase, the design twin's Unsatisfiable judgement.
-var familyEntries = map[Family][]string{
-	OBS:    {"testplan.formBuilder.effectHole"},    // the probe options the effect hole offers (option constructor)
-	OBSE:   {"testplan.unsat.obligationFindings"},  // an ObserveEffect with no usable probe
-	PRE:    {"testplan.formBuilder.preHole"},       // the mint options a Precondition hole offers
-	PREE:   {"testplan.unsat.preFinding"},          // a Precondition with no satisfiable mint option
-	RUNAS:  {"testplan.formBuilder.stepPrincipal"}, // the principal a step runs as
-	RUNASE: {"testplan.runAsFindings"},             // an actor-originated stimulus with no actor
-	DISC:   {"testplan.checker.disc"},              // Kill and Separate over the fill
-	DISCE:  {"testplan.unsat.killFindings"},        // an op admitting no kill
+// familyAnchors is where each twinned family's decision is made, each of which must reach the shared
+// predicate: a plan family judges a fill against the form, so its decision is the form constructor's (or
+// Check's DISC phase), whose emission sites are constructors (notDeciding says so per site). Each anchor
+// must also be a function that reaches one of its family's emission sites or builds the form they judge.
+var familyAnchors = map[Family]string{
+	OBS:    "testplan.formBuilder.effectHole",    // the probe options the effect hole offers (option constructor)
+	OBSE:   "testplan.unsat.obligationFindings",  // an ObserveEffect with no usable probe
+	PRE:    "testplan.formBuilder.preHole",       // the mint options a Precondition hole offers
+	PREE:   "testplan.unsat.preFinding",          // a Precondition with no satisfiable mint option
+	RUNAS:  "testplan.formBuilder.stepPrincipal", // the principal a step runs as
+	RUNASE: "testplan.runAsFindings",             // an actor-originated stimulus with no actor
+	DISC:   "testplan.checker.disc",              // Kill and Separate over the fill
+	DISCE:  "testplan.unsat.killFindings",        // an op admitting no kill
 }
+
+// familySites is every function of testplan whose body names family f's constant: where a finding of the
+// family is emitted (or, for an Obligation's Family method, tagged). Derived, so a new emission site is
+// judged the day it lands.
+func familySites(src map[string]srcFunc, f Family) []string {
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(src)) {
+		if pkgOf(k) != "testplan" {
+			continue
+		}
+		fn := src[k]
+		named := false
+		ast.Inspect(fn.decl.Body, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if c, ok := fn.info.Uses[id].(*types.Const); ok && c.Pkg() != nil && c.Pkg().Name() == "testplan" &&
+					namedOf(c.Type()) != nil && namedOf(c.Type()).Obj().Name() == "Family" && c.Val().ExactString() == fmt.Sprintf("%q", string(f)) {
+					named = true
+				}
+			}
+			return !named
+		})
+		if named {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// notDeciding is the closed set of emission sites that do not reach their family's shared predicate, each
+// with why that is sound: the decision is made where the site's input is built, or the site judges
+// something the predicate does not decide. An entry that is no longer such a site (it no longer names the
+// family, or it now reaches the predicate) fails, and so does a new site absent from both.
+var notDeciding = map[Family]map[string]string{
+	OBS: {
+		"testplan.ObserveEffect.Family": "tags the obligation; Discharges is applied to it",
+		"testplan.ObserveReply.Family":  "tags the obligation; Discharges is applied to it",
+		"testplan.checker.hostless":     "OBS/no-host: the platform's NoHost skip, a harness gap no discharge decides",
+	},
+	OBSE: {
+		"testplan.checker.unobservable":  "an effect hole with no option: effectHole built its options through Discharges",
+		"testplan.drawnNoReader":         "architecture scope: drawn ops, classified by accessOf; no contract to discharge yet",
+		"testplan.unsat.noReaderFinding": "the constructor; its callers (obligationFindings, readAsWriteFindings) decide through usableProbes → discharges",
+		"testplan.unsat.replyFindings":   "a machine reply's discharge (ResponseIsReply) is unconditional; this judges outcomeStatable",
+	},
+	PRE: {
+		"testplan.Precondition.Family": "tags the obligation; Mints is applied to it",
+	},
+	PREE: {
+		"testplan.drawnNoWriter":          "architecture scope: a drawn writer, by accessOf; ids are not drawn",
+		"testplan.unsat.noWriterFindings": "PRE-E/no-writer: a writer on the surface (declaredAccess), not a mint",
+	},
+	RUNAS: {
+		"testplan.RunAs.Family":            "tags the obligation, derived from originators → PrincipalKey",
+		"testplan.checker.browserIdentity": "one browser identity per launch: judges the fill's choices among the form's principal holes, which the form keyed by PrincipalKey",
+		"testplan.checker.principal":       "the delegation shape of a Principal fill, keyed by the form's RunAs actors",
+		"testplan.checker.runAsMissing":    "the constructor; its callers judge a call's as against the form's principal holes, keyed by PrincipalKey",
+	},
+	RUNASE: {
+		"testplan.checker.browserActors":    "reads the form's StepForm.Principal, which stepPrincipal set through PrincipalKey",
+		"testplan.drawActorFinding":         "the constructor; runAsFindings decides through actorless → originators → PrincipalKey",
+		"testplan.eventSenderFinding":       "the constructor; runAsFindings decides through actorless → originators → PrincipalKey",
+		"testplan.runAsFinding":             "the constructor; runAsFindings decides through actorless → originators → PrincipalKey",
+		"testplan.unsat.obligationFindings": "RUNAS-E/platform: judges a RunAs obligation's discharge; the obligation is derived through originators → PrincipalKey",
+	},
+	DISC: {
+		"testplan.Kill.Family":             "tags the obligation; killed is applied to it",
+		"testplan.Separate.Family":         "tags the obligation; separated is applied to it",
+		"testplan.checker.killFinding":     "the constructor; checker.disc decides through killed → returnsKill",
+		"testplan.checker.separateFinding": "the constructor; checker.disc decides through separated → the conflict rules",
+	},
+	DISCE: {
+		"testplan.proseFindings":           "DISC-E/prose-label: a drawn label names no op; nothing to kill yet",
+		"testplan.underivable":             "DISC-E/underivable: the obligations cannot be derived",
+		"testplan.unsat.unresolvedFinding": "DISC-E/unresolved-op: a drawn label names no declared op; nothing to kill yet",
+	},
+}
+
+// conflictEntries is where Separate is decided on each tier: the plan's separated and DISC-E's
+// separateFindings must both judge through the plan's conflict rules (the ruling on DISC-E Separate-∃).
+var conflictEntries = map[Family]string{DISC: "testplan.separated", DISCE: "testplan.unsat.separateFindings"}
+
+// conflictRules is the plan's conflict rules both Separate deciders must reach.
+var conflictRules = []string{"testplan.valuesConflict", "testplan.codesConflict", "testplan.observationsConflict"}
 
 func TestGate4_TwinsSharePredicate(t *testing.T) {
 	src := gate4Source(t)
 	if !reaches(src, "testplan.Discharges")[predicateImpl[PredicateDischarges]] ||
 		!reaches(src, "testplan.Mints")[predicateImpl[PredicateMints]] {
 		t.Fatal("an exported shared predicate no longer delegates to its implementation (predicateImpl)")
+	}
+	for fam, entry := range conflictEntries {
+		r := reaches(src, entry)
+		for _, rule := range conflictRules {
+			if !r[rule] {
+				t.Errorf("%s: its Separate decider %s never reaches %s, the conflict rule it shares with its twin", fam, entry, rule)
+			}
+		}
+	}
+	if !slices.Contains(familySites(src, DISCE), conflictEntries[DISCE]) || !reaches(src, "testplan.checker.disc")[conflictEntries[DISC]] {
+		t.Error("conflictEntries no longer names the Separate deciders (DISC-E's emits DISC-E; DISC's is reached from checker.disc)")
 	}
 	for _, s := range Registry {
 		if s.Tier != DesignExists {
@@ -290,15 +409,30 @@ func TestGate4_TwinsSharePredicate(t *testing.T) {
 			continue
 		}
 		for _, fam := range []Family{s.ID, p.ID} {
-			entries := familyEntries[fam]
-			if len(entries) == 0 {
-				t.Errorf("%s: no entry function (familyEntries)", fam)
+			sites := familySites(src, fam)
+			for _, site := range sites {
+				reached := reaches(src, site)[impl]
+				why, exempt := notDeciding[fam][site]
+				switch {
+				case reached && exempt:
+					t.Errorf("%s: %s reaches %s now; drop its notDeciding entry (%s)", fam, site, impl, why)
+				case !reached && !exempt:
+					t.Errorf("%s: %s emits the family and never calls %s (%s), the predicate it shares with its twin; route it through it, or add it to notDeciding with why", fam, site, s.SharedPredicate, impl)
+				}
 			}
-			for _, e := range entries {
-				if _, ok := src[e]; !ok {
-					t.Errorf("%s: entry %s is no function of the judged code", fam, e)
-				} else if !reaches(src, e)[impl] {
-					t.Errorf("%s: entry %s never calls %s (%s), the predicate it shares with its twin", fam, e, s.SharedPredicate, impl)
+			anchor := familyAnchors[fam]
+			ar := reaches(src, anchor)
+			switch {
+			case anchor == "" || src[anchor].decl == nil:
+				t.Errorf("%s: anchor %q is no function of the judged code", fam, anchor)
+			case !ar[impl]:
+				t.Errorf("%s: anchor %s never calls %s (%s), the predicate it shares with its twin", fam, anchor, s.SharedPredicate, impl)
+			case !slices.Contains(sites, anchor) && !slices.ContainsFunc(sites, func(x string) bool { return ar[x] }) && !reaches(src, "testplan.formWith")[anchor]:
+				t.Errorf("%s: anchor %s neither emits the family, reaches a site that does, nor builds the form", fam, anchor)
+			}
+			for site := range notDeciding[fam] {
+				if !slices.Contains(sites, site) {
+					t.Errorf("%s: notDeciding names %s, which no longer emits the family", fam, site)
 				}
 			}
 		}
@@ -324,6 +458,9 @@ type concept struct {
 	nameRe   *regexp.Regexp
 	products []string // what a name-matched consumer refers to (deciders are implied)
 	scope    []string // the packages judged ("" or empty: every judged package)
+	// allowed is the closed set of non-deciders whose body matches, each with why it decides nothing (a
+	// message, a path, a schema literal). A stale entry (no longer a function, or no longer matching) fails.
+	allowed map[string]string
 }
 
 func callsAny(f srcFunc, keys ...string) string {
@@ -370,26 +507,25 @@ var concepts = []concept{
 		nameRe:   regexp.MustCompile(`(?i)readonly|polling`),
 	},
 	{
+		// Any walk of the Defs a schema reaches is a mint decision in waiting, so every call of
+		// defsReached outside mintedBy is a named, reviewed exception.
 		name:     "minting (the Defs an op hands out)",
-		deciders: []string{"testplan.mintedBy"},
-		body: func(f srcFunc) string {
-			if f.callsWithField("testplan.defsReached", "/methodcheck", "ContractOperation", "Result") &&
-				f.callsWithField("testplan.defsReached", "/methodcheck", "ContractParam", "Schema") {
-				return "weighs the Defs an op's result reaches against its parameters'"
-			}
-			return ""
+		deciders: []string{"testplan.mintedBy", "testplan.defsReached"},
+		body:     func(f srcFunc) string { return callsAny(f, "testplan.defsReached") },
+		allowed: map[string]string{
+			"testplan.stateDef":            "names the state Def a remedy amends (AddReadOp.Over); decides no minting",
+			"testplan.pathWalk.defReaches": "where in a result a minted Def sits (mintPaths): a path, not which ops mint",
 		},
 	},
 	{
-		name:     "zero (what an op's null answers)",
-		deciders: []string{"testplan.ZeroResult", "testplan.zeroResult", "testplan.zeroObject", "testplan.zeroSatisfies", "testplan.zeroSatisfiesObject", "testplan.zeroSatisfiesArray"},
-		nameRe:   regexp.MustCompile(`(?i)zero`),
-	},
-	{
-		name:     "decidable non-zero (k2: a value the null does not satisfy)",
-		deciders: []string{"testplan.returnsKill"},
-		body: func(f srcFunc) string {
-			return callsAll(f, []string{"testplan.ZeroResult", "testplan.zeroResult"}, []string{"testplan.Satisfies", "testplan.zeroSatisfies"})
+		// The null's zero: only zero.go computes it, and only the k2 predicate compares a value to it.
+		name: "zero (what an op's null answers, and a value the null does not satisfy)",
+		deciders: []string{"testplan.ZeroResult", "testplan.zeroResult", "testplan.zeroObject", "testplan.zeroSatisfies",
+			"testplan.zeroSatisfiesObject", "testplan.zeroSatisfiesArray", "testplan.returnsKill"},
+		body:   func(f srcFunc) string { return callsAny(f, "testplan.ZeroResult", "testplan.zeroResult") },
+		nameRe: regexp.MustCompile(`(?i)zero`),
+		allowed: map[string]string{
+			"testplan.checker.killFinding": "renders the null's result in DISC/kill's message; the kill was decided by killed → returnsKill",
 		},
 	},
 	{
@@ -400,18 +536,19 @@ var concepts = []concept{
 	{
 		name:     "JSON comparison (subset, or conflict)",
 		deciders: []string{"testplan.zeroSatisfies", "testplan.jsonConflict"},
-		body: func(f srcFunc) string {
-			if f.jsonComparator() {
-				return "compares two decoded JSON values structurally"
-			}
-			return ""
+		body:     func(f srcFunc) string { return f.jsonComparator() },
+		allowed: map[string]string{
+			"testplan.jsonEqual":  "enumFits: two schema literals (enum members) are one literal; no outcome or expectation is compared",
+			"testplan.schemaFits": "a ref target's schema fits a parameter's: two schemas, no outcome or expectation is compared",
 		},
 	},
 	{
 		name: "conflict (no one outcome satisfies both assertions)",
 		deciders: []string{"testplan.fillsConflict", "testplan.valuesConflict", "testplan.jsonConflict", "testplan.objectsConflict",
 			"testplan.arraysConflict", "testplan.codesConflict", "testplan.observationsConflict", "testplan.absentConflict",
-			"testplan.repliesConflict", "testplan.assertionsConflict"},
+			"testplan.repliesConflict", "testplan.assertionsConflict",
+			// the ∃ side: the witness's values for two variants, judged by valuesConflict / codesConflict
+			"testplan.variantsConflict", "testplan.resultConflicts", "testplan.outcomeConflicts"},
 		nameRe: regexp.MustCompile(`(?i)conflict`),
 	},
 	{
@@ -429,7 +566,9 @@ var concepts = []concept{
 			}
 			return ""
 		},
-		scope: []string{"testplan", "testgen", "migrate"},
+		// scenario is left out: it produces InputEv.Actor/ViaActors (derive) and addresses replies by them
+		// (InputEv.MadeBy), below the principal concept. methodcheck is judged and reads neither.
+		scope: []string{"testplan", "migrate", "testgen", "methodcheck"},
 	},
 	{
 		name:     "later outcome (a reply told at another surface)",
@@ -512,7 +651,9 @@ func deciderViolations(src map[string]srcFunc, c concept) []string {
 		}
 		if c.body != nil {
 			if why := c.body(f); why != "" {
-				out = append(out, fmt.Sprintf("%s %s", k, why))
+				if _, ok := c.allowed[k]; !ok {
+					out = append(out, fmt.Sprintf("%s %s", k, why))
+				}
 				continue
 			}
 		}
@@ -534,33 +675,169 @@ func TestGate4_OnePredicatePerConcept(t *testing.T) {
 		for _, v := range deciderViolations(src, c) {
 			t.Errorf("%s: a second decider: %s; delete it and call %s", c.name, v, strings.Join(c.deciders, " / "))
 		}
+		for k, why := range c.allowed {
+			if f, ok := src[k]; !ok || c.body == nil || c.body(f) == "" {
+				t.Errorf("%s: allowed %s (%s) is no longer a function whose body matches: drop it", c.name, k, why)
+			}
+		}
 	}
 }
 
+// conceptNamed is the concept whose name begins with prefix.
+func conceptNamed(t *testing.T, prefix string) concept {
+	t.Helper()
+	i := slices.IndexFunc(concepts, func(x concept) bool { return strings.HasPrefix(x.name, prefix) })
+	if i < 0 {
+		t.Fatalf("no concept %q", prefix)
+	}
+	return concepts[i]
+}
+
 // TestGate4_DetectsASecondDecider: the heuristics fire on the shapes a second decider takes, so a clean
-// run of TestGate4_OnePredicatePerConcept means something.
+// run of TestGate4_OnePredicatePerConcept means something. First, each real decider is reported once its
+// concept declares no decider; then each evasion shape a review proved (gate4Evasions, overlaid on testplan
+// as a file of its own) is reported under the concept it decides.
 func TestGate4_DetectsASecondDecider(t *testing.T) {
 	src := gate4Source(t)
 	for name, c := range map[string]struct {
 		concept string
 		fn      string
 	}{
-		"a ReadOnly read":      {"access (a contracted op's readOnly / blocking flags)", "testplan.declaredAccess"},
-		"a structural compare": {"JSON comparison (subset, or conflict)", "testplan.jsonConflict"},
-		"a zero by name":       {"zero (what an op's null answers)", "testplan.zeroResult"},
-		"an actor read":        {"principal (the actors behind a stimulus)", "testplan.PrincipalKey"},
-		"a mint walk":          {"minting (the Defs an op hands out)", "testplan.mintedBy"},
-		"a segment walk":       {"path writes (an effect is owed per path)", "testplan.subject.pathWrites"},
-		"an own-state compare": {"k4 own state (an observation of the gesture's own control)", "testplan.ownState"},
+		"a ReadOnly read":      {"access (a contracted", "testplan.declaredAccess"},
+		"a structural compare": {"JSON comparison", "testplan.jsonConflict"},
+		"a zero by name":       {"zero", "testplan.zeroResult"},
+		"an actor read":        {"principal", "testplan.PrincipalKey"},
+		"a mint walk":          {"minting", "testplan.mintedBy"},
+		"a segment walk":       {"path writes", "testplan.subject.pathWrites"},
+		"an own-state compare": {"k4 own state", "testplan.ownState"},
 	} {
-		i := slices.IndexFunc(concepts, func(x concept) bool { return x.name == c.concept })
-		if i < 0 {
-			t.Fatalf("%s: no concept %q", name, c.concept)
-		}
-		demoted := concepts[i]
+		demoted := conceptNamed(t, c.concept)
 		demoted.deciders, demoted.products = nil, nil
 		if !slices.ContainsFunc(deciderViolations(src, demoted), func(v string) bool { return strings.HasPrefix(v, c.fn+" ") }) {
 			t.Errorf("%s: %s, with no decider declared, is not reported", name, c.fn)
 		}
 	}
+	evaded := gate4EvasionSource(t)
+	for fn, prefix := range gate4Evasions {
+		if _, ok := evaded[fn]; !ok {
+			t.Errorf("evasion %s did not load", fn)
+			continue
+		}
+		c := conceptNamed(t, prefix)
+		if !slices.ContainsFunc(deciderViolations(evaded, c), func(v string) bool { return strings.HasPrefix(v, fn+" ") }) {
+			t.Errorf("evasion %s is not reported as a second decider of %q", fn, c.name)
+		}
+	}
+}
+
+// gate4Evasions is each evasion shape of gate4EvasionFile, by function, and the concept it decides.
+var gate4Evasions = map[string]string{
+	"testplan.gate4EvadeZero":        "zero",                 // compares to ZeroResult without returnsKill
+	"testplan.gate4EvadeZeroBytes":   "zero",                 // zeroResult, compared byte-wise
+	"testplan.gate4EvadeMint":        "minting",              // defsReached through a local, not a field selector
+	"testplan.gate4EvadeRawDeep":     "JSON comparison",      // two json.RawMessage, reflect.DeepEqual of the decoded
+	"testplan.gate4EvadeRawBytes":    "JSON comparison",      // two json.RawMessage, bytes.Equal
+	"testplan.gate4EvadeAssert":      "JSON comparison",      // two any, type-asserted to map[string]any
+	"testplan.gate4EvadeAccessLocal": "access (a contracted", // ReadOnly read off a local copy
+	"testplan.gate4EvadeActorLocal":  "principal",            // InputEv.Actor read off a local copy
+	"testplan.gate4EvadeDrawn":       "access (a drawn",      // the drawn classifier, called outside accessOf
+	"testplan.gate4EvadeWrites":      "path writes",          // segmentWrites, called outside the per-path deciders
+}
+
+// gate4EvasionFile is second deciders written the ways a review proved the first heuristics missed.
+const gate4EvasionFile = `package testplan
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
+)
+
+func gate4EvadeZero(schema, val json.RawMessage) bool {
+	z := ZeroResult(schema)
+	return z != nil && !Satisfies(z, val)
+}
+
+func gate4EvadeZeroBytes(schema json.RawMessage, val []byte) bool {
+	z, ok := zeroResult(schema, nil, 0)
+	raw, _ := json.Marshal(z)
+	return ok && !bytes.Equal(raw, val)
+}
+
+func gate4EvadeMint(sc methodcheck.ServiceContract, op methodcheck.ContractOperation) []string {
+	r := op.Result
+	return defsReached(r, sc.Defs)
+}
+
+func gate4EvadeRawDeep(a, b json.RawMessage) bool {
+	var x, y any
+	_ = json.Unmarshal(a, &x)
+	_ = json.Unmarshal(b, &y)
+	return reflect.DeepEqual(x, y)
+}
+
+func gate4EvadeRawBytes(a, b json.RawMessage) bool { return bytes.Equal(a, b) }
+
+func gate4EvadeAssert(a, b any) bool {
+	m, okA := a.(map[string]any)
+	n, okB := b.(map[string]any)
+	return okA && okB && len(m) == len(n)
+}
+
+func gate4EvadeAccessLocal(o methodcheck.ContractOperation) bool {
+	op := o
+	return op.ReadOnly
+}
+
+func gate4EvadeActorLocal(st scenario.Stimulus) string {
+	in := st.Input
+	return in.Actor
+}
+
+func gate4EvadeDrawn(layer, op string) bool { return operationReadOnly(layer, op) }
+
+func gate4EvadeWrites(m *managerChains, c methodcheck.Component, scn string, st scenario.Stimulus) bool {
+	w, _ := m.segmentWrites(c, scn, st)
+	return w
+}
+`
+
+// gate4EvasionSource is testplan with gate4EvasionFile overlaid, type-checked.
+func gate4EvasionSource(t *testing.T) map[string]srcFunc {
+	t.Helper()
+	dir, err := filepath.Abs(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &packages.Config{
+		Dir:     dir,
+		Mode:    packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo,
+		Overlay: map[string][]byte{filepath.Join(dir, "zz_gate4_evasion.go"): []byte(gate4EvasionFile)},
+	}
+	pkgs, err := packages.Load(cfg, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]srcFunc{}
+	for _, p := range pkgs {
+		if len(p.Errors) > 0 {
+			t.Fatalf("loading the evasions: %v", p.Errors)
+		}
+		for _, f := range p.Syntax {
+			if !strings.HasSuffix(p.Fset.Position(f.Pos()).Filename, "zz_gate4_evasion.go") {
+				continue
+			}
+			for _, d := range f.Decls {
+				if fd, ok := d.(*ast.FuncDecl); ok {
+					if obj, ok := p.TypesInfo.Defs[fd.Name].(*types.Func); ok {
+						out[funcKey(obj)] = srcFunc{key: funcKey(obj), decl: fd, info: p.TypesInfo}
+					}
+				}
+			}
+		}
+	}
+	return out
 }

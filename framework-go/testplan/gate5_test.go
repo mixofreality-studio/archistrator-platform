@@ -47,7 +47,15 @@ func TestGate5_FacetPairsHaveInteractionRows(t *testing.T) {
 		if !okA || !okB || row.A == row.B {
 			t.Errorf("interaction %+v: names no pair of Registry families", row)
 		}
-		if !slices.Contains(Mutations, row.Mutation) {
+		sa, _ := Spec(row.A)
+		sb, _ := Spec(row.B)
+		bothDesign := sa.Tier == DesignExists && sb.Tier == DesignExists
+		switch {
+		case row.Mutation == MutationDesignRemedies && !bothDesign:
+			t.Errorf("interaction %+v: only a row of two DesignExists families is replayed under design remedies (gate 3)", row)
+		case row.Mutation != MutationDesignRemedies && bothDesign:
+			t.Errorf("interaction %+v: two DesignExists families: no plan mutation reaches them; mark the row %q", row, MutationDesignRemedies)
+		case row.Mutation != MutationDesignRemedies && !slices.Contains(Mutations, row.Mutation):
 			t.Errorf("interaction %+v: mutation %q is not in the gate-2 catalog", row, row.Mutation)
 		}
 	}
@@ -90,7 +98,7 @@ func emittedFindings(t *testing.T) map[string][]Finding {
 			if err != nil {
 				continue
 			}
-			for _, rec := range []TestPlanRecord{r, withoutPrincipals(r), withUnknownChoices(r)} {
+			for _, rec := range []TestPlanRecord{r, withoutPrincipals(r), withUnknownChoices(r), withoutDelegation(r)} {
 				raw, err := json.Marshal(rec)
 				if err != nil {
 					t.Fatal(err)
@@ -105,6 +113,18 @@ func emittedFindings(t *testing.T) map[string][]Finding {
 
 func withoutPrincipals(r TestPlanRecord) TestPlanRecord {
 	r.Principals = map[string]Principal{}
+	return r
+}
+
+// withoutDelegation drops every principal's OnBehalfOf: an agent actor's principal (agent_actor.json) then
+// names no delegator, which is RUNAS/delegation, the plan's own.
+func withoutDelegation(r TestPlanRecord) TestPlanRecord {
+	ps := maps.Clone(r.Principals)
+	for k, p := range ps {
+		p.OnBehalfOf = ""
+		ps[k] = p
+	}
+	r.Principals = ps
 	return r
 }
 
@@ -145,6 +165,11 @@ func TestRegistry_OwnersCoverEmittedFindings(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("the fixtures produced no finding: vacuous")
+	}
+	for _, s := range Registry {
+		if len(seen[s.ID]) == 0 {
+			t.Errorf("%s: no fixture or mutation produced a finding of the family, so its Owners go unchecked", s.ID)
+		}
 	}
 	for _, f := range slices.Sorted(maps.Keys(seen)) {
 		var kinds []string

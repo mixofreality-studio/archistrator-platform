@@ -555,7 +555,7 @@ func TestDisc_TwoFlatProbesDoNotSeparateAtDesign(t *testing.T) {
 	}
 	// An undeclared probe is a read to come, which can be designed to vary: DISC-E and the witness read
 	// one predicate.
-	if !probeOutcomeVaries(newDesign(p), ProbeVia{Component: "todo-list-access", Op: "NotYetDeclared"}) {
+	if !probeOutcomeVaries(newDesign(p), ProbeVia{Component: "todo-list-access", Op: "NotYetDeclared"}, 0, 1) {
 		t.Fatal("an undeclared probe's outcome cannot vary, want it can")
 	}
 }

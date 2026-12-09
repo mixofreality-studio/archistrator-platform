@@ -793,45 +793,63 @@ func (u unsat) separateFindings(sp Separate) []Finding {
 	if slices.ContainsFunc(steps, func(at StepRef) bool { _, ok := contractOp(u.s.contract, u.steps[at]); return !ok }) {
 		return nil
 	}
-	if slices.ContainsFunc(steps, func(at StepRef) bool { return u.canDiffer(at, u.steps[at]) || u.repliesCanDiffer(sp, at) }) {
+	variants := separateVariants(u.obs)
+	if slices.ContainsFunc(steps, func(at StepRef) bool {
+		a, b := variantAt(variants, sp.A, at.Seq), variantAt(variants, sp.B, at.Seq)
+		return u.canDiffer(at, u.steps[at], a, b) || u.repliesCanDiffer(sp, at, a, b)
+	}) {
 		return nil
 	}
 	op := u.steps[StepRef{Scenario: sp.A, Seq: sp.From}]
 	return []Finding{u.contractFinding(DISCE, CodeDiscSeparate, op, fmt.Sprintf(
-		"%s and %s cannot assert differently at or after step %d (%s): no error, no result admitting two values, no varying probe and no observable reply",
+		"%s and %s cannot assert in conflict at or after step %d (%s): no error, no result whose values for the pair conflict, no probe whose outcome can conflict and no final page that can",
 		sp.A, sp.B, sp.From, op), WidenResult{})}
 }
 
-// canDiffer: step at (on op) has an assertion able to conflict between two scenarios (subset semantics,
-// the plan's separated): an error (the later variant fails with its own code, against a success or
-// another code), a result admitting two values (canonical variants that conflict: every member written),
-// or an effect with a usable probe whose own outcome can differ (both scenarios choose that probe). A
-// browser reply is judged for the pair (repliesCanDiffer).
-func (u unsat) canDiffer(at StepRef, op string) bool {
-	if o, ok := contractOp(u.s.contract, op); ok && !u.s.browser && (o.Error || resultVaries(u.s.contract, o)) {
+// canDiffer: step at (on op) has an assertion able to conflict between the pair's two scenarios, which the
+// witness generates as variants a and b (separateVariants), under the plan's own conflict rules
+// (separated): the op's outcomes conflict (outcomeConflicts: a Fails code each, or result values that
+// conflict, not merely differ), or an effect has a usable probe whose outcome can conflict (both scenarios
+// choose that probe). A browser reply is judged for the pair (repliesCanDiffer).
+func (u unsat) canDiffer(at StepRef, op string, a, b int) bool {
+	if o, ok := contractOp(u.s.contract, op); ok && !u.s.browser && outcomeConflicts(u.s.contract, o, a, b) {
 		return true
 	}
 	return slices.ContainsFunc(u.obs, func(o Obligation) bool {
 		switch o := o.(type) {
 		case ObserveEffect:
-			return o.At == at && u.probesCanDiffer(o)
+			return o.At == at && u.probesCanDiffer(o, a, b)
 		case ObserveReply, Precondition, RunAs, Kill, Separate:
 		}
 		return false
 	})
 }
 
-// repliesCanDiffer: at step at of pair sp, A's and B's observable browser replies can show two final pages
-// that cannot be one (the plan's repliesConflict): a Final reply of each, which the emitter asserts once
-// the step's calls have completed. Any other reply is asserted with retries, which one run passing through
-// every state satisfies, so it cannot separate the pair.
-func (u unsat) repliesCanDiffer(sp Separate, at StepRef) bool {
+// repliesCanDiffer: at step at of pair sp, the final pages the witness observes for A (variant a) and B
+// (variant b) conflict (observationsConflict, the plan's repliesConflict). Only Final replies count: the
+// emitter asserts them once the step's calls have completed, while any other reply is asserted with
+// retries, which one run passing through every state satisfies. A contract record whose UI design is still
+// to come predicts the pages can conflict.
+func (u unsat) repliesCanDiffer(sp Separate, at StepRef, a, b int) bool {
 	if at.Scenario != sp.A {
 		return false
 	}
-	ra, rb := u.observedReplies(at), u.observedReplies(StepRef{Scenario: sp.B, Seq: at.Seq})
-	final := func(r scenario.Reply) bool { return r.Final }
-	return slices.ContainsFunc(ra, final) && slices.ContainsFunc(rb, final)
+	ra, rb := finalReplies(u.observedReplies(at)), finalReplies(u.observedReplies(StepRef{Scenario: sp.B, Seq: at.Seq}))
+	if len(ra) == 0 || len(rb) == 0 {
+		return false
+	}
+	designs, entry := surfaceDesigns(u.s.p, u.key), u.h.BrowserEntry[u.key]
+	pa, okA := witnessFinalPage(designs, entry, ra, a)
+	pb, okB := witnessFinalPage(designs, entry, rb, b)
+	if !okA || !okB {
+		return !u.strict
+	}
+	return observationsConflict(pa, pb)
+}
+
+// finalReplies is the replies the scenario marks Final.
+func finalReplies(rs []scenario.Reply) []scenario.Reply {
+	return slices.DeleteFunc(slices.Clone(rs), func(r scenario.Reply) bool { return !r.Final })
 }
 
 // observedReplies is the replies at step at whose UI observation can be made (browserObserved).
@@ -845,10 +863,11 @@ func (u unsat) observedReplies(at StepRef) []scenario.Reply {
 	return out
 }
 
-// probesCanDiffer: a usable probe whose outcome can differ (a read to come can be designed to). Two
-// different probes do not separate on their own: a pair separates on one probe's two expectations.
-func (u unsat) probesCanDiffer(o ObserveEffect) bool {
-	return slices.ContainsFunc(u.usableProbes(o), func(pv ProbeVia) bool { return probeOutcomeVaries(u.s.p, pv) })
+// probesCanDiffer: a usable probe whose outcome at variants a and b can conflict (a read to come can be
+// designed to). Two different probes do not separate on their own: a pair separates on one probe's two
+// expectations.
+func (u unsat) probesCanDiffer(o ObserveEffect, a, b int) bool {
+	return slices.ContainsFunc(u.usableProbes(o), func(pv ProbeVia) bool { return probeOutcomeVaries(u.s.p, pv, a, b) })
 }
 
 // unresolvedFindings is one finding per drawn call into the contract whose label names no operation the
@@ -974,17 +993,9 @@ func outcomeStatable(sc methodcheck.ServiceContract, op methodcheck.ContractOper
 	return op.Error || returnsStatable(sc, op) || (!hasResult(op) && allowSucceeds)
 }
 
-// resultVaries: the op's result admits two different canonical values (admitsTwo).
-func resultVaries(sc methodcheck.ServiceContract, op methodcheck.ContractOperation) bool {
-	if !hasResult(op) {
-		return false
-	}
-	v, err := inlineDecoded(sc.Defs, op.Result)
-	return err == nil && admitsTwo(v)
-}
-
-// admitsTwo: the canonical values of a schema (inlined) at variants 0 and 1 differ (witnessValue), so a
-// Separate pair can assert differently on it. It is an ∃ over what the generator varies: the const pins
+// admitsTwo: the canonical values of a schema (inlined) at variants 0 and 1 differ (witnessValue): a
+// necessary condition of variantsConflict, and its whole judgement where the generator cannot spell a value.
+// It is an ∃ over what the generator varies: the const pins
 // one value; an enum needs two members; a choice varies when it has two branches (the variant picks the
 // branch) or its one branch does; then by type (witnessType): a scalar varies, null does not, an array
 // when its items do or a second length is allowed, and an object when a member (or a map's value) does.

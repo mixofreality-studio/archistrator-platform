@@ -142,9 +142,14 @@ func TestWitness_ReplyObservationsOnePerStage(t *testing.T) {
 }
 
 // DISC-E predicts what the witness can do: a pair's browser replies at a step can separate it only when
-// each ends on a final page; any other reply is asserted with retries, and the pair is a design gap there.
+// each ends on a final page and the witness's final pages for the two variants conflict
+// (observationsConflict); any other reply is asserted with retries, and the pair is a design gap there.
 func TestDiscE_RepliesCanDifferOnFinalPagesOnly(t *testing.T) {
 	sp := Separate{A: "A", B: "B", From: 1}
+	d := newDesign(loadKit(t, "browser_surface.json"))
+	judge := func(strict bool, obs []Obligation) unsat {
+		return unsat{s: subject{p: d}, key: "webApp", h: d.capabilities(), obs: obs, strict: strict}
+	}
 	at := func(sc string) StepRef { return StepRef{Scenario: sc, Seq: 1} }
 	reply := func(sc string, stage int, final bool) Obligation {
 		return ObserveReply{At: at(sc), Reply: scenario.Reply{Node: sc, Stage: stage, Final: final}, Surface: Browser}
@@ -159,11 +164,25 @@ func TestDiscE_RepliesCanDifferOnFinalPagesOnly(t *testing.T) {
 		"B observes nothing":                {[]Obligation{reply("A", 1, true)}, false},
 		"a machine reply is no observation": {[]Obligation{reply("A", 1, true), ObserveReply{At: at("B"), Reply: scenario.Reply{Stage: 1, Final: true}, Surface: Machine}}, false},
 	} {
-		if got := (unsat{obs: c.obs}).repliesCanDiffer(sp, at("A")); got != c.want {
+		if got := judge(true, c.obs).repliesCanDiffer(sp, at("A"), 0, 1); got != c.want {
 			t.Errorf("%s: repliesCanDiffer = %v, want %v", name, got, c.want)
 		}
 	}
-	if (unsat{obs: []Obligation{reply("A", 1, true), reply("B", 1, true)}}).repliesCanDiffer(sp, at("B")) {
+	both := []Obligation{reply("A", 1, true), reply("B", 1, true)}
+	if judge(true, both).repliesCanDiffer(sp, at("B"), 0, 1) {
 		t.Error("the pair is judged once, at A's step; B's step is not judged again")
+	}
+	if judge(true, both).repliesCanDiffer(sp, at("A"), 1, 1) {
+		t.Error("one variant's final pages are one page: they cannot conflict")
+	}
+	// With no UI design, the witness observes nothing: the plan now cannot separate, while a contract
+	// record predicts the design to come can.
+	bare := newDesign(loadKit(t, "browser_surface.json"))
+	bare.PhaseArtifacts = nil
+	noDesign := func(strict bool) unsat {
+		return unsat{s: subject{p: bare}, key: "webApp", obs: both, strict: strict}
+	}
+	if noDesign(true).repliesCanDiffer(sp, at("A"), 0, 1) || !noDesign(false).repliesCanDiffer(sp, at("A"), 0, 1) {
+		t.Error("without a UI design: strict must say no, a contract record's prediction yes")
 	}
 }

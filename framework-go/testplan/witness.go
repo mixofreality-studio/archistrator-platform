@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // Witness is a deterministic plan of contract contractKey: a TestPlanRecord that fills every hole of its
@@ -30,8 +31,8 @@ import (
 //     error; else Succeeds. A void step observed otherwise (an effect probe, a browser reply) and every
 //     void probe prefer Succeeds at variant 0.
 //   - For every Separate pair (A, B), B's values at and after the separating step are generated as a later
-//     variant than A's (separateVariants). Where B's Returns cannot differ from A's (the result does not
-//     admitsTwo), B fails with its variant's code when the op has an error.
+//     variant than A's (separateVariants). Where B's Returns cannot conflict with every earlier variant's
+//     (variantsConflict), B fails with its variant's code when the op has an error.
 //   - Principals are synthetic: subject "w-<actor>", the actor as its one role, and for an agent a
 //     delegator (the first human principal, else "w-delegator").
 //   - A browser step acts on (and observes) the first element of the surface's UI design.
@@ -133,15 +134,30 @@ func separateVariants(obs []Obligation) map[string][]variantFrom {
 	return out
 }
 
-// variant is the variant of scenario scn's values at step seq (0 before any separating step).
-func (w witness) variant(scn string, seq int) int {
+// variant is the variant of scenario scn's values at step seq (variantAt).
+func (w witness) variant(scn string, seq int) int { return variantAt(w.variants, scn, seq) }
+
+// variantAt is the variant of scenario scn's values at step seq (0 before any separating step): the
+// witness generates them so, and DISC-E judges a Separate pair at the variants its two sides take.
+func variantAt(variants map[string][]variantFrom, scn string, seq int) int {
 	v := 0
-	for _, x := range w.variants[scn] {
+	for _, x := range variants[scn] {
 		if seq >= x.From {
 			v = max(v, x.V)
 		}
 	}
 	return v
+}
+
+// maxVariant is the highest variant the witness generates (0 with no Separate pair).
+func (w witness) maxVariant() int {
+	m := 0
+	for _, xs := range w.variants {
+		for _, x := range xs {
+			m = max(m, x.V)
+		}
+	}
+	return m
 }
 
 // witnessPrincipals is a synthetic principal per RunAs actor; an agent's delegator is the first human
@@ -319,13 +335,23 @@ func (w witness) effect(h Hole, v int) (Fill, error) {
 	return filled[max(varying, 0)], nil
 }
 
-// probeVaries: probe option o's outcome can differ between variants (DISC-E's probesCanDiffer, per probe).
+// probeVaries: probe option o's outcomes conflict between every two variants the witness generates (at
+// least 0 and 1), by DISC-E's own predicate (probeOutcomeVaries), so every Separate pair that chooses it
+// separates on it.
 func (w witness) probeVaries(o Option) bool {
 	pv, ok := o.Discharge.(ProbeVia)
 	if !ok {
 		return false
 	}
-	return probeOutcomeVaries(w.u.s.p, pv)
+	top := max(w.maxVariant(), 1)
+	for a := 0; a < top; a++ {
+		for b := a + 1; b <= top; b++ {
+			if !probeOutcomeVaries(w.u.s.p, pv, a, b) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func cmpOr(a, b error) error {
@@ -444,7 +470,7 @@ func (w witness) returnsOrFails(h Hole, c call, v int, canFail bool, fails Fails
 		return nil, err
 	}
 	statable := !emptyValue(val)
-	if statable && (!canFail || (returnsKills(c.sc, c.op, val) && (v == 0 || w.varies(h)))) {
+	if statable && (!canFail || (returnsKills(c.sc, c.op, val) && (v == 0 || w.varies(h, v)))) {
 		return Returns{Value: val}, nil
 	}
 	if canFail {
@@ -453,10 +479,19 @@ func (w witness) returnsOrFails(h Hole, c call, v int, canFail bool, fails Fails
 	return nil, fmt.Errorf("hole %s: the result admits no non-empty value and the op cannot fail", h.ID)
 }
 
-// varies: the hole's schema admits two canonical values.
-func (w witness) varies(h Hole) bool {
-	v, err := w.schemaOf(h)
-	return err == nil && admitsTwo(v)
+// varies: the hole's canonical value at variant v conflicts with every lower variant's (variantsConflict),
+// so a Returns at v separates from whichever earlier variant the pair's other side takes.
+func (w witness) varies(h Hole, v int) bool {
+	schema, err := w.schemaOf(h)
+	if err != nil {
+		return false
+	}
+	for u := range v {
+		if !variantsConflict(schema, "w-"+string(h.ID), u, v) {
+			return false
+		}
+	}
+	return true
 }
 
 // schemaOf is the hole's decoded schema; no schema is the empty schema.
@@ -511,27 +546,53 @@ func (w witness) observations(h Hole, v int, stage int) (Fill, error) {
 	if len(h.Accepts) == 0 {
 		return nil, fmt.Errorf("hole %s accepts no fill", h.ID)
 	}
-	el, ok := w.firstElement()
-	if _, observe, kills := killGesture(w.uiDesigns, w.entry); kills {
+	o, ok := witnessObserved(w.uiDesigns, w.entry, stage, v)
+	if !ok {
+		return nil, fmt.Errorf("hole %s: the surface has no UI-design element or entry route to observe", h.ID)
+	}
+	return UIObservations{Items: []methodcheck.UIObservable{o}}, nil
+}
+
+// witnessObserved is the witness's observation of a reply of one stage at variant v: the text of the
+// killing gesture's observed element (killGesture), else of the surface's first design element, else the
+// entry route. ok is false when the design has neither.
+func witnessObserved(designs []methodcheck.UIDesignRecord, entry string, stage, v int) (methodcheck.UIObservable, bool) {
+	el, ok := firstElementOf(designs)
+	if _, observe, kills := killGesture(designs, entry); kills {
 		el, ok = observe, true
 	}
 	if ok {
-		return UIObservations{Items: []methodcheck.UIObservable{
-			methodcheck.UIText{Target: methodcheck.UITarget{Element: el}, Text: variantString(replyText(stage), v)},
-		}}, nil
+		return methodcheck.UIText{Target: methodcheck.UITarget{Element: el}, Text: variantString(replyText(stage), v)}, true
 	}
-	if w.entry == "" {
-		return nil, fmt.Errorf("hole %s: the surface has no UI-design element or entry route to observe", h.ID)
+	if entry == "" {
+		return nil, false
 	}
-	return UIObservations{Items: []methodcheck.UIObservable{methodcheck.UIURL{Route: w.entry}}}, nil
+	return methodcheck.UIURL{Route: entry}, true
+}
+
+// witnessFinalPage is the witness's observations of a step's Final replies at variant v (witnessObserved);
+// ok is false when one cannot be observed.
+func witnessFinalPage(designs []methodcheck.UIDesignRecord, entry string, finals []scenario.Reply, v int) ([]methodcheck.UIObservable, bool) {
+	out := make([]methodcheck.UIObservable, 0, len(finals))
+	for _, r := range finals {
+		o, ok := witnessObserved(designs, entry, r.Stage, v)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, o)
+	}
+	return out, true
 }
 
 // replyText is the witness's text of a reply observation of one stage (0: the Immediate answer).
 func replyText(stage int) string { return "w-reply-s" + strconv.Itoa(stage) }
 
 // firstElement is the id of the first element of the surface's first design that has one.
-func (w witness) firstElement() (string, bool) {
-	for _, d := range w.uiDesigns {
+func (w witness) firstElement() (string, bool) { return firstElementOf(w.uiDesigns) }
+
+// firstElementOf is the id of the first element of the first design that has one.
+func firstElementOf(designs []methodcheck.UIDesignRecord) (string, bool) {
+	for _, d := range designs {
 		for _, s := range d.Screens {
 			for _, e := range s.Elements {
 				if e.ID != "" {
@@ -561,7 +622,8 @@ func variantString(s string, v int) string {
 //     email or uri for those formats; every property of an object (one "w" entry of a map); an array of
 //     the least allowed length (at least 1), one longer per variant when its items cannot vary.
 //
-// Variants 0 and 1 differ exactly when admitsTwo holds. A pattern, an unknown format, or bounds no
+// Variants 0 and 1 differ exactly when admitsTwo holds; whether two variants conflict (what separates a
+// pair) is variantsConflict's to say. A pattern, an unknown format, or bounds no
 // candidate meets are an ErrNoCanonicalValue (a platform gap).
 func witnessValue(schema any, seed string, v int) (any, error) {
 	m, ok := schema.(map[string]any)

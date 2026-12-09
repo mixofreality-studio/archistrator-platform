@@ -257,6 +257,51 @@ func TestUnsatisfiable_DiscE_SeparateSingleton(t *testing.T) {
 	assertMessage(t, got[0], "request-access-P1", "request-access-P2", "Evaluate")
 }
 
+// threeWayEngineKit is engine_zero_refusal with a third branch of policy-engine's decision (escalated), so
+// its three request-access scenarios are three mutually Separate pairs the witness generates as variants
+// 0, 1 and 2.
+func threeWayEngineKit(t *testing.T) methodcheck.Project {
+	t.Helper()
+	return loadKitJSON(t, "engine_zero_refusal.json", func(doc map[string]any) {
+		act := doc["slots"].(map[string]any)["4"].(map[string]any)["model"].(map[string]any)["decisions"].([]any)[0].(map[string]any)["useCase"].(map[string]any)["activity"].(map[string]any)
+		act["nodes"] = append(act["nodes"].([]any), map[string]any{"id": "escalated", "kind": "sendSignal", "label": "Access escalated", "roleName": "Member", "linkedActorId": "member"})
+		act["edges"] = append(act["edges"].([]any),
+			map[string]any{"from": "d1", "to": "escalated", "kind": "guardedFlow", "guard": "[escalated]"},
+			map[string]any{"from": "escalated", "to": "m", "kind": "controlFlow", "guard": ""})
+	})
+}
+
+// TestUnsatisfiable_DiscE_SeparateIsThePlansConflict: DISC-E Separate-∃ holds only when the values the
+// witness generates for the pair's two variants CONFLICT under the plan's own rule (valuesConflict), not
+// when they merely differ: members of disjoint branches and a superset enum member differ, and one
+// outcome satisfies both. A k-way decision needs k mutually conflicting variants: a boolean has two.
+func TestUnsatisfiable_DiscE_SeparateIsThePlansConflict(t *testing.T) {
+	engine := func(t *testing.T) methodcheck.Project { return loadKit(t, "engine_zero_refusal.json") }
+	for name, c := range map[string]struct {
+		kit      func(*testing.T) methodcheck.Project
+		schema   string
+		separate bool
+	}{
+		"member-disjoint oneOf":    {engine, `{"type":"object","properties":{"decision":{"oneOf":[{"type":"object","properties":{"granted":{"const":true}},"required":["granted"]},{"type":"object","properties":{"denied":{"const":true}},"required":["denied"]}]}}}`, true},
+		"superset enum":            {engine, `{"type":"object","properties":{"d":{"enum":[{"permitted":true},{"permitted":true,"reason":"x"}]}}}`, true},
+		"boolean, 2-way (control)": {engine, `{"type":"object","properties":{"permitted":{"type":"boolean"}}}`, false},
+		"boolean, 3-way":           {threeWayEngineKit, `{"type":"object","properties":{"permitted":{"type":"boolean"}}}`, true},
+		"integer, 3-way (control)": {threeWayEngineKit, `{"type":"object","properties":{"level":{"type":"integer"}}}`, false},
+	} {
+		p := c.kit(t)
+		setOp(p, "policyEngine", "Evaluate", c.schema, false)
+		fs := withCode(Unsatisfiable(p, ContractScope{Contract: "policyEngine"}), CodeDiscSeparate)
+		if got := len(fs) > 0; got != c.separate {
+			t.Errorf("%s: DISC-E/separate = %s, want reported %v", name, renderFindings(fs), c.separate)
+		}
+		if !c.separate {
+			if _, err := Witness(p, "policyEngine"); err != nil {
+				t.Errorf("%s: Witness: %v", name, err)
+			}
+		}
+	}
+}
+
 // ---- carried from Task 4.6 review ----
 
 // A derivation error is a platform finding naming it, never a silent empty result (carry 1).

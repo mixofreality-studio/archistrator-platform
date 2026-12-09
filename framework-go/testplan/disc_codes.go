@@ -1,11 +1,14 @@
 package testplan
 
 import (
+	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 )
 
 // codeSpellings is every text a Fails{code} is matched by: the code, and its wire code when it names a
@@ -51,10 +54,51 @@ func codesConflict(a, b string) bool {
 // another (the only "w" leads, and the digits end at the "-"), so they conflict (codesConflict).
 func failCode(v int) string { return "w" + strconv.Itoa(v) + "-fail" }
 
-// probeOutcomeVaries: a probe's outcome can differ between two scenarios: its op is not declared yet (a
-// read to come can be designed to), or it has an error, or its result admits two values. DISC-E
+// probeOutcomeVaries: a probe's outcome at variants a and b can conflict (outcomeConflicts): its op is not
+// declared yet (a read to come can be designed to), or its declared outcome conflicts. DISC-E
 // (probesCanDiffer) and the witness (effect) choose by it.
-func probeOutcomeVaries(p design, pv ProbeVia) bool {
+func probeOutcomeVaries(p design, pv ProbeVia, a, b int) bool {
 	sc, op, declared := declaredContractOp(p, pv.Component, pv.Op)
-	return !declared || op.Error || resultVaries(sc, op)
+	return !declared || outcomeConflicts(sc, op, a, b)
+}
+
+// outcomeConflicts: op's outcomes at the witness's variants a and b can conflict under the plan's own
+// rules: it fails with each variant's code (failCode, codesConflict), or its result's canonical values at
+// a and b conflict (resultConflicts).
+func outcomeConflicts(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, a, b int) bool {
+	return (op.Error && codesConflict(failCode(a), failCode(b))) || resultConflicts(sc, op, a, b)
+}
+
+// resultConflicts: op's result's canonical values at variants a and b conflict (variantsConflict).
+func resultConflicts(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, a, b int) bool {
+	if !hasResult(op) {
+		return false
+	}
+	v, err := inlineDecoded(sc.Defs, op.Result)
+	return err == nil && variantsConflict(v, "w", a, b)
+}
+
+// variantsConflict is the one Separate-∃ value predicate (SPEC §5.11): the witness generator's canonical
+// values of schema (decoded, inlined) at variants a and b conflict under the plan's own rule
+// (valuesConflict), so a Separate pair whose sides take those variants can assert differently. DISC-E
+// (canDiffer, probeOutcomeVaries) and the witness's choices judge through it. Values that only differ
+// (a superset, members of disjoint branches, an enum member that wraps back to another variant's) do not
+// separate. A value the generator cannot spell (a platform gap the witness reports) is judged by the
+// schema alone (admitsTwo).
+func variantsConflict(schema any, seed string, a, b int) bool {
+	if a == b || !admitsTwo(schema) {
+		return false
+	}
+	x, errA := witnessValue(schema, seed, a)
+	y, errB := witnessValue(schema, seed, b)
+	var noValue ErrNoCanonicalValue
+	if errors.As(errA, &noValue) || errors.As(errB, &noValue) {
+		return true
+	}
+	if errA != nil || errB != nil {
+		return false
+	}
+	rx, errX := json.Marshal(x)
+	ry, errY := json.Marshal(y)
+	return errX == nil && errY == nil && valuesConflict(rx, ry)
 }
