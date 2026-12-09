@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go/token"
 	"maps"
 	"slices"
 	"strings"
@@ -68,20 +67,39 @@ func proseFindings(mc *managerChains, scns []scenario.Scenario) []Finding {
 			at := ViewLocus{UseCase: sn.UseCase, Node: st.Node}
 			relabel, more := relabelRemedies(mc.p, mc, at, st.Input.Call, call)
 			fs = append(fs, viewFinding(DISCE, CodeProseLabel, at, fmt.Sprintf(
-				"the call %s→%s is labelled %q, which names no operation: its stimulus carries no op, so nothing about it can be asserted", call.From, call.To, call.Label),
+				"the call %s→%s is %s, which names no operation: its stimulus carries no op, so nothing about it can be asserted", call.From, call.To, labelled(call)),
 				relabel, more...))
 		}
 	}
 	return fs
 }
 
+// labelled renders a drawn call's label for a finding's message ("labelled \"reads the list back\""): it
+// shows the label to the reader and judges nothing (gate 7).
+func labelled(call methodcheck.TraceCall) string { return fmt.Sprintf("labelled %q", call.Label) }
+
 // relabelRemedies is one Relabel of the drawn call (provenance) per op its callee's contracts declare,
-// ranked (Relabel): first the ops whose name matches a name the label leads with (labelNames), then the
-// ops whose access matches the drawn classification of that name (accessOf: a Manager's by its drawn chain,
-// any other by its name and layer), then the rest, each tier in declaration order. A callee that declares
-// no op is offered the spelled name alone. mc may be nil.
+// ranked (Relabel): first the ops whose name matches a name the label leads with (OpNames), then the ops
+// whose access matches the drawn classification of the first such name (accessOf: a Manager's by its
+// drawn chain, any other by its name and layer), then the ops the use case draws into the callee at no
+// call (a call into a component already drawn naming an op is not the one this call names), then the
+// rest, each tier in declaration order. The label is never read as prose (gate 7): a label that leads
+// with no op name ranks by the drawing alone. A callee that declares no op is offered the name the label
+// leads with, else the ops other calls draw into it (those its use case draws at no call first), else the
+// placeholder "Operation". mc may be nil.
 func relabelRemedies(p design, mc *managerChains, at ViewLocus, provenance string, call methodcheck.TraceCall) (AmendView, []AmendView) {
-	wants := labelNames(call.Label)
+	names := relabelNames(p, mc, at.UseCase, call)
+	rs := make([]AmendView, 0, len(names))
+	for _, n := range names {
+		rs = append(rs, AmendView{UseCase: at.UseCase, Node: at.Node, Change: Relabel{Call: provenance, Op: n}})
+	}
+	return rs[0], rs[1:]
+}
+
+// relabelNames is the op names relabelRemedies offers for call, drawn in use case uc, in rank order. Never
+// empty.
+func relabelNames(p design, mc *managerChains, uc string, call methodcheck.TraceCall) []string {
+	wants := call.OpNames()
 	var ops []methodcheck.ContractOperation
 	for _, sc := range contractsOf(p, call.To) {
 		for _, o := range sc.Interface.Operations {
@@ -90,30 +108,44 @@ func relabelRemedies(p design, mc *managerChains, at ViewLocus, provenance strin
 			}
 		}
 	}
-	names := []string{wants[0]}
-	if len(ops) > 0 {
-		names = rankOps(ops, wants, drawnAccess(p, mc, call.To, wants[0]))
+	drawnHere := useCaseOpsInto(p, uc, call.To)
+	switch {
+	case len(ops) > 0:
+		var a *Access
+		if len(wants) > 0 {
+			a = drawnAccess(p, mc, call.To, wants[0])
+		}
+		return rankOps(ops, wants, a, drawnHere)
+	case len(wants) > 0:
+		return wants[:1]
 	}
-	rs := make([]AmendView, 0, len(names))
-	for _, n := range names {
-		rs = append(rs, AmendView{UseCase: at.UseCase, Node: at.Node, Change: Relabel{Call: provenance, Op: n}})
+	all := p.chains().drawnOpsInto(call.To)
+	names := slices.DeleteFunc(slices.Clone(all), func(n string) bool { return slices.Contains(drawnHere, n) })
+	names = append(names, slices.DeleteFunc(all, func(n string) bool { return !slices.Contains(drawnHere, n) })...)
+	if len(names) == 0 {
+		return []string{"Operation"}
 	}
-	return rs[0], rs[1:]
+	return names
 }
 
-// labelNames is the op names a call label leads with, else (prose) its op clause spelled as one exported
-// name ("reads the list back" gives "ReadsTheListBack"), else "Operation". Never empty.
-func labelNames(label string) []string {
-	if names := scenario.LabelOpNames(label); len(names) > 0 {
-		return names
+// useCaseOpsInto is the op names use case uc's views draw into component, in first-seen order.
+func useCaseOpsInto(p design, uc, component string) []string {
+	sys, _, err := p.System()
+	if err != nil {
+		return nil
 	}
-	clause, _, _ := strings.Cut(label, "—")
-	clause, _, _ = strings.Cut(clause, "→")
-	clause, _, _ = strings.Cut(clause, "(")
-	if name := exportName(clause); token.IsIdentifier(name) && token.IsExported(name) {
-		return []string{name}
+	var out []string
+	for _, s := range useCaseSites(sys, uc) {
+		if scenario.Normalize(s.call.To) != scenario.Normalize(component) {
+			continue
+		}
+		for _, o := range s.call.OpNames() {
+			if !slices.Contains(out, o) {
+				out = append(out, o)
+			}
+		}
 	}
-	return []string{"Operation"}
+	return out
 }
 
 // drawnAccess is how the drawing classifies a call named name into component (accessOf of the undeclared
@@ -127,16 +159,18 @@ func drawnAccess(p design, mc *managerChains, component, name string) *Access {
 }
 
 // rankOps is the op names in rank order: name matches, then access matches (when a is decided), then the
-// rest; stable within a tier.
-func rankOps(ops []methodcheck.ContractOperation, wants []string, a *Access) []string {
+// ops drawn (by name, under Normalize) nowhere in drawn, then the rest; stable within a tier.
+func rankOps(ops []methodcheck.ContractOperation, wants []string, a *Access, drawn []string) []string {
 	tier := func(o methodcheck.ContractOperation) int {
 		switch {
 		case slices.ContainsFunc(wants, func(w string) bool { return nameMatches(o.Name, w) }):
 			return 0
 		case a != nil && isWrites(*a) == isWrites(declaredAccess(o)):
 			return 1
+		case !slices.ContainsFunc(drawn, func(d string) bool { return scenario.Normalize(d) == scenario.Normalize(o.Name) }):
+			return 2
 		}
-		return 2
+		return 3
 	}
 	sorted := slices.Clone(ops)
 	slices.SortStableFunc(sorted, func(x, y methodcheck.ContractOperation) int { return tier(x) - tier(y) })

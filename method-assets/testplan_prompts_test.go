@@ -106,7 +106,7 @@ func TestPrompts_NoRetiredSurfaceFields(t *testing.T) {
 // The design and construction prompts name the rule ids that enforce what they teach, so a prompt can
 // never promise what no gate holds and a rule can be found from the prompt that explains it. The
 // test-plan prompts are out of this list (SPEC §10.4): they teach the generated form, whose hole kinds
-// are taught by generation (gen-teach, TestGenTeach_RegenerationIsNoOp), not by rule citations.
+// are taught by generation (gen-teach, testplan gate 6), not by rule citations.
 func TestPrompts_DesignPromptsCiteTheirRules(t *testing.T) {
 	files, err := ClaudeFiles()
 	if err != nil {

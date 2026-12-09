@@ -175,19 +175,19 @@ func shares(a, b map[string]bool) bool {
 type chains struct {
 	sys   methodcheck.System
 	edges map[string][]string
-	// labels are the call labels drawn into a component, in view order.
-	labels map[string][]string
+	// ops are the operation names the calls drawn into a component lead with, in view order, repeats kept.
+	ops map[string][]string
 }
 
 func newChains(sys methodcheck.System) chains {
-	g := chains{sys: sys, edges: map[string][]string{}, labels: map[string][]string{}}
+	g := chains{sys: sys, edges: map[string][]string{}, ops: map[string][]string{}}
 	for _, r := range sys.Relationships {
-		g.add(r.From, r.To, "")
+		g.add(r.From, r.To, nil)
 	}
 	for _, v := range sys.DynamicViews {
 		for _, st := range v.Steps {
 			for _, c := range st.Calls {
-				g.add(c.From, c.To, c.Label)
+				g.add(c.From, c.To, c.OpNames())
 			}
 		}
 	}
@@ -195,16 +195,14 @@ func newChains(sys methodcheck.System) chains {
 }
 
 // add draws one edge between two components of the System; an end that is no component (an actor) draws
-// none. A call label into a component is drawn whoever calls (an actor's call draws an op too).
-func (g chains) add(from, to, label string) {
+// none. The ops a call into a component names are drawn whoever calls (an actor's call draws an op too).
+func (g chains) add(from, to string, ops []string) {
 	t, okT := findComponent(g.sys, to)
 	if !okT {
 		return
 	}
 	tk := scenario.Normalize(t.ID)
-	if label != "" {
-		g.labels[tk] = append(g.labels[tk], label)
-	}
+	g.ops[tk] = append(g.ops[tk], ops...)
 	f, okF := findComponent(g.sys, from)
 	if !okF {
 		return
@@ -255,11 +253,9 @@ func (g chains) managersCalledBy(id string) []string {
 // drawnOpsInto is the operation names the call labels into the component lead with, in first-seen order.
 func (g chains) drawnOpsInto(id string) []string {
 	var out []string
-	for _, label := range g.labels[scenario.Normalize(id)] {
-		for _, o := range scenario.LabelOpNames(label) {
-			if !slices.Contains(out, o) {
-				out = append(out, o)
-			}
+	for _, o := range g.ops[scenario.Normalize(id)] {
+		if !slices.Contains(out, o) {
+			out = append(out, o)
 		}
 	}
 	return out

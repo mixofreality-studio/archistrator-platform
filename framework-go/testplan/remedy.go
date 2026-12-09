@@ -119,11 +119,12 @@ type DrawRead struct{ Into, Over string }
 // Relabel relabels the drawn call (its scenario provenance, "<useCase>/<node>/<index>") so that it names
 // Op. A finding offers one Relabel per operation the callee's contract declares, as alternatives, ranked
 // (relabelRemedies): ops whose name matches a name the label leads with (normalized, or by leading word:
-// ShowList → ShowAll), then ops whose access matches what the drawn chain classifies the call as, then
-// the rest. When nothing matches by name (a prose label), the order rests on that classification at most,
-// so it is only an existence proof: tooling must not auto-apply it, and the finding stays the
-// architecture's to decide. A callee with no contract is offered the label's op clause spelled as an
-// exported name, the same existence proof.
+// ShowList → ShowAll), then ops whose access matches what the drawn chain classifies that name as, then
+// ops the use case draws into the callee at no call, then the rest. A prose label (no op name) is never
+// read (gate 7), so its order rests on the drawing alone and is only an existence proof: tooling must not
+// auto-apply it, and the finding stays the architecture's to decide. A callee with no contract is offered
+// the name the label leads with, else the ops other calls draw into it, else the placeholder "Operation",
+// the same existence proof.
 type Relabel struct{ Call, Op string }
 
 // DrawWriter draws a call into component Into that writes this state in the same layer.

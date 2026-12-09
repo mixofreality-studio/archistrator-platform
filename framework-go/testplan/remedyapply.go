@@ -681,20 +681,20 @@ func drawActIntoClient(p methodcheck.Project, d design, sys methodcheck.System, 
 	}
 	client, _ := findComponent(sys, calls[i].From)
 	site := callSite{uc: uc, node: node, index: i, call: calls[i]}
-	label := actLabel(d, client, calls[i].Label)
+	label := actLabel(actOps(d, client), calls[i])
 	q, err := editSlot(p, systemKind, func(model map[string]any) error {
 		return insertCalls(model, site, true, drawnCallSpec{from: actor, to: client.ID, label: label})
 	})
 	return q, err == nil, err
 }
 
-// actLabel labels an actor's act drawn into client, whose call carried out labelled carried: a machine
-// client's label names the fronted Manager's op, so it is carried's; a browser surface's contract is
-// derived from the labels of the acts into it (CONTRACT-CLIENT-OPS), so the act names every op its contract
-// family declares, as alternatives, with carried after the "—".
-func actLabel(d design, client methodcheck.Component, carried string) string {
+// actOps is the ops an actor's act drawn into client names ahead of the label it carries over: a browser
+// surface's contract is derived from the labels of the acts into it (CONTRACT-CLIENT-OPS), so the act names
+// every op its contract family declares; a machine client's act names none of its own, because the label it
+// carries names the fronted Manager's op.
+func actOps(d design, client methodcheck.Component) []string {
 	if !isBrowserSurface(client) {
-		return carried
+		return nil
 	}
 	var ops []string
 	for _, sc := range contractsOf(d, client.ID) {
@@ -704,10 +704,17 @@ func actLabel(d design, client methodcheck.Component, carried string) string {
 			}
 		}
 	}
+	return ops
+}
+
+// actLabel renders the label of an act drawn in front of the call carried: ops as alternatives, then "—"
+// and carried's label; carried's label alone when ops is empty. It copies the drawn text for the reader
+// and judges nothing (gate 7): which ops the act names is actOps's.
+func actLabel(ops []string, carried methodcheck.TraceCall) string {
 	if len(ops) == 0 {
-		return carried
+		return carried.Label
 	}
-	return strings.Join(ops, " | ") + " — " + carried
+	return strings.Join(ops, " | ") + " — " + carried.Label
 }
 
 // nodeCalls is the calls of use case uc's views drawn at node (nodeSteps), in order.

@@ -406,17 +406,11 @@ func (m *managerChains) callOps(st scenario.Stimulus) []string {
 	if st.Input.Op != "" {
 		return []string{st.Input.Op}
 	}
-	label, ok := callLabel(m.sys, st.Input.Call)
+	c, ok := drawnCall(m.sys, st.Input.Call)
 	if !ok {
 		return nil
 	}
-	return scenario.LabelOpNames(label)
-}
-
-// callLabel is the label of the drawn call a stimulus's provenance names (drawnCall).
-func callLabel(sys methodcheck.System, call string) (string, bool) {
-	c, ok := drawnCall(sys, call)
-	return c.Label, ok
+	return c.OpNames()
 }
 
 // drawnCall is the drawn call a stimulus's provenance ("<useCase>/<node>/<index>[.<k>]") names.

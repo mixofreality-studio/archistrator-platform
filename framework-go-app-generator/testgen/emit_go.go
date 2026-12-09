@@ -628,6 +628,8 @@ func returnStmt(op methodcheck.ContractOperation, call string) string {
 	}
 }
 
+// guardNote renders the guards taken on the scenario's path into a step's comment: it shows them to the
+// reader and judges nothing (test-plan redesign gate 7).
 func guardNote(s scenario.Scenario) string {
 	var gs []string
 	for _, g := range s.Guards {

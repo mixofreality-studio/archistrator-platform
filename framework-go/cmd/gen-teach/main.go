@@ -7,7 +7,8 @@
 //
 //	go run ./cmd/gen-teach
 //
-// testplan's TestGenTeach_RegenerationIsNoOp fails when either output differs from what this writes.
+// testplan's gate 6 (TestGate6_EveryVariantTaught, TestGate6_SkillTableMatches) fails when either output
+// differs from what this writes.
 package main
 
 import (

@@ -17,32 +17,30 @@ import (
 // skillPath is the testing skill whose hole table gen-teach writes, from this package's directory.
 var skillPath = filepath.Join("..", "..", "method-assets", "assets", "claude", "skills", "the-method-testing", "SKILL.md")
 
-// Teaching is generated (SPEC §12.6, gate 6): every Fill, Discharge, EnvStep and DerivedSkip variant has
-// exactly one teaching line, the first sentence of its Go doc comment, in teach.gen.go and in the testing
-// skill's hole table. Regenerating over the tree changes neither, and the hand map gen-teach replaced is
-// gone.
-func TestGenTeach_RegenerationIsNoOp(t *testing.T) {
+// Gate 6, teaching is generated (SPEC §12.6): every Fill, Discharge, EnvStep and DerivedSkip variant has
+// exactly one teaching line, the first sentence of its Go doc comment (internal/teachgen, written by
+// cmd/gen-teach), in teach.gen.go, which PlanForm.Teach reads, and in the testing skill's hole table.
+
+// generated is one generation over this package's source.
+func generated(t *testing.T) teachgen.Result {
+	t.Helper()
 	gen, err := teachgen.Generate(".")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return gen
+}
+
+// TestGate6_EveryVariantTaught: teach.gen.go is what gen-teach writes from the source, the hand map it
+// replaced is gone, and every variant of every taught sum (derived from the source, not listed) has its
+// one non-blank line.
+func TestGate6_EveryVariantTaught(t *testing.T) {
 	committed, err := os.ReadFile(teachgen.GoFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(gen.Go, committed) {
+	if !bytes.Equal(generated(t).Go, committed) {
 		t.Errorf("%s is stale: run `go run ./cmd/gen-teach` from framework-go", teachgen.GoFile)
-	}
-	skill, err := os.ReadFile(skillPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	spliced, err := teachgen.Splice(skill, gen.Table)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(spliced, skill) {
-		t.Errorf("%s's hole table is stale: run `go run ./cmd/gen-teach` from framework-go", skillPath)
 	}
 
 	fset := token.NewFileSet()
@@ -65,6 +63,42 @@ func TestGenTeach_RegenerationIsNoOp(t *testing.T) {
 			}
 			return true
 		})
+	}
+	assertEveryVariantTaught(t)
+}
+
+// TestGate6_SkillTableMatches: the testing skill's hole table, the text between its teach markers, is the
+// generated table, byte for byte.
+func TestGate6_SkillTableMatches(t *testing.T) {
+	raw, err := os.ReadFile(skillPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := string(raw)
+	if strings.Count(skill, teachgen.Begin) != 1 || strings.Count(skill, teachgen.End) != 1 {
+		t.Fatalf("%s: want exactly one %s and one %s", skillPath, teachgen.Begin, teachgen.End)
+	}
+	_, rest, _ := strings.Cut(skill, teachgen.Begin)
+	block, _, found := strings.Cut(rest, teachgen.End)
+	if !found {
+		t.Fatalf("%s: %s comes before %s", skillPath, teachgen.End, teachgen.Begin)
+	}
+	want := generated(t).Table
+	if block == want {
+		return
+	}
+	got, exp := strings.Split(block, "\n"), strings.Split(want, "\n")
+	for i := range max(len(got), len(exp)) {
+		g, e := "", ""
+		if i < len(got) {
+			g = got[i]
+		}
+		if i < len(exp) {
+			e = exp[i]
+		}
+		if g != e {
+			t.Fatalf("%s's hole table is stale (run `go run ./cmd/gen-teach` from framework-go); first difference, line %d of the table:\n got: %q\nwant: %q", skillPath, i+1, g, e)
+		}
 	}
 }
 
@@ -99,9 +133,10 @@ func implementers(t *testing.T) map[string][]string {
 	return out
 }
 
-// Every variant of every taught sum has its line, and none is blank. The variants are derived from the
-// source (implementers); a wire kind a decoder knows is held to that decoder.
-func TestGenTeach_EveryVariantIsTaught(t *testing.T) {
+// assertEveryVariantTaught: every variant of every taught sum has its line, and none is blank. The variants
+// are derived from the source (implementers); a wire kind a decoder knows is held to that decoder.
+func assertEveryVariantTaught(t *testing.T) {
+	t.Helper()
 	variants := implementers(t)
 	for _, k := range fillKinds {
 		if strings.TrimSpace(teachFill[k]) == "" {

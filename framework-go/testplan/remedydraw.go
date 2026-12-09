@@ -411,7 +411,7 @@ func intoManager(sys methodcheck.System, site callSite, d drawSpec, mgr methodch
 // openingWrites: every op the call opening a chain of Manager mgr names is a write, by its contract or by
 // its drawn chain.
 func openingWrites(p design, mgr string, opening methodcheck.TraceCall) bool {
-	ops := scenario.LabelOpNames(opening.Label)
+	ops := opening.OpNames()
 	return len(ops) > 0 && !slices.ContainsFunc(ops, func(op string) bool {
 		a, src := accessOf(p, mgr, op, nil)
 		return !isWrites(a) || src == SourceUndetermined
@@ -425,11 +425,11 @@ func openingWrites(p design, mgr string, opening methodcheck.TraceCall) bool {
 func chainEnd(sys methodcheck.System, site callSite, mgr string) (callSite, bool) {
 	sites := useCaseSites(sys, site.uc)
 	i := slices.IndexFunc(sites, func(s callSite) bool { return s.node == site.node && s.index == site.index })
-	ops := scenario.LabelOpNames(site.call.Label)
+	ops := site.call.OpNames()
 	siblings := true
 	for _, s := range sites[i+1:] {
 		into := scenario.Normalize(s.call.To) == scenario.Normalize(mgr)
-		if siblings && into && slices.Equal(scenario.LabelOpNames(s.call.Label), ops) {
+		if siblings && into && slices.Equal(s.call.OpNames(), ops) {
 			continue
 		}
 		siblings = false

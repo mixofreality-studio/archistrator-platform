@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	projectmodel "github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
 
 // project.go holds the LIGHTWEIGHT STRUCTURAL mirror of the committed
@@ -476,6 +477,12 @@ type TraceCall struct {
 func (tc TraceCall) relationship() Relationship {
 	return Relationship{From: tc.From, To: tc.To, Mode: tc.Mode, Label: tc.Label}
 }
+
+// OpNames is the operation names the call's label leads with (scenario.LabelOpNames), one per "|"
+// alternative: the one structural read of a drawn label. A label is otherwise prose, rendered for humans
+// and judged by no rule (test-plan redesign A7, gate 7), so code outside methodcheck and scenario reads a
+// drawn call's ops through this and never its Label.
+func (tc TraceCall) OpNames() []string { return scenario.LabelOpNames(tc.Label) }
 
 // OperationalConcepts mirrors the OperationalConcepts slot model.
 type OperationalConcepts struct {

@@ -896,15 +896,14 @@ func (u unsat) unresolvedFinding(sys methodcheck.System, uc string, st scenario.
 	at := ViewLocus{UseCase: uc, Node: st.Node}
 	call, _ := drawnCall(sys, st.Input.Call)
 	relabel, more := relabelRemedies(u.s.p, nil, at, st.Input.Call, call)
-	label := call.Label
 	switch {
-	case len(scenario.LabelOpNames(label)) > 0:
+	case len(call.OpNames()) > 0:
 		return []Finding{viewFinding(DISCE, CodeUnresolvedOp, at, fmt.Sprintf(
-			"the call %q into %s is labelled %q, which names no operation its contract declares: nothing about the step can be asserted",
-			st.Input.Call, u.key, label), relabel, more...)}
+			"the call %q into %s is %s, which names no operation its contract declares: nothing about the step can be asserted",
+			st.Input.Call, u.key, labelled(call)), relabel, more...)}
 	case u.strict:
 		return []Finding{viewFinding(DISCE, CodeProseLabel, at, fmt.Sprintf(
-			"the call %q into %s is labelled %q, which names no operation: nothing about the step can be asserted", st.Input.Call, u.key, label), relabel, more...)}
+			"the call %q into %s is %s, which names no operation: nothing about the step can be asserted", st.Input.Call, u.key, labelled(call)), relabel, more...)}
 	}
 	return nil
 }

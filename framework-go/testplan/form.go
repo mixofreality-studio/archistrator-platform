@@ -902,7 +902,7 @@ func (b formBuilder) seamedCallees() ([]methodcheck.Component, map[string]map[st
 			drawn[to.ID] = map[string]bool{}
 			callees = append(callees, to)
 		}
-		for _, name := range scenario.LabelOpNames(call.Label) {
+		for _, name := range call.OpNames() {
 			drawn[to.ID][name] = true
 		}
 	}

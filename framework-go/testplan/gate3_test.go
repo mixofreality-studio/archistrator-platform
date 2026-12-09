@@ -663,7 +663,8 @@ func TestGate3_InteractionRowsUnderDesignRemedies(t *testing.T) {
 
 // TestGate3_RelabelRanksTheDeclaredOp: a relabel's first remedy names the declared op the label meant. The
 // drawn ShowList, its op renamed ShowAll, matches by leading word; the prose "reads the list back" into the
-// ResourceAccess is classified a read, so a declared read (RecallList) ranks before any write.
+// ResourceAccess is never read (gate 7), so the drawing ranks: its use case already draws RecordTodo into
+// the ResourceAccess at another call, so RecallList, which it draws at none, ranks first.
 func TestGate3_RelabelRanksTheDeclaredOp(t *testing.T) {
 	corners := gate3Corners(t)
 	firstRelabel := func(t *testing.T, name string) Relabel {
@@ -682,7 +683,7 @@ func TestGate3_RelabelRanksTheDeclaredOp(t *testing.T) {
 		t.Errorf("~unresolved relabels to %s, want ShowAll", got.Op)
 	}
 	if got := firstRelabel(t, "ra_empty_list.json~prose"); got.Op != "RecallList" {
-		t.Errorf("~prose relabels to %s, want the read RecallList", got.Op)
+		t.Errorf("~prose relabels to %s, want RecallList, the declared op its use case draws at no call (a prose label is never read)", got.Op)
 	}
 }
 
