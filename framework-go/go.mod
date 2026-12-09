@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	github.com/google/jsonschema-go v0.4.3
-	github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel v0.10.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel v0.11.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.18.0
 	go.opentelemetry.io/otel v1.43.0
 	go.opentelemetry.io/otel/log v0.19.0
