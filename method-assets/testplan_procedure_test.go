@@ -87,7 +87,7 @@ func TestPrompts_NoSeedNoSkipNoHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	needles := []*regexp.Regexp{
-		regexp.MustCompile(`\bseedResource\b`),
+		regexp.MustCompile(`\bseed` + `Resource\b`), // split, so the repo-wide seed scan (conformance TestNoSeedCode) does not find the needle itself
 		regexp.MustCompile(`"kind":\s*"skip"`),
 		regexp.MustCompile(`\bskipReason\b`),
 		regexp.MustCompile(`\barrangeRef\b`),
