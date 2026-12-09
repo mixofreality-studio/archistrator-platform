@@ -34,3 +34,20 @@ func TestMain_RefusesAStrayNullOpsExport(t *testing.T) {
 		t.Errorf("with %s set empty (the batch's process) the package was refused: %v\n%s", NullOpsEnv, err, out)
 	}
 }
+
+// A manager package's TestMain (MainWithWorkflows) refuses the export the same way, before it even
+// builds its replay gate: under registerHelperEnv this binary's TestMain is MainWithWorkflows with a
+// registration that panics, so the refusal (not the registration's "FILL replayWorkflows") is what
+// proves the guard ran first.
+func TestMainWithWorkflows_RefusesAStrayNullOpsExport(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-test.run=^$") // #nosec G204 -- this test binary
+	cmd.Env = append(os.Environ(), registerHelperEnv+"=1", NullOpsEnv+"=ListManager.OpenList")
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 {
+		t.Fatalf("want exit 2, got %v:\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "outside testgen -discriminate's batch") || strings.Contains(string(out), "FILL replayWorkflows") {
+		t.Fatalf("MainWithWorkflows did not refuse the export before building its gate:\n%s", out)
+	}
+}

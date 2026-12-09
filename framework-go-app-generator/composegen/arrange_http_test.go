@@ -3,6 +3,7 @@ package composegen_test
 import (
 	"go/parser"
 	"go/token"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -157,5 +158,41 @@ func TestComposegen_ArrangeRouteIsNotFaulted(t *testing.T) {
 	code, body = get(t, base+"/api/v1/list/greet")
 	if code == http.StatusOK || !strings.Contains(body, "scenario fault: NotFound") {
 		t.Fatalf("GET the stimulus route with a fault registered = %d %q, want the registered fault", code, body)
+	}
+}
+
+// The arrange route is served behind the same auth edge as the stimulus routes (arrangeServer is
+// web.NewServer(dev, validator, ...), the dev config carrying the launch's allowlist): a setup call or an
+// acceptance probe made through it (testgen's arrangeRoute, scenariohost.RESTClient's X-Dev-Principal)
+// reaches the Manager as the principal it names, and a principal the launch did not allowlist is
+// refused, never served as the default dev principal.
+func TestComposegen_ArrangeRouteServesAsTheNamedPrincipal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and boots a sandbox binary")
+	}
+	dir := buildSurfacesSandbox(t)
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(host.Close)
+	base := bootSandbox(t, dir, "APP_DEV_PRINCIPAL=dev-user", `APP_DEV_PRINCIPALS=[{"subject":"alice"}]`, "APP_SCENARIOHOST_URL="+host.URL)
+	as := func(principal string) (int, string) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, base+composegen.ArrangeContractPrefix+"/api/v1/list/greet", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Dev-Principal", principal)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body)
+	}
+	if code, body := as("alice"); code != http.StatusOK || !strings.Contains(body, "hello alice") {
+		t.Fatalf("the arrange route as alice = %d %q, want the operation run as alice", code, body)
+	}
+	if code, body := as("mallory"); code == http.StatusOK || strings.Contains(body, "hello") {
+		t.Fatalf("the arrange route as a principal the launch did not allowlist = %d %q, want a refusal", code, body)
 	}
 }

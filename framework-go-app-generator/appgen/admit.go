@@ -73,8 +73,8 @@ func AdmitTier1(in Input, kind ArtifactKind) []Problem {
 	if len(reading) == 0 {
 		return nil
 	}
-	// The consumers read one document: parse it once (see emitMemo). This pass runs inside a
-	// workflow task, under Temporal's 1 s deadlock detector.
+	// The consumers read one document: parse it once (see emitMemo). The server rail runs this pass
+	// as a local activity bounded by its start-to-close timeout (TestAdmitTier1_UnderActivityBudget).
 	in.memo = &emitMemo{}
 	incomplete := false
 	if m, err := in.load(); err == nil {

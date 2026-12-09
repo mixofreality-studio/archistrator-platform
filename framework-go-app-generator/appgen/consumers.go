@@ -75,7 +75,7 @@ type Input struct {
 // emitMemo is what the consumers of one in-process pass share instead of each recomputing it from
 // the same bytes: the loaded model, the decoded project envelope and the `appgen clients`
 // emission (`webgen generate` binds to it). Parsing a project is most of what a pass costs, and a
-// pass runs inside a workflow task, under Temporal's 1 s deadlock detector (AdmitTier1). The
+// pass runs as a local activity under a start-to-close timeout (AdmitTier1). The
 // consumers only read what the memo holds, and only a pass with no Tree uses it, so wireOnlyBuilt
 // (the one writer of a loaded model) has nothing to drop. A pass is single-goroutine.
 type emitMemo struct {

@@ -1,0 +1,28 @@
+# archistrator.own.* fixtures
+
+- `archistrator.own.project.json` is a snapshot of archistrator's `.aiarch/state/project.json`.
+- `archistrator.own.appgen.json` is a snapshot of archistrator's `server/appgen.json`.
+
+Both were taken at archistrator commit `41c9949d` (2026-12-09, test-plan redesign Task 6.15).
+
+They are archistrator's own project *as it is today*, as opposed to `archistrator.project.json`. That
+older file is a November snapshot, and it stays the realistic generator fixture that modelgen,
+transportgen and composegen test against.
+
+These tests read the `.own` snapshots:
+
+- `appgen/TestAdmitTier1_OwnProjectHasOnlyItsKnownProblems`. It pins the known own-design problem set,
+  `ownOpLessSteps`.
+- `appgen/TestAdmitTier1_UnderActivityBudget`.
+
+## Refresh
+
+1. Copy both files from the archistrator checkout:
+   ```
+   cp <archistrator>/.aiarch/state/project.json archistrator.own.project.json
+   cp <archistrator>/server/appgen.json archistrator.own.appgen.json
+   ```
+2. Update the commit above.
+3. Run `go test ./appgen -run 'TestAdmitTier1_OwnProject|TestAdmitTier1_UnderActivityBudget'`.
+4. If archistrator's own-design re-authoring task has removed the prose-label op "" steps, empty
+   `ownOpLessSteps`. The test then asserts no Local problem at all.

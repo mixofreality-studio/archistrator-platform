@@ -267,7 +267,12 @@ func (g *goEmit) toolSetupCall(key string, sc methodcheck.ServiceContract, label
 // composegen.ArrangeContractPrefix, over the real components and outside the null-operation middleware
 // and the fault seam. It is registered in setupRoutes under the returned name, keyed by the client and
 // the tool (two clients' tools of one name front their own routes). toolShaped reports that the answer
-// is to be put in an MCP tool's output shape ({"result": …}) before it is matched or kept.
+// is to be put in an MCP tool's output shape ({"result": …}) before it is matched or kept. The route is
+// served behind the same auth edge as the stimulus routes, so the call runs as the principal it names
+// (composegen's TestComposegen_ArrangeRouteServesAsTheNamedPrincipal). A client operation that fronts
+// no generated Manager route is refused at generation, by intent: there is nothing real outside the
+// stimulus to call, and calling the client's own surface instead would let a null run or an armed fault
+// reach a setup or a probe.
 func (g *goEmit) arrangeRoute(key string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) (name string, toolShaped bool, err error) {
 	route, ok := g.routes[op.Name]
 	if !ok {

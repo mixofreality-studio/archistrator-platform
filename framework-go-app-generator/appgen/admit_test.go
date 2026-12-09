@@ -2,6 +2,7 @@ package appgen
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -9,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/internal/testfixtures"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/testplan"
 )
 
 // mutateContracts edits the serviceContracts of a fixture's project.json through fn and returns the bytes.
@@ -285,13 +288,68 @@ func TestAdmitTier1_HandWrittenNamesAreNotFindings(t *testing.T) {
 	}
 }
 
-// Archistrator's own project, as it is today (archistrator.own.project.json, a copy of its
-// .aiarch/state/project.json), under the appgen.json it is built with (archistrator.own.appgen.json, a
-// copy of its server/appgen.json): nothing in it is a Local problem. Under the library defaults it is
-// refused (its messageBus and agenticJobAccess variants are configured there, not in the document), as
-// archistrator's own TestAdmitTier1_OwnProjectAdmitsUnderItsOwnModuleDocuments proves, so the check is
-// made under the config the project is built with.
-func TestAdmitTier1_OwnProjectHasNoLocalProblem(t *testing.T) {
+// ownOpLessSteps is archistrator's known own-design defect (testdata/archistrator.own.README.md): the
+// complete scenarios of its own plans with a step whose stimulus resolves to no operation (its views
+// draw a prose label, op ""), as "<contract> <scenario> s<seq>". They are owed to archistrator's
+// own-design re-authoring task (the prose-label op "" calls: projectStateAccess read-commits/read-ledger,
+// reviewEngine requires-human and its siblings; waivers expire 2026-12-31). When it lands and the
+// fixture is refreshed, this set is empty and TestAdmitTier1_OwnProjectHasOnlyItsKnownProblems asserts
+// no Local problem at all.
+var ownOpLessSteps = []string{
+	"projectStateAccess view-the-project-state-log-P2 s1",
+	"projectStateAccess view-the-project-state-log-P2 s2",
+	"reviewEngine execute-a-project-activity-P3 s2",
+	"reviewEngine execute-a-project-activity-P4 s2",
+	"reviewEngine execute-a-project-activity-P7 s2",
+}
+
+// opLessSteps is every step of a complete (not Incomplete) scenario of the recorded plans of p whose
+// stimulus resolves to no operation, as ownOpLessSteps names them, sorted.
+func opLessSteps(t *testing.T, project []byte) []string {
+	t.Helper()
+	p, _, err := methodcheck.DecodeProject(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testplan.NewAnalysis(p)
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(p.PhaseArtifacts.TestPlan)) {
+		f, err := a.Form(k)
+		if err != nil {
+			t.Fatalf("%s: form: %v", k, err)
+		}
+		rec, err := testplan.DecodePlan(p.PhaseArtifacts.TestPlan[k])
+		if err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+		incomplete := testplan.IncompleteScenarios(f, rec)
+		for _, sf := range f.Scenarios {
+			if _, never := incomplete[sf.ID]; never {
+				continue
+			}
+			for _, st := range sf.Steps {
+				if st.Op == "" {
+					out = append(out, fmt.Sprintf("%s %s s%d", k, sf.ID, st.Seq))
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Archistrator's own project, as it is today (archistrator.own.project.json, a snapshot of its
+// .aiarch/state/project.json), under the appgen.json it is built with (archistrator.own.appgen.json):
+// its only Local problems are its KNOWN own-design defect, ownOpLessSteps, and nothing else. The test
+// pins that set instead of skipping the project: the set is exactly the complete op-less steps the
+// plans hold, and every Local problem of every kind is testgen's refusal of one of them (testgen stops
+// at the first, so a kind reports one). A new problem of any other shape, or a new op-less step, is red.
+//
+// Under the library defaults the project is refused for its messageBus and agenticJobAccess variant
+// constructors (configured in its appgen.json, not in the document), as archistrator's own
+// TestAdmitTier1_OwnProjectAdmitsUnderItsOwnModuleDocuments proves, so the check is made under the
+// config the project is built with.
+func TestAdmitTier1_OwnProjectHasOnlyItsKnownProblems(t *testing.T) {
 	own, err := os.ReadFile("../testdata/archistrator.own.project.json")
 	if err != nil {
 		t.Fatal(err)
@@ -304,10 +362,24 @@ func TestAdmitTier1_OwnProjectHasNoLocalProblem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got := opLessSteps(t, own); !slices.Equal(got, ownOpLessSteps) {
+		t.Fatalf("the own project's complete op-less steps are %v, the known own-design set is %v", got, ownOpLessSteps)
+	}
+	known := map[string]bool{}
+	for _, s := range ownOpLessSteps {
+		var contract, scenario string
+		var seq int
+		if _, err := fmt.Sscanf(s, "%s %s s%d", &contract, &scenario, &seq); err != nil {
+			t.Fatal(err)
+		}
+		known[fmt.Sprintf("testgen: %s scenario %q step %d: the stimulus resolves to no operation of the contract (\"\")", contract, scenario, seq)] = true
+	}
 	in := Input{Project: own, ModulePath: "github.com/mixofreality-studio/archistrator/server", ModuleDir: "server", Config: cfg}
 	for _, k := range ArtifactKinds() {
-		if ps := AdmitTier1(in, k); hasLocal(ps) {
-			t.Errorf("%s: archistrator's own project must have no Local problem: %v", k, ps)
+		for _, p := range AdmitTier1(in, k) {
+			if _, local := p.Severity.(Local); local && !known[p.Message] {
+				t.Errorf("%s: a Local problem outside the known own-design set: %+v", k, p)
+			}
 		}
 	}
 }
