@@ -285,15 +285,26 @@ func TestAdmitTier1_HandWrittenNamesAreNotFindings(t *testing.T) {
 	}
 }
 
-// Archistrator's own project is an app with hand-written packages and an appgen.json this check
-// does not read: nothing in it is a Local problem. What its variant constructors' arguments depend
-// on is Incomplete (Tier 2 builds with the real file).
+// Archistrator's own project, as it is today (archistrator.own.project.json, a copy of its
+// .aiarch/state/project.json), under the appgen.json it is built with (archistrator.own.appgen.json, a
+// copy of its server/appgen.json): nothing in it is a Local problem. Under the library defaults it is
+// refused (its messageBus and agenticJobAccess variants are configured there, not in the document), as
+// archistrator's own TestAdmitTier1_OwnProjectAdmitsUnderItsOwnModuleDocuments proves, so the check is
+// made under the config the project is built with.
 func TestAdmitTier1_OwnProjectHasNoLocalProblem(t *testing.T) {
-	own, err := os.ReadFile("../testdata/archistrator.project.json")
+	own, err := os.ReadFile("../testdata/archistrator.own.project.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := Input{Project: own, ModulePath: "github.com/mixofreality-studio/archistrator/server", ModuleDir: "server", Config: DefaultConfig()}
+	raw, err := os.ReadFile("../testdata/archistrator.own.appgen.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := ParseConfig(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Input{Project: own, ModulePath: "github.com/mixofreality-studio/archistrator/server", ModuleDir: "server", Config: cfg}
 	for _, k := range ArtifactKinds() {
 		if ps := AdmitTier1(in, k); hasLocal(ps) {
 			t.Errorf("%s: archistrator's own project must have no Local problem: %v", k, ps)
