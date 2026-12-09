@@ -842,10 +842,11 @@ func TestApplyRemedy_DoesNotMutateInput(t *testing.T) {
 // contract (task 5.2 carry), so the architecture scope over the drawn ops is read too, and the log names,
 // per fixture, which scope caught it. The spec (section 14, S5 table) reads run039, run040, run041 and
 // run043 as satisfiable designs whose halt was the stp's (a Kill scenario, a legal arrangement), so their
-// carried contracts must witness; run044's design cause is architectural and must be caught there; run042
-// (a PRE-E class cause) carries no contract, so no scope of its fixture can show it, and the test says so
-// rather than pass it silently (the PRE-E kits prove that class). A fixture with neither a finding nor a
-// witnessed contract proves nothing and fails, except those two named fixtures.
+// carried contracts must witness; run044's design cause is architectural and must be caught there. run042
+// and run043 halted before any contract was committed, so no scope of their fixtures can show the cause,
+// and the test says so rather than pass them silently: each is then closed on the kit of its shape
+// (haltKitProofs), which proves the reason SPEC §13's table gives. A fixture with neither a finding nor a
+// witnessed contract proves nothing and fails, unless a kit proof closes it.
 func TestHalts_NoDesignCauseReachesStp(t *testing.T) {
 	const (
 		witnessed = "carried contracts witness"
@@ -856,6 +857,7 @@ func TestHalts_NoDesignCauseReachesStp(t *testing.T) {
 		"run039": witnessed, "run040": witnessed, "run041": witnessed,
 		"run042": unproven, "run043": unproven, "run044": arch,
 	}
+	proofs := haltKitProofs()
 	for _, n := range slices.Sorted(maps.Keys(want)) {
 		t.Run(n, func(t *testing.T) {
 			p := loadHalt(t, n+".json")
@@ -894,6 +896,119 @@ func TestHalts_NoDesignCauseReachesStp(t *testing.T) {
 			if got != want[n] {
 				t.Errorf("%s: caught by %q, want %q", n, got, want[n])
 			}
+			if got != unproven {
+				return
+			}
+			proof, ok := proofs[n]
+			if !ok {
+				t.Fatalf("%s: the fixture cannot show its cause and no kit proves SPEC §13's closing reason", n)
+			}
+			t.Logf("%s: closed on kit %s: %s", n, proof.kit, proof.reason)
+			proof.prove(t)
 		})
+	}
+}
+
+// haltKitProof closes a halt whose fixture carries no contract: kit is the fixture kit of the halt's
+// shape, reason is SPEC §13's closing reason, and prove asserts it on the kit.
+type haltKitProof struct {
+	kit, reason string
+	prove       func(t *testing.T)
+}
+
+// haltKitProofs is the kit proof of each halt fixture that carries no contract.
+func haltKitProofs() map[string]haltKitProof {
+	return map[string]haltKitProof{
+		"run042": {kit: "first_stimulus_minted.json", reason: "Precondition on the minted id, with MintBySetup on the component's own create op. No seed exists to guess", prove: proveRun042Closes},
+		"run043": {kit: "ra_empty_list.json (emptyListKit)", reason: "The empty-list branch is legitimately zero; per-op Kill holds elsewhere. Arranging the read is legal", prove: proveRun043Closes},
+	}
+}
+
+// proveRun042Closes: RUN-042's stp halted on an id its blind author had to seed. On first_stimulus_minted,
+// listManager's first stimulus RenameList(listId) takes a ListId nothing earlier in the scenario mints: the
+// obligation is a Precondition on that id, its one discharge is MintBySetup through listManager's own
+// CreateList, every option of every precondition hole is such a mint (there is no seed to guess), no PRE-E
+// is raised, and the witness fill that chooses the mint passes Check.
+func proveRun042Closes(t *testing.T) {
+	const key = "listManager"
+	p := loadKit(t, "first_stimulus_minted.json")
+	pre := Precondition{At: StepRef{Scenario: "rename-list-P1", Seq: 1}, Param: "listId", Def: "ListId"}
+	if !slices.ContainsFunc(only[Precondition](obligationsOf(t, p, key)), func(o Precondition) bool { return reflect.DeepEqual(o, pre) }) {
+		t.Fatalf("no Precondition %+v among %s's obligations", pre, key)
+	}
+	want := []Discharge{MintBySetup{Component: "list-manager", Op: "CreateList", Path: []PathSeg{}}}
+	if got := Discharges(p, key, pre, DefaultCapabilities(p)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Discharges(%+v) = %+v, want %+v", pre, got, want)
+	}
+	if !slices.ContainsFunc(p.ServiceContracts[key].Interface.Operations, func(o methodcheck.ContractOperation) bool { return o.Name == "CreateList" }) {
+		t.Fatalf("CreateList is not an operation of %s's own contract", key)
+	}
+	f := formOf(t, p, key)
+	for _, s := range f.Scenarios {
+		for _, h := range s.Pre {
+			for _, o := range h.Options {
+				if _, mint := o.Discharge.(MintBySetup); !mint {
+					t.Errorf("precondition hole %s offers %s, which is not a mint through a setup call", h.ID, o.ID)
+				}
+			}
+		}
+	}
+	if fs := slices.DeleteFunc(Unsatisfiable(p, ContractScope{Contract: key}), func(f Finding) bool { return f.Family != PREE }); len(fs) != 0 {
+		t.Fatalf("%s ContractScope PRE-E = %s, want none", key, renderFindings(fs))
+	}
+	r := witnessOf(t, p, key)
+	hole := PreHole(pre.At.Scenario, pre.At.Seq, pre.Param)
+	if c, ok := r.Holes[hole].(Choose); !ok || c.Option != "mint:list-manager.CreateList#/" {
+		t.Fatalf("the witness fills %s with %+v, want the CreateList mint", hole, r.Holes[hole])
+	}
+	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(fs) != 0 {
+		t.Fatalf("the witness fill: %s, want no findings", renderFindings(fs))
+	}
+}
+
+// proveRun043Closes: RUN-043's stp halted contriving a contrast for the empty list. On emptyListKit,
+// show-list-P1 asserts the empty branch's own answer {active:0,total:0}, which is the null's answer and kills
+// nothing; show-list-P2 arranges two todos and a read of the list in its setup and asserts {active:2,total:2},
+// which kills RecallList. The plan passes Check with no finding, RecallList is killed, and it is killed by
+// P2: with P2 zero too, nothing kills it.
+func proveRun043Closes(t *testing.T) {
+	const key, empty, items = "todoListAccess", "show-list-P1", "show-list-P2"
+	p := emptyListKit(t, nil)
+	if !slices.Contains(only[Kill](obligationsOf(t, p, key)), Kill{Op: "RecallList"}) {
+		t.Fatal("RecallList owes no Kill")
+	}
+	r := witnessOf(t, p, key)
+	r.Holes[ExpectHole(empty, 1)] = returnsOf(`{"active":0,"total":0}`)
+	r.Holes[SetupHole(items)] = Setup{Calls: []SetupCall{
+		{Op: "setup:todo-list-access.RecordTodo", Inputs: map[string]Fill{"title": lit(`"milk"`)}, Expect: Succeeds{}},
+		{Op: "setup:todo-list-access.RecordTodo", Inputs: map[string]Fill{"title": lit(`"eggs"`)}, Expect: Succeeds{}},
+		{Op: "setup:todo-list-access.RecallList", Inputs: map[string]Fill{}, Expect: returnsOf(`{"active":2,"total":2}`)},
+	}}
+	r.Holes[ExpectHole(items, 1)] = returnsOf(`{"active":2,"total":2}`)
+	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(fs) != 0 {
+		t.Fatalf("findings = %s, want none: the empty branch is zero, the read is arranged legally", renderFindings(fs))
+	}
+	f := formOf(t, p, key)
+	if len(IncompleteScenarios(f, r)) != 0 {
+		t.Fatalf("incomplete scenarios %v, want none", IncompleteScenarios(f, r))
+	}
+	// alone is the kill judged over one scenario: every other scenario is set aside as incomplete is.
+	alone := func(keep string) map[string][]HoleID {
+		out := map[string][]HoleID{}
+		for _, sf := range f.Scenarios {
+			if sf.ID != keep {
+				out[sf.ID] = nil
+			}
+		}
+		return out
+	}
+	if killed(f, r, alone(empty), "RecallList") {
+		t.Fatalf("%s's empty answer kills RecallList, want not: it is the null's own answer", empty)
+	}
+	if !killed(f, r, alone(items), "RecallList") {
+		t.Fatalf("%s does not kill RecallList, want it to: its answer is not the null's", items)
+	}
+	if !killed(f, r, map[string][]HoleID{}, "RecallList") {
+		t.Fatal("the plan does not kill RecallList")
 	}
 }

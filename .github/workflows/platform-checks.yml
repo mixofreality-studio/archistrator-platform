@@ -337,7 +337,8 @@ jobs:
             echo "no change under what the rule algebra judges (framework-go/{scenario,testplan,methodcheck,validate}, framework-go-app-generator/testgen, framework-go-scenariohost, method-assets, the conformance todomvc and greenfield fixtures, gate 9's test, this workflow): the gates are not rerun"
           fi
       # Each gate is required by one PASS line of its own, so a rename or a -run that stops matching cannot drop
-      # a gate silently: 1, 2, 3, 4, 5, 6, 7, then gate 9's Tier 1 half and the kit defect table (gate 1
+      # a gate silently: 1, 2, 3, 4 (one predicate per concept, and the twins share it), 5, 6 (every variant
+      # taught, and the skill's table matches), 7, then gate 9's Tier 1 half and the kit defect table (gate 1
       # witnesses only kits the design gates admit).
       - name: Rule algebra gates (testplan TestWitness|TestGate)
         if: steps.scope.outputs.run == 'true'
@@ -346,7 +347,7 @@ jobs:
           set -euo pipefail
           ( cd ../framework-go-app-generator && GOWORK=off go mod download )
           GOWORK=off go test ./testplan -run 'TestWitness|TestGate' -count=1 -v | tee gates.log
-          for gate in TestWitness_ExistsForSatisfiableFixtures TestGate2_RemedyClosure TestGate3_DesignRemedyYieldsWitness TestGate4_OnePredicatePerConcept TestGate5_FacetPairsHaveInteractionRows TestGate6_EveryVariantTaught TestGate7_NoProseRead; do
+          for gate in TestWitness_ExistsForSatisfiableFixtures TestGate2_RemedyClosure TestGate3_DesignRemedyYieldsWitness TestGate4_OnePredicatePerConcept TestGate4_TwinsSharePredicate TestGate5_FacetPairsHaveInteractionRows TestGate6_EveryVariantTaught TestGate6_SkillTableMatches TestGate7_NoProseRead; do
             grep -q -- "--- PASS: ${gate} " gates.log || { echo "::error::${gate} did not run and pass"; exit 1; }
           done
       - name: Kit defect table (validate TestKits_ErrorsAreTheirNamedDefects)
