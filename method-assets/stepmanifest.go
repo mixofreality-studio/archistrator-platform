@@ -120,9 +120,11 @@ const mcpToolPrefix = "mcp__aiarch-state__"
 // that disappears from a future CLI version is simply inert, whereas a
 // complement would silently begin denying newly-added tools nobody has vetted.
 //
-// Read/Write/Edit/Glob/Grep/Bash/Skill are deliberately ABSENT — every charter
+// Read/Write/Edit/Glob/Grep/Skill are deliberately ABSENT — every charter
 // grants some of them, and a step that needs one and cannot call it fails hard.
-// What is listed is the session-management, scheduling, messaging and
+// Bash is listed because a step may withdraw it (withdrawnTools): every charter
+// grants it, so it is denied exactly where a step's manifest withholds it.
+// The rest of what is listed is the session-management, scheduling, messaging and
 // orchestration surface an autonomous single-session CI agent cannot use: it
 // has no user to message, no schedule to keep, and no subagents to dispatch
 // (every command instructs the session to adopt the role itself). Their schemas
@@ -130,6 +132,7 @@ const mcpToolPrefix = "mcp__aiarch-state__"
 // available win.
 var scopableBuiltinTools = []string{
 	"Artifact",
+	"Bash",
 	"CronCreate",
 	"CronDelete",
 	"CronList",
@@ -153,6 +156,25 @@ var scopableBuiltinTools = []string{
 	"TaskStop",
 	"TaskUpdate",
 	"Workflow",
+}
+
+// withdrawnTools are the tools one command's manifest withholds although its
+// agent charter grants them: a charter spans every step its agent runs, and
+// a withdrawal belongs to one step. cmd/gen-stepmanifest subtracts them from
+// the charter's tools. The test-plan steps withdraw Bash (test-plan redesign
+// SPEC §10.1): the engineer fills a generated form, which is JSON written
+// directly, so there is nothing to script, and a shell is the channel that
+// let a plan peek at the implementation it judges.
+var withdrawnTools = map[string][]string{
+	"service-test-plan":    {"Bash"},
+	"frontend-test-plan":   {"Bash"},
+	"acceptance-test-plan": {"Bash"},
+}
+
+// WithdrawnTools returns the tools command's manifest withholds from its
+// charter's grant. The slice is copied per call; callers may mutate it.
+func WithdrawnTools(command string) []string {
+	return append([]string{}, withdrawnTools[command]...)
 }
 
 // ScopableBuiltinTools returns the deny-candidate built-in tool names. The

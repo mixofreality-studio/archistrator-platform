@@ -254,9 +254,11 @@ func TestManifestCoversObservedUsage(t *testing.T) {
 		for _, tool := range m.Tools {
 			granted[tool] = true
 		}
+		// A declared withdrawal is not a starvation: the step was seen to call a tool the platform
+		// has since taken from it on purpose (withdrawnTools), so that observation no longer binds.
 		var missing []string
 		for _, tool := range observed {
-			if !granted[tool] {
+			if !granted[tool] && !contains(WithdrawnTools(slug), tool) {
 				missing = append(missing, tool)
 			}
 		}

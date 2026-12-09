@@ -633,8 +633,8 @@ func TestForm_DeterministicDigest(t *testing.T) {
 
 	// A Teach edit changes the teaching, never the digest.
 	taught := formOf(t, p, "listManager")
-	if len(taught.Teach) != len(teachPlaceholder) {
-		t.Fatalf("form teach table has %d lines, want one per FillKind (%d)", len(taught.Teach), len(teachPlaceholder))
+	if len(taught.Teach) != len(teachFill) {
+		t.Fatalf("form teach table has %d lines, want one per FillKind (%d)", len(taught.Teach), len(teachFill))
 	}
 	taught.Teach[FillReturns] = "edited"
 	delete(taught.Teach, FillChoose)

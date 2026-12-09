@@ -52,7 +52,7 @@
         {"kind": "generatorInvariant", "module": "framework-go", "package": "testplan", "test": "TestCheck_DecodeFindsEveryBadHole"},
         {"kind": "arch", "rule": "ARCH-TEST-COMPOSE", "firedBy": "TestFileLayout_HooksFileIsViolation"}
       ],
-      "promptRefs": ["claude/commands/service-test-plan.md#there are no hooks and no escape hatches"]
+      "promptRefs": ["claude/skills/the-method-testing/SKILL.md#there are no hooks and no escape hatches"]
     },
     {
       "id": "targets-are-design-elements",
@@ -61,7 +61,7 @@
       "enforcedBy": [
         {"kind": "generatorInvariant", "module": "framework-go", "package": "testplan", "test": "TestCheck_UITargetsResolveInTheDesign"}
       ],
-      "promptRefs": ["claude/commands/frontend-test-plan.md#Targets are design element ids"]
+      "promptRefs": ["claude/skills/the-method-testing/SKILL.md#Targets are design element ids"]
     },
     {
       "id": "both-surfaces-drawn",

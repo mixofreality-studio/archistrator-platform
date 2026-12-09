@@ -19,43 +19,49 @@ type Fill interface {
 	wire() ([]byte, error)
 }
 
-// Literal is a value written out, validated against the hole's schema with full JSON Schema.
+// Literal is a value written out, {"json": the value}, valid against the hole's schema (full JSON
+// Schema) and taken from the contract, the SRS, the glossary or the use case, never from an
+// implementation.
 type Literal struct {
 	JSON json.RawMessage `json:"json"`
 }
 
-// Ref is an earlier result; Target must be one of the hole's ref targets.
+// Ref is an earlier result, {"target": a target id}: one of the hole's refTargets (a probeK.N target only
+// when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own
+// setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal.
 type Ref struct {
 	Target RefTargetID `json:"target"`
 }
 
-// Omit leaves out an optional (pointer) parameter.
+// Omit, {}, leaves out an optional (pointer) parameter.
 type Omit struct{}
 
-// Returns asserts the call's result contains Value: a non-empty, schema-valid subset of the result.
-// Raw JSON, never a JSON-in-a-string.
+// Returns asserts the call answers with a result containing {"value": the expected JSON}: a non-empty subset of
+// the result, valid against its schema, written as raw JSON and never as JSON in a string.
 type Returns struct {
 	Value json.RawMessage `json:"value"`
 }
 
-// Fails asserts the call fails with Code, from the contract's error model when it declares one; only
-// on an operation with Error.
+// Fails asserts the call fails with an error carrying {"code": the code}, the contract's code (or error
+// kind) for that refusal, and is accepted only on an operation that declares an error.
 type Fails struct {
 	Code string `json:"code"`
 }
 
-// Succeeds asserts the call returns without error; only on an operation with no result, or on a setup
-// call.
+// Succeeds, {}, asserts the call returns without error: on an operation with no result (never as a
+// machine client's reply, which is its response), or on a setup call.
 type Succeeds struct{}
 
-// Choose picks one of the hole's options and fills every one of the option's own holes.
+// Choose picks one option, {"option": an option id, "holes": {hole id: fill, …}}, of the hole's options or
+// of the form's catalog the hole names, and fills every one of that option's own holes.
 type Choose struct {
 	Option OptionID        `json:"option"`
 	Holes  map[HoleID]Fill `json:"holes"`
 }
 
-// Principal is the identity an actor's calls run as. OnBehalfOf is required iff the actor is an agent,
-// and Intents are allowed only with it.
+// Principal is the identity an actor's calls run as, {"subject", "roles", "onBehalfOf", "intents"},
+// written in the plan's principals under the actor: onBehalfOf, the delegating human's subject, is
+// required for an agent actor and refused for any other, and intents are allowed only with it.
 type Principal struct {
 	Subject    string   `json:"subject"`
 	Roles      []string `json:"roles"`
@@ -63,27 +69,37 @@ type Principal struct {
 	Intents    []string `json:"intents,omitempty"`
 }
 
-// UIActions are a browser step's actions (at least one), on UI-design elements of the step's screen.
+// UIActions are a browser step's gesture, {"items": [action, …]}: at least one UI action, performed
+// in order, each on a UI-design element (or a route) of the step's screen.
 type UIActions struct {
 	Items []methodcheck.UIAction `json:"items"`
 }
 
-// UIObservations are what the user is shown (at least one), on UI-design elements of the asking screen.
+// UIObservations are what the user is shown, {"items": [observable, …]}: at least one UI observable,
+// each on a UI-design element (or a route) of the asking screen.
 type UIObservations struct {
 	Items []methodcheck.UIObservable `json:"items"`
 }
 
-// Setup is the free setup list: real contract calls made before the first step (SPEC §5.7).
+// Setup is the scenario's free setup list, {"calls": [{"op", "as", "inputs", "expect"}, …]}: real
+// contract calls from the setup catalog, made in order before the precondition mints, the environment
+// and the first step, each expecting returns or succeeds and never fails.
+//
+// It is SPEC §5.7's setup model.
 type Setup struct {
 	Calls []SetupCall `json:"calls"`
 }
 
-// Env is the environment list: steps that change the test's environment, never its stored state.
+// Env is the scenario's environment list, {"steps": [env step, …]}: failNext steps (with "every": true
+// for a code the component decides, once for a transient kind) and advanceClock steps from the env
+// catalog, taken after every setup call and before the first step, which change the test's environment
+// and never its stored state.
 type Env struct {
 	Steps []EnvStep `json:"steps"`
 }
 
-// Subjects are other identities of an actor role the plan uses (e.g. "another member"), by key.
+// Subjects are other identities of an actor role the plan uses (another member, say), written in the
+// plan's subjects as {key: {"actor", "subject", "roles"}}, and a call may run as one by its key.
 type Subjects struct {
 	Extra map[string]ExtraSubject `json:"extra"`
 }
@@ -143,14 +159,20 @@ type SetupCall struct {
 //sumtype:decl
 type EnvStep interface{ envStep() }
 
-// AdvanceClock moves the harness clock forward by Duration. Offered only when HarnessCapabilities.Clock.
+// AdvanceClock moves the harness clock forward by {"duration": a positive Go duration}, after the
+// setup has run, and is offered only when the harness controls the clock (HarnessCapabilities.Clock).
 type AdvanceClock struct {
 	Duration string `json:"duration"`
 }
 
-// FailNext makes the next call of a component the subject calls (drawn), on an op with Error, fail with
-// Code. Offered only where HarnessCapabilities has a fault seam; never on the subject itself, never on
-// an Engine. It is how a component-decided error branch is reached without touching state.
+// FailNext, {"component", "op", "code", "every"}, makes a call the subject makes (drawn) into a component
+// with a fault seam, on an op that can fail, fail with a code of the callee's error model: with
+// "every": true for a code the component decides (a refusal), which every call of the op then meets for
+// the rest of the scenario, and without it, once, for a transient kind such as Infrastructure.
+//
+// It is offered only where HarnessCapabilities has a fault seam; never on the subject itself, never on
+// an Engine. It is how a component-decided error branch is reached without touching state. Setup calls
+// and probes never take it: they run on the real components outside the fault scope.
 //
 // Every makes the fault sticky: every call of the op fails with Code for the rest of the scenario, not
 // just the next. The two modes answer two kinds of failure. A decision-type code (a refusal, a missing

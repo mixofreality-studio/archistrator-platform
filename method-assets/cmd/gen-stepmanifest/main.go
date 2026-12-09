@@ -10,7 +10,8 @@
 //	          skill-to-skill links so no seated skill points at an unseated one
 //	Tools  <- the agent charter's `tools:` frontmatter (frontmatter_test.go
 //	          asserts its read/write membership), narrowed to the step's job
-//	          mode and to whether the step is a project-design step
+//	          mode and to whether the step is a project-design step, minus the
+//	          tools the step withdraws (methodassets.WithdrawnTools)
 //
 // Run from the module root:
 //
@@ -158,6 +159,14 @@ func withCommandVerbs(tools []string, slug string) []string {
 	return tools
 }
 
+// withoutWithdrawn removes the tools the command withdraws from its charter's
+// grant (methodassets.WithdrawnTools): a charter spans every step its agent
+// runs, and the test-plan steps withdraw Bash.
+func withoutWithdrawn(tools []string, slug string) []string {
+	withdrawn := methodassets.WithdrawnTools(slug)
+	return slices.DeleteFunc(tools, func(t string) bool { return slices.Contains(withdrawn, t) })
+}
+
 // withModeImplicit adds the mode-implicit verbs to an already-narrowed tool
 // list, sorted and without duplicates.
 func withModeImplicit(tools []string, mode string) []string {
@@ -287,7 +296,7 @@ func manifestFor(slug, body string, skillLinks map[string][]string, charters map
 	}
 
 	mode := modeFor(slug)
-	tools := withCommandVerbs(withModeImplicit(allowedTools(c.tools, mode, projectDesignCommands[slug]), mode), slug)
+	tools := withoutWithdrawn(withCommandVerbs(withModeImplicit(allowedTools(c.tools, mode, projectDesignCommands[slug]), mode), slug), slug)
 
 	return methodassets.StepManifest{
 		Command: slug,

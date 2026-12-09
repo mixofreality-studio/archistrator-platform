@@ -32,50 +32,24 @@ func TestTestPlanAndContractPromptsCarryTheirRules(t *testing.T) {
 		{testEngineer, "testPlan[<contractKey>]"},
 		{testingSkill, "testPlan[<contractKey>]"},
 		{reviewRouting, "testPlan[<contractKey>]"},
-		// The values: FIX-021, restated for the declarative record (FPC plan 2).
-		{serviceTestPlan, "never leave a blank placeholder"},
-		{frontendTestPlan, "never leave a blank placeholder"},
-		{testEngineer, "never a blank placeholder"},
-		{serviceTestPlan, `{"kind":"fails","model":{"code":"<code>"}}`},
-		{testEngineer, `{"kind":"fails","model":{"code":"<code>"}}`},
+		// The values: FIX-021, restated for the generated form (Task 6.13): a minted value is a ref, the
+		// review still judges blanks, and a refusal is a fails envelope with its code.
+		{testingSkill, "`ref`, never a literal"},
+		{reviewRouting, "never a blank placeholder"},
+		{testingSkill, `{"kind":"fails","model":{"code":"NotFound"}}`},
 		{reviewRouting, "a `fails` expect with its code"},
 		// The browser behaviour the design owes the user: FIX-062.
 		{frontendConstruction, "reflects the user's change in the same interaction (optimistic)"},
 		{frontendConstruction, "roll it back and show the user a notice"},
 		{frontendConstruction, "A call in flight does not block unrelated input"},
-		// Who an arrange contract call runs as: a Manager or a Client authorizes its caller, so the
-		// call carries `as`; an Engine or a ResourceAccess reads no principal (ISS-033-3).
-		{serviceTestPlan, "it carries `as`, one of the plan's principals"},
-		{frontendTestPlan, "it carries `as`, one of the plan's principals"},
-		{testEngineer, "it carries `as`, one of the plan's principals"},
-		{serviceTestPlan, "into an Engine or a ResourceAccess it carries none"},
-		{frontendTestPlan, "into an Engine or a ResourceAccess it carries none"},
-		{testEngineer, "carries none `[PRE]`"},
-		// Setup reaches state only through designed operations; a gap goes back to the contract's owner.
-		{serviceTestPlan, "never by writing to a store"},
-		{frontendTestPlan, "never by writing to a store"},
-		{testEngineer, "never by writing to a store"},
-		{serviceTestPlan, "flag the gap back to the contract's owner"},
-		{frontendTestPlan, "flag the gap back to the contract's owner"},
-		{testEngineer, "report the gap to the contract's owner"},
-		// failNext never targets an Engine: it runs inline in workflow code, so the fault cannot replay (ISS-038-1).
-		{serviceTestPlan, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},
-		{frontendTestPlan, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},
-		{testEngineer, "never an Engine (an Engine runs inline in the Manager's workflow code, so the fault cannot be replayed)"},
-		{serviceTestPlan, "`failNext` targets a ResourceAccess, a Utility reached through an activity, or a Manager"},
-		{frontendTestPlan, "`failNext` targets a ResourceAccess, a Utility reached through an activity, or a Manager"},
-		{testEngineer, "`failNext` targets a ResourceAccess, a Utility reached through an activity, or a Manager"},
-		{serviceTestPlan, "report the design defect upstream instead of planning it"},
-		{frontendTestPlan, "report the design defect upstream instead of planning it"},
-		{testEngineer, "report the design defect upstream instead of planning it"},
-		// Acting on a minted id no earlier step mints: arrange its creation and arrangeRef the result.
-		// The web emitter resolves no refs, so frontend-test-plan says none of this.
-		{serviceTestPlan, `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}`},
-		{testEngineer, `{"kind":"arrangeRef","model":{"arrange":<0-based arrange index>,"path":"<field path in its result>"}}`},
-		{serviceTestPlan, "when a stimulus acts on a minted id and no earlier step mints it"},
-		{testEngineer, "when a stimulus acts on a minted id and no earlier step mints it"},
-		{serviceTestPlan, "arrange a `contractCall` to the designed operation that creates it"},
-		{testEngineer, "arrange a `contractCall` to the designed operation that creates it"},
+		// Setup reaches state only through the form's setup calls; there is no store to write
+		// (the test-plan redesign, R2), and a design that keeps the plan from being written is reported.
+		{testingSkill, "no storage to reach"},
+		{testingSkill, "Setup runs on the real components"},
+		{testingSkill, "`reportPlanBlocker`"},
+		{testEngineer, "`reportPlanBlocker`"},
+		// The two fault modes (Task 6.12): a decided refusal is sticky, a transient one is a one-shot.
+		{testingSkill, "`\"every\": true`"},
 		// The contract's layer rules: FIX-019.
 		{contractSkill, `never reason "total, so no error"`},
 		{detailedDesign, "declares `error: true`"},
@@ -129,34 +103,17 @@ func TestPrompts_NoRetiredSurfaceFields(t *testing.T) {
 	}
 }
 
-// readOnlyZeroPhrase pins the null-subject c3 sentence (DISC): a read-only operation whose every step
-// expects its zero result is what a null subject (zero result, nil error) already passes.
-const readOnlyZeroPhrase = "read-only operation whose every step expects its zero result"
-
-// Every sentence that states a rule of the declarative test model names the rule id that
-// enforces it, so a prompt can never promise what no gate holds and a rule can be found from
-// the prompt that explains it. The ids are the ones framework-go/methodcheck emits
-// (emitters.go), framework-go/scenario/problems.go, framework-go/arch (ARCH-TEST-COMPOSE) and the
-// testplan plan families. The structural plan rules are deleted (S6): each citation of one names the
-// family that replaced it (SPEC §6), and the plan procedure itself is Task 6.13's.
-func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
+// The design and construction prompts name the rule ids that enforce what they teach, so a prompt can
+// never promise what no gate holds and a rule can be found from the prompt that explains it. The
+// test-plan prompts are out of this list (SPEC §10.4): they teach the generated form, whose hole kinds
+// are taught by generation (gen-teach, TestGenTeach_RegenerationIsNoOp), not by rule citations.
+func TestPrompts_DesignPromptsCiteTheirRules(t *testing.T) {
 	files, err := ClaudeFiles()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := func(slug string) string { return ".claude/commands/" + slug + ".md" }
 	for path, wants := range map[string][]string{
-		cmd("service-test-plan"): {
-			"[VALUE]", "[OBS]", "[PRE]", "[RUNAS]", "[DISC]",
-			"input.actor", "input.viaActors", "never its `input.from`", "vacuous",
-			"onBehalfOf", "read-only", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign",
-		},
-		cmd("frontend-test-plan"): {
-			"[VALUE]", "[OBS]", "[PRE]", "[RUNAS]", "[DISC]", "onBehalfOf",
-			// a step carries the stimulus's whole gesture: one or more actions, in order
-			"whole gesture", "one or more inputs named `action`", "`fill` then `press` Enter", "`dblclick` the label", "after the last action",
-		},
-		cmd("acceptance-test-plan"):                           {"[STALE]", "[VALUE]", "[OBS]", "[RUNAS]", "onBehalfOf", "planRef"},
 		cmd("frontend-detailed-design"):                       {"UID-ROLE", "UID-NAME", "UID-ID-UNIQUE", "UID-WITHIN", "[VALUE]", "surface check", "latency"},
 		cmd("system-draft"):                                   {"surface", "SYS-CLIENT-SURFACE", "mcpApp", "SYS-SURFACE-REQUIRED", "SYS-SURFACE-ENTRY", "GEN-SURFACE-SUPPORTED", "UC-OUTCOME-AT-ASKING-SURFACE", "OBS-E", "read verb"},
 		cmd("system-critique"):                                {"OBS-E", "read verb"},
@@ -175,9 +132,9 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 		cmd("core-use-cases-draft"):                         {"UC-OUTCOME-TO-ASKER"},
 		".claude/skills/the-method-core-use-cases/SKILL.md": {"UC-OUTCOME-TO-ASKER"},
 		".claude/skills/the-method-architecture/SKILL.md":   {"UC-LANE-RESOLVES", "UC-OUTCOME-AT-ASKING-SURFACE", "OBS-E", "read verb"},
-		".claude/skills/the-method-testing/SKILL.md":        {"writes no test code", "ARCH-TEST-COMPOSE", "TP-DISCRIMINATE", "[VALUE]", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign"},
+		".claude/skills/the-method-testing/SKILL.md":        {"ARCH-TEST-COMPOSE", "TP-DISCRIMINATE"},
 		".claude/skills/the-method-review-routing/SKILL.md": {"[VALUE]", "vacuous"},
-		".claude/agents/test-engineer.md":                   {"[VALUE]", "[OBS]", "[PRE]", "[RUNAS]", "[DISC]", readOnlyZeroPhrase, "contract error code", "DISC-E", "contract defect for detailedDesign"},
+		".claude/agents/test-engineer.md":                   {"ARCH-TEST-COMPOSE"},
 	} {
 		body := string(files[path])
 		for _, want := range wants {
@@ -188,47 +145,6 @@ func TestPrompts_CiteTheRulesThatEnforceThem(t *testing.T) {
 		// The form fixes the steps to the projected stimuli: no surface may tell a plan to add one.
 		if strings.Contains(body, "add a step of") {
 			t.Errorf("%s tells the plan to add a step; the form has no hole for an extra step", path)
-		}
-		// Every outlet named for the read-only c3 must survive the plan check's refusal of a probe on a
-		// read-only step: the probe is offered only on a mutating step, the arrange call without qualification.
-		if strings.Contains(body, readOnlyZeroPhrase) {
-			if strings.Contains(body, "arrange call or probe of it") {
-				t.Errorf("%s offers a probe of the read as an outlet, which the plan check refuses on a read-only step", path)
-			}
-			if !strings.Contains(body, "arrange call of it whose expectation the null fails") || !strings.Contains(body, "the plan check refuses a probe on a read-only step") {
-				t.Errorf("%s does not name the arrange-call outlet and why a probe is no outlet on a read-only step", path)
-			}
-		}
-	}
-}
-
-// The arrange form refuses a mutating stimulus only: a read-only stimulus may be arranged with
-// inputs no step of it has, which is the outlet the null-subject check names. A prompt that says every
-// arranged stimulus is refused leaves an empty-state read scenario unbindable.
-func TestPrompts_ArrangeOfAStimulus(t *testing.T) {
-	files, err := ClaudeFiles()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{".claude/commands/service-test-plan.md", ".claude/agents/test-engineer.md"} {
-		body := string(files[path])
-		for _, want := range []string{
-			"an arrange call may not perform a MUTATING stimulus of the scenario",
-			"a read-only stimulus MAY be arranged with inputs that differ from every step of it",
-			"for another subject",
-			"as the null-killing evidence the plan check names",
-			"the arrange call is the cure",
-			"Only when no input of the contract can make the read answer non-zero or fail",
-		} {
-			if !strings.Contains(body, want) {
-				t.Errorf("%s no longer says %q", path, want)
-			}
-		}
-		if strings.Contains(body, "the plan cannot cure it") {
-			t.Errorf("%s still says an all-reads branch cannot be bound", path)
-		}
-		if strings.Contains(body, "an arrange call that performs the scenario's own stimulus") {
-			t.Errorf("%s still says every arranged stimulus is refused", path)
 		}
 	}
 }
@@ -265,7 +181,7 @@ func TestCoreUseCasesCritique_ReadsTheCoverageTable(t *testing.T) {
 
 // A long poll is no observer (ISS-044-2): every surface that teaches the cure for an unobserved write
 // asks for a non-blocking read and says a long poll does not count, none offers subscribe(...), and
-// every surface that describes the refusal of a long-poll probe calls it an Error.
+// the testing skill says an effect probe is a non-blocking read.
 func TestPrompts_LongPollIsNotAReader(t *testing.T) {
 	files, err := ClaudeFiles()
 	if err != nil {
@@ -291,14 +207,10 @@ func TestPrompts_LongPollIsNotAReader(t *testing.T) {
 			}
 		}
 	}
-	for path, says := range map[string]string{
-		".claude/agents/test-engineer.md":            "`Wait*`) `[OBS]`, which is an Error",
-		".claude/commands/service-test-plan.md":      "`Wait*`) `[OBS]`, which is an Error",
-		".claude/skills/the-method-testing/SKILL.md": "it refuses, as an Error, a probe on a long-polling read",
-	} {
-		if !strings.Contains(string(files[path]), says) {
-			t.Errorf("%s does not say a long-poll probe is an Error (%q)", path, says)
-		}
+	// The plan form offers an effect probe only on a non-blocking read (testplan's ProbeVia), so the
+	// engineer cannot choose a long poll; the skill's generated table says which reads it offers.
+	if says := "a non-blocking read of the surface"; !strings.Contains(string(files[testingSkillPath]), says) {
+		t.Errorf("%s does not say an effect probe is a non-blocking read (%q)", testingSkillPath, says)
 	}
 }
 

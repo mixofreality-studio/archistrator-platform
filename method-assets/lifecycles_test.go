@@ -47,7 +47,7 @@ func TestLifecycles_ClosedOrderedTypeSet(t *testing.T) {
 }
 
 // The acceptance test plan (Amendment C) is one dispatch and its gate: the plan binds the
-// residual use-case variants and the stpReview gate holds the ATP-* and TP-* rules.
+// residual use-case variants and the stpReview gate holds the acceptance plan check.
 func TestLifecycles_AcceptancePlanIsOneDispatchAndOneGate(t *testing.T) {
 	l, ok := LifecycleFor("testing:acceptancePlan")
 	if !ok {

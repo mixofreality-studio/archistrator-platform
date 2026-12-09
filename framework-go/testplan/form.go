@@ -101,21 +101,31 @@ type ScenarioForm struct {
 //sumtype:decl
 type DerivedSkip interface{ derivedSkip() }
 
-// WaitsOn: the scenario calls Component, whose building activity Blocking has not integrated
-// (testgen.Lower derives it from PlanForm.Blocking and the fill's setup, probes and acceptance steps).
+// WaitsOn: a scenario whose fill calls (in setup, a probe or an acceptance step) a component whose
+// building activity has not integrated is skipped until that activity integrates, and its assertions
+// still count toward the plan.
+//
+// The scenario calls Component, whose building activity Blocking has not integrated (testgen.Lower
+// derives it from PlanForm.Blocking and the fill's setup, probes and acceptance steps).
 type WaitsOn struct {
 	Blocking  string `json:"blocking"`
 	Component string `json:"component"`
 }
 
-// NoHost: the harness lacks Capability to run an acceptance variant through Surface (an MCP App, with no
-// MCPAppAcceptanceHost). The form derives it and lays out no hole for the variant.
+// NoHost: an acceptance variant the harness cannot host (an MCP App with no acceptance host) is skipped,
+// and the form lays out no hole for it.
+//
+// The harness lacks Capability to run the variant through Surface (an MCP App, with no
+// MCPAppAcceptanceHost).
 type NoHost struct {
 	Capability string `json:"capability"`
 	Surface    string `json:"surface"`
 }
 
-// Incomplete: the fill, answering the current form, leaves Holes unanswered (in form order): the scenario's
+// Incomplete: a scenario a committed fill leaves holes of unanswered is skipped, never run, and kills
+// nothing; a plan you record cannot be incomplete, because the record refuses every unanswered hole.
+//
+// The fill, answering the current form, leaves Holes unanswered (in form order): the scenario's
 // own top-level holes, and the principal hole of an actor it runs something as (IncompleteScenarios;
 // testgen.Lower derives it). Check refuses every unanswered hole when a plan is written (no waiver covers a
 // plan write), so an incomplete plan is committed legacy state; it is skipped visibly rather than failing

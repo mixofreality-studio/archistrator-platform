@@ -15,31 +15,38 @@ import (
 //sumtype:decl
 type Discharge interface{ discharge() }
 
-// ProbeVia discharges an ObserveEffect: a non-blocking Reads operation of the Surface, read after the
-// step, whose answer the engineer states. The step's own op with the step's own inputs is refused on the
+// ProbeVia is an effect probe, offered only on a step whose path writes: a non-blocking read of the
+// surface the generated test calls after the step with the inputs you fill, whose answer you state, and
+// which it also reads before the step, failing the step as vacuous when the answer already held then
+// (no such differential after a step expected to fail, or for a probe reading the step's own result).
+//
+// ProbeVia discharges an ObserveEffect. The step's own op with the step's own inputs is refused on the
 // fill (OBS). Offered own contract first.
 type ProbeVia struct {
 	Component string `json:"component"`
 	Op        string `json:"op"`
 }
 
-// UIObserve discharges an ObserveReply on a Browser surface: UI observables over UI-design elements on
-// the asking screen.
+// UIObserve is a browser reply: what the user is shown, as UI observations over UI-design elements of
+// the asking screen, in the step's reply hole (it discharges an ObserveReply on a Browser surface).
 type UIObserve struct{}
 
-// ResponseIsReply discharges an ObserveReply on a Machine surface: the reply IS the response, so the
-// step's Expect must be Returns or Fails (never Succeeds). No extra hole.
+// ResponseIsReply is a machine client's reply: the response is what the actor sees, so the step's expect
+// is returns or fails, never succeeds, and there is no extra hole (it discharges an ObserveReply on a
+// Machine surface).
 type ResponseIsReply struct{}
 
-// MintBySetup discharges a Precondition: a Writes operation of the Surface whose result carries the Def at
-// Path. The setup call runs before the first step and the parameter takes the minted id.
+// MintBySetup is a precondition's mint: a writing operation of the surface, called before the first step,
+// whose result carries the id at its path, which the step's parameter then takes instead of a value you
+// write (it discharges a Precondition).
 type MintBySetup struct {
 	Component string    `json:"component"`
 	Op        string    `json:"op"`
 	Path      []PathSeg `json:"path"`
 }
 
-// PrincipalFor discharges a RunAs: a principal record for the actor.
+// PrincipalFor is a run-as: the principal record an originating actor's calls run as (it discharges a
+// RunAs).
 type PrincipalFor struct{}
 
 func (ProbeVia) discharge()        {}

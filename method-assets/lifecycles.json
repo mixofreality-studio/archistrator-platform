@@ -43,7 +43,7 @@
       "phases": [
         {"id": "requirements", "label": "Requirements", "weight": 15, "gate": "srsReview", "exitCriterion": "The SRS is written and passes SRS review"},
         {"id": "detailed_design", "label": "Detailed Design", "weight": 20, "gate": "designReview", "exitCriterion": "The service contract is designed and passes design review"},
-        {"id": "test_plan", "label": "Test Plan", "weight": 10, "gate": "stpReview", "exitCriterion": "Every projected scenario is bound and the TP-* rules pass"},
+        {"id": "test_plan", "label": "Test Plan", "weight": 10, "gate": "stpReview", "exitCriterion": "Every form hole is filled and checkTestPlan reports nothing"},
         {"id": "construction", "label": "Construction", "weight": 40, "gate": "codeReview", "exitCriterion": "The code is written and passes code review, not merely checked in"},
         {"id": "integration", "label": "Integration", "weight": 15, "gate": "testing", "exitCriterion": "A test run at the current revision covers every scenario, all pass, and the results render"}
       ],
@@ -65,7 +65,7 @@
       "phases": [
         {"id": "requirements", "label": "UX Requirements", "weight": 15, "gate": "srsReview", "exitCriterion": "The UX requirements for this surface are written and pass review"},
         {"id": "detailed_design", "label": "Design", "weight": 25, "gate": "designReview", "exitCriterion": "The UI design for this surface is drawn and passes design review"},
-        {"id": "test_plan", "label": "Flows", "weight": 10, "gate": "stpReview", "exitCriterion": "Every projected scenario is bound and the TP-* rules pass"},
+        {"id": "test_plan", "label": "Flows", "weight": 10, "gate": "stpReview", "exitCriterion": "Every form hole is filled and checkTestPlan reports nothing"},
         {"id": "construction", "label": "Construction", "weight": 35, "gate": "codeReview", "exitCriterion": "The surface is built and passes code review, not merely checked in"},
         {"id": "integration", "label": "Integration", "weight": 15, "gate": "testing", "exitCriterion": "A test run at the current revision covers every scenario, all pass, and the results render"}
       ],
@@ -130,7 +130,7 @@
     {
       "type": "testing:acceptancePlan",
       "phases": [
-        {"id": "acceptance_plan", "label": "Acceptance Test Plan", "weight": 100, "gate": "stpReview", "exitCriterion": "Every residual use-case scenario is bound and the ATP-* and TP-* rules pass"}
+        {"id": "acceptance_plan", "label": "Acceptance Test Plan", "weight": 100, "gate": "stpReview", "exitCriterion": "Every acceptance form hole is filled and checkTestPlan reports nothing"}
       ],
       "tasks": [
         {"id": "stp", "kind": "dispatch", "title": "Acceptance Test Plan", "phase": "acceptance_plan", "dependsOn": [], "command": "acceptance-test-plan", "workerClass": "test-engineer", "artifactKind": "ATP"},
@@ -195,7 +195,7 @@
     {
       "type": "machineClient",
       "phases": [
-        {"id": "test_plan", "label": "Test Plan", "weight": 30, "gate": "stpReview", "exitCriterion": "Every projected scenario is bound and the TP-* rules pass"},
+        {"id": "test_plan", "label": "Test Plan", "weight": 30, "gate": "stpReview", "exitCriterion": "Every form hole is filled and checkTestPlan reports nothing"},
         {"id": "integration", "label": "Integration", "weight": 70, "gate": "testing", "exitCriterion": "A test run at the current revision covers every scenario through this client, all pass, and the results render"}
       ],
       "tasks": [
