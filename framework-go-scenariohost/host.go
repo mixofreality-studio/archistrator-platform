@@ -139,6 +139,7 @@ func Start(t *testing.T) *Host {
 // a verdict recorded under any other component fails the flush.
 func Main(m *testing.M, components ...string) {
 	requireComponents(components)
+	refuseStrayNullRun()
 	packageComponents = components
 	os.Exit(run(m))
 }
@@ -150,6 +151,7 @@ func Main(m *testing.M, components ...string) {
 // panics or registers nothing exits 2 before any test runs.
 func MainWithWorkflows(m *testing.M, wf Workflows, components ...string) {
 	requireComponents(components)
+	refuseStrayNullRun()
 	gate, err := newReplayGate(wf)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
@@ -164,6 +166,20 @@ func MainWithWorkflows(m *testing.M, wf Workflows, components ...string) {
 func requireComponents(components []string) {
 	if len(components) == 0 || slices.Contains(components, "") {
 		fmt.Fprintf(os.Stderr, "scenariohost: Main needs the package's non-empty component names, got %q\n", components)
+		os.Exit(2)
+	}
+}
+
+// refuseStrayNullRun exits 2 when NullOpsEnv is set in the process: a null-subject run of a Go package
+// is only ever made inside testgen -discriminate's batch, whose process carries the variable empty and
+// whose TestDiscriminate sets it per subtest. Exported to a whole `go test`, it would null every
+// scenario's subject and, through NullRun, silence the untaken-fault checks: a run that proves nothing
+// would pass.
+func refuseStrayNullRun() {
+	if v := os.Getenv(NullOpsEnv); v != "" {
+		fmt.Fprintf(os.Stderr, "scenariohost: %s=%s is set outside testgen -discriminate's batch: it would null the "+
+			"scenarios' subjects and silence the untaken-fault checks, so the package does not run; unset it "+
+			"(a null-subject run is made by `go tool testgen -discriminate`, which sets it per run)\n", NullOpsEnv, v)
 		os.Exit(2)
 	}
 }

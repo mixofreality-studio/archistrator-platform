@@ -23,9 +23,11 @@ import (
 // phase (testgen -discriminate: the baselines, then the nulled runs). A web scenario is still one
 // scenario-host run per process.
 //
-// The switch is the package's TestMain, generated into null.gen_test.go beside the scenarios file: it
-// reads AIARCH_NULL_OPS (a comma list of "<Iface>.<Op>") and the scenarios construct their subject
-// through nullSubject<Iface>, which is the real subject when the variable is unset. Only the named
+// The switch is generated into null.gen_test.go beside the scenarios file, with the package's TestMain:
+// each TestDiscriminate entry sets nullOps (and AIARCH_NULL_OPS, a comma list of "<Iface>.<Op>", for an
+// app the scenario launches) and the scenarios construct their subject through nullSubject<Iface>,
+// which is the real subject when nullOps is empty. A process that carries AIARCH_NULL_OPS outside the
+// batch is refused by the scenario host's Main, so no real run is ever nulled. Only the named
 // operations are nulled, and only on the scenario's own subject, and only for its steps: setup runs on the
 // real constructor (real<Iface>, scenariocompose.NewReal<Iface>: no null, no fault seam), so a null
 // stimulus cannot also null the state a scenario sets up through real contract calls. A probe of
@@ -249,8 +251,10 @@ func assertingHoles(bs boundScenario, op string) string {
 	return strings.Join(ids, ",")
 }
 
-// nullFile renders null.gen_test.go: the package's TestMain, the parsed AIARCH_NULL_OPS, and one
-// nullSubject<Iface> per contract whose scenarios run.
+// nullFile renders null.gen_test.go: the package's TestMain, the nullOps TestDiscriminate's entries
+// set, and one nullSubject<Iface> per contract whose scenarios run. TestMain reads no AIARCH_NULL_OPS:
+// a null-subject run is only ever an entry of the batch, and the scenario host's Main refuses a process
+// that carries the variable (a stray export would null a real run and silence its untaken-fault checks).
 func (g *goEmit) nullFile(plans []componentPlan) ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString(genHeader + "\n")
@@ -266,11 +270,11 @@ func (g *goEmit) nullFile(plans []componentPlan) ([]byte, error) {
 	for _, plan := range plans {
 		comps = append(comps, strconv.Quote(plan.Key))
 	}
-	b.WriteString("// nullOps are the operations the null-subject run replaces: \"<Iface>.<Op>\" entries of " + nullOpsEnv + ".\n")
+	b.WriteString("// nullOps are the operations the null-subject run replaces (\"<Iface>.<Op>\"): set only by an entry of\n")
+	b.WriteString("// " + DiscriminateTest + ", for that entry.\n")
 	b.WriteString("var nullOps []string\n\n")
-	b.WriteString("// TestMain reads " + nullOpsEnv + " before any scenario builds its subject.\n")
+	b.WriteString("// TestMain runs the package through the scenario host, which refuses a process carrying " + nullOpsEnv + ".\n")
 	b.WriteString("func TestMain(m *testing.M) {\n")
-	fmt.Fprintf(&b, "\tif v := os.Getenv(%q); v != \"\" {\n\t\tnullOps = strings.Split(v, \",\")\n\t}\n", nullOpsEnv)
 	if g.replays() {
 		// A manager's workflows are replayed at every flush (DCT §12 B4): the generated
 		// compose package registers them with the host.

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/testgen"
 )
 
 // The arrange endpoint of web scenarios (Plan 3 Task 3.5), proved on the built fixture: a browser
@@ -345,12 +347,25 @@ func TestGoScenario_FailNextIsTakenOrFailsTheTest(t *testing.T) {
 	// the run survives.
 	t.Run("null run: an untaken fault on a callee earns no kill", func(t *testing.T) {
 		regenerate(t, ctx, dir, withReadFault(t, raw, failNextAccess("RecallList"), map[string]any{"itemsLeft": 0}))
-		out, err := runEnv(t, ctx, dir, []string{"AIARCH_NULL_OPS=ListManager.OpenList"}, "go", "test", "-p", "1", "-count=1", "-v", "-run", "^"+readScenarioTest+"$", goScenarioPkg)
-		if err != nil {
+		out, err := nullRun(t, ctx, dir, goScenarioPkg, readScenarioTest, "ListManager.OpenList")
+		if err != nil || !strings.Contains(out, "--- PASS: "+testgen.DiscriminateTest+"/") {
 			t.Fatalf("the vacuous scenario was killed by the null run:\n%s", out)
 		}
 		if strings.Contains(out, "no call took it") {
 			t.Errorf("the untaken-fault check fired in a null-subject run:\n%s", out)
+		}
+	})
+
+	// A null-subject run is only ever an entry of testgen -discriminate's batch: AIARCH_NULL_OPS exported
+	// to a whole `go test` would null the subject and silence the untaken-fault checks, so the package's
+	// TestMain refuses to run at all.
+	t.Run("a stray AIARCH_NULL_OPS export is refused", func(t *testing.T) {
+		out, err := runEnv(t, ctx, dir, []string{"AIARCH_NULL_OPS=ListManager.OpenList"}, "go", "test", "-p", "1", "-count=1", "-v", "-run", "^"+readScenarioTest+"$", goScenarioPkg)
+		if err == nil || !strings.Contains(out, "outside testgen -discriminate's batch") {
+			t.Fatalf("a run with AIARCH_NULL_OPS exported was not refused (%v):\n%s", err, out)
+		}
+		if strings.Contains(out, "=== RUN") {
+			t.Errorf("the refused package ran a test:\n%s", out)
 		}
 	})
 

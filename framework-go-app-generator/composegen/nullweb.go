@@ -26,7 +26,7 @@ const localProfile = "local"
 // scenario subject uses) and applyNullOps, which RunGenerated calls once, right after the logging
 // wrap, so the null wrapper is outermost.
 func emitNullWeb(m *projectmodel.Model, r *resolved) ([]byte, error) {
-	g := &scenarioGen{m: m, r: r, imp: newImportSet(), byKey: map[string]scenarioComp{}, nullTakes: true}
+	g := &scenarioGen{m: m, r: r, imp: newImportSet(), byKey: map[string]scenarioComp{}}
 	for _, mc := range r.webMgrs {
 		c := m.Contracts[mc.key]
 		if c == nil || c.Doc == nil {
@@ -49,7 +49,6 @@ func emitNullWeb(m *projectmodel.Model, r *resolved) ([]byte, error) {
 	b.WriteString("// result and never reach the Manager. A test instrument: the local profile only.\n\n")
 	b.WriteString(g.imp.render())
 	b.WriteString(nullOpsSource)
-	b.WriteString(nullTakeSource)
 	b.WriteString(g.body.String())
 	b.WriteString(applyNullOpsSource(r))
 	src, err := format.Source([]byte(b.String()))
@@ -58,17 +57,6 @@ func emitNullWeb(m *projectmodel.Model, r *resolved) ([]byte, error) {
 	}
 	return src, nil
 }
-
-// nullTakeSource is the hook through which a web Null wrapper takes the fault a scenario armed on the
-// operation it nulls. The null wrapper is outermost, so a nulled call never reaches the fault wrapper;
-// taking the fault there mirrors what the real call would have done with it. (A null-subject run reports
-// no untaken fault anyway, scenariohost.NullRun, so the kill question does not rest on this.)
-// applyFaults points it at the scenario host; unset, it does nothing.
-const nullTakeSource = `// nullTake takes the fault armed on (component, op) when a Null wrapper nulls that call (applyFaults
-// sets it), as the real call would have.
-var nullTake = func(component, op string) {}
-
-`
 
 // applyNullOpsSource renders applyNullOps(profile, managers): the bundle unchanged when the variable is
 // unset; an error under any profile but local; otherwise each Manager in its Null wrapper.

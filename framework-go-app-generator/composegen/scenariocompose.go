@@ -79,9 +79,6 @@ type scenarioGen struct {
 	usesMgrFault, usesRAFault bool
 	// errorKinds is the rendered contractErrorKinds the fault wrappers read (errorKindsSource).
 	errorKinds string
-	// nullTakes: each Null wrapper method that nulls an operation with an error takes the fault armed on
-	// it (nullTake, null.gen.go's hook); the web null middleware only.
-	nullTakes bool
 }
 
 // EmitScenarioCompose renders internal/scenariocompose/compose.gen.go: for every built
@@ -791,9 +788,6 @@ func (g *scenarioGen) emitNullMethod(comp scenarioComp, op projectmodel.Operatio
 		fmt.Fprintf(&g.body, "\t\t%s\n\t\treturn\n\t}\n", call)
 	} else {
 		fmt.Fprintf(&g.body, "\t\treturn %s\n\t}\n", call)
-	}
-	if g.nullTakes && op.Error {
-		fmt.Fprintf(&g.body, "\tnullTake(%q, %q)\n", comp.key, op.Name)
 	}
 	g.body.WriteString(zero)
 	g.body.WriteString("}\n\n")

@@ -66,27 +66,22 @@ func TestFaults_WrapEveryWebManagerOp(t *testing.T) {
 	}
 }
 
-// The null wrapper is outermost, so a nulled call never reaches the fault wrapper: it takes the fault
-// armed on the operation it nulls itself (nullTake, which applyFaults points at the scenario host), or
-// the untaken-fault check would kill a null-subject run its assertions did not.
-func TestFaults_NullWrapperTakesTheFaultOfTheCallItNulls(t *testing.T) {
+// The null wrapper is outermost, so a nulled call never reaches the fault wrapper, and it is no fault
+// seam itself: it takes no fault. A fault armed on the nulled call stays untaken, and the null-subject
+// run reports no untaken fault (scenariohost.NullRun), so the kill question never rests on the wrapper.
+// The fault wrapper still takes every fault of a call it sees.
+func TestFaults_NullWrapperIsNoFaultSeam(t *testing.T) {
 	m := loadGreenfield(t)
 	got, err := composegen.Generate(m, greenfieldCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	null, faults := string(got[composegen.NullFile]), string(got[composegen.FaultsFile])
-	if !strings.Contains(null, "var nullTake = func(component, op string) {}") {
-		t.Errorf("%s declares no nullTake hook:\n%s", composegen.NullFile, null)
+	if strings.Contains(null, "take") || strings.Contains(faults, "nullTake") {
+		t.Errorf("the null wrapper takes faults:\n%s\n%s", null, faults)
 	}
-	if !strings.Contains(faults, "nullTake = func(component, op string) { _, _ = take(component, op) }") {
-		t.Errorf("applyFaults does not point nullTake at the host:\n%s", faults)
-	}
-	for _, op := range m.Contracts["orderManager"].Doc.Interface.Operations {
-		want := `nullTake("orderManager", "` + op.Name + `")`
-		if strings.Contains(null, want) != op.Error {
-			t.Errorf("%s: operation %s (error %v): nullTake present = %v", composegen.NullFile, op.Name, op.Error, !op.Error)
-		}
+	if !strings.Contains(faults, "take := faultTaker(url)") {
+		t.Errorf("applyFaults no longer takes faults from the host:\n%s", faults)
 	}
 	if _, err := parser.ParseFile(token.NewFileSet(), composegen.NullFile, got[composegen.NullFile], parser.AllErrors); err != nil {
 		t.Fatalf("does not parse: %v", err)

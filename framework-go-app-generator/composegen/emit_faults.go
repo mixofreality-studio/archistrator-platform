@@ -124,8 +124,6 @@ func applyFaultsSource(r *resolved) string {
 	fmt.Fprintf(&b, "\tif profile != %q {\n", localProfile)
 	fmt.Fprintf(&b, "\t\treturn managers, fmt.Errorf(\"a scenario host address is set under profile %%q: fault injection is a %s-profile test instrument, so the process refuses to start\", profile)\n\t}\n", localProfile)
 	b.WriteString("\ttake := faultTaker(url)\n")
-	b.WriteString("\t// A Null wrapper (outermost) takes the fault armed on the call it nulls: see nullTake.\n")
-	b.WriteString("\tnullTake = func(component, op string) { _, _ = take(component, op) }\n")
 	for _, mc := range r.webMgrs {
 		fmt.Fprintf(&b, "\tmanagers.%s = fault%s{inner: managers.%s, take: take}\n", mc.iface, mc.iface, mc.iface)
 	}

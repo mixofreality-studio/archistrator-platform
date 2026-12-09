@@ -32,7 +32,8 @@ import (
 //	    ListOpenList still succeeds (setup runs on the arrange mount, outside the null-operation
 //	    middleware) while the stimulus is nulled: the scenario fails at step 1, never at a setup call;
 //	(d) with ListOpenList nulled, a scenario whose step asserts nothing a null answer misses survives
-//	    though a failNext is armed on the nulled op: the null wrapper takes that fault, so the untaken-fault
+//	    though a failNext is armed on the nulled op: that fault stays untaken (the null wrapper is no fault
+//	    seam), and a null-subject run reports no untaken fault (scenariohost.NullRun), so the untaken-fault
 //	    check earns the null run no kill.
 const (
 	liveClient   = "todoApi"
@@ -104,14 +105,33 @@ func liveNullOp(t *testing.T, model []byte) (nullOp, pkg string) {
 }
 
 // liveRun runs the live scenario's generated test in the built app with nullOps nulled ("" runs the
-// real subject): whether it passed, and its output.
+// real subject), as the one entry of the package's TestDiscriminate (nullRun): whether it passed, and
+// its output.
 func liveRun(t *testing.T, ctx context.Context, dir, pkg, nullOps string) (bool, string) {
 	t.Helper()
-	out, err := runEnv(t, ctx, dir, []string{"AIARCH_NULL_OPS=" + nullOps}, "go", "test", "-p", "1", "-count=1", "-v", "-run", "^"+liveTest+"$", "./"+pkg+"/")
-	if !strings.Contains(out, "=== RUN   "+liveTest) {
+	out, err := nullRun(t, ctx, dir, "./"+pkg+"/", liveTest, nullOps)
+	if !strings.Contains(out, "=== RUN   "+testgen.DiscriminateTest+"/") {
 		t.Fatalf("the live scenario did not run (%v):\n%s", err, tail(out))
 	}
 	return err == nil, out
+}
+
+// nullRun runs the generated scenario test of pkg with nullOps nulled ("" runs the real subject) the
+// way testgen -discriminate does: as the one entry of the package's TestDiscriminate, whose process
+// carries AIARCH_NULL_OPS empty (the scenario host refuses a process that exports it) and whose entry
+// sets it, with the package's nullOps, for that run alone.
+func nullRun(t *testing.T, ctx context.Context, dir, pkg, test, nullOps string) (string, error) {
+	t.Helper()
+	list, err := json.Marshal([]map[string]string{{"id": test + "#" + nullOps, "test": test, "nullOps": nullOps}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "runs.json")
+	if err := os.WriteFile(file, list, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return runEnv(t, ctx, dir, []string{"AIARCH_NULL_OPS=", testgen.DiscriminateEnv + "=" + file},
+		"go", "test", "-p", "1", "-count=1", "-v", "-run", "^"+testgen.DiscriminateTest+"$", pkg)
 }
 
 func TestMachineClient_LiveSetupFailNextAndNull(t *testing.T) {
@@ -199,8 +219,9 @@ func TestMachineClient_LiveSetupFailNextAndNull(t *testing.T) {
 
 	t.Run("d: nulled, a fault armed on the nulled op earns no kill", func(t *testing.T) {
 		// The step asserts only what the null answer also holds (itemsLeft 0), so the null-subject run must
-		// survive: the null wrapper takes the fault armed on the call it nulls, so the untaken-fault
-		// check cannot kill the run for it (TP-DISCRIMINATE would count an unearned kill).
+		// survive: the fault armed on the call it nulls stays untaken, and the null-subject run reports
+		// no untaken fault (scenariohost.NullRun), so the check cannot kill the run for it
+		// (TP-DISCRIMINATE would count an unearned kill).
 		fault := []any{fillOf("failNext", map[string]any{"component": "list-manager", "op": "OpenList", "code": "Unavailable"})}
 		regenerate(t, ctx, dir, liveFill(t, raw, fault, fillOf("returns", map[string]any{"value": map[string]any{"itemsLeft": 0}})))
 		ok, out := liveRun(t, ctx, dir, pkg, nullOp)
