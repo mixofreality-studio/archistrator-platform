@@ -254,12 +254,14 @@ needed: the fill is JSON you write.
    `{"acceptancePlan": <fill>}`). The record runs the same gate, and no waiver
    covers a plan write: an unanswered hole always refuses. Then `publishDraft`.
 7. **When the design blocks the plan.** The plan's gate judges only the plan's
-   own findings. Beside its verdict, `checkTestPlan` (and a refused record)
-   prints a section "Blocked by findings this plan does not own", listing each
-   finding of a contract, a dynamic view, a use case or the platform that blocks
-   this plan, with its owner and its reference `<code>@<locus>`; the section
-   changes no verdict. When the check's own findings are clean but that section
-   is non-empty:
+   own findings. Once none of the check's findings is the plan's own,
+   `checkTestPlan` adds a section "Blocked by findings this plan does not own",
+   listing each finding of a contract, a dynamic view, a use case or the
+   platform that blocks this plan, with its owner and its reference
+   `<code>@<locus>`; the section changes no verdict. A finding listed in the
+   blocked section is never this plan's own, even when the verdict lists it too
+   (the acceptance verdict carries the document's design findings). When the
+   section is non-empty:
    - a service or frontend plan calls `reportPlanBlocker` with the fill, those
      references exactly as printed, and a rationale naming the hole ids they
      block, then `publishDraft` and stops;

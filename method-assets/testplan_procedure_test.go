@@ -221,6 +221,7 @@ func TestPrompts_StpTeachesTheBlockedSectionAndUIEnvelopes(t *testing.T) {
 	skill := string(files[testingSkillPath])
 	for _, want := range []string{
 		"Blocked by findings this plan does not own",
+		"blocked section is never this plan's own, even when the verdict lists it too",
 		"a service or frontend plan calls `reportPlanBlocker`",
 		"the acceptance plan has no `reportPlanBlocker`",
 		"for the operator to route",
