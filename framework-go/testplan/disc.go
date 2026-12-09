@@ -82,10 +82,43 @@ func stepKillsOp(f PlanForm, r TestPlanRecord, st StepForm) bool {
 	if v, ok := expect.(Returns); ok && slices.Contains(st.Expect.Accepts, FillReturns) && returnsKill(f.Schemas[st.Expect.Schema], v.Value) {
 		return true // k2
 	}
-	if _, ok := chosenProbe(r, st); ok {
+	if _, ok := chosenProbe(r, st); ok && !probeReadsOwnStep(r, st) {
 		return true // k3
 	}
 	return repliesKill(r, st) // k4
+}
+
+// probeReadsOwnStep: the probe step st's effect chooses takes an input from st's own result or its own
+// probe's. The generated test makes no differential of such a probe (testgen's stepProbe: it cannot read
+// the state before a result it reads exists), so under the null it reads with a zero id and may pass:
+// it kills nothing.
+func probeReadsOwnStep(r TestPlanRecord, st StepForm) bool {
+	ch, ok := r.Holes[st.Effect.ID].(Choose)
+	if !ok {
+		return false
+	}
+	for _, f := range ch.Holes {
+		if ref, ok := f.(Ref); ok && refOfStep(ref, st.Seq) {
+			return true
+		}
+	}
+	return false
+}
+
+// refOfStep: ref names step seq's own result or its probe's.
+func refOfStep(ref Ref, seq int) bool {
+	from, _, err := ParseRefTargetID(ref.Target)
+	if err != nil {
+		return false
+	}
+	switch s := from.(type) {
+	case StepResult:
+		return s.Seq == seq
+	case ProbeResult:
+		return s.Seq == seq
+	case SetupResult, PlanLiteral:
+	}
+	return false
 }
 
 // chosenProbe is the probe option step st's effect chooses, when it chooses one the hole offers.

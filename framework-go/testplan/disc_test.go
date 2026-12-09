@@ -234,6 +234,41 @@ func TestDisc_EffectProbeKills(t *testing.T) {
 	}
 }
 
+// k3 counts an effect probe only when it can tell the null from the real step: a probe that reads the
+// step's own result (or its own probe's) is lowered with no differential (testgen's stepProbe), so under
+// the null it reads with a zero id and can pass. Static DISC does not count it, as the runtime run does
+// not (final-review F7 b).
+func TestDisc_ProbeOfTheStepsOwnResultDoesNotKill(t *testing.T) {
+	probeOpt := Option{ID: "probe:store.Read", Discharge: ProbeVia{Component: "store", Op: "Read"},
+		Holes: []Hole{newHole("s-P1/s2/effect/in/id", HoleKindInput, []FillKind{FillLiteral, FillRef})}}
+	effect := newHole(EffectHole("s-P1", 2), HoleKindEffect, []FillKind{FillChoose})
+	effect.Options = []Option{probeOpt}
+	st := StepForm{Seq: 2, Op: "Write", Expect: newHole(ExpectHole("s-P1", 2), HoleKindExpect, []FillKind{FillSucceeds}), Effect: &effect}
+	with := func(in Fill) TestPlanRecord {
+		return TestPlanRecord{Holes: map[HoleID]Fill{
+			st.Expect.ID: Succeeds{},
+			effect.ID:    Choose{Option: probeOpt.ID, Holes: map[HoleID]Fill{"s-P1/s2/effect/in/id": in}},
+		}}
+	}
+	own := Ref{Target: refTargetID(StepResult{Seq: 2}, []PathSeg{Member{Name: "id"}})}
+	ownProbe := Ref{Target: refTargetID(ProbeResult{Seq: 2, N: 1}, []PathSeg{Member{Name: "id"}})}
+	earlier := Ref{Target: refTargetID(StepResult{Seq: 1}, []PathSeg{Member{Name: "id"}})}
+	for name, c := range map[string]struct {
+		in   Fill
+		kill bool
+	}{
+		"a literal":                {lit(`"t1"`), true},
+		"an earlier step's result": {earlier, true},
+		"the step's own result":    {own, false},
+		"the step's own probe's":   {ownProbe, false},
+		"a setup call's result":    {Ref{Target: refTargetID(SetupResult{Index: 1}, []PathSeg{Member{Name: "id"}})}, true},
+	} {
+		if got := stepKillsOp(PlanForm{}, with(c.in), st); got != c.kill {
+			t.Errorf("probe input %s: k3 kills = %v, want %v", name, got, c.kill)
+		}
+	}
+}
+
 // k4: a browser reply observing only the gesture's own control state (the box it just checked) holds
 // under the null; any other observation kills.
 func TestDisc_BrowserControlStateDoesNotKill(t *testing.T) {

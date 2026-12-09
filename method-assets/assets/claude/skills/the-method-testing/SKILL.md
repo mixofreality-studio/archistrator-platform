@@ -244,7 +244,9 @@ inline.
    `ref`, never a literal `[VALUE]`.
 5. **Make every assertion count.** Each operation the plan calls must fail its
    test when it does nothing: some step asserts a `fails`, a `returns` that a
-   do-nothing answer would not satisfy, or chooses an effect probe `[DISC]`. A
+   do-nothing answer would not satisfy, or chooses an effect probe whose inputs
+   do not read the step's own result (such a probe has no before-state to
+   compare, so it proves nothing) `[DISC]`. A
    browser step states no outcome (its expect hole accepts nothing); what holds
    it is a reply observed past the gesture (not the element the gesture touched,
    not the URL a navigate went to) or its effect probe `[DISC]`. An effect probe
