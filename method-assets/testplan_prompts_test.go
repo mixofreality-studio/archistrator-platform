@@ -173,6 +173,25 @@ func TestPrompts_TeachTheDiscriminateLineFormat(t *testing.T) {
 			t.Errorf("%s teaches the per-scenario TP-DISCRIMINATE line testgen no longer prints", path)
 		}
 	}
+	// A survivor reaches the stp only through reportPlanDefect, naming the holes its line lists: an
+	// integration note re-opens nothing.
+	for _, path := range []string{".claude/commands/service-integration.md", ".claude/commands/frontend-integration.md"} {
+		body := string(files[path])
+		for _, want := range []string{
+			"For each survivor, call `reportPlanDefect`",
+			`the holes its line lists after "the assertions expected to kill it are"`,
+			"lists a surviving operation those holes were expected to kill",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s does not teach %q", path, want)
+			}
+		}
+		for _, stale := range []string{"should have changed in the integration note", "its flows in the integration note"} {
+			if strings.Contains(body, stale) {
+				t.Errorf("%s still sends survivors to the integration note (%q)", path, stale)
+			}
+		}
+	}
 }
 
 // The core-use-cases critique reads the coverage table (FPC Task 2.14): per derived path, the door

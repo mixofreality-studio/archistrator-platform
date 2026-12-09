@@ -32,7 +32,8 @@
 //	          `TP-DISCRIMINATE <component> <op>: unjudged — every scenario stimulating it
 //	          is broken (<scenario>, ...)`. One some scenario kills is printed as
 //	          `TP-KILLED <component> <op>: killed by <scenario>, ...`, which is not a
-//	          finding (testdata/discriminate.golden is a whole sample log). The last line is `discriminate: N scenario(s), M null run(s), S survivor(s),
+//	          finding (testgen.DiscriminateSampleLog is a whole sample log). The last
+//	          line is `discriminate: N scenario(s), M null run(s), S survivor(s),
 //	          B broken`. A run that did not execute the scenario (the package does not
 //	          build, the test skipped, no test matched, `[no test files]` with exit 0, or
 //	          the test binary died before reporting) is inconclusive: it is the tool's

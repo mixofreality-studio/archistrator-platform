@@ -634,14 +634,19 @@ func runAll(o options, runs []testgen.Discrimination, out io.Writer, run goTestR
 // scenario does not pass against the real subject, so its null runs would prove nothing (exit 1). After
 // every run it prints one line per operation, the unit of discrimination:
 //
-//	TP-DISCRIMINATE <component> <op>: no scenario kills it (stimulated by <scenario>, ...)[; the assertions expected to kill it are <hole>, ...][ (not judged in broken scenario(s): <scenario>, ...)]
+//	TP-DISCRIMINATE <component> <op>: no scenario kills it (stimulated by <scenario>, ...)
+//	    then, when there are any: ; the assertions expected to kill it are <hole>, ...
+//	    then, when there are any:  (not judged in broken scenario(s): <scenario>, ...)
 //	TP-DISCRIMINATE <component> <op>: unjudged — every scenario stimulating it is broken (<scenario>, ...)
 //	TP-KILLED <component> <op>: killed by <scenario>, ...
 //
-// The first is a survivor (counted, exit 1), the second an operation no scenario could judge (its
-// scenarios are all TP-BROKEN), the third the positive evidence of a kill (no finding).
-// testdata/discriminate.golden is a whole sample log, pinned by TestDiscriminate_OutputGolden. Scenarios the run cannot execute, because a step reaches no
-// generated Manager operation to null, are announced, not silently dropped. Web scenarios run only once
+// The first is a survivor (counted, exit 1), printed on one line; the second an operation no scenario
+// could judge (its scenarios are all TP-BROKEN); the third the positive evidence of a kill (no
+// finding). testgen.DiscriminateSampleLog is a whole sample log, pinned by
+// TestDiscriminate_OutputGolden.
+//
+// Scenarios the run cannot execute, because a step reaches no generated Manager operation to null,
+// are announced, not silently dropped. Web scenarios run only once
 // the web project is seated (devstack.WebSeated); until then each is announced as skipped and the
 // summary line counts them.
 func discriminate(o options, gen testgen.Output, out io.Writer, run goTestRunner) error {

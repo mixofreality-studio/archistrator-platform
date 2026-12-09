@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator/testgen"
 )
 
 // discriminateArgs returns the args that discriminate the testgen fixture in a temp module.
@@ -914,15 +916,17 @@ func TestDiscriminate_UnitIsOp(t *testing.T) {
 	}
 }
 
-// updateGolden rewrites testdata/discriminate.golden from the run TestDiscriminate_OutputGolden makes.
-var updateGolden = flag.Bool("update", false, "rewrite testdata/discriminate.golden")
+// updateGolden rewrites the golden from the run TestDiscriminate_OutputGolden makes.
+var updateGolden = flag.Bool("update", false, "rewrite ../../testgen/testdata/discriminate.golden")
 
 // TestDiscriminate_OutputGolden pins the whole -discriminate log of one fake run that prints every line
 // kind a consumer parses: TP-BROKEN, a TP-DISCRIMINATE survivor naming its holes and the broken scenario
 // it was not judged in, a TP-DISCRIMINATE unjudged op, TP-KILLED, the skip notices and the summary.
-// testdata/discriminate.golden is the published sample of the format: archistrator's check runner parses
-// it in its own test (it finds the file in this module), so a change to any line here breaks that test
-// too, at its next pin bump. Rewrite it with -update and change every parser with it.
+//
+// The golden is the published sample of the format, testgen.DiscriminateSampleLog (embedded from
+// testgen/testdata/discriminate.golden). archistrator's check runner parses it in its own test, so a
+// change to any line here breaks that test too, at its next pin bump. Rewrite it with -update and
+// change every parser with it.
 func TestDiscriminate_OutputGolden(t *testing.T) {
 	args := discriminateArgs(t)
 	r := &recorder{answer: brokenP2}
@@ -935,11 +939,8 @@ func TestDiscriminate_OutputGolden(t *testing.T) {
 			t.Fatalf("the golden run prints no %q line; it must show every line kind:\n%s", kind, out.String())
 		}
 	}
-	golden := filepath.Join("testdata", "discriminate.golden")
+	golden := filepath.Join("..", "..", "testgen", "testdata", "discriminate.golden")
 	if *updateGolden {
-		if err := os.MkdirAll("testdata", 0o750); err != nil {
-			t.Fatal(err)
-		}
 		if err := os.WriteFile(golden, out.Bytes(), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -950,5 +951,8 @@ func TestDiscriminate_OutputGolden(t *testing.T) {
 	}
 	if out.String() != string(want) {
 		t.Fatalf("the -discriminate log changed: rewrite %s with -update and change every parser of it (archistrator's parseDiscriminateOutput)\ngot:\n%s\nwant:\n%s", golden, out.String(), want)
+	}
+	if testgen.DiscriminateSampleLog() != string(want) {
+		t.Fatal("testgen.DiscriminateSampleLog is not the golden on disk")
 	}
 }
