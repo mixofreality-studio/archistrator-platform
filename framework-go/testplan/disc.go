@@ -303,6 +303,9 @@ func arraysConflict(xs, ys []any) bool {
 // neither kills, nor separates, nor is named by a finding.
 func (c *checker) disc() {
 	c.incomplete = IncompleteScenarios(c.f, c.r)
+	if c.liftIncomplete {
+		c.incomplete = map[string][]HoleID{}
+	}
 	refused := c.refusedHoles()
 	for _, o := range c.obs {
 		c.judgeDisc(o, refused)
@@ -407,6 +410,23 @@ func assertionHoles(st StepForm) []HoleID {
 	return out
 }
 
+// heldDisc is one DISC finding phase 6 holds against a fill, by identity: key is its code and what it is
+// about (a kill's op, a Separate's pair: "DISC/kill <op>", "DISC/separate <A> <B>"), and holes are the
+// assertion holes of the steps it names (assertionHoles: expect, effect, replies, act). Gate 2 reads it.
+type heldDisc struct {
+	key   string
+	holes []HoleID
+}
+
+// stepsAssertionHoles is every assertion hole of steps.
+func stepsAssertionHoles(steps []StepForm) []HoleID {
+	var out []HoleID
+	for _, st := range steps {
+		out = append(out, assertionHoles(st)...)
+	}
+	return out
+}
+
 // observable: reply hole h takes UI observations (the harness can observe the reply).
 func observable(h Hole) bool { return slices.Contains(h.Accepts, FillUIObservations) }
 
@@ -426,6 +446,7 @@ func (c *checker) killFinding(op string, steps []StepForm) {
 			rs = append(rs, FillHole{Hole: st.Expect.ID, Constraint: "an outcome its null does not satisfy"})
 		}
 	}
+	c.held = append(c.held, heldDisc{key: CodeDiscKill + " " + op, holes: stepsAssertionHoles(steps)})
 	msg := fmt.Sprintf("no assertion of the plan kills %s: under its null (%s, a nil error, no effect) every step on it still passes, so the plan cannot tell a broken %s from a working one; "+
 		"assert, at one of its steps, a Returns the null does not satisfy, a Fails, an effect probe or a server-confirmed observation", op, null, op)
 	c.out[phaseDisc] = append(c.out[phaseDisc], entry{f: planFinding(DISC, CodeDiscKill, steps[0].Expect.ID, msg, rs[0], rs[1:]...)})
@@ -476,6 +497,7 @@ func (c *checker) separateFinding(s Separate, steps []StepForm) {
 	if len(rs) == 0 { // the design admits no conflict (DISC-E's to report): B's expect is still the plan's
 		rs = append(rs, FillHole{Hole: steps[0].Expect.ID, Constraint: "an outcome that conflicts with " + s.A + "'s"})
 	}
+	c.held = append(c.held, heldDisc{key: CodeDiscSeparateFill + " " + s.A + " " + s.B, holes: stepsAssertionHoles(steps)})
 	msg := fmt.Sprintf("%s and %s take different branches of decision %s, but no assertion at or after step %d conflicts between them (one outcome satisfies both), so an implementation that ignores the decision passes both; "+
 		"make an assertion of %s conflict with %s's: another value at a member both state, an array of another length, a Fails against a success, or another error code (a superset or an added member does not conflict)",
 		s.A, s.B, s.Decision, s.From, s.B, s.A)

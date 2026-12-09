@@ -175,7 +175,9 @@ type Interaction struct {
 
 // Interactions is the interaction table: at least one row per pair of families sharing a facet (gate 5).
 // Gate 2 (gate2_test.go) replays each plan-mutation row: its mutation must raise a plan family of the row
-// on some fixture, and no remedy may raise a family the plan did not have, the row's partner above all;
+// on some fixture (a row of a plan and a design family: raise the plan family on a design whose original
+// form had the design family, remedied to its fixpoint), and no remedy may raise a family the plan did not
+// have, the row's partner above all;
 // and two families one mutated plan raises together must have a row under that mutation. Gate 3
 // (TestGate3_InteractionRowsUnderDesignRemedies) replays the MutationDesignRemedies rows. A row's
 // mutation is the one that, under S6, raises its plan family.

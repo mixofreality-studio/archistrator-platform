@@ -466,7 +466,7 @@ func (w witness) expect(h Hole, v int, preferSucceeds bool) (Fill, error) {
 	fails := Fails{Code: failCode(v)}
 	if slices.Contains(h.Accepts, FillReturns) {
 		f, err := w.returnsOrFails(h, v, canFail, fails)
-		if err != nil && slices.Contains(h.Accepts, FillSucceeds) {
+		if errors.Is(err, errNothingToState) && slices.Contains(h.Accepts, FillSucceeds) {
 			return Succeeds{}, nil // a setup call whose result admits nothing to state
 		}
 		return f, err
@@ -495,8 +495,11 @@ func (w witness) returnsOrFails(h Hole, v int, canFail bool, fails Fails) (Fill,
 	if canFail {
 		return fails, nil
 	}
-	return nil, fmt.Errorf("hole %s: the result admits no non-empty value and the op cannot fail", h.ID)
+	return nil, fmt.Errorf("hole %s: %w and the op cannot fail", h.ID, errNothingToState)
 }
+
+// errNothingToState: the result admits no non-empty value, so no Returns can state it.
+var errNothingToState = errors.New("the result admits no non-empty value")
 
 // varies: the hole's canonical value at variant v conflicts with every lower variant's (variantsConflict),
 // so a Returns at v separates from whichever earlier variant the pair's other side takes.

@@ -87,35 +87,45 @@ type CheckOptions struct {
 //     and every Separate pair asserts differently at or after its step (separated), judged over the
 //     assertions phases 1–5 admit (disc.go).
 func Check(p methodcheck.Project, contract string, raw json.RawMessage, o CheckOptions) []Finding {
+	fs, _ := check(p, contract, raw, o, false)
+	return fs
+}
+
+// check is Check, and the DISC findings it holds against the fill with their identities (heldDisc). With
+// liftIncomplete, phase 6 judges every scenario as if it ran (IncompleteScenarios treated as empty): what
+// DISC would say once the incomplete scenarios are completed as they stand. It is a test-and-tooling
+// view (gate 2 reads it to tell a DISC finding a completing remedy unmasks from one it causes), never an
+// agent's: Check, and so checkTestPlan and the record gate, always judge with the exclusion.
+func check(p methodcheck.Project, contract string, raw json.RawMessage, o CheckOptions, liftIncomplete bool) ([]Finding, []heldDisc) {
 	r, dec := decodeForCheck(raw)
 	d := newDesign(p)
 	if !planKey(d, contract) { // checkTestPlan takes the contract from its caller
 		keys := slices.Sorted(maps.Keys(p.ServiceContracts))
 		return append(dec.findings, planFinding(VALUE, CodeValueUnknownContract, RecordHole,
 			fmt.Sprintf("%q is no contract of the project; a plan is checked against one of: %s (or %s, the acceptance plan)", contract, strings.Join(keys, ", "), AcceptanceKey),
-			FillHole{Hole: RecordHole, Constraint: "the plan of a contract key of the project"}))
+			FillHole{Hole: RecordHole, Constraint: "the plan of a contract key of the project"})), nil
 	}
 	f, err := planFormWith(d, contract, d.capabilities())
 	if err != nil { // a known contract whose form the design cannot derive: the design's to cure, not the plan's
 		return append(dec.findings, platformFinding(STALE, CodeStaleNoForm, ContractLocus{Contract: contract},
 			fmt.Sprintf("the plan form of %s cannot be derived (%v), so no fill can be judged against it", contract, err),
-			PlatformGap{Capability: "plan-form"}))
+			PlatformGap{Capability: "plan-form"})), nil
 	}
 	if dec.unreadable {
-		return dec.findings
+		return dec.findings, nil
 	}
 	obs, err := planObligations(d, contract)
 	if err != nil { // Form derived the same obligations; a failure here is a programming error
 		panic(fmt.Sprintf("testplan: obligations of %s after its form: %v", contract, err))
 	}
 	c := newChecker(d, contract, f, r, dec, obs)
-	c.plans = o.Plans
+	c.plans, c.liftIncomplete = o.Plans, liftIncomplete
 	c.run()
 	fs := append(dec.findings, c.result(o.Partial)...)
 	if o.Tier1 != nil && !slices.ContainsFunc(fs, isError) {
 		fs = append(fs, o.Tier1(f, r)...)
 	}
-	return fs
+	return fs, c.held
 }
 
 // isError: the finding fails the gate (every finding but a STALE/extra Warning).
@@ -273,7 +283,11 @@ type checker struct {
 	digests   map[string]string         // formDigest's memo
 	// incomplete is IncompleteScenarios of the fill, set by phase 6 (disc): the scenarios that never run.
 	incomplete map[string][]HoleID
-	out        [phaseCount][]entry
+	// liftIncomplete makes phase 6 judge with incomplete empty (check's test-and-tooling view).
+	liftIncomplete bool
+	// held is phase 6's findings, by identity (heldDisc).
+	held []heldDisc
+	out  [phaseCount][]entry
 }
 
 func newChecker(d design, key string, f PlanForm, r TestPlanRecord, dec decoded, obs []Obligation) *checker {

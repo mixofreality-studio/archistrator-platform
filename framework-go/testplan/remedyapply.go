@@ -889,12 +889,14 @@ const maxRemedyVariant = 8
 //     that answer is wrong) and, for an assertion (an expect, a reply, an effect probe's expectation),
 //     conflicts with the most rival assertions: the same hole of every other scenario (the same step on
 //     the same op), so a Separate pair's later scenario asserts apart from the earlier one, as the witness
-//     makes it, without the form having to say which scenarios a decision separates; the least such
-//     variant wins. An effect keeps its probe when the hole offers it, else takes the probe its rivals
-//     chose, else the first. A step's own expect may be Succeeds only where another assertion of the step
-//     kills its op (a chosen probe, or a reply past the gesture: DISC's own k3 and k4). A hole the form
-//     does not have (an extra hole, an extra principal, an option's extra hole) is removed: the remedy's
-//     "nothing". RecordHole takes the form's contract; the subjects hole the witness's (none).
+//     makes it, without the form having to say which scenarios a decision separates; on a tie the one
+//     equal to the fewest rivals, then the least variant (pickVariant). An effect keeps its probe when
+//     the hole offers it, else takes the probe its rivals chose, else the first. A step's own expect may
+//     be Succeeds only where another assertion of the step kills its op (a chosen probe, or a reply past
+//     the gesture: DISC's own k3 and k4). A hole the form does not have (an extra hole, an extra
+//     principal, an option's extra hole) is removed: the remedy's "nothing". RecordHole takes the form's
+//     contract (an error when the record already names it: the finding is about another of its fields);
+//     the subjects hole the witness's (none).
 //   - PickOption{Hole, Options} answers a choice hole with the first listed option, its own holes the
 //     witness's (a nested Precondition takes its first option, recursively); on the setup list, every call
 //     whose op is not among Options is replaced by a call of the first, with the witness's inputs, expect
@@ -1047,10 +1049,23 @@ func setFill(holes map[HoleID]Fill, path []HoleID, id HoleID, f Fill) error {
 	return nil
 }
 
+// fillPrincipal answers principal hole id (of actor) with the witness's principal, or removes it when no
+// actor of the form has it.
+func (e *planEdit) fillPrincipal(id HoleID, actor string) {
+	if !slices.ContainsFunc(e.f.Principals, func(h Hole) bool { return h.ID == id }) {
+		delete(e.r.Principals, actor)
+		return
+	}
+	e.r.Principals[actor] = principalsFor(e.formRuns())[actor]
+}
+
 // fillHole answers hole id with the witness's value (FillHole).
 func (e *planEdit) fillHole(id HoleID) error {
 	switch id {
 	case RecordHole:
+		if e.r.Contract == e.f.Contract {
+			return errors.New("the record already names the form's contract: the finding is about another field of the record (its digest, or one it does not have), which no witness value answers")
+		}
 		e.r.Contract = e.f.Contract
 		return nil
 	case SubjectsHole:
@@ -1058,11 +1073,7 @@ func (e *planEdit) fillHole(id HoleID) error {
 		return nil
 	}
 	if actor, ok := principalActor(id); ok {
-		if !slices.ContainsFunc(e.f.Principals, func(h Hole) bool { return h.ID == id }) {
-			delete(e.r.Principals, actor) // a principal of no actor of the form
-			return nil
-		}
-		e.r.Principals[actor] = principalsFor(e.formRuns())[actor]
+		e.fillPrincipal(id, actor)
 		return nil
 	}
 	site, ok := e.locate(id)
@@ -1146,21 +1157,50 @@ func (e planEdit) otherwiseKilled(st StepForm) bool {
 func asIs(f Fill) Fill { return f }
 
 // rivals is the same hole of every other scenario, answered (the same step on the same op: the same
-// relative id, kind and schema), through the same option for a nested hole.
+// relative id, kind and schema), through the same option for a nested hole. A reply's rivals are the final
+// replies of the same step (same seq, same op) of every other scenario: replies sit at nodes of each
+// branch's own, so they share no id, and a browser pair separates by final pages (finalShown).
 func (e planEdit) rivals(site holeSite) []Fill {
 	if site.sf == nil {
 		return nil
 	}
+	if site.hole.Kind == HoleKindReply && site.step != nil {
+		return e.finalRivals(site)
+	}
 	rel := strings.TrimPrefix(string(site.id), site.sf.ID)
 	var out []Fill
-	for i := range e.f.Scenarios {
-		other := &e.f.Scenarios[i]
+	for _, other := range e.f.Scenarios {
 		if other.ID == site.sf.ID {
 			continue
 		}
-		id := HoleID(other.ID + rel)
-		if s, ok := e.locate(id); ok && s.inForm && s.hole.Kind == site.hole.Kind && s.hole.Schema == site.hole.Schema {
-			if f := fillAt(e.r.Holes, s.path, id); f != nil {
+		if f := e.sameHole(site, HoleID(other.ID+rel)); f != nil {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// sameHole is the answer to hole id when it is site's hole in another scenario (the same kind and schema),
+// else nil.
+func (e planEdit) sameHole(site holeSite, id HoleID) Fill {
+	s, ok := e.locate(id)
+	if !ok || !s.inForm || s.hole.Kind != site.hole.Kind || s.hole.Schema != site.hole.Schema {
+		return nil
+	}
+	return fillAt(e.r.Holes, s.path, id)
+}
+
+// finalRivals is the answers of the final replies of the step at site's seq, on its op, of every other
+// scenario.
+func (e planEdit) finalRivals(site holeSite) []Fill {
+	var out []Fill
+	for _, other := range e.f.Scenarios {
+		st, ok := stepFormAt(other, site.step.Seq)
+		if other.ID == site.sf.ID || !ok || st.Op != site.step.Op {
+			continue
+		}
+		for _, h := range st.Replies {
+			if f, answered := e.r.Holes[h.ID]; answered && replyFinal(other, h.ID) {
 				out = append(out, f)
 			}
 		}
@@ -1170,7 +1210,14 @@ func (e planEdit) rivals(site holeSite) []Fill {
 
 // pickVariant is the witness's fill (gen) at the least variant that differs from cur (when some does) and,
 // for an assertion (assertion non-nil: what of a fill is compared), conflicts with the most rivals
-// (fillsConflict, DISC's own Separate predicate).
+// (fillsConflict, DISC's own Separate predicate); on a tie, the one equal (sameFill) to the fewest rivals,
+// then the least variant.
+//
+// It approximates Separate from the form alone: the form does not say which scenarios a decision
+// separates, so the answer moves away from every rival at once. Where no variant conflicts with every
+// rival (a boolean against three branches), a tie may leave the answer conflicting with some rivals and
+// not others; the tie-break keeps it off every rival's value it can, so a pair it fails to separate is
+// one no witness variant separates either, which DISC-E reports at design time.
 func (e planEdit) pickVariant(site holeSite, cur Fill, gen func(int) (Fill, error), assertion func(Fill) Fill) (Fill, error) {
 	candidates, err := variantsBut(gen, cur)
 	if err != nil {
@@ -1185,13 +1232,32 @@ func (e planEdit) pickVariant(site holeSite, cur Fill, gen func(int) (Fill, erro
 			rivals = append(rivals, a)
 		}
 	}
-	best, bestScore := candidates[0], -1
+	return mostApart(candidates, rivals, assertion), nil
+}
+
+// mostApart is the candidate whose assertion conflicts with the most rivals; on a tie the one equal to the
+// fewest rivals, then the first.
+func mostApart(candidates, rivals []Fill, assertion func(Fill) Fill) Fill {
+	best, bestConflicts, bestEqual := candidates[0], -1, 0
 	for _, x := range candidates {
-		if score := conflicts(assertion(x), rivals); score > bestScore {
-			best, bestScore = x, score
+		a := assertion(x)
+		n, eq := conflicts(a, rivals), equals(a, rivals)
+		if n > bestConflicts || (n == bestConflicts && eq < bestEqual) {
+			best, bestConflicts, bestEqual = x, n, eq
 		}
 	}
-	return best, nil
+	return best
+}
+
+// equals is how many of rivals assertion a is the same fill as (sameFill).
+func equals(a Fill, rivals []Fill) int {
+	n := 0
+	for _, r := range rivals {
+		if sameFill(a, r) {
+			n++
+		}
+	}
+	return n
 }
 
 // variantsBut is gen's fills at variants 0..maxRemedyVariant (up to the first it cannot make), less those
@@ -1281,37 +1347,88 @@ func (e planEdit) firstOption(h Hole) (Fill, error) {
 }
 
 // observations is a reply's answer at variant v: the witness's text (replyObservation) of every element the
-// present answer (else a rival's) observes as text, its other observations kept.
+// answer it restates (observed) or a rival observes as text, once each, its other observations kept.
 func (e planEdit) observations(site holeSite, cur Fill, v int) (Fill, error) {
 	base, ok := e.observed(site, cur)
-	stage := replyStage(*site.sf, site.id)
-	var items []methodcheck.UIObservable
-	texts := 0
-	for _, o := range base.Items {
-		if t, isText := o.(methodcheck.UIText); isText {
-			items = append(items, replyObservation(t.Target, stage, v))
-			texts++
-			continue
+	// The rivals' elements too, each in this variant's state: a Separate pair separates on one element in
+	// two states (its final pages conflict), so the answer observes every element its rivals do.
+	from := base.Items
+	for _, f := range e.rivals(site) {
+		if obs, isObs := f.(UIObservations); isObs {
+			from = append(slices.Clone(from), textsOf(obs.Items)...)
 		}
-		items = append(items, o)
 	}
+	items, texts := restated(from, replyStage(*site.sf, site.id), v)
 	if !ok || texts == 0 {
 		return nil, fmt.Errorf("reply %s: no element observed as text to observe (the form carries no UI design)", site.id)
 	}
 	return UIObservations{Items: items}, nil
 }
 
-// observed is the observations a reply's answer restates: its present answer's, else a rival's.
-func (e planEdit) observed(site holeSite, cur Fill) (UIObservations, bool) {
-	if obs, ok := cur.(UIObservations); ok {
-		return obs, true
-	}
-	for _, f := range e.rivals(site) {
-		if obs, ok := f.(UIObservations); ok {
-			return obs, true
+// textsOf is the text observations of items.
+func textsOf(items []methodcheck.UIObservable) []methodcheck.UIObservable {
+	return slices.DeleteFunc(slices.Clone(items), func(o methodcheck.UIObservable) bool {
+		_, isText := o.(methodcheck.UIText)
+		return !isText
+	})
+}
+
+// restated is items with every text observation, once per element, the witness's text of a reply of stage
+// at variant v (replyObservation), and the others kept; and how many elements it observes as text.
+func restated(items []methodcheck.UIObservable, stage, v int) ([]methodcheck.UIObservable, int) {
+	var out []methodcheck.UIObservable
+	texts := map[string]bool{}
+	for _, o := range items {
+		t, isText := o.(methodcheck.UIText)
+		switch {
+		case !isText:
+			out = append(out, o)
+		case !texts[targetKey(t.Target)]:
+			texts[targetKey(t.Target)] = true
+			out = append(out, replyObservation(t.Target, stage, v))
 		}
 	}
-	return UIObservations{}, false
+	return out, len(texts)
+}
+
+// observed is the observations a reply's answer restates: the first of its present answer, a rival's, and
+// any other reply's answer in the fill that observes something past the step's gesture (ownState: what the
+// server confirms, which kills: k4), else the first of them that exists. The form carries no UI design, so
+// the elements a reply may observe are those the fill already observes.
+func (e planEdit) observed(site holeSite, cur Fill) (UIObservations, bool) {
+	var acts []methodcheck.UIAction
+	if site.step != nil {
+		acts = gesture(e.r, *site.step)
+	}
+	pastGesture := func(obs UIObservations) bool {
+		return slices.ContainsFunc(obs.Items, func(o methodcheck.UIObservable) bool { return !ownState(acts, o) })
+	}
+	var answers []UIObservations
+	for _, f := range append(append([]Fill{cur}, e.rivals(site)...), e.replyAnswers()...) {
+		if obs, ok := f.(UIObservations); ok {
+			answers = append(answers, obs)
+		}
+	}
+	if len(answers) == 0 {
+		return UIObservations{}, false
+	}
+	if i := slices.IndexFunc(answers, pastGesture); i >= 0 {
+		return answers[i], true
+	}
+	return answers[0], true
+}
+
+// replyAnswers is the answer of every reply hole of the form, in form order (nil where unanswered).
+func (e planEdit) replyAnswers() []Fill {
+	var out []Fill
+	for _, sf := range e.f.Scenarios {
+		for _, st := range sf.Steps {
+			for _, h := range st.Replies {
+				out = append(out, e.r.Holes[h.ID])
+			}
+		}
+	}
+	return out
 }
 
 // pickOption answers choice hole id with the first of options (PickOption).

@@ -111,39 +111,82 @@ func dropProbe(_ *testing.T, m mutationSubject) mutated {
 	return skipMutation("no step has an effect probe: the contract's stimuli owe no observed effect (no write, or every write unobserved by design)")
 }
 
-// zeroExpect states the zero result (ZeroResult, what the op's null answers) as the Returns of every step
-// of one op: the first op, in form order, whose steps then leave it unkilled or its Returns empty, so
-// Check finds something. A browser step states no outcome and is never zeroed.
+// zeroExpect states, at every step of one op, what the op's null also passes: the first op, in form order,
+// whose steps then leave it unkilled or its Returns empty, so Check finds something. Per step, the S6
+// analog of a zeroed expectation:
+//   - a Returns becomes the zero result (ZeroResult, what the null answers): k2 no longer kills;
+//   - a Fails on an op that may also succeed becomes Succeeds: k1 no longer kills (the null's nil error);
+//   - a browser step, which states no outcome, observes in every reply only the gesture's own state (its
+//     acted element, or the route it navigated to): k4 no longer kills (ownState, the web null).
 func zeroExpect(t *testing.T, m mutationSubject) mutated {
 	var ops []string
-	zeroable := false
 	for _, s := range m.steps() {
-		if _, ok := m.w.Holes[s.st.Expect.ID].(Returns); ok && ZeroResult(m.f.Schemas[s.st.Expect.Schema]) != nil {
-			zeroable = true
-			if !slices.Contains(ops, s.st.Op) {
-				ops = append(ops, s.st.Op)
-			}
+		if _, ok := zeroStep(m, s.st); ok && !slices.Contains(ops, s.st.Op) {
+			ops = append(ops, s.st.Op)
 		}
 	}
-	if !zeroable {
-		return skipMutation("no step states a Returns with a decidable zero: every outcome is a Fails or Succeeds, or the expect accepts nothing (a browser step)")
+	if len(ops) == 0 {
+		return skipMutation("no step states an outcome its null could also pass: no Returns with a decidable zero, no Fails of an op that may succeed, no browser reply")
 	}
 	for _, op := range ops {
 		r := cloneRecord(m.w)
 		var at []string
 		for _, s := range m.steps() {
-			if _, ok := r.Holes[s.st.Expect.ID].(Returns); ok && s.st.Op == op {
-				if zero := ZeroResult(m.f.Schemas[s.st.Expect.Schema]); zero != nil {
-					r.Holes[s.st.Expect.ID] = Returns{Value: zero}
-					at = append(at, string(s.st.Expect.ID))
-				}
+			if s.st.Op != op {
+				continue
+			}
+			if fills, ok := zeroStep(m, s.st); ok {
+				maps.Copy(r.Holes, fills)
+				at = append(at, fmt.Sprintf("%s/s%d", s.sf.ID, s.st.Seq))
 			}
 		}
 		if len(m.check(t, r)) > 0 {
 			return mutated{r: r, target: op + " at " + strings.Join(at, ", ")}
 		}
 	}
-	return skipMutation("every op whose Returns are zeroed is still killed by another assertion (a Fails, an effect probe or a server-confirmed observation)")
+	return skipMutation("every op whose outcomes are zeroed is still killed by another assertion (an effect probe, or an outcome of a step the null cannot pass)")
+}
+
+// zeroStep is step st's null-passing analog of its witness outcome (zeroExpect), by hole.
+func zeroStep(m mutationSubject, st StepForm) (map[HoleID]Fill, bool) {
+	switch m.w.Holes[st.Expect.ID].(type) {
+	case Returns:
+		if zero := ZeroResult(m.f.Schemas[st.Expect.Schema]); zero != nil {
+			return map[HoleID]Fill{st.Expect.ID: Returns{Value: zero}}, true
+		}
+	case Fails:
+		if slices.Contains(st.Expect.Accepts, FillSucceeds) {
+			return map[HoleID]Fill{st.Expect.ID: Succeeds{}}, true
+		}
+	case nil:
+		return ownStateReplies(m, st)
+	case Literal, Ref, Omit, Succeeds, Choose, Principal, UIActions, UIObservations, Setup, Env, Subjects:
+	}
+	return nil, false
+}
+
+// ownStateReplies is every answered reply of browser step st observing only its gesture's own state: the
+// text of the element its first action acts on, or the URL its navigate went to.
+func ownStateReplies(m mutationSubject, st StepForm) (map[HoleID]Fill, bool) {
+	var own methodcheck.UIObservable
+	for _, h := range st.Inputs {
+		acts, ok := m.w.Holes[h.ID].(UIActions)
+		if !ok || h.Kind != HoleKindAct || len(acts.Items) == 0 {
+			continue
+		}
+		if nav, isNav := acts.Items[0].(methodcheck.UINavigate); isNav {
+			own = methodcheck.UIURL(nav)
+		} else if target, acting := methodcheck.ActionTarget(acts.Items[0]); acting {
+			own = methodcheck.UIText{Target: target, Text: "w-own"}
+		}
+	}
+	out := map[HoleID]Fill{}
+	for _, h := range st.Replies {
+		if _, ok := m.w.Holes[h.ID].(UIObservations); ok && own != nil {
+			out[h.ID] = UIObservations{Items: []methodcheck.UIObservable{own}}
+		}
+	}
+	return out, len(out) > 0
 }
 
 // equalSeparate gives the later scenario of a Separate pair the earlier one's assertions at and after
