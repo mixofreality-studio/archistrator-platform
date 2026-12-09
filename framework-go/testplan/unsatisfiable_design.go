@@ -133,7 +133,7 @@ func rankOps(ops []methodcheck.ContractOperation, wants []string, a *Access) []s
 		switch {
 		case slices.ContainsFunc(wants, func(w string) bool { return nameMatches(o.Name, w) }):
 			return 0
-		case a != nil && isWrites(*a) == !o.ReadOnly:
+		case a != nil && isWrites(*a) == isWrites(declaredAccess(o)):
 			return 1
 		}
 		return 2
@@ -202,11 +202,6 @@ func drawnNoReader(p design, mc *managerChains, c methodcheck.Component, sites [
 		}
 	}
 	return fs
-}
-
-func isWrites(a Access) bool {
-	_, w := a.(Writes)
-	return w
 }
 
 // drawnNoWriter is PRE-E at architecture: the stateful component's stimulated read s has no drawn writer.
@@ -314,7 +309,7 @@ func actorless(sys methodcheck.System, all []scenario.Scenario, key string) []ac
 	var out []actorlessHit
 	for _, sn := range all {
 		for i, st := range sn.Stimuli {
-			if st.Input.To != k || st.Input.Actor != "" || len(st.Input.ViaActors) > 0 {
+			if st.Input.To != k || len(originators(st)) > 0 {
 				continue
 			}
 			if j, ok := openerOf(sys, sn.Stimuli, i); ok {

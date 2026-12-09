@@ -578,7 +578,7 @@ func witnessValue(schema any, seed string, v int) (any, error) {
 		if len(e) == 0 {
 			return nil, ErrNoCanonicalValue{Keyword: "enum", Detail: "no member has the schema's type"}
 		}
-		start := max(slices.IndexFunc(e, func(x any) bool { return !isZeroValue(x) }), 0)
+		start := max(slices.IndexFunc(e, func(x any) bool { return nullFails(m, x) }), 0)
 		return e[(start+v)%len(e)], nil
 	}
 	if bs := branches(m); len(bs) > 0 {
@@ -623,20 +623,12 @@ func typeMatchesValue(types []string, x any) bool {
 	})
 }
 
-// isZeroValue: a JSON value the null's Go zero equals ("", 0, false, null).
-func isZeroValue(x any) bool {
-	switch y := x.(type) {
-	case nil:
-		return true
-	case string:
-		return y == ""
-	case bool:
-		return !y
-	case json.Number:
-		f, err := y.Float64()
-		return err == nil && f == 0
-	}
-	return false
+// nullFails: enum member x of schema m (an inlined node) is a Returns the null decidably fails (k2,
+// returnsKill over the one zero, ZeroResult): not null, and not the zero ("", 0, false) its type answers.
+func nullFails(m map[string]any, x any) bool {
+	schema, errS := json.Marshal(m)
+	val, errV := json.Marshal(x)
+	return errS == nil && errV == nil && returnsKill(schema, val)
 }
 
 // branches is a oneOf's branches, else an anyOf's.

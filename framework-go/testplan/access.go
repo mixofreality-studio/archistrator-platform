@@ -75,10 +75,7 @@ func AccessOf(p methodcheck.Project, component, op string) (Access, Source) {
 // accessOf is AccessOf with a Manager chain classifier (nil: the design's shared one).
 func accessOf(p design, component, op string, mc *managerChains) (Access, Source) {
 	if o, ok := declaredOp(p, component, op); ok {
-		if o.ReadOnly {
-			return Reads{Blocking: o.Blocking}, SourceContract
-		}
-		return Writes{}, SourceContract
+		return declaredAccess(o), SourceContract
 	}
 	if c, ok := systemComponent(p, component); ok && strings.EqualFold(c.Kind, "manager") {
 		if mc == nil {
@@ -91,6 +88,21 @@ func accessOf(p design, component, op string, mc *managerChains) (Access, Source
 		return Reads{Blocking: pollingOperation(op)}, SourceDrawn
 	}
 	return Writes{}, SourceDrawn
+}
+
+// declaredAccess is a contracted operation's Access from its contract alone: ReadOnly plus Blocking, never
+// its name. It is the one function that reads the two flags; everything else asks it, or AccessOf.
+func declaredAccess(o methodcheck.ContractOperation) Access {
+	if o.ReadOnly {
+		return Reads{Blocking: o.Blocking}
+	}
+	return Writes{}
+}
+
+// isWrites: the Access may change state.
+func isWrites(a Access) bool {
+	_, w := a.(Writes)
+	return w
 }
 
 // declaredOp finds the operation in the component's contracts.
@@ -128,7 +140,7 @@ func Mints(p methodcheck.Project, component string) map[Def][]OpRef {
 
 // mintedBy is the Defs one operation hands out, in name order.
 func mintedBy(sc methodcheck.ServiceContract, op methodcheck.ContractOperation) []Def {
-	if op.ReadOnly {
+	if !isWrites(declaredAccess(op)) {
 		return nil
 	}
 	taken := map[string]bool{}

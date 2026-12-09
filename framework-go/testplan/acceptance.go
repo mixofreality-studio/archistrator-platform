@@ -385,7 +385,7 @@ func (a *acceptance) runAs() []RunAs {
 	for _, v := range a.live() {
 		for _, st := range v.Stimuli {
 			if s := a.subjects[a.target[StepRef{Scenario: v.ID, Seq: st.Seq}]]; authorizes(s.kind) {
-				actors = append(append(actors, PrincipalKey(st)), st.Input.ViaActors...)
+				actors = append(actors, originators(st)...)
 			}
 		}
 	}

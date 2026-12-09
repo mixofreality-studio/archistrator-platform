@@ -252,12 +252,12 @@ func (u unsat) runAsFindings() ([]Finding, map[string]bool) {
 	return runAsFindings(u.s.p, sys, u.s.in, r.Scenarios, u.key, true), ops
 }
 
-// actorBearingOps is the ops of the stimuli of scns that resolve an actor (Actor or ViaActors).
+// actorBearingOps is the ops of the stimuli of scns that resolve an actor (originators).
 func actorBearingOps(scns []scenario.Scenario) map[string]bool {
 	out := map[string]bool{}
 	for _, sn := range scns {
 		for _, st := range sn.Stimuli {
-			if st.Input.Actor != "" || len(st.Input.ViaActors) > 0 {
+			if len(originators(st)) > 0 {
 				out[st.Input.Op] = true
 			}
 		}
@@ -362,7 +362,7 @@ func (u unsat) amend(op string, changes ...ContractChange) []AmendContract {
 // a read: a read only echoes what is stored, and flagging it readOnly would leave its id unminted (PRE-E).
 func (u unsat) readDeclaredAsWrite(op string) (read, certain bool) {
 	o, ok := contractOp(u.s.contract, op)
-	if !ok || o.ReadOnly || len(mintedBy(u.s.contract, o)) > 0 {
+	if !ok || !isWrites(declaredAccess(o)) || len(mintedBy(u.s.contract, o)) > 0 {
 		return false, false
 	}
 	if u.s.isKind("manager") {
@@ -382,7 +382,7 @@ func (u unsat) leafReadGuess(op string) bool {
 		return false
 	}
 	_, touches := stateDef(u.s.contract, op)
-	return !touches && !u.s.stateful() && !slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool { return x.ReadOnly })
+	return !touches && !u.s.stateful() && !slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool { return !isWrites(declaredAccess(x)) })
 }
 
 // markNonBlocking is one MarkNonBlocking per declared blocking read of the surface.
@@ -667,7 +667,7 @@ func (u unsat) noWriterFindings() []Finding {
 	}
 	for _, sn := range u.s.scenarios {
 		for _, st := range sn.Stimuli {
-			if op, ok := contractOp(u.s.contract, st.Input.Op); ok && op.ReadOnly {
+			if op, ok := contractOp(u.s.contract, st.Input.Op); ok && !isWrites(declaredAccess(op)) {
 				return []Finding{u.contractFinding(PREE, CodePreNoWriter, op.Name,
 					"the scenarios assert "+op.Name+", but nothing on the surface of "+u.key+" writes the state it reads", AddWriterOp{Over: u.stateOver(op.Name)})}
 			}
@@ -711,7 +711,7 @@ func (u unsat) killFindings(o Kill) []Finding {
 // its readOnly flag).
 func (u unsat) killChanges(op methodcheck.ContractOperation) []ContractChange {
 	changes := []ContractChange{WidenResult{}}
-	if op.ReadOnly || u.s.isKind("engine") || u.s.isKind("client") {
+	if !isWrites(declaredAccess(op)) || u.s.isKind("engine") || u.s.isKind("client") {
 		return changes
 	}
 	read, certain := u.readDeclaredAsWrite(op.Name)

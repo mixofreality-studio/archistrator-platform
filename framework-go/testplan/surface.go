@@ -132,11 +132,7 @@ func isMachineSurface(c methodcheck.Component) bool {
 func declaredSurfaceOps(sc methodcheck.ServiceContract, component, kind string) []SurfaceOp {
 	out := make([]SurfaceOp, 0, len(sc.Interface.Operations))
 	for _, o := range sc.Interface.Operations {
-		var a Access = Writes{}
-		if o.ReadOnly {
-			a = Reads{Blocking: o.Blocking}
-		}
-		out = append(out, SurfaceOp{Component: component, Op: o.Name, Access: a, Declared: true, Authorizes: authorizes(kind)})
+		out = append(out, SurfaceOp{Component: component, Op: o.Name, Access: declaredAccess(o), Declared: true, Authorizes: authorizes(kind)})
 	}
 	return out
 }

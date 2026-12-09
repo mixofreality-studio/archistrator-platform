@@ -503,13 +503,13 @@ func (s subject) runAs() []RunAs {
 	return out
 }
 
-// originatingActors is the use-case actors behind the projected stimuli (PrincipalKey and ViaActors),
+// originatingActors is the use-case actors behind the projected stimuli (originators),
 // sorted.
 func (s subject) originatingActors() []string {
 	var actors []string
 	for _, sn := range s.scenarios {
 		for _, st := range sn.Stimuli {
-			actors = append(append(actors, PrincipalKey(st)), st.Input.ViaActors...)
+			actors = append(actors, originators(st)...)
 		}
 	}
 	actors = slices.DeleteFunc(actors, func(a string) bool { return !s.in.Actors[a] })
