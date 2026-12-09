@@ -872,3 +872,532 @@ func lowerFirstRune(s string) string {
 	}
 	return string(unicode.ToLower(r)) + s[size:]
 }
+
+// ---- plan remedies ----
+
+// maxRemedyVariant is the last variant a FillHole weighs (the witness's variants 0..maxRemedyVariant).
+const maxRemedyVariant = 8
+
+// ApplyPlanRemedy applies one plan remedy to fill r of form f, mechanically, as an agent following the
+// finding would: test-and-tooling support for gate 2 (SPEC §12.2). The values are the witness
+// generator's (witness.go), over the form alone: an input or a Returns is witnessValue of the hole's
+// schema, an expect is the witness's outcome rule (witness.expect), an option's holes are the witness's
+// (witness.option), a principal is the witness's synthetic one (principalsFor), a reply the witness's
+// observation text (replyObservation), the setup and environment lists the witness's empty ones.
+//   - FillHole{Hole} answers the hole with such a value, whatever its Constraint says in prose. Of the
+//     witness's variants, it takes the one that differs from the hole's present answer (the finding says
+//     that answer is wrong) and, for an assertion (an expect, a reply, an effect probe's expectation),
+//     conflicts with the most rival assertions: the same hole of every other scenario (the same step on
+//     the same op), so a Separate pair's later scenario asserts apart from the earlier one, as the witness
+//     makes it, without the form having to say which scenarios a decision separates; the least such
+//     variant wins. An effect keeps its probe when the hole offers it, else takes the probe its rivals
+//     chose, else the first. A step's own expect may be Succeeds only where another assertion of the step
+//     kills its op (a chosen probe, or a reply past the gesture: DISC's own k3 and k4). A hole the form
+//     does not have (an extra hole, an extra principal, an option's extra hole) is removed: the remedy's
+//     "nothing". RecordHole takes the form's contract; the subjects hole the witness's (none).
+//   - PickOption{Hole, Options} answers a choice hole with the first listed option, its own holes the
+//     witness's (a nested Precondition takes its first option, recursively); on the setup list, every call
+//     whose op is not among Options is replaced by a call of the first, with the witness's inputs, expect
+//     and principal.
+//
+// A hole it cannot find, or cannot answer from the form alone (a browser gesture, which needs the UI
+// design, or a reply with no element to observe), is an error. The input is never mutated.
+func ApplyPlanRemedy(f PlanForm, r TestPlanRecord, rem PlanRemedy) (TestPlanRecord, error) {
+	e := planEdit{f: f, r: cloneRecord(r), w: witness{schemas: f.Schemas}}
+	var (
+		err error
+		at  HoleID
+	)
+	switch rem := rem.(type) {
+	case FillHole:
+		at, err = rem.Hole, e.fillHole(rem.Hole)
+	case PickOption:
+		at, err = rem.Hole, e.pickOption(rem.Hole, rem.Options)
+	}
+	if err != nil {
+		return TestPlanRecord{}, fmt.Errorf("testplan: plan remedy %T at %s: %w", rem, at, err)
+	}
+	return e.r, nil
+}
+
+// cloneRecord copies r's maps (a Choose's own holes are copied where they are edited: setFill).
+func cloneRecord(r TestPlanRecord) TestPlanRecord {
+	r.Principals = maps.Clone(r.Principals)
+	r.Subjects = maps.Clone(r.Subjects)
+	r.Holes = maps.Clone(r.Holes)
+	if r.Principals == nil {
+		r.Principals = map[string]Principal{}
+	}
+	if r.Holes == nil {
+		r.Holes = map[HoleID]Fill{}
+	}
+	return r
+}
+
+// planEdit is one plan remedy being applied.
+type planEdit struct {
+	f PlanForm
+	r TestPlanRecord
+	w witness // the witness generator over the form's schemas
+}
+
+// holeSite is where a hole sits: its form definition (inForm false for a hole the form does not have),
+// its scenario (nil for a principal), the Choose chain from its top-level hole down to its parent (empty
+// for a top-level hole), and, for a step's hole, the step.
+type holeSite struct {
+	id     HoleID
+	hole   Hole
+	inForm bool
+	sf     *ScenarioForm
+	path   []HoleID
+	step   *StepForm
+}
+
+// locate finds hole id in the form, through the fill's chosen options for a nested hole.
+func (e planEdit) locate(id HoleID) (holeSite, bool) {
+	for i := range e.f.Scenarios {
+		sf := &e.f.Scenarios[i]
+		for _, h := range ScenarioHoles(*sf) {
+			if site, ok := e.within(sf, h, id); ok {
+				site.step = stepOwning(sf, h.ID)
+				return site, true
+			}
+		}
+	}
+	return holeSite{}, false
+}
+
+// stepOwning is the step whose top-level hole id is, or nil (a setup, env, browser or pre hole).
+func stepOwning(sf *ScenarioForm, id HoleID) *StepForm {
+	for i := range sf.Steps {
+		if slices.ContainsFunc(stepHoles(sf.Steps[i]), func(h Hole) bool { return h.ID == id }) {
+			return &sf.Steps[i]
+		}
+	}
+	return nil
+}
+
+// within finds id at top-level hole h or below it, through the options the fill chooses.
+func (e planEdit) within(sf *ScenarioForm, h Hole, id HoleID) (holeSite, bool) {
+	if h.ID == id {
+		return holeSite{id: id, hole: h, inForm: true, sf: sf}, true
+	}
+	if !strings.HasPrefix(string(id), string(h.ID)+"/") {
+		return holeSite{}, false
+	}
+	return descend(sf, h, e.r.Holes[h.ID], id, []HoleID{h.ID})
+}
+
+// descend finds id below parent, answered by fill (at path), through the option fill chooses: a hole of
+// that option, or below one. A hole the chosen option does not have, or an option the parent does not
+// offer, is no hole of the form (inForm false), found at path.
+func descend(sf *ScenarioForm, parent Hole, fill Fill, id HoleID, path []HoleID) (holeSite, bool) {
+	ch, ok := fill.(Choose)
+	if !ok {
+		return holeSite{}, false
+	}
+	o, offered := optionIn(parent.Options, ch.Option)
+	next := slices.IndexFunc(o.Holes, func(oh Hole) bool {
+		return oh.ID == id || strings.HasPrefix(string(id), string(oh.ID)+"/")
+	})
+	switch {
+	case !offered || next < 0:
+		return holeSite{id: id, sf: sf, path: path}, true
+	case o.Holes[next].ID == id:
+		return holeSite{id: id, hole: o.Holes[next], inForm: true, sf: sf, path: path}, true
+	}
+	child := o.Holes[next]
+	return descend(sf, child, ch.Holes[child.ID], id, append(slices.Clone(path), child.ID))
+}
+
+// fillAt is the fill at path and id (nil when absent).
+func fillAt(holes map[HoleID]Fill, path []HoleID, id HoleID) Fill {
+	for _, p := range path {
+		ch, ok := holes[p].(Choose)
+		if !ok {
+			return nil
+		}
+		holes = ch.Holes
+	}
+	return holes[id]
+}
+
+// setFill sets (nil: removes) the fill at path and id, copying every Choose on the way.
+func setFill(holes map[HoleID]Fill, path []HoleID, id HoleID, f Fill) error {
+	if len(path) == 0 {
+		if f == nil {
+			delete(holes, id)
+		} else {
+			holes[id] = f
+		}
+		return nil
+	}
+	ch, ok := holes[path[0]].(Choose)
+	if !ok {
+		return fmt.Errorf("hole %s is not answered with a choice", path[0])
+	}
+	nested := maps.Clone(ch.Holes)
+	if nested == nil {
+		nested = map[HoleID]Fill{}
+	}
+	if err := setFill(nested, path[1:], id, f); err != nil {
+		return err
+	}
+	holes[path[0]] = Choose{Option: ch.Option, Holes: nested}
+	return nil
+}
+
+// fillHole answers hole id with the witness's value (FillHole).
+func (e *planEdit) fillHole(id HoleID) error {
+	switch id {
+	case RecordHole:
+		e.r.Contract = e.f.Contract
+		return nil
+	case SubjectsHole:
+		e.r.Subjects = map[string]ExtraSubject{}
+		return nil
+	}
+	if actor, ok := principalActor(id); ok {
+		if !slices.ContainsFunc(e.f.Principals, func(h Hole) bool { return h.ID == id }) {
+			delete(e.r.Principals, actor) // a principal of no actor of the form
+			return nil
+		}
+		e.r.Principals[actor] = principalsFor(e.formRuns())[actor]
+		return nil
+	}
+	site, ok := e.locate(id)
+	if !ok {
+		if _, extra := e.r.Holes[id]; extra {
+			delete(e.r.Holes, id) // a hole the form does not have
+			return nil
+		}
+		return fmt.Errorf("no hole %s in the form or the fill", id)
+	}
+	if !site.inForm {
+		return setFill(e.r.Holes, site.path, id, nil)
+	}
+	f, err := e.witnessFill(site)
+	if err != nil {
+		return err
+	}
+	return setFill(e.r.Holes, site.path, id, f)
+}
+
+// formRuns is the form's RunAs actors, in order, each an agent when its principal hole's schema requires
+// a delegator (principalSchema).
+func (e planEdit) formRuns() []RunAs {
+	out := make([]RunAs, 0, len(e.f.Principals))
+	for _, h := range e.f.Principals {
+		actor, _ := principalActor(h.ID)
+		var s struct {
+			Required []string `json:"required"`
+		}
+		_ = json.Unmarshal(e.f.Schemas[h.Schema], &s)
+		out = append(out, RunAs{Actor: actor, Agent: slices.Contains(s.Required, "onBehalfOf")})
+	}
+	return out
+}
+
+// witnessFill is the witness's answer to the hole at site.
+func (e planEdit) witnessFill(site holeSite) (Fill, error) {
+	h, cur := site.hole, fillAt(e.r.Holes, site.path, site.id)
+	switch h.Kind {
+	case HoleKindSetup:
+		return Setup{Calls: []SetupCall{}}, nil
+	case HoleKindEnv:
+		return Env{Steps: []EnvStep{}}, nil
+	case HoleKindPrincipal:
+		return runAs(h)
+	case HoleKindPre:
+		return e.firstOption(h)
+	case HoleKindEffect:
+		o, ok := e.effectOption(site, cur)
+		return e.effect(site, o, ok)
+	case HoleKindExpect, HoleKindReply, HoleKindInput:
+		return e.valueFill(site, cur)
+	case HoleKindAct, HoleKindSubjects:
+	}
+	return nil, fmt.Errorf("hole %s (%s) cannot be answered from the form alone", h.ID, h.Kind)
+}
+
+// valueFill is the witness's answer to a value hole at site (an expect, a reply or an input), cur its
+// present answer.
+func (e planEdit) valueFill(site holeSite, cur Fill) (Fill, error) {
+	h := site.hole
+	switch h.Kind {
+	case HoleKindExpect:
+		prefer := site.step == nil || e.otherwiseKilled(*site.step)
+		return e.pickVariant(site, cur, func(v int) (Fill, error) { return e.w.expect(h, v, prefer) }, asIs)
+	case HoleKindReply:
+		return e.pickVariant(site, cur, func(v int) (Fill, error) { return e.observations(site, cur, v) }, asIs)
+	case HoleKindInput, HoleKindEffect, HoleKindAct, HoleKindPre, HoleKindSetup, HoleKindEnv, HoleKindPrincipal, HoleKindSubjects:
+	}
+	return e.pickVariant(site, cur, func(v int) (Fill, error) { return e.w.input(h, v) }, nil)
+}
+
+// otherwiseKilled: an assertion of step st other than its expect kills its op (k3: a chosen probe; k4: a
+// reply past the gesture), so a void expect may be Succeeds, as the witness's.
+func (e planEdit) otherwiseKilled(st StepForm) bool {
+	_, probed := chosenProbe(e.r, st)
+	return probed || repliesKill(e.r, st)
+}
+
+// asIs is an assertion fill compared as itself.
+func asIs(f Fill) Fill { return f }
+
+// rivals is the same hole of every other scenario, answered (the same step on the same op: the same
+// relative id, kind and schema), through the same option for a nested hole.
+func (e planEdit) rivals(site holeSite) []Fill {
+	if site.sf == nil {
+		return nil
+	}
+	rel := strings.TrimPrefix(string(site.id), site.sf.ID)
+	var out []Fill
+	for i := range e.f.Scenarios {
+		other := &e.f.Scenarios[i]
+		if other.ID == site.sf.ID {
+			continue
+		}
+		id := HoleID(other.ID + rel)
+		if s, ok := e.locate(id); ok && s.inForm && s.hole.Kind == site.hole.Kind && s.hole.Schema == site.hole.Schema {
+			if f := fillAt(e.r.Holes, s.path, id); f != nil {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// pickVariant is the witness's fill (gen) at the least variant that differs from cur (when some does) and,
+// for an assertion (assertion non-nil: what of a fill is compared), conflicts with the most rivals
+// (fillsConflict, DISC's own Separate predicate).
+func (e planEdit) pickVariant(site holeSite, cur Fill, gen func(int) (Fill, error), assertion func(Fill) Fill) (Fill, error) {
+	candidates, err := variantsBut(gen, cur)
+	if err != nil {
+		return nil, err
+	}
+	if assertion == nil {
+		return candidates[0], nil
+	}
+	var rivals []Fill
+	for _, f := range e.rivals(site) {
+		if a := assertion(f); a != nil {
+			rivals = append(rivals, a)
+		}
+	}
+	best, bestScore := candidates[0], -1
+	for _, x := range candidates {
+		if score := conflicts(assertion(x), rivals); score > bestScore {
+			best, bestScore = x, score
+		}
+	}
+	return best, nil
+}
+
+// variantsBut is gen's fills at variants 0..maxRemedyVariant (up to the first it cannot make), less those
+// equal to cur (sameFill) unless that leaves none.
+func variantsBut(gen func(int) (Fill, error), cur Fill) ([]Fill, error) {
+	var fills []Fill
+	for v := 0; v <= maxRemedyVariant; v++ {
+		x, err := gen(v)
+		if err != nil && v == 0 {
+			return nil, err
+		}
+		if err != nil {
+			break
+		}
+		fills = append(fills, x)
+	}
+	candidates := slices.DeleteFunc(slices.Clone(fills), func(x Fill) bool { return cur != nil && sameFill(x, cur) })
+	if len(candidates) == 0 {
+		return fills, nil
+	}
+	return candidates, nil
+}
+
+// conflicts is how many of rivals assertion a conflicts with (fillsConflict).
+func conflicts(a Fill, rivals []Fill) int {
+	n := 0
+	for _, r := range rivals {
+		if fillsConflict(a, r) {
+			n++
+		}
+	}
+	return n
+}
+
+// effectOption is the probe an effect hole takes: the one it chooses when the hole offers it, else the one
+// its rivals choose that the hole offers, else the first.
+func (e planEdit) effectOption(site holeSite, cur Fill) (Option, bool) {
+	h := site.hole
+	if ch, ok := cur.(Choose); ok {
+		if o, ok := optionIn(h.Options, ch.Option); ok {
+			return o, true
+		}
+	}
+	for _, f := range e.rivals(site) {
+		if ch, ok := f.(Choose); ok {
+			if o, ok := optionIn(h.Options, ch.Option); ok {
+				return o, true
+			}
+		}
+	}
+	if len(h.Options) == 0 {
+		return Option{}, false
+	}
+	return h.Options[0], true
+}
+
+// effect answers an effect hole with probe o, its expectation conflicting with the most rivals that
+// choose o (different probes do not separate on their own: DISC's Separate).
+func (e planEdit) effect(site holeSite, o Option, ok bool) (Fill, error) {
+	if !ok {
+		return nil, fmt.Errorf("effect %s offers no probe", site.id)
+	}
+	// probeExpect is a choice of o's expectation: the answer to its expect hole, whose id carries the
+	// scenario the effect sits in, so a rival's is found by its suffix.
+	probeExpect := func(f Fill) Fill {
+		ch, isChoice := f.(Choose)
+		if !isChoice || ch.Option != o.ID {
+			return nil
+		}
+		for id, n := range ch.Holes {
+			if strings.HasSuffix(string(id), "/effect/expect") {
+				return n
+			}
+		}
+		return nil
+	}
+	cur := fillAt(e.r.Holes, site.path, site.id)
+	return e.pickVariant(site, cur, func(v int) (Fill, error) { return e.w.option(o, v, e.firstOption) }, probeExpect)
+}
+
+// firstOption answers a choice hole with its first option, every hole of it the witness's at variant 0.
+func (e planEdit) firstOption(h Hole) (Fill, error) {
+	if len(h.Options) == 0 {
+		return nil, fmt.Errorf("hole %s offers no option", h.ID)
+	}
+	return e.w.option(h.Options[0], 0, e.firstOption)
+}
+
+// observations is a reply's answer at variant v: the witness's text (replyObservation) of every element the
+// present answer (else a rival's) observes as text, its other observations kept.
+func (e planEdit) observations(site holeSite, cur Fill, v int) (Fill, error) {
+	base, ok := e.observed(site, cur)
+	stage := replyStage(*site.sf, site.id)
+	var items []methodcheck.UIObservable
+	texts := 0
+	for _, o := range base.Items {
+		if t, isText := o.(methodcheck.UIText); isText {
+			items = append(items, replyObservation(t.Target, stage, v))
+			texts++
+			continue
+		}
+		items = append(items, o)
+	}
+	if !ok || texts == 0 {
+		return nil, fmt.Errorf("reply %s: no element observed as text to observe (the form carries no UI design)", site.id)
+	}
+	return UIObservations{Items: items}, nil
+}
+
+// observed is the observations a reply's answer restates: its present answer's, else a rival's.
+func (e planEdit) observed(site holeSite, cur Fill) (UIObservations, bool) {
+	if obs, ok := cur.(UIObservations); ok {
+		return obs, true
+	}
+	for _, f := range e.rivals(site) {
+		if obs, ok := f.(UIObservations); ok {
+			return obs, true
+		}
+	}
+	return UIObservations{}, false
+}
+
+// pickOption answers choice hole id with the first of options (PickOption).
+func (e *planEdit) pickOption(id HoleID, options []OptionID) error {
+	if len(options) == 0 {
+		return errors.New("no option to pick")
+	}
+	site, ok := e.locate(id)
+	if !ok || !site.inForm {
+		return fmt.Errorf("no hole %s in the form", id)
+	}
+	f, err := e.picked(site, options)
+	if err != nil {
+		return err
+	}
+	return setFill(e.r.Holes, site.path, id, f)
+}
+
+// picked is the answer to the choice hole at site that picks the first of options.
+func (e planEdit) picked(site holeSite, options []OptionID) (Fill, error) {
+	h, first := site.hole, options[0]
+	switch h.Kind {
+	case HoleKindSetup:
+		return e.setupWith(site, options)
+	case HoleKindPrincipal:
+		return Choose{Option: first, Holes: map[HoleID]Fill{}}, nil
+	case HoleKindEffect:
+		o, offered := optionIn(h.Options, first)
+		return e.effect(site, o, offered)
+	case HoleKindPre:
+		o, offered := optionIn(h.Options, first)
+		if !offered {
+			return nil, fmt.Errorf("hole %s does not offer %s", h.ID, first)
+		}
+		return e.w.option(o, 0, e.firstOption)
+	case HoleKindInput, HoleKindExpect, HoleKindReply, HoleKindAct, HoleKindEnv, HoleKindSubjects:
+	}
+	return nil, fmt.Errorf("hole %s (%s) takes no option this remedy can pick", h.ID, h.Kind)
+}
+
+// setupWith is the setup list at site with every call whose op is not among options replaced by a call of
+// the first (setupCall).
+func (e planEdit) setupWith(site holeSite, options []OptionID) (Fill, error) {
+	s, _ := fillAt(e.r.Holes, site.path, site.id).(Setup)
+	i := slices.IndexFunc(e.f.Catalog, func(o Option) bool { return o.ID == options[0] })
+	if i < 0 {
+		return nil, fmt.Errorf("%s is no option of the form's catalog", options[0])
+	}
+	calls := slices.Clone(s.Calls)
+	for j, c := range calls {
+		if slices.Contains(options, c.Op) {
+			continue
+		}
+		call, err := e.setupCall(e.f.Catalog[i])
+		if err != nil {
+			return nil, err
+		}
+		calls[j] = call
+	}
+	if calls == nil {
+		calls = []SetupCall{}
+	}
+	return Setup{Calls: calls}, nil
+}
+
+// setupCall is a call of catalog option o with the witness's inputs, expect and principal.
+func (e planEdit) setupCall(o Option) (SetupCall, error) {
+	ch, err := e.w.option(o, 0, e.firstOption)
+	if err != nil {
+		return SetupCall{}, err
+	}
+	call := SetupCall{Op: o.ID, Inputs: map[string]Fill{}}
+	for _, oh := range o.Holes {
+		switch oh.Kind {
+		case HoleKindInput:
+			if param, ok := inputParam(oh.ID); ok {
+				call.Inputs[param] = ch.Holes[oh.ID]
+			}
+		case HoleKindExpect:
+			call.Expect = ch.Holes[oh.ID]
+		case HoleKindPrincipal:
+			if as, ok := ch.Holes[oh.ID].(Choose); ok {
+				call.As = principalKey(as.Option)
+			}
+		case HoleKindEffect, HoleKindReply, HoleKindAct, HoleKindPre, HoleKindSetup, HoleKindEnv, HoleKindSubjects:
+		}
+	}
+	return call, nil
+}

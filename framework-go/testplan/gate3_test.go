@@ -592,6 +592,75 @@ func TestGate3_DesignRemedyYieldsWitness(t *testing.T) {
 	}
 }
 
+// TestGate3_InteractionRowsUnderDesignRemedies replays the interaction rows of two design families
+// (rulespec.go Interactions, Mutation MutationDesignRemedies) as gate 2 replays a plan row: for each row
+// (A, B), every remedy of every finding of A or B, on every gate-3 subject, applied to the design on its
+// own, leaves the design (designFindings, every scope) no finding of a family it did not have, and the
+// row's partner above all; and the row is replayed: some subject has a finding of A or B.
+func TestGate3_InteractionRowsUnderDesignRemedies(t *testing.T) {
+	type replay struct {
+		subject string
+		f       Finding
+		rem     Remedy
+		raised  []Family
+	}
+	var (
+		mu      sync.Mutex
+		replays []replay
+	)
+	rowFamilies := map[Family]bool{}
+	for _, row := range Interactions {
+		if row.Mutation == MutationDesignRemedies {
+			rowFamilies[row.A], rowFamilies[row.B] = true, true
+		}
+	}
+	all := gate3Subjects(t)
+	t.Run("subjects", func(t *testing.T) {
+		for _, name := range sortedKeys(all) {
+			p := all[name]
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				fs := designFindings(p)
+				for _, f := range fs {
+					if !rowFamilies[f.Family] {
+						continue
+					}
+					for _, rem := range f.Remedies() {
+						q, err := ApplyRemedy(p, f.At(), rem)
+						if err != nil {
+							t.Errorf("%s %s at %+v: ApplyRemedy(%T%+v): %v", f.Family, f.Code, f.At(), rem, rem, err)
+							continue
+						}
+						raised := newFamilies(fs, designFindings(q))
+						mu.Lock()
+						replays = append(replays, replay{subject: name, f: f, rem: rem, raised: raised})
+						mu.Unlock()
+					}
+				}
+			})
+		}
+	})
+	for _, row := range Interactions {
+		if row.Mutation != MutationDesignRemedies {
+			continue
+		}
+		replayed := 0
+		for _, rp := range replays {
+			if rp.f.Family != row.A && rp.f.Family != row.B {
+				continue
+			}
+			replayed++
+			if len(rp.raised) > 0 {
+				t.Errorf("row %s–%s: on %s, a remedy of %s (%s at %+v: %s) raises %s", row.A, row.B, rp.subject, rp.f.Family, rp.f.Code, rp.f.At(), designVariant(rp.rem), joinFamilies(rp.raised))
+			}
+		}
+		if replayed == 0 {
+			t.Errorf("row %s–%s (%s) is not replayed: no gate-3 subject has a finding of either family", row.A, row.B, row.Mutation)
+		}
+		t.Logf("row %s–%s: %d remedies replayed", row.A, row.B, replayed)
+	}
+}
+
 // TestGate3_RelabelRanksTheDeclaredOp: a relabel's first remedy names the declared op the label meant. The
 // drawn ShowList, its op renamed ShowAll, matches by leading word; the prose "reads the list back" into the
 // ResourceAccess is classified a read, so a declared read (RecallList) ranks before any write.

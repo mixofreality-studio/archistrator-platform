@@ -161,8 +161,9 @@ var Mutations = []string{
 }
 
 // MutationDesignRemedies marks a row of two design (∃) families: no plan mutation reaches it, so gate 3
-// (TestGate3_DesignRemedyYieldsWitness, which applies every design remedy to every fixture until a witness
-// exists) replays it, not gate 2. Only a row of two DesignExists families may name it.
+// (TestGate3_InteractionRowsUnderDesignRemedies: every remedy of either family, on every gate-3 subject,
+// raises no family the design did not have; TestGate3_DesignRemedyYieldsWitness applies them until a
+// witness exists) replays it, not gate 2. Only a row of two DesignExists families may name it.
 const MutationDesignRemedies = "design-remedies"
 
 // Interaction is one row gate 2 enumerates: a mutation under which families A and B, which judge a
@@ -173,22 +174,25 @@ type Interaction struct {
 }
 
 // Interactions is the interaction table: at least one row per pair of families sharing a facet (gate 5).
-// Gate 2 (Task 7.2) replays each plan-mutation row and adds the rows it exercises; gate 3 replays the
-// MutationDesignRemedies rows.
+// Gate 2 (gate2_test.go) replays each plan-mutation row: its mutation must raise a plan family of the row
+// on some fixture, and no remedy may raise a family the plan did not have, the row's partner above all;
+// and two families one mutated plan raises together must have a row under that mutation. Gate 3
+// (TestGate3_InteractionRowsUnderDesignRemedies) replays the MutationDesignRemedies rows. A row's
+// mutation is the one that, under S6, raises its plan family.
 var Interactions = []Interaction{
-	{OBS, OBSE, MutationBlockingProbe},       // Observe, UI: the only probe turns blocking
-	{OBS, VALUE, MutationDropProbe},          // UI: a dropped probe's holes, then a reply's observation
-	{OBS, DISC, MutationDropProbe},           // Observe, UI: the dropped probe was the op's only kill (k3)
+	{OBS, OBSE, MutationBlockingProbe},       // Observe, UI: a probe switched to the long poll is refused; its remedy offers non-blocking reads only
+	{OBS, VALUE, MutationDropProbe},          // UI: a dropped probe leaves its effect unanswered (VALUE/shape); refilled from the offer, it is no illegal option (OBS)
+	{OBS, DISC, MutationBlockingProbe},       // Observe, UI: the probe its remedy picks must still kill (k3) and separate as its rivals' do
 	{OBS, DISCE, MutationBlockingProbe},      // Observe, UI: the only probe turns blocking, and with it the op's k3
-	{PRE, PREE, MutationDeleteMint},          // Precondition
+	{PRE, PREE, MutationLowerSetup},          // Precondition: a mint pointed at a lower layer is no mint option; its remedy picks one the design mints by
 	{PRE, VALUE, MutationLowerSetup},         // Input, Ref: a setup call's inputs and its result refs
 	{RUNAS, RUNASE, MutationRemovePrincipal}, // Identity
-	{RUNAS, VALUE, MutationRemovePrincipal},  // Identity: a principal missing (RUNAS/missing) or malformed (VALUE)
+	{RUNAS, VALUE, MutationRemovePrincipal},  // Identity: a principal missing (VALUE/shape) and an agent's delegator gone (RUNAS/delegation)
 	{DISC, DISCE, MutationEqualSeparate},     // Vacuity
-	{DISC, VALUE, MutationZeroExpect},        // Expect, UI: a zero Returns is valid and kills nothing
-	{DISC, OBSE, MutationBlockingProbe},      // Observe, UI: the op's kill was its probe, which turns blocking
+	{DISC, VALUE, MutationZeroExpect},        // Expect, UI: a zero Returns is empty where its members are optional (VALUE), else the null satisfies it (DISC)
+	{DISC, OBSE, MutationEqualSeparate},      // Observe, UI: a pair made equal; its remedies restate an expect or a probe's, never needing a read the design lacks
 	{VALUE, STALE, MutationDropProbe},        // Coverage: the probe's holes are missing (VALUE/shape) or stale (STALE)
-	{VALUE, OBSE, MutationBlockingProbe},     // UI, ContractSurface: AddReadOp / MarkNonBlocking meet the schemas
+	{VALUE, OBSE, MutationDropProbe},         // UI, ContractSurface: the dropped probe's effect is refilled from the non-blocking reads the design offers
 	{VALUE, PREE, MutationDeleteMint},        // ContractSurface: AddMintOp's result schema
 	{VALUE, RUNASE, MutationRemovePrincipal}, // Identity: a principal for an actor the design does not resolve
 	{VALUE, DISCE, MutationZeroExpect},       // UI, ContractSurface: WidenResult meets the result schema

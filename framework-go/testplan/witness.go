@@ -27,9 +27,10 @@ import (
 //     environment lists stay empty.
 //   - Every input is a Literal generated from its schema (witnessValue).
 //   - An expect (step or probe) is Returns when the result admits a non-empty value that the null
-//     decidably fails (returnsKills) or there is no error to fall back on; else Fails when the op has an
-//     error; else Succeeds. A void step observed otherwise (an effect probe, a browser reply) and every
-//     void probe prefer Succeeds at variant 0.
+//     decidably fails (returnsKill, over the hole's schema) or there is no error to fall back on; else
+//     Fails when the op has an error; else Succeeds. A void step observed otherwise (an effect probe, a
+//     browser reply) and every void probe prefer Succeeds at variant 0; a setup call whose result admits
+//     nothing to state, Succeeds.
 //   - For every Separate pair (A, B), B's values at and after the separating step are generated as a later
 //     variant than A's (separateVariants). Where B's Returns cannot conflict with every earlier variant's
 //     (variantsConflict), B fails with its variant's code when the op has an error.
@@ -106,12 +107,6 @@ type witness struct {
 	entry     string
 }
 
-// call is the contract operation an expect hole states the outcome of.
-type call struct {
-	sc methodcheck.ServiceContract
-	op methodcheck.ContractOperation
-}
-
 // variantFrom: from step seq From on, a scenario's values are generated as variant V.
 type variantFrom struct{ From, V int }
 
@@ -169,6 +164,11 @@ func witnessPrincipals(obs []Obligation) map[string]Principal {
 			runs = append(runs, r)
 		}
 	}
+	return principalsFor(runs)
+}
+
+// principalsFor is witnessPrincipals over the RunAs actors, in order.
+func principalsFor(runs []RunAs) map[string]Principal {
 	delegator := "w-delegator"
 	if i := slices.IndexFunc(runs, func(r RunAs) bool { return !r.Agent }); i >= 0 {
 		delegator = "w-" + runs[i].Actor
@@ -231,7 +231,6 @@ func (w witness) paramDef(sc methodcheck.ServiceContract, op, param string, id H
 // step fills one step's holes with the scenario's variant there.
 func (w witness) step(sf ScenarioForm, st StepForm, holes map[HoleID]Fill) error {
 	v := w.variant(sf.ID, st.Seq)
-	op, _ := contractOp(w.u.s.contract, st.Op)
 	if err := w.inputs(st.Inputs, v, holes); err != nil {
 		return err
 	}
@@ -243,7 +242,7 @@ func (w witness) step(sf ScenarioForm, st StepForm, holes map[HoleID]Fill) error
 	if err != nil {
 		return err
 	}
-	if err := w.stepExpect(st.Expect, call{w.u.s.contract, op}, v, observed || probed, holes); err != nil {
+	if err := w.stepExpect(st.Expect, v, observed || probed, holes); err != nil {
 		return err
 	}
 	for _, h := range st.Replies {
@@ -271,11 +270,11 @@ func (w witness) stepEffect(st StepForm, v int, holes map[HoleID]Fill) (bool, er
 }
 
 // stepExpect fills a step's expect hole into holes, unless it accepts nothing (a browser step's).
-func (w witness) stepExpect(h Hole, c call, v int, observed bool, holes map[HoleID]Fill) error {
+func (w witness) stepExpect(h Hole, v int, observed bool, holes map[HoleID]Fill) error {
 	if len(h.Accepts) == 0 {
 		return nil
 	}
-	f, err := w.expect(h, c, v, observed)
+	f, err := w.expect(h, v, observed)
 	if err != nil {
 		return err
 	}
@@ -384,21 +383,29 @@ func cmpOr(a, b error) error {
 
 // probe fills one probe option's holes: its inputs, its expect and the principal it runs as.
 func (w witness) probe(o Option, v int) (Choose, error) {
-	pv, ok := o.Discharge.(ProbeVia)
-	if !ok {
+	if _, ok := o.Discharge.(ProbeVia); !ok {
 		return Choose{}, fmt.Errorf("option %s is no probe", o.ID)
 	}
-	sc, op, _ := declaredContractOp(w.u.s.p, pv.Component, pv.Op)
+	return w.option(o, v, func(h Hole) (Fill, error) { return nil, fmt.Errorf("probe hole %s is a Precondition", h.ID) })
+}
+
+// option fills one option's own holes at variant v: every input a Literal (witnessValue), the expect as a
+// probe's (preferring Succeeds), the principal the first of the catalog (runAs), and a nested
+// Precondition by pre. It is the witness's one rule for the call an option makes: a probe's, a mint's,
+// and the option a plan remedy picks (ApplyPlanRemedy).
+func (w witness) option(o Option, v int, pre func(Hole) (Fill, error)) (Choose, error) {
 	holes := map[HoleID]Fill{}
 	for _, oh := range o.Holes {
 		var f Fill
 		var err error
 		switch oh.Kind {
 		case HoleKindExpect:
-			f, err = w.expect(oh, call{sc, op}, v, true)
+			f, err = w.expect(oh, v, true)
 		case HoleKindPrincipal:
 			f, err = runAs(oh)
-		default:
+		case HoleKindPre:
+			f, err = pre(oh)
+		case HoleKindInput, HoleKindEffect, HoleKindReply, HoleKindAct, HoleKindSetup, HoleKindEnv, HoleKindSubjects:
 			f, err = w.input(oh, v)
 		}
 		if err != nil {
@@ -432,27 +439,13 @@ func (w witness) mint(o Option, stack []Def) (Choose, error) {
 		return Choose{}, fmt.Errorf("option %s is not satisfiable", o.ID)
 	}
 	sc, _, _ := declaredContractOp(w.u.s.p, mb.Component, mb.Op)
-	holes := map[HoleID]Fill{}
-	for _, oh := range o.Holes {
-		var f Fill
-		var err error
-		switch oh.Kind {
-		case HoleKindPre:
-			var d Def
-			if d, err = w.paramDef(sc, mb.Op, lastSegment(oh.ID), oh.ID); err == nil {
-				f, err = w.pre(oh, append(slices.Clone(stack), d))
-			}
-		case HoleKindPrincipal:
-			f, err = runAs(oh)
-		default:
-			f, err = w.input(oh, 0)
-		}
+	return w.option(o, 0, func(oh Hole) (Fill, error) {
+		d, err := w.paramDef(sc, mb.Op, lastSegment(oh.ID), oh.ID)
 		if err != nil {
-			return Choose{}, err
+			return nil, err
 		}
-		holes[oh.ID] = f
-	}
-	return Choose{Option: o.ID, Holes: holes}, nil
+		return w.pre(oh, append(slices.Clone(stack), d))
+	})
 }
 
 // runAs is the first principal of the hole's catalog.
@@ -463,15 +456,20 @@ func runAs(h Hole) (Fill, error) {
 	return Choose{Option: h.Catalog[0], Holes: map[HoleID]Fill{}}, nil
 }
 
-// expect states call c's outcome at variant v. Returns when the result admits a non-empty value that
-// either kills the null (returnsKills) and differs from variant 0's, or has no error to fall back on;
-// else Fails (with the variant's code) on an op with an error. A void call takes Succeeds when it may
-// (preferSucceeds: it is observed otherwise, or it is a probe) at variant 0, or when it cannot fail.
-func (w witness) expect(h Hole, c call, v int, preferSucceeds bool) (Fill, error) {
+// expect states the outcome of the call whose expect hole h is, at variant v. Returns when the result
+// admits a non-empty value that either kills the null (returnsKill over the hole's own schema, as DISC's
+// k2 judges it) and differs from variant 0's, or has no error to fall back on; else Fails (with the
+// variant's code) on an op with an error. A void call takes Succeeds when it may (preferSucceeds: it is
+// observed otherwise, or it is a probe) at variant 0, or when it cannot fail.
+func (w witness) expect(h Hole, v int, preferSucceeds bool) (Fill, error) {
 	canFail := slices.Contains(h.Accepts, FillFails)
 	fails := Fails{Code: failCode(v)}
 	if slices.Contains(h.Accepts, FillReturns) {
-		return w.returnsOrFails(h, c, v, canFail, fails)
+		f, err := w.returnsOrFails(h, v, canFail, fails)
+		if err != nil && slices.Contains(h.Accepts, FillSucceeds) {
+			return Succeeds{}, nil // a setup call whose result admits nothing to state
+		}
+		return f, err
 	}
 	succeeds := slices.Contains(h.Accepts, FillSucceeds)
 	switch {
@@ -485,13 +483,13 @@ func (w witness) expect(h Hole, c call, v int, preferSucceeds bool) (Fill, error
 
 // returnsOrFails is the outcome of a call with a result: Returns when its value is non-empty and either
 // kills the null and differs from variant 0's, or there is no error to fall back on; else fails.
-func (w witness) returnsOrFails(h Hole, c call, v int, canFail bool, fails Fails) (Fill, error) {
+func (w witness) returnsOrFails(h Hole, v int, canFail bool, fails Fails) (Fill, error) {
 	val, err := w.valueOf(h, v)
 	if err != nil {
 		return nil, err
 	}
 	statable := !emptyValue(val)
-	if statable && (!canFail || (returnsKills(c.sc, c.op, val) && (v == 0 || w.varies(h, v)))) {
+	if statable && (!canFail || (returnsKill(w.schemas[h.Schema], val) && (v == 0 || w.varies(h, v)))) {
 		return Returns{Value: val}, nil
 	}
 	if canFail {
@@ -583,7 +581,7 @@ func witnessObserved(designs []methodcheck.UIDesignRecord, entry string, stage, 
 		el, ok = observe, true
 	}
 	if ok {
-		return methodcheck.UIText{Target: methodcheck.UITarget{Element: el}, Text: variantString(replyText(stage), v)}, true
+		return replyObservation(methodcheck.UITarget{Element: el}, stage, v), true
 	}
 	if entry == "" {
 		return nil, false
@@ -607,6 +605,11 @@ func witnessFinalPage(designs []methodcheck.UIDesignRecord, entry string, finals
 
 // replyText is the witness's text of a reply observation of one stage (0: the Immediate answer).
 func replyText(stage int) string { return "w-reply-s" + strconv.Itoa(stage) }
+
+// replyObservation is the witness's observation of target in a reply of one stage at variant v: its text.
+func replyObservation(target methodcheck.UITarget, stage, v int) methodcheck.UIText {
+	return methodcheck.UIText{Target: target, Text: variantString(replyText(stage), v)}
+}
 
 // firstElement is the id of the first element of the surface's first design that has one.
 func (w witness) firstElement() (string, bool) { return firstElementOf(w.uiDesigns) }
