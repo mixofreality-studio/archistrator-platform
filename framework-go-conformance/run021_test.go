@@ -91,7 +91,7 @@ func TestConformance_RUN021Proof(t *testing.T) {
 	}
 	t.Run("chain", func(t *testing.T) { built(t) })
 	// Independent of the null build: it builds its own tree from the harvested bodies.
-	t.Run("discriminate_impl", func(t *testing.T) { run021DiscriminateImpl(t, raw) })
+	t.Run("discriminate_impl", func(t *testing.T) { run021DiscriminateImpl(t) })
 	t.Run("vet", func(t *testing.T) { run021Vet(t, built(t)) })
 	t.Run("discriminate", func(t *testing.T) {
 		dir := built(t)
@@ -165,8 +165,9 @@ var harvestedMemo struct {
 // harvestedDiscrimination builds the fixture with the harvest's hand-written component bodies in place of
 // the null implementations and runs testgen -discriminate over it, once per test process:
 // TestConformance_RUN021Proof/discriminate_impl and gate 9 (TestGate9_StaticDiscAgreesWithRuntime) both
-// read it, so the job that runs both pays for one discrimination.
-func harvestedDiscrimination(t *testing.T, raw []byte) harvestedResult {
+// read it, so the job that runs both pays for one discrimination. It reads the fixture itself: there is one
+// harvest, of run021Fixture, so the memo has no other key.
+func harvestedDiscrimination(t *testing.T) harvestedResult {
 	t.Helper()
 	harvestedMemo.mu.Lock()
 	defer harvestedMemo.mu.Unlock()
@@ -177,6 +178,10 @@ func harvestedDiscrimination(t *testing.T, raw []byte) harvestedResult {
 		return harvestedMemo.res
 	}
 	harvestedMemo.tried, harvestedMemo.by = true, t.Name()
+	raw, err := Fixture(run021Fixture)
+	if err != nil {
+		t.Fatalf("Fixture: %v", err)
+	}
 	impl, err := FixtureImpl(run021Fixture)
 	if err != nil {
 		t.Fatalf("FixtureImpl: %v", err)
@@ -193,12 +198,20 @@ func harvestedDiscrimination(t *testing.T, raw []byte) harvestedResult {
 	return res
 }
 
-// The conformance build gives gate 9 the harvested discrimination, by op.
+// The conformance build gives gate 9 the harvested discrimination, by op: each verdict as the run stated
+// it (a kill by its TP-KILLED line, never by the absence of a survivor line), from a run that skipped no web
+// scenario.
 func init() {
-	gate9Harvest = func(t *testing.T, raw []byte) harvestedRun {
+	gate9Harvest = func(t *testing.T) harvestedRun {
 		t.Helper()
-		res := harvestedDiscrimination(t, raw)
-		out := harvestedRun{survivors: map[discOp]bool{}, unjudged: map[discOp]bool{}}
+		res := harvestedDiscrimination(t)
+		if res.run.webSkipped != 0 {
+			t.Fatalf("the discrimination skipped %d web scenario(s) (the web project was not seated): their ops have no runtime verdict", res.run.webSkipped)
+		}
+		out := harvestedRun{killed: map[discOp]bool{}, survivors: map[discOp]bool{}, unjudged: map[discOp]bool{}}
+		for _, k := range res.run.killed {
+			out.killed[k] = true
+		}
 		for _, s := range res.run.list {
 			out.survivors[discOp{s.component, s.op}] = true
 		}
@@ -214,8 +227,8 @@ func init() {
 // run021DiscriminateImpl requires the discrimination over the harvested bodies (harvestedDiscrimination)
 // to be clean: every generated Go scenario passes against the real subject, and nulling any stimulus
 // operation fails it.
-func run021DiscriminateImpl(t *testing.T, raw []byte) {
-	res := harvestedDiscrimination(t, raw)
+func run021DiscriminateImpl(t *testing.T) {
+	res := harvestedDiscrimination(t)
 	got := res.run
 	for _, s := range got.list {
 		t.Errorf("%s scenario %s op %s survives the null subject over the real bodies", s.component, s.scenario, s.op)
@@ -399,10 +412,12 @@ type survivor struct{ component, scenario, op string }
 
 // survivorLine is testgen -discriminate's survivor line: `TP-DISCRIMINATE <component> <op>: no scenario
 // kills it (stimulated by <scenarios>)...`; unjudgedLine its line for an operation every scenario of
-// which is broken (no null run judged it; not a survivor).
+// which is broken (no null run judged it; not a survivor); killedLine its line for an operation a scenario
+// failed on with it nulled.
 var (
 	survivorLine = regexp.MustCompile(`^TP-DISCRIMINATE (\S+) (\S+): no scenario kills it \(stimulated by ([^)]*)\)`)
 	unjudgedLine = regexp.MustCompile(`^TP-DISCRIMINATE (\S+) (\S+): unjudged`)
+	killedLine   = regexp.MustCompile(`^TP-KILLED (\S+) (\S+): killed by `)
 )
 
 // discriminateRun is what one `testgen -discriminate` run reported: the counts of its summary line
@@ -412,6 +427,7 @@ type discriminateRun struct {
 	scenarios, nullRuns, survivors, broken, webSkipped int
 	list                                               []survivor
 	unjudged                                           []string   // operations no null run judged (every scenario broken)
+	killed                                             []discOp   // operations some null run killed (TP-KILLED)
 	brokenList                                         []survivor // component and scenario only; op is empty
 }
 
@@ -451,6 +467,9 @@ func discriminate(t *testing.T, dir string) discriminateRun {
 			named++
 		case unjudgedLine.MatchString(line):
 			got.unjudged = append(got.unjudged, line)
+		case killedLine.MatchString(line):
+			k := killedLine.FindStringSubmatch(line)
+			got.killed = append(got.killed, discOp{k[1], k[2]})
 		case len(f) == 3 && f[0] == "TP-BROKEN":
 			got.brokenList = append(got.brokenList, survivor{component: f[1], scenario: f[2]})
 			brokenNamed++

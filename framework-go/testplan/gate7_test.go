@@ -23,7 +23,11 @@ import (
 // returns may be kept and compared later (s := labelled(c); …; if s == …), which only the renderer's call
 // sitting in the condition itself reveals (TestGate7_NoRendererCallDecides); and a struct formatted whole
 // (%v or %+v of a value carrying prose, such as a scenario.Node) renders its prose with no field selection,
-// so a decision on that formatted string is not seen at all.
+// so a decision on that formatted string is not seen at all; a renderer that returns a bool (or any value
+// other than text) derived from prose hands its caller a decision the call-in-condition check sees only
+// when the call itself sits in the condition; and a prose-keyed map lookup (m[n.Label]) inside a renderer
+// selects by prose with no condition or comparison, so it is a read (allowed there) but not seen as a
+// decision.
 
 // gate7Packages are the judged packages, by package name: testplan (with its migrate subpackage) and the
 // app generator's testgen.

@@ -301,12 +301,13 @@ jobs:
   # The rule-algebra gates (SPEC §12), blocking: gate 1 (TestWitness_ExistsForSatisfiableFixtures, every
   # witness of an admitted design checks clean), 2 (remedy closure), 3 (design-gate soundness), 4 (one
   # predicate per concept), 5 (facet matrix), 6 (teaching is generated) and 7 (no prose read), with the
-  # witness unit tests. They run on every push, so a tagged commit carries the check run release-gate.yml
+  # witness unit tests; the kit defect table (every kit raises only its named defect); and gate 9's Tier 1
+  # half (TestGate9_Tier1CleanOnEveryWitness). They run on every push, so a tagged commit carries the check run release-gate.yml
   # requires, and on every PR touching what they judge; a PR touching none of it skips the step and passes.
   # Gates 4 and 7 type-check framework-go-app-generator/testgen from framework-go through go/packages:
   # under GOWORK=off the app generator's go.mod resolves framework-go to this checkout (replace), so a clean
-  # checkout and the module downloads are all they need. Gate 9's Tier 1 half
-  # (TestGate9_Tier1CleanOnEveryWitness) runs with the conformance module's untagged tests in `go`.
+  # checkout and the module downloads are all they need; the conformance module resolves its siblings the
+  # same way.
   testplan-algebra:
     runs-on: ubuntu-24.04
     permissions:
@@ -329,12 +330,15 @@ jobs:
             echo "run=true" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
-          if git diff --name-only "${BASE}...HEAD" | grep -qE '^(framework-go/(scenario|testplan|methodcheck)/|framework-go-app-generator/testgen/|framework-go-scenariohost/|method-assets/)'; then
+          if git diff --name-only "${BASE}...HEAD" | grep -qE '^(framework-go/(scenario|testplan|methodcheck|validate)/|framework-go-app-generator/testgen/|framework-go-scenariohost/|method-assets/|framework-go-conformance/(generator_agreement_test\.go|testdata/(todomvc|greenfield)/)|\.github/workflows/platform-checks\.yml)'; then
             echo "run=true" >> "${GITHUB_OUTPUT}"
           else
             echo "run=false" >> "${GITHUB_OUTPUT}"
-            echo "no change under framework-go/{scenario,testplan,methodcheck}, framework-go-app-generator/testgen, framework-go-scenariohost or method-assets: the gates are not rerun"
+            echo "no change under what the rule algebra judges (framework-go/{scenario,testplan,methodcheck,validate}, framework-go-app-generator/testgen, framework-go-scenariohost, method-assets, the conformance todomvc and greenfield fixtures, gate 9's test, this workflow): the gates are not rerun"
           fi
+      # Each gate is required by one PASS line of its own, so a rename or a -run that stops matching cannot drop
+      # a gate silently: 1, 2, 3, 4, 5, 6, 7, then gate 9's Tier 1 half and the kit defect table (gate 1
+      # witnesses only kits the design gates admit).
       - name: Rule algebra gates (testplan TestWitness|TestGate)
         if: steps.scope.outputs.run == 'true'
         working-directory: framework-go
@@ -342,7 +346,23 @@ jobs:
           set -euo pipefail
           ( cd ../framework-go-app-generator && GOWORK=off go mod download )
           GOWORK=off go test ./testplan -run 'TestWitness|TestGate' -count=1 -v | tee gates.log
-          grep -q -- "--- PASS: TestWitness_ExistsForSatisfiableFixtures " gates.log || { echo "::error::gate 1 (TestWitness_ExistsForSatisfiableFixtures) did not run and pass"; exit 1; }
+          for gate in TestWitness_ExistsForSatisfiableFixtures TestGate2_RemedyClosure TestGate3_DesignRemedyYieldsWitness TestGate4_OnePredicatePerConcept TestGate5_FacetPairsHaveInteractionRows TestGate6_EveryVariantTaught TestGate7_NoProseRead; do
+            grep -q -- "--- PASS: ${gate} " gates.log || { echo "::error::${gate} did not run and pass"; exit 1; }
+          done
+      - name: Kit defect table (validate TestKits_ErrorsAreTheirNamedDefects)
+        if: steps.scope.outputs.run == 'true'
+        working-directory: framework-go
+        run: |
+          set -euo pipefail
+          GOWORK=off go test ./validate -run '^TestKits_ErrorsAreTheirNamedDefects$' -count=1 -v | tee kits.log
+          grep -q -- "--- PASS: TestKits_ErrorsAreTheirNamedDefects " kits.log || { echo "::error::TestKits_ErrorsAreTheirNamedDefects did not run and pass"; exit 1; }
+      - name: Gate 9, Tier 1 (conformance TestGate9_Tier1CleanOnEveryWitness)
+        if: steps.scope.outputs.run == 'true'
+        working-directory: framework-go-conformance
+        run: |
+          set -euo pipefail
+          GOWORK=off go test ./ -run '^TestGate9_Tier1CleanOnEveryWitness$' -count=1 -v | tee gate9.log
+          grep -q -- "--- PASS: TestGate9_Tier1CleanOnEveryWitness " gate9.log || { echo "::error::TestGate9_Tier1CleanOnEveryWitness did not run and pass"; exit 1; }
   web:
     runs-on: ubuntu-24.04
     permissions:

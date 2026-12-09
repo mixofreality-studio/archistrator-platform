@@ -384,6 +384,7 @@ type opVerdict struct {
 	scenarios []string // the scenarios whose null run was made, in run order
 	holes     []string // the expect/effect/reply holes expected to kill it, once each, in run order
 	killed    bool     // some scenario failed with the operation nulled
+	killedBy  []string // the scenarios that failed with it nulled, in run order
 	broken    []string // scenarios stimulating it that are TP-BROKEN, so were never nulled
 }
 
@@ -427,16 +428,19 @@ func (l *opLedger) record(d testgen.Discrimination, survived bool) {
 		}
 	}
 	v.killed = v.killed || !survived
+	if !survived {
+		v.killedBy = append(v.killedBy, d.Scenario)
+	}
 }
 
-// line is the report of one operation: its survivor line, its unjudged line, or "" when a scenario
-// killed it.
+// line is the report of one operation: its survivor line, its unjudged line, or its kill line (TP-KILLED,
+// no finding: the positive evidence a caller comparing verdicts reads, naming the scenarios that killed it).
 func (v *opVerdict) line(k opKey) string {
 	if len(v.scenarios) == 0 {
 		return fmt.Sprintf("TP-DISCRIMINATE %s %s: unjudged \u2014 every scenario stimulating it is broken (%s)", k.component, v.op, strings.Join(v.broken, ", "))
 	}
 	if v.killed {
-		return ""
+		return fmt.Sprintf("TP-KILLED %s %s: killed by %s", k.component, v.op, strings.Join(v.killedBy, ", "))
 	}
 	msg := fmt.Sprintf("TP-DISCRIMINATE %s %s: no scenario kills it (stimulated by %s)", k.component, v.op, strings.Join(v.scenarios, ", "))
 	if len(v.holes) > 0 {
@@ -448,16 +452,13 @@ func (v *opVerdict) line(k opKey) string {
 	return msg
 }
 
-// report names every operation no scenario killed (a survivor, counted) and every operation none of
-// whose scenarios could be run (unjudged).
+// report names every operation: one no scenario killed (a survivor, counted), one none of
+// whose scenarios could be run (unjudged), and one a scenario killed (TP-KILLED, the positive evidence).
 func (l *opLedger) report(out io.Writer, t *tally) error {
 	for _, k := range l.order {
 		v := l.by[k]
 		msg := v.line(k)
-		if msg == "" {
-			continue
-		}
-		if len(v.scenarios) > 0 {
+		if len(v.scenarios) > 0 && !v.killed {
 			t.survivors++
 		}
 		if err := say(out, msg); err != nil {

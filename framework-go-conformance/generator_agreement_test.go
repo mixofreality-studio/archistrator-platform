@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -137,16 +138,31 @@ func renderGate9Findings(fs []testplan.Finding) string {
 // discOp is the unit both verdicts judge: one operation of one contract's plan, as the plan names it.
 type discOp struct{ contract, op string }
 
-// harvestedRun is what testgen -discriminate reported over the harvested bodies: the ops no scenario killed
-// (TP-DISCRIMINATE survivors) and the ops none of whose scenarios could be run (unjudged: every one of them
-// TP-BROKEN against the harvested subject).
+// harvestedRun is what testgen -discriminate reported over the harvested bodies, by op, each verdict as the
+// run stated it: the ops a scenario killed (TP-KILLED), the ops no scenario killed (TP-DISCRIMINATE
+// survivors) and the ops none of whose scenarios could be run (unjudged: every one of them TP-BROKEN
+// against the harvested subject).
 type harvestedRun struct {
-	survivors, unjudged map[discOp]bool
+	killed, survivors, unjudged map[discOp]bool
 }
 
 // gate9Harvest runs (once per test process) the discrimination over the harvested bodies. The conformance
 // build (run021_test.go) sets it; an untagged build cannot run the chain, and leaves it nil.
-var gate9Harvest func(t *testing.T, raw []byte) harvestedRun
+var gate9Harvest func(t *testing.T) harvestedRun
+
+// gate9Unjudged is the reviewed set of todomvc ops the runtime cannot judge over the harvested bodies, each
+// with why: every browser scenario stimulating it is TP-BROKEN against the harvested SPA (outside
+// browserPasses, which discriminate_impl pins), so no null run is made. An op unjudged and not listed
+// here, or listed here and judged, fails gate 9: the pin moves only with a reviewed edit.
+var gate9Unjudged = map[discOp]string{
+	{"todoWebApp", "ClearCompleted"}: "clear-completed scenarios TP-BROKEN on the harvested SPA",
+	{"todoWebApp", "DiscardTodo"}:    "discard scenarios TP-BROKEN on the harvested SPA",
+	{"todoWebApp", "MarkTodo"}:       "mark scenarios TP-BROKEN on the harvested SPA",
+	{"todoMcpApp", "ClearCompleted"}: "clear-completed scenarios TP-BROKEN on the harvested SPA in the MCP host",
+	{"todoMcpApp", "DiscardTodo"}:    "discard scenarios TP-BROKEN on the harvested SPA in the MCP host",
+	{"todoMcpApp", "MarkTodo"}:       "mark scenarios TP-BROKEN on the harvested SPA in the MCP host",
+	{"todoMcpApp", "RewordTodo"}:     "reword scenarios TP-BROKEN on the harvested SPA in the MCP host (the web app's reword-a-todo passes)",
+}
 
 // gate9Row is one op of the comparison: its static verdict, its runtime verdict, and whether they agree.
 type gate9Row struct {
@@ -163,13 +179,14 @@ const (
 	verdictSurvives  = "survives"
 	verdictUnjudged  = "unjudged"
 	verdictNotRun    = "not run"
+	verdictNoVerdict = "no verdict"
 )
 
 // gate9Table is every op either side judges, in (contract, op) order. A row agrees when both kill it, or
-// neither does (static not killed, runtime survives); an op the runtime could not judge (every scenario
-// stimulating it TP-BROKEN) gives no runtime verdict to disagree with, and is listed as such. Any other
-// pair disagrees: an op one side judges and the other never runs is a disagreement too.
-func gate9Table(static map[discOp]bool, ran map[discOp]bool, run harvestedRun) []gate9Row {
+// neither does (static not killed, runtime survives), or when the runtime could not judge it and pinned
+// (gate9Unjudged: no runtime verdict to disagree with). Any other pair disagrees: an op the runtime ran
+// but stated no verdict for, an unpinned unjudged op, and an op one side judges and the other never runs.
+func gate9Table(static, ran map[discOp]bool, run harvestedRun, pinned map[discOp]string) []gate9Row {
 	ops := map[discOp]bool{}
 	for o := range static {
 		ops[o] = true
@@ -195,12 +212,15 @@ func gate9Table(static map[discOp]bool, ran map[discOp]bool, run harvestedRun) [
 			r.runtime = verdictUnjudged
 		case run.survivors[o]:
 			r.runtime = verdictSurvives
-		default:
+		case run.killed[o]:
 			r.runtime = verdictKilled
+		default:
+			r.runtime = verdictNoVerdict
 		}
+		_, pin := pinned[o]
 		switch {
 		case r.runtime == verdictUnjudged:
-			r.agree = true
+			r.agree = pin && r.static != verdictNoKill
 		case r.static == verdictKilled:
 			r.agree = r.runtime == verdictKilled
 		case r.static == verdictNotKilled:
@@ -209,6 +229,23 @@ func gate9Table(static map[discOp]bool, ran map[discOp]bool, run harvestedRun) [
 		rows = append(rows, r)
 	}
 	return rows
+}
+
+// gate9StalePins is every pinned op the runtime judged (or never ran): a pin that no longer describes the
+// run, as "<contract>.<op>: <runtime verdict>".
+func gate9StalePins(rows []gate9Row, pinned map[discOp]string) []string {
+	runtime := map[discOp]string{}
+	for _, r := range rows {
+		runtime[r.discOp] = r.runtime
+	}
+	var out []string
+	for o := range pinned {
+		if v := cmp.Or(runtime[o], verdictNotRun); v != verdictUnjudged {
+			out = append(out, o.contract+"."+o.op+": "+v)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // gate9Static is testplan.KillVerdicts over every recorded contract plan of raw. The acceptance plan is
@@ -253,7 +290,9 @@ func gate9Ran(t *testing.T, raw []byte) map[discOp]bool {
 // TestGate9_StaticDiscAgreesWithRuntime: on todomvc, the ops the recorded plans kill statically are the ops
 // the generated scenarios kill at runtime over the harvested bodies (SPEC §12.9). It runs only under
 // AIARCH_CONFORMANCE_IMPL=1, as the release job sets it, in the conformance build (the discrimination is
-// shared with TestConformance_RUN021Proof/discriminate_impl, run once per process).
+// shared with TestConformance_RUN021Proof/discriminate_impl, run once per process). Each runtime verdict
+// is the run's own statement (TP-KILLED, a survivor line, an unjudged line), never inferred from absence,
+// and a run that skipped web scenarios is refused.
 func TestGate9_StaticDiscAgreesWithRuntime(t *testing.T) {
 	if os.Getenv(implEnv) != "1" {
 		t.Skip(implEnv + " is not 1: the discrimination over the harvested bodies runs in the release job")
@@ -269,7 +308,7 @@ func TestGate9_StaticDiscAgreesWithRuntime(t *testing.T) {
 	if len(static) == 0 || len(ran) == 0 {
 		t.Fatalf("%d static verdict(s), %d runtime run(s): vacuous", len(static), len(ran))
 	}
-	rows := gate9Table(static, ran, gate9Harvest(t, raw))
+	rows := gate9Table(static, ran, gate9Harvest(t), gate9Unjudged)
 	var b strings.Builder
 	b.WriteString("| contract | op | static | runtime | agree |\n|---|---|---|---|---|\n")
 	for _, r := range rows {
@@ -278,7 +317,61 @@ func TestGate9_StaticDiscAgreesWithRuntime(t *testing.T) {
 	t.Logf("gate 9, static vs runtime DISC on %s:\n%s", gate9Fixture, b.String())
 	for _, r := range rows {
 		if !r.agree {
-			t.Errorf("%s.%s: static DISC says %s, the runtime discrimination %s", r.contract, r.op, r.static, r.runtime)
+			t.Errorf("%s.%s: static DISC says %s, the runtime discrimination %s (an unjudged op agrees only when gate9Unjudged pins it)", r.contract, r.op, r.static, r.runtime)
 		}
+	}
+	for _, stale := range gate9StalePins(rows, gate9Unjudged) {
+		t.Errorf("gate9Unjudged pins %s: the pin is stale, remove it", stale)
+	}
+}
+
+// TestGate9Table_EveryBranch: each runtime verdict against each static one, as gate9Table judges it, and
+// the stale-pin check.
+func TestGate9Table_EveryBranch(t *testing.T) {
+	op := func(n string) discOp { return discOp{"c", n} }
+	static := map[discOp]bool{
+		op("killedKilled"): true, op("killedSurvives"): true, op("killedNoVerdict"): true, op("killedNotRun"): true,
+		op("notKilledSurvives"): false, op("notKilledKilled"): false,
+		op("unjudgedPinned"): true, op("unjudgedUnpinned"): true,
+	}
+	ran := map[discOp]bool{}
+	for o := range static {
+		if o.op != "killedNotRun" {
+			ran[o] = true
+		}
+	}
+	ran[op("noKillOwed")] = true
+	run := harvestedRun{
+		killed:    map[discOp]bool{op("killedKilled"): true, op("notKilledKilled"): true, op("noKillOwed"): true},
+		survivors: map[discOp]bool{op("killedSurvives"): true, op("notKilledSurvives"): true},
+		unjudged:  map[discOp]bool{op("unjudgedPinned"): true, op("unjudgedUnpinned"): true},
+	}
+	pinned := map[discOp]string{op("unjudgedPinned"): "pinned", op("judgedPin"): "stale"}
+	want := map[string]gate9Row{
+		"killedKilled":      {static: verdictKilled, runtime: verdictKilled, agree: true},
+		"killedSurvives":    {static: verdictKilled, runtime: verdictSurvives},
+		"killedNoVerdict":   {static: verdictKilled, runtime: verdictNoVerdict},
+		"killedNotRun":      {static: verdictKilled, runtime: verdictNotRun},
+		"notKilledSurvives": {static: verdictNotKilled, runtime: verdictSurvives, agree: true},
+		"notKilledKilled":   {static: verdictNotKilled, runtime: verdictKilled},
+		"unjudgedPinned":    {static: verdictKilled, runtime: verdictUnjudged, agree: true},
+		"unjudgedUnpinned":  {static: verdictKilled, runtime: verdictUnjudged},
+		"noKillOwed":        {static: verdictNoKill, runtime: verdictKilled},
+	}
+	rows := gate9Table(static, ran, run, pinned)
+	if len(rows) != len(want) {
+		t.Fatalf("%d rows, want %d", len(rows), len(want))
+	}
+	for _, r := range rows {
+		w := want[r.op]
+		if r.static != w.static || r.runtime != w.runtime || r.agree != w.agree {
+			t.Errorf("%s: static %s, runtime %s, agree %v; want %s, %s, %v", r.op, r.static, r.runtime, r.agree, w.static, w.runtime, w.agree)
+		}
+	}
+	if got := gate9StalePins(rows, pinned); !slices.Equal(got, []string{"c.judgedPin: not run"}) {
+		t.Errorf("stale pins = %q, want the never-run pin", got)
+	}
+	if got := gate9StalePins(gate9Table(static, ran, harvestedRun{killed: map[discOp]bool{op("unjudgedPinned"): true}}, pinned), map[discOp]string{op("unjudgedPinned"): "x"}); !slices.Equal(got, []string{"c.unjudgedPinned: killed"}) {
+		t.Errorf("stale pins = %q, want the now-judged pin", got)
 	}
 }

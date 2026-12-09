@@ -198,6 +198,10 @@ func TestDiscriminate_AllFailIsGreen(t *testing.T) {
 	if strings.Contains(out.String(), "TP-DISCRIMINATE") || strings.Contains(out.String(), "TP-BROKEN") {
 		t.Errorf("no survivors and no broken scenarios expected: %q", out.String())
 	}
+	// Every operation's kill is stated, positively, with the scenarios that killed it.
+	if !strings.Contains(out.String(), "TP-KILLED billingManager RecordPayment: killed by ") {
+		t.Errorf("no TP-KILLED line for the killed RecordPayment: %q", out.String())
+	}
 }
 
 // The null run of a scenario means something only when the scenario passes against its real

@@ -5,6 +5,11 @@
 # to exactly this set: an Error a kit does not name is a design the design gates refuse, and no test may
 # witness or replay a refused design. Edit a row only with the kit it describes.
 #
+# A row names rule ids, not findings: one defect propagates to as many findings as the design has places it
+# shows (mint_cycle's missing read is OBS-E at four of its tag writes, each finding once; a halted run's missing client
+# contract raises SCN-UNADDRESSED at every stimulus into the client). The counts are in the equivalence
+# goldens (framework-go/validate/testdata/equivalence/<fixture>.golden.txt).
+#
 # <fixture>                      <named defect>
 agent_actor                      -
 browser_facets                   -
