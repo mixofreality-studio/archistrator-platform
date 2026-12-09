@@ -273,7 +273,7 @@ func (u unsat) obligationFindings(o Obligation) []Finding {
 		if len(u.usableProbes(o)) > 0 {
 			return nil
 		}
-		return []Finding{u.noReaderFinding(u.steps[o.At])}
+		return u.noReaderFinding(u.steps[o.At])
 	case ObserveReply:
 		return u.replyFindings(o)
 	case Precondition:
@@ -295,11 +295,11 @@ func (u unsat) obligationFindings(o Obligation) []Finding {
 // noReaderFinding is OBS-E no-reader on op. A Manager op its drawn chain determines a read is remedied by
 // MarkReadOnly alone; a leaf op that may be a read (a structural guess) offers MarkReadOnly first and keeps
 // the reader remedies (AddReadOp, then MarkNonBlocking per blocking read of the surface).
-func (u unsat) noReaderFinding(op string) Finding {
+func (u unsat) noReaderFinding(op string) []Finding {
 	const why = "no non-blocking read on the surface whose outcome can be stated observes the effect of "
 	read, certain := u.readDeclaredAsWrite(op)
 	if read && certain {
-		return u.contractFinding(OBSE, CodeObsNoReader, op, why+op+", which reads by its drawn call chain: it is declared a write", MarkReadOnly{Op: op})
+		return []Finding{u.contractFinding(OBSE, CodeObsNoReader, op, why+op+", which reads by its drawn call chain: it is declared a write", MarkReadOnly{Op: op})}
 	}
 	rs := append(u.amend(op, AddReadOp{Over: u.stateOver(op)}), u.markNonBlocking()...)
 	msg := why + op
@@ -307,7 +307,7 @@ func (u unsat) noReaderFinding(op string) Finding {
 		rs = append(u.amend(op, MarkReadOnly{Op: op}), rs...)
 		msg += ", which may be a read declared as a write (its component holds no state)"
 	}
-	return u.finding(OBSE, CodeObsNoReader, op, msg, rs)
+	return u.ownedFindings(OBSE, CodeObsNoReader, op, msg, rs)
 }
 
 // readAsWriteFindings is OBS-E no-reader, remedied by MarkReadOnly alone, for each stimulated op declared
@@ -329,21 +329,51 @@ func (u unsat) readAsWriteFindings() []Finding {
 			continue // as before per-path OBS: a stated read on the surface leaves the declaration be
 		}
 		if read, certain := u.readDeclaredAsWrite(op); read && certain {
-			out = append(out, u.noReaderFinding(op))
+			out = append(out, u.noReaderFinding(op)...)
 		}
 	}
 	return out
 }
 
-// contractFinding is a finding owned by this contract's detailed design, at op, with one AmendContract per
-// change (in order).
-func (u unsat) contractFinding(fam Family, code, op, message string, change ContractChange, more ...ContractChange) Finding {
-	return u.finding(fam, code, op, message, u.amend(op, append([]ContractChange{change}, more...)...))
+// contractFinding is a finding at op with the one AmendContract of change, owned by the detailed design of
+// the contract that remedy amends (ownedFindings).
+func (u unsat) contractFinding(fam Family, code, op, message string, change ContractChange) Finding {
+	return u.ownedFindings(fam, code, op, message, u.amend(op, change))[0]
 }
 
-// finding is a finding owned by this contract's detailed design, at op, with remedies rs (at least one).
-func (u unsat) finding(fam Family, code, op, message string, rs []AmendContract) Finding {
-	return contractFinding(fam, code, ContractLocus{Contract: u.key, Op: op}, DetailedDesign{Component: u.key}, message, rs[0], rs[1:]...)
+// ownedFindings is the finding at op with remedies rs (at least one), owned by this contract's detailed design.
+// The remedies amend redirected to the Manager op a machine Client's op mirrors (redirected) are that
+// Manager contract's to make, so its detailed design owns them: when every remedy was redirected the one
+// finding is the Manager's; when only some were, it splits in two, this contract's own remedies and the
+// Manager's, each owned by its contract and both at op.
+func (u unsat) ownedFindings(fam Family, code, op, message string, rs []AmendContract) []Finding {
+	at := ContractLocus{Contract: u.key, Op: op}
+	var own, moved []AmendContract
+	for _, r := range rs {
+		if u.redirected(op, r) {
+			moved = append(moved, r)
+		} else {
+			own = append(own, r)
+		}
+	}
+	var out []Finding
+	if len(own) > 0 {
+		out = append(out, contractFinding(fam, code, at, DetailedDesign{Component: u.key}, message, own[0], own[1:]...))
+	}
+	if len(moved) > 0 {
+		out = append(out, contractFinding(fam, code, at, DetailedDesign{Component: moved[0].Contract}, message, moved[0], moved[1:]...))
+	}
+	return out
+}
+
+// redirected: amend moved r, a change that declares an op, from this machine Client's op op to the Manager
+// op it mirrors (fronted).
+func (u unsat) redirected(op string, r AmendContract) bool {
+	if _, adds := addedOp(r.Change); !adds || r.Contract == u.key {
+		return false
+	}
+	m, ok := u.fronted(op)
+	return ok && r.Contract == m.Contract && r.Op == m.Op
 }
 
 // amend is one AmendContract of op per change. A change that declares an op (addedOp) on a machine
@@ -727,12 +757,12 @@ func (u unsat) killFindings(o Kill) []Finding {
 	}
 	changes := u.killChanges(op)
 	if !outcomeStatable(u.s.contract, op, true) {
-		return []Finding{u.finding(DISCE, CodeDiscNoOutcome, o.Op, o.Op+" cannot state its outcome: no error, and its result admits no non-empty value", u.amend(o.Op, changes...))}
+		return u.ownedFindings(DISCE, CodeDiscNoOutcome, o.Op, o.Op+" cannot state its outcome: no error, and its result admits no non-empty value", u.amend(o.Op, changes...))
 	}
 	if u.killable(op) {
 		return nil
 	}
-	return []Finding{u.finding(DISCE, CodeDiscNoKill, o.Op, o.Op+" admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply", u.amend(o.Op, changes...))}
+	return u.ownedFindings(DISCE, CodeDiscNoKill, o.Op, o.Op+" admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply", u.amend(o.Op, changes...))
 }
 
 // killChanges is the contract changes that can make op killable: a result the null decidably fails, and,
@@ -760,7 +790,7 @@ func (u unsat) browserKillFindings(op methodcheck.ContractOperation) []Finding {
 	if u.observedKill(op) {
 		return nil
 	}
-	return []Finding{u.finding(DISCE, CodeDiscNoKill, op.Name, op.Name+" admits no kill: a browser step states no outcome of its own, and no reply's observation past the gesture and no effect probe observes it", u.amend(op.Name, AddEntryRoute{}))}
+	return u.ownedFindings(DISCE, CodeDiscNoKill, op.Name, op.Name+" admits no kill: a browser step states no outcome of its own, and no reply's observation past the gesture and no effect probe observes it", u.amend(op.Name, AddEntryRoute{}))
 }
 
 // killable: some assertion on op can fail under its null (SPEC §5.11): an error (k1), a Returns the null
