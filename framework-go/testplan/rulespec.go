@@ -192,6 +192,7 @@ var Interactions = []Interaction{
 	{RUNAS, VALUE, MutationRemovePrincipal},  // Identity: a principal missing (VALUE/shape) and an agent's delegator gone (RUNAS/delegation)
 	{DISC, DISCE, MutationEqualSeparate},     // Vacuity
 	{DISC, VALUE, MutationZeroExpect},        // Expect, UI: a zero Returns is empty where its members are optional (VALUE), else the null satisfies it (DISC)
+	{DISC, VALUE, MutationDropProbe},         // Observe, Coverage: a dropped probe that was its step's only kill leaves the op unkilled (DISC) and the effect unanswered (VALUE/shape)
 	{DISC, OBSE, MutationEqualSeparate},      // Observe, UI: a pair made equal; its remedies restate an expect or a probe's, never needing a read the design lacks
 	{VALUE, STALE, MutationDropProbe},        // Coverage: the probe's holes are missing (VALUE/shape) or stale (STALE)
 	{VALUE, OBSE, MutationDropProbe},         // UI, ContractSurface: the dropped probe's effect is refilled from the non-blocking reads the design offers

@@ -65,6 +65,12 @@ type InputEv struct {
 	// them, without repeats, in Via order; a later call of a component such a stimulus reached
 	// inherits them.
 	ViaActors []string `json:"viaActors,omitempty"`
+	// Alternation is, when the drawn call (or alternative-group) this stimulus derives from names several
+	// ops, that call's provenance ("<useCase>/<nodeId>/<callIndex>"), the same on each of its stimuli: the
+	// ops are alternatives, one request among them (RUN-053's "addTodo | rewordTodo | …"), laid out one
+	// stimulus each in label order. "" for a call naming one op. It is typed from the resolved op list, never
+	// from the label's wording.
+	Alternation string `json:"alternation,omitempty"`
 }
 
 // Report is a derivation together with what the derivation decided about the

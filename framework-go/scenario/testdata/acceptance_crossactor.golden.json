@@ -33,7 +33,8 @@
           "to": "todoapi",
           "op": "ListAddTodo",
           "call": "work-the-list/n1a/3.0",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -63,7 +64,8 @@
           "to": "todoapi",
           "op": "ListRewordTodo",
           "call": "work-the-list/n1a/3.1",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -93,7 +95,8 @@
           "to": "todoapi",
           "op": "ListDiscardTodo",
           "call": "work-the-list/n1a/3.2",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -123,7 +126,8 @@
           "to": "todoapi",
           "op": "ListMarkTodo",
           "call": "work-the-list/n1a/3.3",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -153,7 +157,8 @@
           "to": "todoapi",
           "op": "ListToggleAll",
           "call": "work-the-list/n1a/3.4",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -183,7 +188,8 @@
           "to": "todoapi",
           "op": "ListClearCompleted",
           "call": "work-the-list/n1a/3.5",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -248,7 +254,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -286,7 +293,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -324,7 +332,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -362,7 +371,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -400,7 +410,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -438,7 +449,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -495,7 +507,8 @@
           "to": "todowebapp",
           "op": "AddTodo",
           "call": "work-the-list/n1a/0.0",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -525,7 +538,8 @@
           "to": "todowebapp",
           "op": "RewordTodo",
           "call": "work-the-list/n1a/0.1",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -555,7 +569,8 @@
           "to": "todowebapp",
           "op": "DiscardTodo",
           "call": "work-the-list/n1a/0.2",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -585,7 +600,8 @@
           "to": "todowebapp",
           "op": "MarkTodo",
           "call": "work-the-list/n1a/0.3",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -615,7 +631,8 @@
           "to": "todowebapp",
           "op": "ToggleAll",
           "call": "work-the-list/n1a/0.4",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -645,7 +662,8 @@
           "to": "todowebapp",
           "op": "ClearCompleted",
           "call": "work-the-list/n1a/0.5",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -702,7 +720,8 @@
           "to": "todoapi",
           "op": "ListAddTodo",
           "call": "work-the-list/n1a/3.0",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -732,7 +751,8 @@
           "to": "todoapi",
           "op": "ListRewordTodo",
           "call": "work-the-list/n1a/3.1",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -762,7 +782,8 @@
           "to": "todoapi",
           "op": "ListDiscardTodo",
           "call": "work-the-list/n1a/3.2",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -792,7 +813,8 @@
           "to": "todoapi",
           "op": "ListMarkTodo",
           "call": "work-the-list/n1a/3.3",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -822,7 +844,8 @@
           "to": "todoapi",
           "op": "ListToggleAll",
           "call": "work-the-list/n1a/3.4",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -852,7 +875,8 @@
           "to": "todoapi",
           "op": "ListClearCompleted",
           "call": "work-the-list/n1a/3.5",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -917,7 +941,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -955,7 +980,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -993,7 +1019,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1031,7 +1058,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1069,7 +1097,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1107,7 +1136,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1164,7 +1194,8 @@
           "to": "todowebapp",
           "op": "AddTodo",
           "call": "work-the-list/n1a/0.0",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1194,7 +1225,8 @@
           "to": "todowebapp",
           "op": "RewordTodo",
           "call": "work-the-list/n1a/0.1",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1224,7 +1256,8 @@
           "to": "todowebapp",
           "op": "DiscardTodo",
           "call": "work-the-list/n1a/0.2",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1254,7 +1287,8 @@
           "to": "todowebapp",
           "op": "MarkTodo",
           "call": "work-the-list/n1a/0.3",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1284,7 +1318,8 @@
           "to": "todowebapp",
           "op": "ToggleAll",
           "call": "work-the-list/n1a/0.4",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1314,7 +1349,8 @@
           "to": "todowebapp",
           "op": "ClearCompleted",
           "call": "work-the-list/n1a/0.5",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1368,7 +1404,8 @@
           "to": "todoapi",
           "op": "ListAddTodo",
           "call": "work-the-list/n1a/3.0",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -1398,7 +1435,8 @@
           "to": "todoapi",
           "op": "ListRewordTodo",
           "call": "work-the-list/n1a/3.1",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -1428,7 +1466,8 @@
           "to": "todoapi",
           "op": "ListDiscardTodo",
           "call": "work-the-list/n1a/3.2",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -1458,7 +1497,8 @@
           "to": "todoapi",
           "op": "ListMarkTodo",
           "call": "work-the-list/n1a/3.3",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -1488,7 +1528,8 @@
           "to": "todoapi",
           "op": "ListToggleAll",
           "call": "work-the-list/n1a/3.4",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -1518,7 +1559,8 @@
           "to": "todoapi",
           "op": "ListClearCompleted",
           "call": "work-the-list/n1a/3.5",
-          "actor": "team-agent"
+          "actor": "team-agent",
+          "alternation": "work-the-list/n1a/3"
         },
         "replies": [
           {
@@ -1580,7 +1622,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1618,7 +1661,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1656,7 +1700,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1694,7 +1739,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1732,7 +1778,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1770,7 +1817,8 @@
           "viaActors": [
             "team-member",
             "team-agent"
-          ]
+          ],
+          "alternation": "work-the-list/n1a/1"
         },
         "replies": [
           {
@@ -1824,7 +1872,8 @@
           "to": "todowebapp",
           "op": "AddTodo",
           "call": "work-the-list/n1a/0.0",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1854,7 +1903,8 @@
           "to": "todowebapp",
           "op": "RewordTodo",
           "call": "work-the-list/n1a/0.1",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1884,7 +1934,8 @@
           "to": "todowebapp",
           "op": "DiscardTodo",
           "call": "work-the-list/n1a/0.2",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1914,7 +1965,8 @@
           "to": "todowebapp",
           "op": "MarkTodo",
           "call": "work-the-list/n1a/0.3",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1944,7 +1996,8 @@
           "to": "todowebapp",
           "op": "ToggleAll",
           "call": "work-the-list/n1a/0.4",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {
@@ -1974,7 +2027,8 @@
           "to": "todowebapp",
           "op": "ClearCompleted",
           "call": "work-the-list/n1a/0.5",
-          "actor": "team-member"
+          "actor": "team-member",
+          "alternation": "work-the-list/n1a/0"
         },
         "replies": [
           {

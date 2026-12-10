@@ -439,6 +439,7 @@ func groupStimuli(in Input, d Diagram, clients map[string]bool, n Node, guard st
 		ev.Call = call
 		if len(ops) > 1 {
 			ev.Call = fmt.Sprintf("%s.%d", call, k)
+			ev.Alternation = call
 		}
 		out = append(out, ev)
 	}

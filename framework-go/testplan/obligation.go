@@ -253,8 +253,12 @@ func (s subject) stepObligations(sn scenario.Scenario, i int) []Obligation {
 // next actor stimulus: the access chain's walk) is determined to write nothing, e.g. the branch that
 // keeps nothing. A segment with no drawn call, or one the chain does not decide, fails closed: the
 // effect is owed (a ResourceAccess or Utility subject draws no calls of its own, so it always owes one).
+//
+// One exception (RUN-053): a Manager's stimulus of an alternation (scenario.InputEv.Alternation: one drawn call
+// naming several ops, one request among them) whose segment the next alternative of the same call closes
+// at once draws no call of its own on this path: none of the path's writes is its. It owes no effect.
 func (s subject) observesEffect(scn string, st scenario.Stimulus) bool {
-	if st.Input.Op == "" || s.isKind("engine") || s.isKind("client") {
+	if st.Input.Op == "" || s.isKind("engine") || s.isKind("client") || s.closedBySibling(scn, st) {
 		return false
 	}
 	a, _ := accessOf(s.p, s.component, st.Input.Op, nil)
@@ -264,6 +268,21 @@ func (s subject) observesEffect(scn string, st scenario.Stimulus) bool {
 	case Reads:
 	}
 	return false
+}
+
+// closedBySibling: st, a Manager subject's stimulus, is an alternative of a multi-op call and the stimulus
+// that follows it on scn's full path is the next alternative of the same call: the segment st opens holds
+// no call.
+func (s subject) closedBySibling(scn string, st scenario.Stimulus) bool {
+	if st.Input.Alternation == "" || !s.isKind("manager") {
+		return false // only a Manager's stimulus opens a segment; a leaf's every op writes its own state
+	}
+	full, ok := s.fullScenario(sourceID(scn))
+	if !ok {
+		return false
+	}
+	i := slices.IndexFunc(full.Stimuli, func(x scenario.Stimulus) bool { return x.Input.Call == st.Input.Call && x.Node == st.Node })
+	return i >= 0 && i+1 < len(full.Stimuli) && full.Stimuli[i+1].Input.Alternation == st.Input.Alternation
 }
 
 // pathWrites: the segment st opens on scenario scn (an acceptance variant's source scenario) writes, or

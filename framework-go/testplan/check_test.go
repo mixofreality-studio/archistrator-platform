@@ -408,20 +408,25 @@ func TestCheck_SetupRefToAResultlessCallRefused(t *testing.T) {
 	}
 }
 
+// probeRefKit is failnext_branch's listManager, whose import-lists-P1 probes step 1 (GetList) and whose
+// step 2 takes a listId a ref may read from that probe's result. (todomvc's only such scenario was an
+// alternation laid out as a sequence, RUN-053: its first alternatives owe no effect now.)
+const probeRefKit, probeRefKey, probeRefScn = "failnext_branch.json", "listManager", "import-lists-P1"
+
 func TestCheck_ProbeRefNeedsItsOption(t *testing.T) {
-	p := todomvc(t)
-	effect, owner := EffectHole(agentScn, 1), InputHole(agentScn, 2, "owner")
-	r := witnessOf(t, p, lm)
-	r.Holes[owner] = Ref{Target: "probe1.1.result.owner"}
-	if fs := checkRecord(t, p, lm, r, CheckOptions{}); len(fs) != 0 {
+	p := loadKit(t, probeRefKit)
+	effect, listID := EffectHole(probeRefScn, 1), InputHole(probeRefScn, 2, "listId")
+	r := witnessOf(t, p, probeRefKey)
+	r.Holes[listID] = Ref{Target: "probe1.1.result.listId"}
+	if fs := checkRecord(t, p, probeRefKey, r, CheckOptions{}); len(fs) != 0 {
 		t.Fatalf("a probe target whose option was chosen: %s", renderFindings(fs))
 	}
 	r.Holes[effect] = Choose{Option: "probe:list-manager.Nope", Holes: map[HoleID]Fill{}}
-	fs := checkRecord(t, p, lm, r, CheckOptions{})
+	fs := checkRecord(t, p, probeRefKey, r, CheckOptions{})
 	if len(fs) != 2 {
 		t.Fatalf("findings = %s, want the ref and the illegal option", renderFindings(fs))
 	}
-	assertPlanFinding(t, fs[0], CodeValueRefTarget, owner)
+	assertPlanFinding(t, fs[0], CodeValueRefTarget, listID)
 	assertPlanFinding(t, fs[1], CodeObsIllegalOption, effect)
 }
 
@@ -733,11 +738,11 @@ func TestCheck_FixRound1(t *testing.T) {
 	})
 
 	t.Run("a probe ref whose effect is not filled says so", func(t *testing.T) {
-		r := witnessOf(t, p, lm)
-		owner := InputHole(agentScn, 2, "owner")
-		r.Holes[owner] = Ref{Target: "probe1.1.result.owner"}
-		delete(r.Holes, EffectHole(agentScn, 1))
-		fs := withCode(checkRecord(t, p, lm, r, CheckOptions{}), CodeValueRefTarget)
+		q := loadKit(t, probeRefKit)
+		r := witnessOf(t, q, probeRefKey)
+		r.Holes[InputHole(probeRefScn, 2, "listId")] = Ref{Target: "probe1.1.result.listId"}
+		delete(r.Holes, EffectHole(probeRefScn, 1))
+		fs := withCode(checkRecord(t, q, probeRefKey, r, CheckOptions{}), CodeValueRefTarget)
 		if len(fs) != 1 || !strings.Contains(fs[0].Message(), "effect is not filled") {
 			t.Fatalf("findings = %s, want one VALUE/ref-target saying the effect is not filled", renderFindings(fs))
 		}
