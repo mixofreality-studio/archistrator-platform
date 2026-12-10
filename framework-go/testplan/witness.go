@@ -126,11 +126,22 @@ type variantFrom struct {
 // witness never reads them, so an agent reading the guards may swap the answers between branches, never
 // merge them. A pair whose sides take two branches of a decision reading its step is then already apart.
 //
-// Any other Separate pair gives its later scenario a variant greater than every variant the earlier one has.
+// Any other Separate pair gives its later scenario a variant greater than every variant the earlier one has
+// (at a read step too: down one branch, answers may differ within the branch's class, which the witness cannot
+// know without reading the guard; it may then cross the class, as it did before branches were read).
 // Pairs come in Obligations order (the earlier scenario first, by projection order), so a scenario's own
 // variants are settled before it is the earlier one of a pair.
 func (s subject) separateVariants(obs []Obligation) map[string][]variantFrom {
 	out := s.branchVariants()
+	// fresh is the last variant given: a pair's later side takes a variant no other scenario has, above every
+	// branch variant and every pair variant given before, so it never lands on a side it must stay apart
+	// from (a branch it does not take, or another pair's).
+	fresh := 0
+	for _, xs := range out {
+		for _, x := range xs {
+			fresh = max(fresh, x.V)
+		}
+	}
 	for _, o := range obs {
 		sp, ok := o.(Separate)
 		if !ok {
@@ -141,11 +152,12 @@ func (s subject) separateVariants(obs []Obligation) map[string][]variantFrom {
 		if okA && okB && ia != ib {
 			continue // apart by branch
 		}
-		v := 0
+		v := fresh
 		for _, a := range out[sp.A] {
 			v = max(v, a.V)
 		}
-		out[sp.B] = append(out[sp.B], variantFrom{From: sp.From, V: v + 1})
+		fresh = v + 1
+		out[sp.B] = append(out[sp.B], variantFrom{From: sp.From, V: fresh})
 	}
 	return out
 }
@@ -171,15 +183,23 @@ func (w witness) variant(scn string, seq int) int { return variantAt(w.variants,
 
 // variantAt is the variant of scenario scn's values at step seq (0 before any separating step): the
 // witness generates them so, and DISC-E judges a Separate pair at the variants its two sides take.
+//
+// At a step a decision reads, the scenario's branch variant holds, unless a Separate pair the branches do
+// not already split gave the scenario a variant from that very step (separateVariants): a branch fixes the
+// class of the answer, not its value, so two scenarios down one branch may still answer apart.
 func variantAt(variants map[string][]variantFrom, scn string, seq int) int {
-	v := 0
+	v, exact := 0, false
+	branch, hasBranch := 0, false
 	for _, x := range variants[scn] {
-		if x.Branch && x.From == seq {
-			return x.V
+		switch {
+		case x.Branch && x.From == seq:
+			branch, hasBranch = x.V, true
+		case !x.Branch && seq >= x.From:
+			v, exact = max(v, x.V), exact || x.From == seq
 		}
-		if !x.Branch && seq >= x.From {
-			v = max(v, x.V)
-		}
+	}
+	if hasBranch && !exact {
+		return branch
 	}
 	return v
 }
