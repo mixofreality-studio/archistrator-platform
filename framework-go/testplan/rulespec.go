@@ -93,7 +93,7 @@ var Registry = []RuleSpec{
 			FacetObserve, // k3: an effect probe kills; Separate by the chosen probe's two expectations
 			FacetUI,      // k4: an observation past the gesture kills; Separate by conflicting final pages
 		},
-		Owners: []Owner{ThisPlan{}}},
+		Owners: []Owner{ThisPlan{}, Platform{}}}, // Platform: an admitted no-honest-fill claim (ClaimNoHonestFill)
 	{ID: VALUE, Tier: PlanForAll,
 		Facets: []Facet{
 			FacetInput,           // every Literal fits its schema
