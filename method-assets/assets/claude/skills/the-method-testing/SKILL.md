@@ -194,7 +194,8 @@ inline.
 2. **Build the branch's world.** Read each scenario's title, guards and path to
    learn which branch it takes, and decide the state that makes the component
    take it. Build that state with the scenario's `setup` (real contract calls
-   from the form's catalog) and `env` (`failNext`, `advanceClock`) only. There
+   from the form's catalog, each input keyed by the catalog option's own input
+   hole id, `setup/in/<param>`) and `env` (`failNext`, `advanceClock`) only. There
    is no storage to reach. Setup runs on the real components, never takes a
    fault, and runs before the environment; a `setup<i>.result…` ref names only
    an earlier setup call, and a `probe<k>.<n>` ref only a probe step k's effect
@@ -244,7 +245,11 @@ inline.
 4. **Take values from the design, never from code.** Values come from the
    contract's schemas and descriptions, the component's SRS, the glossary and
    the use case, all in the form's `context`. A value an earlier call mints is a
-   `ref`, never a literal `[VALUE]`.
+   `ref`, never a literal `[VALUE]`. An expect hole's `minted` names the parts of
+   the call's result it mints (`result`, `result.id`): a `returns` never states
+   one, and a call that mints its whole result (its hole offers `succeeds`, not
+   `returns`) is expected as `succeeds`; its effect probe proves the write, and a
+   later step refs the id `[VALUE]`.
 5. **Make every assertion count.** Each operation the plan calls must fail its
    test when it does nothing: some step asserts a `fails`, a `returns` that a
    do-nothing answer would not satisfy, or chooses an effect probe whose inputs
