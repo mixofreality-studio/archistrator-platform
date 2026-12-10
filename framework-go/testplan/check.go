@@ -921,6 +921,21 @@ func (c *checker) literal(s site, h Hole, v Literal) {
 	if vi, bad := validateValue(c.f.Schemas[h.Schema], v.JSON, false); bad {
 		c.value(CodeValueSchema, s, h.ID, vi.text(), FillHole{Hole: s.at(h.ID), Constraint: "a value valid against " + c.schemaText(h.Schema)})
 	}
+	if slices.Contains(h.Minted, mintedValue) && !c.reachesNotFound(h) {
+		c.value(CodeValueMinted, s, h.ID, "the parameter is an id a call mints, and no design can know a minted value before the call: a value an earlier call mints is a ref, never a literal (a literal id, one no step minted, only on a step expected to fail, to reach a not-found refusal)",
+			FillHole{Hole: s.at(h.ID), Constraint: refConstraint(h)})
+	}
+}
+
+// reachesNotFound: input hole h is a step's own (<scenario>/s<seq>/in/<param>), and the step is expected to
+// fail: its literal id is one no step minted, which the not-found refusal reads.
+func (c *checker) reachesNotFound(h Hole) bool {
+	step, _, ok := strings.Cut(string(h.ID), "/in/")
+	if !ok || strings.Count(step, "/") != 1 {
+		return false
+	}
+	_, fails := c.r.Holes[HoleID(step+"/expect")].(Fails)
+	return fails
 }
 
 // schemaText names a schema of the form for a constraint: its key, and the schema itself when short.

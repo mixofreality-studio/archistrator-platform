@@ -23,7 +23,7 @@ var maxFormBytes = map[string]int{
 	"listRulingEngine":     67_000, // RUN-047: the minted-id teaching lines
 	"messageBus":           84_000,
 	"todoApi":              115_000,
-	"todoListAccess":       160_000,
+	"todoListAccess":       165_000, // RUN-047 review: the probe options' echoes
 	"todoMcpApp":           98_000,
 	"todoMcpServer":        168_000,
 	"todoWebApp":           114_000,

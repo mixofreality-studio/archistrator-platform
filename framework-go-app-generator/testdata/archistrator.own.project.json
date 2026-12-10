@@ -49364,7 +49364,7 @@
       },
       "agenticJobAccess": {
         "contract": "agenticJobAccess",
-        "formDigest": "8531d07c22147b2542a16cf191d6417b0847b415db1cafd72a02de9058166769",
+        "formDigest": "eaa44651fb9f75ee43c6d0f8ce6eb099bfb54b61aaf9907937ab14a2ccea600c",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -50290,7 +50290,7 @@
       },
       "deliveryManager": {
         "contract": "deliveryManager",
-        "formDigest": "67e85855ae248262bb96f063bf36ddc1d82d9c1c9da7f5f42838b451518eeac1",
+        "formDigest": "261bdf325fc9b145be80d430597d57c5ad6d0f8e82ce63e72847b5bf20a37eea",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -52683,7 +52683,7 @@
       },
       "mcpClient": {
         "contract": "mcpClient",
-        "formDigest": "b588189c4d9a7beed03931b5d04374e4eecf5401caa1912448f6c231307bc504",
+        "formDigest": "6edf614e2a9c97434f0dd24df2bdf273d74cedc112fab6ab1f32a82208019adf",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -55964,7 +55964,7 @@
       },
       "sourceControlAccess": {
         "contract": "sourceControlAccess",
-        "formDigest": "69da8cd78fdd97ba8d91a521868f7a5648214eea9cb9c170c93bf4573f54b912",
+        "formDigest": "e7412c9584f8182c9f232e0fb2b8cc728cddb2dd2592d9771d6d216ecae0e546",
         "principals": {},
         "subjects": {},
         "holes": {

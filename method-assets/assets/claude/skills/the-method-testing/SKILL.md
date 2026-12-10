@@ -246,7 +246,9 @@ inline.
    contract's schemas and descriptions, the component's SRS, the glossary and
    the use case, all in the form's `context`. A value an earlier call mints is a
    `ref`, never a literal `[VALUE]`: an input hole whose `minted` is `value`
-   takes a `ref` only, and a probe parameter the step's own Precondition mints
+   takes a `ref` only (to reach a not-found refusal, a step expected to `fails`
+   states an id no step minted, such as `"absent-1"`), and a probe parameter the
+   step's own Precondition mints
    has no hole (the option's `fixed`: the probe reads that id). An expect hole's
    `minted` names the minted ids of the call's result (`result`, `result.id`,
    `result.todos[0].id`): a `returns` never states one. An object states the
@@ -258,9 +260,10 @@ inline.
    test when it does nothing: some step asserts a `fails`, a `returns` that a
    do-nothing answer would not satisfy, or chooses an effect probe. A probe
    whose inputs read the step's own result (the id the step mints) has no
-   before-state to compare: it kills only when its `returns` states a value the
-   step wrote, one of its literal inputs (the wording it recorded), never the id
-   `[DISC]`. A
+   before-state to compare: it kills only when its `returns` states the literal
+   the step wrote at the member that holds it, one the option's `echoes` names
+   for that step parameter (the wording at `result.todos[0].wording`), never the
+   id, and not a value the setup or an earlier step also wrote `[DISC]`. A
    browser step states no outcome (its expect hole accepts nothing); what holds
    it is a reply observed past the gesture (not the element the gesture touched,
    not the URL a navigate went to) or its effect probe `[DISC]`. An effect probe
@@ -307,7 +310,7 @@ inline.
 
 | `kind` | What it is |
 |---|---|
-| `literal` | Literal is a value written out, {"json": the value}, valid against the hole's schema (full JSON Schema) and taken from the contract, the SRS, the glossary or the use case, never from an implementation, and never a minted id (an input whose hole's minted is value takes a ref). |
+| `literal` | Literal is a value written out, {"json": the value}, valid against the hole's schema (full JSON Schema) and taken from the contract, the SRS, the glossary or the use case, never from an implementation, and never a minted id (an input whose hole's minted is value takes a ref), except to reach a not-found refusal: a step expected to fail states an id no step minted, such as "absent-1". |
 | `ref` | Ref is an earlier result, {"target": a target id}: one of the hole's targets, the first refTargetCount ids of its scenario's refTargetLists under the hole's schema then its own refTargets (a probeK.N target only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal. |
 | `omit` | Omit, {}, leaves out an optional (pointer) parameter. |
 | `returns` | Returns asserts the call answers with a result containing {"value": the expected JSON}: a non-empty subset of the result, valid against its schema, written as raw JSON and never as JSON in a string, and never stating a minted id (the hole's minted): an object states the members it names, and an array matches element by element, its length exact, so each element leaves the minted id out. |

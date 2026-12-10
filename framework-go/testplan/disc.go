@@ -87,49 +87,157 @@ func stepKillsOp(f PlanForm, r TestPlanRecord, st StepForm) bool {
 	if v, ok := expect.(Returns); ok && slices.Contains(st.Expect.Accepts, FillReturns) && returnsKill(f.Schemas[st.Expect.Schema], v.Value) {
 		return true // k2
 	}
-	if _, ok := chosenProbe(r, st); ok && (!probeReadsOwnStep(r, st) || k3Prime(r, st)) {
+	if _, ok := chosenProbe(r, st); ok && (!probeReadsOwnStep(r, st) || k3Prime(f, r, st)) {
 		return true // k3, or k3′ for a probe of the step's own result
 	}
 	return repliesKill(r, st) // k4
 }
 
-// k3Prime is k3′: the probe step st's effect chooses expects a Returns that states a value the step wrote,
-// a non-zero scalar (stepWritten) one of the step's literal inputs carries. A minted id is never one: the
-// step does not write it from its inputs, and no expectation states it (VALUE/minted).
-func k3Prime(r TestPlanRecord, st StepForm) bool {
+// k3Prime is k3′ (RUN-047 review): the probe step st's effect chooses reads the step's own minted id
+// (its own-result refs land only on minted-id parameters, Hole.Minted value), and its Returns states,
+// at an answer member of the same identity as a step parameter (Option.Echoes), the value the step
+// wrote there from a literal input. A written scalar counts only when fresh: none of the scenario's setup
+// calls or earlier steps writes it too (under the step's null, they would still have written it).
+func k3Prime(f PlanForm, r TestPlanRecord, st StepForm) bool {
 	o, ok := chosenProbe(r, st)
-	if !ok {
+	if !ok || !ownRefsOnMintedIDs(r, st, o) {
 		return false
 	}
 	ret, ok := chosenProbeExpect(r, st, o).(Returns)
 	if !ok {
 		return false
 	}
-	written := stepWritten(r, st)
-	v, err := decodeJSON(ret.Value)
-	if err != nil || len(written) == 0 {
+	stated, err := decodeJSON(ret.Value)
+	if err != nil {
 		return false
 	}
-	return slices.ContainsFunc(scalarLeaves(v), func(s string) bool { return written[s] })
+	stale := staleWritten(f, r, st)
+	return slices.ContainsFunc(slices.Sorted(maps.Keys(o.Echoes)), func(param string) bool {
+		written, ok := stepLiteral(r, st, param)
+		return ok && echoesWritten(o.Echoes[param], stated, written, stale)
+	})
 }
 
-// stepWritten is every non-zero scalar of step st's literal inputs, as canonical JSON.
-func stepWritten(r TestPlanRecord, st StepForm) map[string]bool {
-	out := map[string]bool{}
+// echoesWritten: stated (a probe's Returns) holds, at one of the echo paths, a fresh value of written.
+func echoesWritten(paths []string, stated, written any, stale map[string]bool) bool {
+	return slices.ContainsFunc(paths, func(text string) bool {
+		path, ok := mintedPath(text)
+		return ok && slices.ContainsFunc(valuesAt(stated, path), func(v any) bool { return writtenIn(written, v, stale) })
+	})
+}
+
+// ownRefsOnMintedIDs: every input of probe choice o that refs step st's own result is a minted-id
+// parameter (its hole's Minted is value): the probe is keyed by the id the step minted.
+func ownRefsOnMintedIDs(r TestPlanRecord, st StepForm, o Option) bool {
+	ch := r.Holes[st.Effect.ID].(Choose)
+	for _, h := range o.Holes {
+		if ref, ok := ch.Holes[h.ID].(Ref); ok && refOfStep(ref, st.Seq) && !slices.Contains(h.Minted, mintedValue) {
+			return false
+		}
+	}
+	return true
+}
+
+// stepLiteral is the decoded literal step st answers its input param with.
+func stepLiteral(r TestPlanRecord, st StepForm, param string) (any, bool) {
 	for _, h := range st.Inputs {
-		lit, ok := r.Holes[h.ID].(Literal)
-		if !ok {
+		if lastSegment(h.ID) != param {
 			continue
 		}
-		v, err := decodeJSON(lit.JSON)
-		if err != nil {
-			continue
+		if lit, ok := r.Holes[h.ID].(Literal); ok {
+			v, err := decodeJSON(lit.JSON)
+			return v, err == nil
 		}
-		for _, s := range scalarLeaves(v) {
+	}
+	return nil, false
+}
+
+// staleWritten is every non-zero scalar the scenario of step st writes before it: its setup calls' literal
+// inputs and its earlier steps' literal inputs, as canonical JSON.
+func staleWritten(f PlanForm, r TestPlanRecord, st StepForm) map[string]bool {
+	out := map[string]bool{}
+	for _, fill := range writtenBefore(f, r, st) {
+		for _, s := range literalScalars(fill) {
 			out[s] = true
 		}
 	}
 	return out
+}
+
+// writtenBefore is every input fill of step st's scenario before it: its setup calls' and its earlier
+// steps'.
+func writtenBefore(f PlanForm, r TestPlanRecord, st StepForm) []Fill {
+	scn, _, _ := strings.Cut(string(st.Expect.ID), "/")
+	var fills []Fill
+	if setup, ok := r.Holes[SetupHole(scn)].(Setup); ok {
+		for _, c := range setup.Calls {
+			fills = append(fills, slices.Collect(maps.Values(c.Inputs))...)
+		}
+	}
+	i := slices.IndexFunc(f.Scenarios, func(sf ScenarioForm) bool { return sf.ID == scn })
+	if i < 0 {
+		return fills
+	}
+	for _, earlier := range f.Scenarios[i].Steps {
+		if earlier.Seq >= st.Seq {
+			break
+		}
+		for _, h := range earlier.Inputs {
+			fills = append(fills, r.Holes[h.ID])
+		}
+	}
+	return fills
+}
+
+// literalScalars is every non-zero scalar of a Literal fill (scalarLeaves); nothing for any other fill.
+func literalScalars(fill Fill) []string {
+	lit, ok := fill.(Literal)
+	if !ok {
+		return nil
+	}
+	v, err := decodeJSON(lit.JSON)
+	if err != nil {
+		return nil
+	}
+	return scalarLeaves(v)
+}
+
+// valuesAt is every value a decoded JSON value holds at path (an index stands for every element).
+func valuesAt(v any, path []PathSeg) []any {
+	if len(path) == 0 {
+		return []any{v}
+	}
+	var next []any
+	switch s := path[0].(type) {
+	case Member:
+		if m, ok := v.(map[string]any); ok {
+			if x, has := m[s.Name]; has {
+				next = []any{x}
+			}
+		}
+	case Index:
+		next, _ = v.([]any)
+	}
+	var out []any
+	for _, x := range next {
+		out = append(out, valuesAt(x, path[1:])...)
+	}
+	return out
+}
+
+// writtenIn: stated (a value the probe's Returns states) carries a fresh non-zero scalar of written at the
+// same place: equal scalars, or, for objects, a shared member that does.
+func writtenIn(written, stated any, stale map[string]bool) bool {
+	if w, ok := written.(map[string]any); ok {
+		st, ok := stated.(map[string]any)
+		return ok && slices.ContainsFunc(slices.Collect(maps.Keys(w)), func(k string) bool {
+			sv, has := st[k]
+			return has && writtenIn(w[k], sv, stale)
+		})
+	}
+	ws, ok := writtenScalar(written)
+	ss, sok := writtenScalar(stated)
+	return ok && sok && ws == ss && !stale[ws]
 }
 
 // scalarLeaves is every non-zero scalar of a decoded JSON value (a non-empty string, a non-zero number,
@@ -629,7 +737,7 @@ func killWays(steps []StepForm) string {
 
 // k3PrimeWay is how an effect probe kills: a probe read with ids the step did not mint is a differential;
 // one keyed by the step's own minted id kills only when its expectation states a value the step wrote.
-const k3PrimeWay = "an effect probe (a probe keyed by the id the step itself mints kills only when its expectation states a value the step wrote, one of its literal inputs, never the id)"
+const k3PrimeWay = "an effect probe (a probe keyed by the id the step itself mints kills only when its expectation states, at the member the option's echoes name for a step parameter, the literal the step wrote there and no earlier call wrote too, never the id)"
 
 // killRemedies is what kills op at step st: an expect that kills (k1, k2), a probe (k3, k3′), an
 // observation past the gesture (k4).

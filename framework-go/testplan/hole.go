@@ -145,6 +145,11 @@ type Option struct {
 	// the step parameter that Precondition fixes: the probe reads with the same minted id, so the
 	// parameter has no hole (testgen passes the mint's result).
 	Fixed map[string]string `json:"fixed,omitempty"`
+	// Echoes is, for a probe option, where its answer holds what the step wrote: by step parameter, the
+	// members of the same identity (echoPaths: the same $def, or an inline one of the same name and
+	// schema), as result paths. A probe keyed by the id the step mints kills it (k3′) only by stating there
+	// the literal the step wrote. It is not structure: the digest leaves it out.
+	Echoes map[string][]string `json:"echoes,omitempty"`
 }
 
 // RefTarget is one earlier result, or a part of it, an input may reference. Its source and path are its

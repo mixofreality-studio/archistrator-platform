@@ -623,6 +623,7 @@ var concepts = []concept{
 		allowed: map[string]string{
 			"testplan.jsonEqual":  "enumFits: two schema literals (enum members) are one literal; no outcome or expectation is compared",
 			"testplan.schemaFits": "a ref target's schema fits a parameter's: two schemas, no outcome or expectation is compared",
+			"testplan.writtenIn":  "k3′: finds a step's literal input inside a probe's expectation (two fills of one plan); no outcome is compared, and the kill it grants is DISC's own (k3Prime)",
 		},
 	},
 	{

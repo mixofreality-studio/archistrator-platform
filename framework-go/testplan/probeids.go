@@ -78,64 +78,75 @@ func (u unsat) probeKills(at StepRef, pv ProbeVia) bool {
 	return available && (!own || u.k3PrimeFeasible(at, pv))
 }
 
-// k3PrimeFeasible: probe pv's answer (its minted parts left out, statableResult) has a scalar member a
-// string the step writes fits (schemaFits): a string parameter of the step's op that takes a literal. The
-// witness states that literal there (withK3Prime).
+// k3PrimeFeasible: some parameter of the step's op that takes a literal (no minted id, no Precondition)
+// has an echo in probe pv's answer (echoPaths: a member of its identity), and the witness spells it
+// non-zero (a string, a number, a boolean or an object). The witness states that literal there
+// (withK3Prime), and DISC's k3Prime counts it.
 func (u unsat) k3PrimeFeasible(at StepRef, pv ProbeVia) bool {
 	sc, op, ok := declaredContractOp(u.s.p, pv.Component, pv.Op)
 	stepOp, stepOK := contractOp(u.s.contract, u.steps[at])
 	if !ok || !stepOK {
 		return !ok
 	}
-	schema, statable, err := statableResult(sc, op)
-	if err != nil || !statable {
-		return false
+	fixed := map[string]bool{}
+	for _, pr := range u.stepPres(at) {
+		fixed[pr.Param] = true
 	}
-	written := u.writtenStrings(stepOp)
-	return slices.ContainsFunc(scalarLeafSchemas(schema), func(leaf leafSchema) bool {
-		return slices.ContainsFunc(written, func(raw json.RawMessage) bool { return schemaFits(leaf.raw, raw) })
+	return slices.ContainsFunc(stepOp.Params, func(prm methodcheck.ContractParam) bool {
+		if _, minted := mintedInput(u.s.ids, u.s.contract, prm); minted || fixed[prm.Name] {
+			return false
+		}
+		raw, err := inlineSchema(u.s.contract.Defs, prm.Schema)
+		if err != nil || !slices.Contains([]string{"string", "integer", "number", "boolean", "object"}, witnessTypeOf(raw)) {
+			return false
+		}
+		return len(echoPaths(u.s.contract, prm, sc, op)) > 0
 	})
 }
 
-// writtenStrings is the inlined schema of every string parameter of the step's op that takes a literal (no
-// minted id): a value the step writes that the witness spells non-zero.
-func (u unsat) writtenStrings(stepOp methodcheck.ContractOperation) []json.RawMessage {
-	var out []json.RawMessage
-	for _, prm := range stepOp.Params {
-		if _, minted := mintedInput(u.s.ids, u.s.contract, prm); minted {
-			continue
-		}
-		if raw, err := inlineSchema(u.s.contract.Defs, prm.Schema); err == nil && witnessTypeOf(raw) == "string" {
-			out = append(out, raw)
+// echoPaths is every member of probe op's answer (its minted ids left out: statableResult) that holds what
+// step parameter prm of contract stepSC holds: one of the same $def as prm when prm is a pure $ref, else
+// (prm inline) one named as prm, no $def, whose schema is prm's (the identity a ref target keeps, F5). It
+// is where k3′ reads back what the step wrote.
+func echoPaths(stepSC methodcheck.ServiceContract, prm methodcheck.ContractParam, probeSC methodcheck.ServiceContract, op methodcheck.ContractOperation) [][]PathSeg {
+	schema, ok, err := statableResult(probeSC, op)
+	if err != nil || !ok {
+		return nil
+	}
+	own, err := inlineDecoded(stepSC.Defs, prm.Schema)
+	if err != nil {
+		return nil
+	}
+	defs := defsAt(op.Result, probeSC.Defs)
+	var out [][]PathSeg
+	for _, sub := range subSchemas(schema) {
+		if sameIdentity(prm, own, sub, defs[renderPath(sub.path)]) {
+			out = append(out, sub.path)
 		}
 	}
 	return out
 }
 
-// leafSchema is one scalar member of a schema, at its path.
-type leafSchema struct {
-	path []PathSeg
-	raw  json.RawMessage
+// sameIdentity: answer member sub (its $def partDef, "" for none) is what parameter prm (inlined: own) is:
+// the same $def when prm is a pure $ref, else no $def, prm's name and prm's schema.
+func sameIdentity(prm methodcheck.ContractParam, own any, sub subSchema, partDef string) bool {
+	if def, isDef := pureDefRef(prm.Schema); isDef {
+		return partDef == def
+	}
+	return partDef == "" && len(sub.path) > 0 && sub.path[len(sub.path)-1] == Member{Name: prm.Name} && jsonEqual(sub.schema, own)
 }
 
-// scalarLeafSchemas is every scalar (string, number, integer, boolean) member of an inlined schema, by
-// path (subSchemas order).
-func scalarLeafSchemas(schema any) []leafSchema {
-	var out []leafSchema
-	for _, sub := range subSchemas(schema) {
-		m, ok := sub.schema.(map[string]any)
-		if !ok {
-			continue
+// echoes is Option.Echoes of probe op after a step on stepOp: by step parameter, the rendered paths of
+// its echoes (echoPaths), for every parameter with one.
+func echoes(stepSC methodcheck.ServiceContract, stepOp methodcheck.ContractOperation, probeSC methodcheck.ServiceContract, op methodcheck.ContractOperation) map[string][]string {
+	out := map[string][]string{}
+	for _, prm := range stepOp.Params {
+		for _, path := range echoPaths(stepSC, prm, probeSC, op) {
+			out[prm.Name] = append(out[prm.Name], mintedText(path))
 		}
-		switch witnessType(m) {
-		case "string", "integer", "number", "boolean":
-		default:
-			continue
-		}
-		raw, err := json.Marshal(m)
-		if err == nil {
-			out = append(out, leafSchema{path: sub.path, raw: raw})
-		}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }
@@ -178,9 +189,9 @@ func choiceReadsStep(c Choose, seq int) bool {
 }
 
 // withK3Prime makes probe choice c of option o, made after step st, kill by k3′ when it reads the step's
-// own result: its expectation states, at a scalar member of the probe's answer (its minted parts left
-// out), a value one of the step's literal inputs (holes) writes. ok is false when it reads the own result
-// and no such member and value exist; a probe that does not read it is returned as it is.
+// own result: its expectation states, at an echo of a step parameter (Option.Echoes), the literal the step
+// wrote there (holes). ok is false when it reads the own result and no echo takes a non-zero literal of
+// the step; a probe that does not read it is returned as it is.
 func (w witness) withK3Prime(o Option, c Choose, st StepForm, holes map[HoleID]Fill) (Choose, bool) {
 	if !choiceReadsStep(c, st.Seq) {
 		return c, true
@@ -189,11 +200,7 @@ func (w witness) withK3Prime(o Option, c Choose, st StepForm, holes map[HoleID]F
 	if !ok || !slices.Contains(eh.Accepts, FillReturns) {
 		return c, false
 	}
-	schema, err := w.schemaOf(eh)
-	if err != nil {
-		return c, false
-	}
-	value, ok := k3PrimeValue(schema, stepLiteralScalars(st, holes))
+	value, ok := k3PrimeReturns(o.Echoes, st, holes, w.schemas[eh.Schema])
 	if !ok {
 		return c, false
 	}
@@ -202,15 +209,12 @@ func (w witness) withK3Prime(o Option, c Choose, st StepForm, holes map[HoleID]F
 	return out, true
 }
 
-// k3PrimeValue is the smallest answer of a probe's (statable) schema that states one of the written values
-// at a scalar member it validates against; ok is false when none fits any member.
-func k3PrimeValue(schema any, written []json.RawMessage) (json.RawMessage, bool) {
-	for _, leaf := range scalarLeafSchemas(schema) {
-		for _, val := range written {
-			if _, bad := validateValue(leaf.raw, val, false); bad {
-				continue
-			}
-			if value, err := json.Marshal(atPath(leaf.path, val)); err == nil {
+// k3PrimeReturns is the smallest Returns of a probe's answer (schema, subset) that states, at an echo of a
+// step parameter, the non-zero literal step st wrote there (holes); ok is false when none fits.
+func k3PrimeReturns(echoes map[string][]string, st StepForm, holes map[HoleID]Fill, schema json.RawMessage) (json.RawMessage, bool) {
+	for _, param := range slices.Sorted(maps.Keys(echoes)) {
+		if lit, ok := stepLiteralFill(st, holes, param); ok {
+			if value, ok := echoValue(echoes[param], lit, schema); ok {
 				return value, true
 			}
 		}
@@ -218,23 +222,36 @@ func k3PrimeValue(schema any, written []json.RawMessage) (json.RawMessage, bool)
 	return nil, false
 }
 
-// stepLiteralScalars is every non-zero scalar of step st's literal inputs (holes), encoded.
-func stepLiteralScalars(st StepForm, holes map[HoleID]Fill) []json.RawMessage {
-	var out []json.RawMessage
-	for _, h := range st.Inputs {
-		lit, ok := holes[h.ID].(Literal)
+// echoValue is the smallest value carrying lit at the first of the echo paths where the answer's schema
+// (subset) admits it.
+func echoValue(paths []string, lit Literal, schema json.RawMessage) (json.RawMessage, bool) {
+	for _, text := range paths {
+		path, ok := mintedPath(text)
 		if !ok {
 			continue
 		}
-		v, err := decodeJSON(lit.JSON)
-		if err != nil {
-			continue
-		}
-		for _, s := range scalarLeaves(v) {
-			out = append(out, json.RawMessage(s))
+		value, err := json.Marshal(atPath(path, lit.JSON))
+		if _, bad := validateValue(schema, value, true); err == nil && !bad {
+			return value, true
 		}
 	}
-	return out
+	return nil, false
+}
+
+// stepLiteralFill is step st's literal answer (holes) to its input param, when it carries a non-zero scalar.
+func stepLiteralFill(st StepForm, holes map[HoleID]Fill, param string) (Literal, bool) {
+	for _, h := range st.Inputs {
+		if lastSegment(h.ID) != param {
+			continue
+		}
+		lit, ok := holes[h.ID].(Literal)
+		if !ok {
+			return Literal{}, false
+		}
+		v, err := decodeJSON(lit.JSON)
+		return lit, err == nil && len(scalarLeaves(v)) > 0
+	}
+	return Literal{}, false
 }
 
 // atPath is the smallest value carrying v at path: an object per member, a one-element array per index.

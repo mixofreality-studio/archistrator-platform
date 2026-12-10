@@ -928,7 +928,7 @@ func haltProofs() map[string]haltProof {
 		"run042": {on: "first_stimulus_minted.json", reason: "Precondition on the minted id, with MintBySetup on the component's own create op. No seed exists to guess", prove: proveRun042Closes},
 		"run043": {on: "ra_empty_list.json (emptyListKit)", reason: "The empty-list branch is legitimately zero; per-op Kill holds elsewhere. Arranging the read is legal", prove: proveRun043Closes},
 		"run044": {on: "bus_longpoll_declared.json and the run044 fixture", reason: "No A1 attachment of Manager replies to Publish. ObserveEffect is discharged by the bus's non-blocking read; without it, OBS-E refuses the contract at design", prove: proveRun044Closes},
-		"run047": {on: "the run047 fixture and ra_minted_scalar_id.json", reason: "RecordTodo mints its whole result (TodoId), so its step is expected as succeeds, never a literal id, and a later call refs the id. A minted id is never a literal (Check: VALUE/minted at an input or an expectation), so the witness states none; the step is killed by an effect probe, a differential, or one keyed by the id itself that states a value the step wrote (k3′). A design with neither is DISC-E at design, so gate 1 witnesses only designs an honest plan can fill", prove: proveRun047Closes},
+		"run047": {on: "the run047 fixture and ra_minted_scalar_id.json", reason: "RecordTodo mints its whole result (TodoId), so its step is expected as succeeds, never a literal id, and a later call refs the id. A minted id is never a literal (Check: VALUE/minted at an input or an expectation), so the witness states none; the step is killed by an effect probe, a differential, or one keyed by the id itself that states, at the member of the same identity, the fresh value the step wrote (k3′). A design with neither is DISC-E at design, and the witness states no minted id and no write-back at another member's place", prove: proveRun047Closes},
 	}
 }
 
@@ -949,6 +949,9 @@ func proveRun047Closes(t *testing.T) {
 	TestMinted_IDInputIsARef(t)
 	TestMinted_K3PrimeKillsThroughAnOwnResultProbe(t)
 	TestMinted_NoHonestKillIsADesignFinding(t)
+	TestK3Prime_TheWrittenValueAtItsOwnMember(t)
+	TestK3Prime_OnlyFreshWrittenValues(t)
+	TestMinted_NotFoundTakesALiteralID(t)
 }
 
 // proveRun042Closes: RUN-042's stp halted on an id its blind author had to seed. On first_stimulus_minted,

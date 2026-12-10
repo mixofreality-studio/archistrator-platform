@@ -585,7 +585,7 @@ func (b formBuilder) stepForm(scn string, st scenario.Stimulus, earlier []result
 	}
 	if b.effect[at] {
 		// A probe is read after the step: its inputs may reference the step's own result too.
-		e, probes, err := b.effectHole(EffectHole(scn, st.Seq), at, append(slices.Clone(earlier), results...))
+		e, probes, err := b.effectHole(EffectHole(scn, st.Seq), at, st.Input.Op, append(slices.Clone(earlier), results...))
 		if err != nil {
 			return StepForm{}, nil, nil, err
 		}
@@ -645,6 +645,11 @@ func (b formBuilder) stepInputs(at StepRef, op methodcheck.ContractOperation, ha
 			continue
 		}
 		h, err := b.inputHole(InputHole(at.Scenario, at.Seq, prm.Name), b.s.contract, prm, earlier)
+		if err == nil && slices.Contains(h.Minted, mintedValue) {
+			// A step's own minted-id input also takes a literal: an id no step minted, to reach a not-found
+			// refusal (the step expects fails; Check refuses it on any other step).
+			h.Accepts = append([]FillKind{FillLiteral}, h.Accepts...)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -685,7 +690,7 @@ func isResponseIsReply(d Discharge) bool {
 
 // effectHole is the ObserveEffect choice: one option per ProbeVia, each with the probe call's holes.
 // It also returns each option's result, as ProbeResult{Seq, N} with N the 1-based option index.
-func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (Hole, []resultSource, error) {
+func (b formBuilder) effectHole(id HoleID, at StepRef, stepOp string, targets []resultSource) (Hole, []resultSource, error) {
 	h := newHole(id, HoleKindEffect, []FillKind{FillChoose})
 	var results []resultSource
 	for _, d := range discharges(b.s.p, b.key, ObserveEffect{At: at}, b.h) {
@@ -694,7 +699,7 @@ func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (
 			continue
 		}
 		sc, op, _ := declaredContractOp(b.s.p, pv.Component, pv.Op)
-		o, err := b.probeOptionOf(id, at, pv, sc, op, targets)
+		o, err := b.probeOptionOf(id, at, stepOp, pv, sc, op, targets)
 		if err != nil {
 			return Hole{}, nil, err
 		}
@@ -710,9 +715,10 @@ func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (
 	return h, results, nil
 }
 
-// probeOptionOf is the option of probe pv at step at: the probe call's holes, less the parameters the
-// step's own Precondition fixes (Option.Fixed).
-func (b formBuilder) probeOptionOf(id HoleID, at StepRef, pv ProbeVia, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, targets []resultSource) (Option, error) {
+// probeOptionOf is the option of probe pv at step at (on stepOp): the probe call's holes, less the
+// parameters the step's own Precondition fixes (Option.Fixed), and where its answer echoes the step's
+// parameters (Option.Echoes).
+func (b formBuilder) probeOptionOf(id HoleID, at StepRef, stepOp string, pv ProbeVia, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, targets []resultSource) (Option, error) {
 	fixed := probeFixed(b.pre[locusKey(at, nil)], op)
 	skip := map[string]bool{}
 	for prm := range fixed {
@@ -725,6 +731,9 @@ func (b formBuilder) probeOptionOf(id HoleID, at StepRef, pv ProbeVia, sc method
 	o := Option{ID: probeOption(pv.Component, pv.Op), Discharge: pv, Holes: holes}
 	if len(fixed) > 0 {
 		o.Fixed = fixed
+	}
+	if so, ok := contractOp(b.s.contract, stepOp); ok {
+		o.Echoes = echoes(b.s.contract, so, sc, op)
 	}
 	return o, nil
 }

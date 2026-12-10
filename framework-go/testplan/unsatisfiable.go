@@ -306,8 +306,26 @@ func (u unsat) noReaderFinding(op string) []Finding {
 	if read {
 		rs = append(u.amend(op, MarkReadOnly{Op: op}), rs...)
 		msg += ", which may be a read declared as a write (its component holds no state)"
+	} else if u.markingKeepsTheDesign(op) {
+		// The stateful-component guess is a guess: when op holds no state, MarkReadOnly is the honest cure,
+		// so it is offered beside the reader; the designer picks.
+		rs = append(rs, u.amend(op, MarkReadOnly{Op: op})...)
+		msg += "; if it changes no state, mark it readOnly"
 	}
 	return u.ownedFindings(OBSE, CodeObsNoReader, op, msg, rs)
+}
+
+// markingKeepsTheDesign: marking op readOnly takes nothing else away: it mints nothing (a read mints no
+// id, so a Precondition on it would lose its mint: PRE-E) and the contract keeps another write (else the
+// state op's reads assert has no writer: PRE-E).
+func (u unsat) markingKeepsTheDesign(op string) bool {
+	o, ok := contractOp(u.s.contract, op)
+	if !ok || len(mintedBy(u.s.contract, o)) > 0 {
+		return false
+	}
+	return slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool {
+		return x.Name != op && isWrites(declaredAccess(x))
+	})
 }
 
 // readAsWriteFindings is OBS-E no-reader, remedied by MarkReadOnly alone, for each stimulated op declared

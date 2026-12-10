@@ -21,7 +21,8 @@ type Fill interface {
 
 // Literal is a value written out, {"json": the value}, valid against the hole's schema (full JSON
 // Schema) and taken from the contract, the SRS, the glossary or the use case, never from an
-// implementation, and never a minted id (an input whose hole's minted is value takes a ref).
+// implementation, and never a minted id (an input whose hole's minted is value takes a ref), except to
+// reach a not-found refusal: a step expected to fail states an id no step minted, such as "absent-1".
 type Literal struct {
 	JSON json.RawMessage `json:"json"`
 }
