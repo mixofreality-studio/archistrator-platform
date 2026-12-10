@@ -111,7 +111,7 @@
         "layer": "Manager",
         "operations": [
           {"name": "PlaceOrder", "params": [{"name": "item", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/OrderId"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "ListOrders", "params": [], "result": {"type": "array", "items": {"$ref": "#/$defs/OrderId"}}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "ListOrders", "params": [], "result": {"type": "array", "items": {"type": "object", "properties": {"id": {"$ref": "#/$defs/OrderId"}, "item": {"type": "string"}}, "required": ["id", "item"]}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     }

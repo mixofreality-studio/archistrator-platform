@@ -311,6 +311,8 @@ func (u unsat) noReaderFinding(op string) []Finding {
 		// so it is offered beside the reader; the designer picks.
 		rs = append(rs, u.amend(op, MarkReadOnly{Op: op})...)
 		msg += "; if it changes no state, mark it readOnly"
+	} else {
+		msg += u.markingCostText(op)
 	}
 	return u.ownedFindings(OBSE, CodeObsNoReader, op, msg, rs)
 }
@@ -326,6 +328,29 @@ func (u unsat) markingKeepsTheDesign(op string) bool {
 	return slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool {
 		return x.Name != op && isWrites(declaredAccess(x))
 	})
+}
+
+// markingCostText says, where MarkReadOnly is not offered (markingKeepsTheDesign false), that marking op
+// readOnly is still possible when it changes no state, and what that then needs: a mint for the ids it
+// mints, a writer for the state its reads assert.
+func (u unsat) markingCostText(op string) string {
+	o, ok := contractOp(u.s.contract, op)
+	if !ok {
+		return ""
+	}
+	var needs []string
+	if ids := mintedTexts(u.s.contract, o); len(ids) > 0 {
+		needs = append(needs, "the ids it mints ("+strings.Join(ids, ", ")+") then need another op that mints them")
+	}
+	if !slices.ContainsFunc(u.s.contract.Interface.Operations, func(x methodcheck.ContractOperation) bool {
+		return x.Name != op && isWrites(declaredAccess(x))
+	}) {
+		needs = append(needs, "the state its reads assert then needs another writer")
+	}
+	if len(needs) == 0 {
+		return ""
+	}
+	return "; if it changes no state it can be marked readOnly, but " + strings.Join(needs, ", and ")
 }
 
 // readAsWriteFindings is OBS-E no-reader, remedied by MarkReadOnly alone, for each stimulated op declared
@@ -777,17 +802,18 @@ func (u unsat) killFindings(o Kill) []Finding {
 		return u.browserKillFindings(op)
 	}
 	changes := u.killChanges(op)
-	if !outcomeStatable(u.s.contract, op, true) {
-		return u.ownedFindings(DISCE, CodeDiscNoOutcome, o.Op, o.Op+" cannot state its outcome: no error, and its result admits no non-empty value", u.amend(o.Op, changes...))
+	if !u.stepOutcomesStatable(op) {
+		return u.ownedFindings(DISCE, CodeDiscNoOutcome, o.Op, o.Op+" cannot state its outcome: "+u.noFailText(op)+", and its result admits no non-empty value", u.amend(o.Op, WidenResult{}))
 	}
 	if u.killable(op) {
 		return nil
 	}
-	msg := o.Op + " admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply"
+	msg := o.Op + " admits no kill: " + u.noFailText(op) + ", no result the null decidably fails, no effect probe and no observable reply"
 	if mintsWholeResult(u.s.contract, op) {
-		msg = o.Op + " admits no kill: no error, and its result is an id it mints (" + strings.Join(mintedTexts(u.s.contract, op), ", ") +
+		msg = o.Op + " admits no kill: " + u.noFailText(op) + ", and its result is an id it mints (" + strings.Join(mintedTexts(u.s.contract, op), ", ") +
 			"), which no expectation states; a probe keyed by that id kills it only by stating a value the step writes, and none can. " +
-			"Add a read whose answer carries a value the step writes; or, when the result only echoes an input, type that parameter with the result's $def so the result is no longer minted"
+			"Add a read whose answer carries a value the step writes; or, when the read's answer already echoes a parameter under another name, " +
+			"give the parameter and that answer member one $def; or, when the result only echoes an input, type that parameter with the result's $def so the result is no longer minted"
 	}
 	return u.ownedFindings(DISCE, CodeDiscNoKill, o.Op, msg, u.amend(o.Op, changes...))
 }
@@ -820,11 +846,33 @@ func (u unsat) browserKillFindings(op methodcheck.ContractOperation) []Finding {
 	return u.ownedFindings(DISCE, CodeDiscNoKill, op.Name, op.Name+" admits no kill: a browser step states no outcome of its own, and no reply's observation past the gesture and no effect probe observes it", u.amend(op.Name, AddEntryRoute{}))
 }
 
-// killable: some assertion on op can fail under its null (SPEC §5.11): an error (k1), a Returns the null
+// noFailText says why no Fails kills op: it declares no error, or none of its steps can honestly fail.
+func (u unsat) noFailText(op methodcheck.ContractOperation) string {
+	if !op.Error {
+		return "no error"
+	}
+	return "it declares an error, but no step on it can honestly fail (no decision it can affect refuses there, no minted id it takes can be unknown, and no failNext the env offers lands on it)"
+}
+
+// stepOutcomesStatable: every step on op can state its outcome (outcomeStatable without the error), or,
+// when it can only fail, fail honestly (failCauseAt): a Fails is never a success path's outcome.
+func (u unsat) stepOutcomesStatable(op methodcheck.ContractOperation) bool {
+	if returnsStatable(u.s.contract, op) || mintsWholeResult(u.s.contract, op) || !hasResult(op) {
+		return true
+	}
+	for at, name := range u.steps {
+		if c, _ := u.failCauseAt(at); name == op.Name && c == noFail {
+			return false
+		}
+	}
+	return op.Error
+}
+
+// killable: some assertion on op can fail under its null (SPEC §5.11): an honest failure (k1, failCauseAt), a Returns the null
 // decidably fails (k2, resultKills), or a step on op with an effect probe (k3) or a browser reply whose
 // UI design admits an observation past the gesture (k4, browserKills).
 func (u unsat) killable(op methodcheck.ContractOperation) bool {
-	return op.Error || resultKills(u.s.contract, op) || u.observedKill(op)
+	return u.honestFailOn(op.Name) || resultKills(u.s.contract, op) || u.observedKill(op)
 }
 
 // observedKill: a step on op has an effect probe (k3) or a browser reply that can kill (k4).

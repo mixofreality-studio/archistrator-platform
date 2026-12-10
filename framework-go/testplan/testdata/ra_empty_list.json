@@ -128,7 +128,7 @@
         "name": "TodoListAccess",
         "layer": "ResourceAccess",
         "operations": [
-          {"name": "RecordTodo", "params": [{"name": "title", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RecordTodo", "params": [{"name": "title", "schema": {"type": "string"}}], "error": true, "readOnly": false, "blocking": false},
           {"name": "RecallList", "params": [], "result": {"type": "object", "properties": {"active": {"type": "integer"}, "total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }

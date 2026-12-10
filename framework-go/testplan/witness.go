@@ -242,8 +242,13 @@ func (w witness) step(sf ScenarioForm, st StepForm, holes map[HoleID]Fill) error
 	if err != nil {
 		return err
 	}
-	if err := w.stepExpect(st.Expect, v, observed || probed, holes); err != nil {
+	at := StepRef{Scenario: sf.ID, Seq: st.Seq}
+	cause, target := w.u.failCauseAt(at)
+	if err := w.stepExpect(st.Expect, v, observed || probed, cause != noFail, holes); err != nil {
 		return err
+	}
+	if _, fails := holes[st.Expect.ID].(Fails); fails {
+		w.arrangeFailure(sf, st, at, cause, target, holes)
 	}
 	for _, h := range st.Replies {
 		f, err := w.observations(h, v, replyStage(sf, h.ID))
@@ -270,16 +275,43 @@ func (w witness) stepEffect(st StepForm, v int, holes map[HoleID]Fill) (bool, er
 }
 
 // stepExpect fills a step's expect hole into holes, unless it accepts nothing (a browser step's).
-func (w witness) stepExpect(h Hole, v int, observed bool, holes map[HoleID]Fill) error {
+//
+// A step is expected to fail only where it honestly can (failCauseAt, the design gate's own predicate);
+// a hole that takes no other outcome still takes a Fails (its op's outcome is statable only so).
+func (w witness) stepExpect(h Hole, v int, observed, canFail bool, holes map[HoleID]Fill) error {
 	if len(h.Accepts) == 0 {
 		return nil
 	}
-	f, err := w.expect(h, v, observed)
+	f, err := w.expectAt(h, v, observed, canFail)
+	if err != nil && !canFail {
+		f, err = w.expectAt(h, v, observed, true)
+	}
 	if err != nil {
 		return err
 	}
 	holes[h.ID] = f
 	return nil
+}
+
+// arrangeFailure makes the step's Fails reachable by its cause (failCauseAt): a not-found refusal's input
+// takes an id no step minted, an injected failure's failNext joins the scenario's env. A failure branch
+// needs nothing: the scenario takes the refusing side of the decision.
+func (w witness) arrangeFailure(sf ScenarioForm, st StepForm, at StepRef, cause failCause, target OpRef, holes map[HoleID]Fill) {
+	switch cause {
+	case failNotFound:
+		if param, ok := w.u.notFoundInput(at); ok {
+			id := InputHole(sf.ID, st.Seq, param)
+			holes[id] = absentID(id)
+		}
+	case failInjected:
+		env, _ := holes[sf.Env.ID].(Env)
+		codes := failNextCodes(w.u.s.p, target.Component)
+		if len(codes) > 0 {
+			env.Steps = append(slices.Clone(env.Steps), FailNext{Component: target.Component, Op: target.Op, Code: codes[0]})
+			holes[sf.Env.ID] = env
+		}
+	case noFail, failBranch:
+	}
 }
 
 // inputs fills a step's input holes into holes.
@@ -480,7 +512,12 @@ func runAs(h Hole) (Fill, error) {
 // Succeeds when it may (preferSucceeds: it is observed otherwise, or it is a probe) at variant 0, or when
 // it cannot fail.
 func (w witness) expect(h Hole, v int, preferSucceeds bool) (Fill, error) {
-	canFail := slices.Contains(h.Accepts, FillFails) && len(h.Codes) > 0
+	return w.expectAt(h, v, preferSucceeds, true)
+}
+
+// expectAt is expect with a Fails allowed only when allowFail (a step whose failure is reachable).
+func (w witness) expectAt(h Hole, v int, preferSucceeds, allowFail bool) (Fill, error) {
+	canFail := allowFail && holeTakesFails(h)
 	fails := Fails{Code: failCode(h.Codes, v)}
 	if slices.Contains(h.Accepts, FillReturns) {
 		f, err := w.returnsOrFails(h, v, canFail, fails)
@@ -497,6 +534,11 @@ func (w witness) expect(h Hole, v int, preferSucceeds bool) (Fill, error) {
 		return fails, nil
 	}
 	return nil, fmt.Errorf("hole %s accepts no outcome", h.ID)
+}
+
+// holeTakesFails: expect hole h accepts a Fails and names a code to fail with.
+func holeTakesFails(h Hole) bool {
+	return slices.Contains(h.Accepts, FillFails) && len(h.Codes) > 0
 }
 
 // returnsOrFails is the outcome of a call with a result: Returns when its value is non-empty and either

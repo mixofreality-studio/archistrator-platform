@@ -186,7 +186,7 @@
         "name": "AuditManager",
         "layer": "Manager",
         "operations": [
-          {"name": "RecordAudit", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RecordAudit", "params": [], "error": true, "readOnly": false, "blocking": false},
           {"name": "ListAudits", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }

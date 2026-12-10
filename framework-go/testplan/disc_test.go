@@ -454,24 +454,33 @@ func TestDisc_AgreesWithDesign(t *testing.T) {
 	}
 }
 
-// k1 as SPEC §5.11 reads today (carry 3): a Fails expectation kills its op even when nothing in the plan
-// makes the call fail (no FailNext, no failing input). This pins today's behaviour so the plan evaluator
-// and DISC-E (killable: op.Error) stay consistent. OPEN ESCALATION for the founder (progress.md ledger
-// :276): k1 may come to require a reachable failure; change both sides together if it does.
-func TestDisc_K1CountsADeclaredErrorWithoutAReachableFailure(t *testing.T) {
+// k1 requires a reachable failure (carry 3, ruled in RUN-047 review round 4): a declared error alone is
+// no failure branch. RecordTodo declares an error and no step on it can honestly fail (no decision it
+// affects refuses there, it takes no minted id, the env offers no failNext on it), so the witness expects
+// it to succeed, with no Fails and no environment step, and DISC-E and the witness agree (failCauseAt).
+// A Fails a plan writes is still judged as k1 by stepKillsOp: Check steers by its remedies (no Fails is
+// offered on such a step: TestK1_PlanRemedyOffersNoFailsOnASuccessPath), it does not refuse one.
+func TestDisc_K1RequiresAReachableFailure(t *testing.T) {
 	const key, scn = "todoListAccess", "add-todo-P1"
 	p := emptyListKit(t, nil)
 	r := witnessOf(t, p, key)
-	if fails, ok := r.Holes[ExpectHole(scn, 1)].(Fails); !ok || len(r.Holes[EnvHole(scn)].(Env).Steps) != 0 {
-		t.Fatalf("witness: expect %+v env %+v, want a Fails with no environment step", fails, r.Holes[EnvHole(scn)])
+	if _, fails := r.Holes[ExpectHole(scn, 1)].(Fails); fails || len(r.Holes[EnvHole(scn)].(Env).Steps) != 0 {
+		t.Fatalf("witness: expect %+v env %+v, want no Fails and no environment step", r.Holes[ExpectHole(scn, 1)], r.Holes[EnvHole(scn)])
 	}
-	// No k3: the Fails alone. The step is judged on its own (stepKillsOp): deleting the effect answer
-	// would leave the scenario incomplete, and an incomplete scenario kills nothing (Task 6.12b).
+	u, err := newUnsat(newDesign(p), key, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := u.failCauseAt(StepRef{Scenario: scn, Seq: 1}); c != noFail {
+		t.Fatalf("failCauseAt(%s/s1) = %v, want noFail", scn, c)
+	}
+	// A plan's own Fails is still credited as k1 (the evaluator judges what is written).
+	r.Holes[ExpectHole(scn, 1)] = Fails{Code: "Unavailable"}
 	delete(r.Holes, EffectHole(scn, 1))
 	f := formOf(t, p, key)
 	sf, _ := scenarioFormOf(f, scn)
 	if !stepKillsOp(f, r, sf.Steps[0]) {
-		t.Fatal("stepKillsOp(RecordTodo) with a Fails = false, want true (k1 as the spec reads today)")
+		t.Fatal("stepKillsOp(RecordTodo) with a written Fails = false, want true")
 	}
 }
 

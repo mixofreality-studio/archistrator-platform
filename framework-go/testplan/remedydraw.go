@@ -203,20 +203,22 @@ func declaredShape(sc methodcheck.ServiceContract, name string, shape opShape, o
 	return methodcheck.ContractOperation{Name: name, Params: []methodcheck.ContractParam{{Name: "value", Schema: stateSchema(sc, over)}}, Error: declaresError(sc)}
 }
 
-// readResult is the result of a read a remedy adds over state over: the state's schema, or, when the state
-// is a string id (a minted value no expectation can state: mintedParts), that id beside whether it is held,
-// so a Returns of found: true can kill the read.
+// readResult is the result of a read a remedy adds over state over: the state's schema, or, when the
+// state's answer would be wholly minted (a string id, or a state whose every member is one: mintedParts,
+// which no expectation can state), the state beside whether it is held, so a Returns of found: true can
+// kill the read (a declared error is no kill: k1 needs a reachable failure).
 func readResult(sc methodcheck.ServiceContract, over string) json.RawMessage {
-	if !stringID(sc, Def(over)) {
-		return stateSchema(sc, over)
+	state := stateSchema(sc, over)
+	if !stringID(sc, Def(over)) && !mintsWholeResult(sc, methodcheck.ContractOperation{Name: "Read" + exportName(over), ReadOnly: true, Result: state}) {
+		return state
 	}
 	raw, err := json.Marshal(map[string]any{
 		"type":       "object",
-		"properties": map[string]any{lowerFirstRune(over): map[string]any{"$ref": "#/$defs/" + over}, "found": map[string]any{"type": "boolean"}},
+		"properties": map[string]any{lowerFirstRune(over): json.RawMessage(state), "found": map[string]any{"type": "boolean"}},
 		"required":   []string{lowerFirstRune(over), "found"},
 	})
 	if err != nil {
-		return stateSchema(sc, over)
+		return state
 	}
 	return raw
 }

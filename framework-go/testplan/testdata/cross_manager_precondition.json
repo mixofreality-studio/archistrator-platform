@@ -185,14 +185,14 @@
         "name": "PartnerApi",
         "layer": "Client",
         "operations": [
-          {"name": "RequestListRequests", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "RequestListRequests", "params": [], "result": {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]}, "error": true, "readOnly": true, "blocking": false},
           {"name": "RequestCreateRequest", "params": [], "result": {"$ref": "#/$defs/RequestId"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "ApprovalApproveRequest", "params": [{"name": "requestId", "schema": {"$ref": "#/$defs/RequestId"}}, {"name": "reportId", "schema": {"$ref": "#/$defs/ReportId"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "ApprovalListApprovals", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "ApprovalApproveRequest", "params": [{"name": "requestId", "schema": {"$ref": "#/$defs/RequestId"}}, {"name": "reportId", "schema": {"$ref": "#/$defs/ReportId"}}], "error": true, "readOnly": false, "blocking": false},
+          {"name": "ApprovalListApprovals", "params": [], "result": {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]}, "error": true, "readOnly": true, "blocking": false},
           {"name": "ReportBuildReport", "params": [], "result": {"$ref": "#/$defs/ReportId"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "ReportListReports", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
-          {"name": "LedgerPostEntry", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "LedgerManagerAuditListEntries", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "ReportListReports", "params": [], "result": {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "LedgerPostEntry", "params": [], "error": true, "readOnly": false, "blocking": false},
+          {"name": "LedgerManagerAuditListEntries", "params": [], "result": {"type": "object", "properties": {"entries": {"type": "integer"}}, "required": ["entries"]}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },
@@ -204,7 +204,7 @@
         "name": "LedgerManager",
         "layer": "Manager",
         "operations": [
-          {"name": "PostEntry", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
+          {"name": "PostEntry", "params": [], "error": true, "readOnly": false, "blocking": false}
         ]
       }
     },
@@ -216,7 +216,7 @@
         "name": "LedgerManagerAudit",
         "layer": "Manager",
         "operations": [
-          {"name": "ListEntries", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "ListEntries", "params": [], "result": {"type": "object", "properties": {"entries": {"type": "integer"}}, "required": ["entries"]}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },
@@ -228,7 +228,7 @@
         "name": "RequestManager",
         "layer": "Manager",
         "operations": [
-          {"name": "ListRequests", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "ListRequests", "params": [], "result": {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]}, "error": true, "readOnly": true, "blocking": false},
           {"name": "CreateRequest", "params": [], "result": {"$ref": "#/$defs/RequestId"}, "error": true, "readOnly": false, "blocking": false}
         ]
       }
@@ -241,8 +241,8 @@
         "name": "ApprovalManager",
         "layer": "Manager",
         "operations": [
-          {"name": "ApproveRequest", "params": [{"name": "requestId", "schema": {"$ref": "#/$defs/RequestId"}}, {"name": "reportId", "schema": {"$ref": "#/$defs/ReportId"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "ListApprovals", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "ApproveRequest", "params": [{"name": "requestId", "schema": {"$ref": "#/$defs/RequestId"}}, {"name": "reportId", "schema": {"$ref": "#/$defs/ReportId"}}], "error": true, "readOnly": false, "blocking": false},
+          {"name": "ListApprovals", "params": [], "result": {"type": "object", "properties": {"pending": {"type": "integer"}}, "required": ["pending"]}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },
@@ -255,7 +255,7 @@
         "layer": "Manager",
         "operations": [
           {"name": "BuildReport", "params": [], "result": {"$ref": "#/$defs/ReportId"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "ListReports", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "ListReports", "params": [], "result": {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },
@@ -267,8 +267,8 @@
         "name": "RequestAccess",
         "layer": "ResourceAccess",
         "operations": [
-          {"name": "StoreRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "LoadRequest", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "StoreRequest", "params": [], "error": true, "readOnly": false, "blocking": false},
+          {"name": "LoadRequest", "params": [], "result": {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },
@@ -280,7 +280,7 @@
         "name": "PricingEngine",
         "layer": "Engine",
         "operations": [
-          {"name": "Price", "params": [], "result": {"type": "object"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "Price", "params": [], "result": {"type": "object", "properties": {"amount": {"type": "integer"}}, "required": ["amount"]}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     }

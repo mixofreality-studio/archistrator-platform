@@ -561,9 +561,6 @@
         }
        }
       ],
-      "result": {
-       "type": "object"
-      },
       "error": true,
       "readOnly": false,
       "blocking": false

@@ -222,7 +222,7 @@
           {"name": "CreateList", "params": [{"name": "ownerId", "schema": {"$ref": "#/$defs/OwnerId"}}, {"name": "title", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/ListId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "RenameList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "SetStatus", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/Status"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "SaveList", "params": [{"name": "list", "schema": {"$ref": "#/$defs/List"}}, {"name": "status", "schema": {"$ref": "#/$defs/Status"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "SaveList", "params": [{"name": "list", "schema": {"$ref": "#/$defs/List"}}, {"name": "status", "schema": {"$ref": "#/$defs/Status"}}], "error": true, "readOnly": false, "blocking": false},
           {"name": "GetList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false},
           {"name": "CountLists", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]

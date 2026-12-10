@@ -285,6 +285,7 @@ type checker struct {
 	obs       []Obligation
 	plans     map[string]TestPlanRecord // CheckOptions.Plans
 	digests   map[string]string         // formDigest's memo
+	unsats    map[string]*unsat         // failAt's design views, by contract key (nil: none)
 	// incomplete is IncompleteScenarios of the fill, set by phase 6 (disc): the scenarios that never run.
 	incomplete map[string][]HoleID
 	// liftIncomplete makes phase 6 judge with incomplete empty (check's test-and-tooling view).
@@ -296,7 +297,7 @@ type checker struct {
 
 func newChecker(d design, key string, f PlanForm, r TestPlanRecord, dec decoded, obs []Obligation) *checker {
 	c := &checker{
-		d: d, key: key, f: f, r: r, dec: dec, stale: r.FormDigest != f.Digest, digests: map[string]string{},
+		d: d, key: key, f: f, r: r, dec: dec, stale: r.FormDigest != f.Digest, digests: map[string]string{}, unsats: map[string]*unsat{},
 		catalog: map[OptionID]Option{}, actors: map[string]bool{}, agents: map[string]bool{},
 		component: subjectComponentID(d, key), designs: surfaceDesigns(d, key), obs: obs,
 	}

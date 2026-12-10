@@ -139,7 +139,7 @@
           {"name": "CreateTag", "params": [{"name": "groupId", "schema": {"$ref": "#/$defs/GroupId"}}], "result": {"$ref": "#/$defs/TagId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "CreateGroup", "params": [{"name": "tagId", "schema": {"$ref": "#/$defs/TagId"}}], "result": {"$ref": "#/$defs/GroupId"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "CopyTag", "params": [{"name": "labelId", "schema": {"$ref": "#/$defs/LabelId"}}], "result": {"$ref": "#/$defs/TagId"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "CreateLabel", "params": [{"name": "name", "schema": {"type": "string"}}], "result": {"$ref": "#/$defs/LabelId"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "CreateLabel", "params": [{"name": "name", "schema": {"type": "string"}}], "result": {"type": "object", "properties": {"labelId": {"$ref": "#/$defs/LabelId"}, "name": {"type": "string"}}, "required": ["labelId", "name"]}, "error": true, "readOnly": false, "blocking": false},
           {"name": "ApplyTag", "params": [{"name": "tagId", "schema": {"$ref": "#/$defs/TagId"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false}
         ]
       }
@@ -152,7 +152,7 @@
         "name": "TagAccess",
         "layer": "ResourceAccess",
         "operations": [
-          {"name": "RecordTag", "params": [{"name": "tag", "schema": {"type": "string"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
+          {"name": "RecordTag", "params": [{"name": "tag", "schema": {"type": "string"}}], "error": true, "readOnly": false, "blocking": false},
           {"name": "RecallTags", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }

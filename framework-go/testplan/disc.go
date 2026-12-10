@@ -697,8 +697,10 @@ func (c *checker) killFinding(op string, steps []StepForm) {
 		null = "the zero result " + string(zero)
 	}
 	var rs []PlanRemedy
-	for _, st := range steps {
-		rs = append(rs, killRemedies(st, zero)...)
+	fails := make([]string, len(steps))
+	for i, st := range steps {
+		fails[i] = c.failWay(st)
+		rs = append(rs, killRemedies(st, zero, fails[i])...)
 	}
 	if len(rs) == 0 { // the design admits no kill (DISC-E's to report): the expects are still the plan's to fill
 		for _, st := range steps {
@@ -707,26 +709,30 @@ func (c *checker) killFinding(op string, steps []StepForm) {
 	}
 	c.held = append(c.held, heldDisc{key: CodeDiscKill + " " + op, holes: stepsAssertionHoles(steps)})
 	msg := fmt.Sprintf("no assertion of the plan kills %s: under its null (%s, a nil error, no effect) every step on it still passes, so the plan cannot tell a broken %s from a working one; "+
-		"assert, at one of its steps, %s", op, null, op, killWays(steps))
+		"assert, at one of its steps, %s", op, null, op, killWays(steps, fails))
 	c.out[phaseDisc] = append(c.out[phaseDisc], entry{f: planFinding(DISC, CodeDiscKill, steps[0].Expect.ID, msg, rs[0], rs[1:]...)})
 }
 
 // killWays is the kinds of assertion that can kill an op at its steps, by what their holes accept: a Returns
-// or a Fails where an expect accepts one, an effect probe where a step offers one (k3′ for a probe keyed by
-// the step's own minted id), a server-confirmed observation where a reply is observable.
-func killWays(steps []StepForm) string {
+// where an expect accepts one, a Fails only where the step can honestly fail (fails, failWay per step), an
+// effect probe where a step offers one (k3′ for a probe keyed by the step's own minted id), a
+// server-confirmed observation where a reply is observable.
+func killWays(steps []StepForm, fails []string) string {
 	var ways []string
 	for _, w := range []struct {
-		any  func(StepForm) bool
+		any  func(int, StepForm) bool
 		text string
 	}{
-		{func(st StepForm) bool { return slices.Contains(st.Expect.Accepts, FillReturns) }, "a Returns the null does not satisfy"},
-		{func(st StepForm) bool { return slices.Contains(st.Expect.Accepts, FillFails) }, "a Fails"},
-		{func(st StepForm) bool { return st.Effect != nil && len(st.Effect.Options) > 0 }, k3PrimeWay},
-		{func(st StepForm) bool { return slices.ContainsFunc(st.Replies, observable) }, "a server-confirmed observation"},
+		{func(_ int, st StepForm) bool { return slices.Contains(st.Expect.Accepts, FillReturns) }, "a Returns the null does not satisfy"},
+		{func(i int, st StepForm) bool { return fails[i] != "" }, "a Fails where the step can fail (" + strings.Join(nonEmpty(fails), "; ") + ")"},
+		{func(_ int, st StepForm) bool { return st.Effect != nil && len(st.Effect.Options) > 0 }, k3PrimeWay},
+		{func(_ int, st StepForm) bool { return slices.ContainsFunc(st.Replies, observable) }, "a server-confirmed observation"},
 	} {
-		if slices.ContainsFunc(steps, w.any) {
-			ways = append(ways, w.text)
+		for i, st := range steps {
+			if w.any(i, st) {
+				ways = append(ways, w.text)
+				break
+			}
 		}
 	}
 	if len(ways) == 0 {
@@ -741,9 +747,11 @@ const k3PrimeWay = "an effect probe (a probe keyed by the id the step itself min
 
 // killRemedies is what kills op at step st: an expect that kills (k1, k2), a probe (k3, k3′), an
 // observation past the gesture (k4).
-func killRemedies(st StepForm, zero json.RawMessage) []PlanRemedy {
+//
+// failWay is how st can honestly fail (checker.failWay), "" when it cannot: no Fails is offered then.
+func killRemedies(st StepForm, zero json.RawMessage, failWay string) []PlanRemedy {
 	var rs []PlanRemedy
-	if kills := expectKills(st.Expect, zero); kills != "" {
+	if kills := expectKills(st.Expect, zero, failWay); kills != "" {
 		rs = append(rs, FillHole{Hole: st.Expect.ID, Constraint: kills})
 	}
 	if st.Effect != nil && len(st.Effect.Options) > 0 {
@@ -757,8 +765,9 @@ func killRemedies(st StepForm, zero json.RawMessage) []PlanRemedy {
 	return rs
 }
 
-// expectKills is the outcomes of expect hole h that kill its op (k1, k2), or "" when it accepts none.
-func expectKills(h Hole, zero json.RawMessage) string {
+// expectKills is the outcomes of expect hole h that kill its op (k1, k2), or "" when it accepts none. A
+// Fails is one only where the step can honestly fail (failWay non-empty, said with it).
+func expectKills(h Hole, zero json.RawMessage, failWay string) string {
 	var kills []string
 	switch {
 	case slices.Contains(h.Accepts, FillReturns) && zero != nil:
@@ -766,10 +775,56 @@ func expectKills(h Hole, zero json.RawMessage) string {
 	case slices.Contains(h.Accepts, FillReturns):
 		kills = append(kills, "a Returns its null result does not satisfy")
 	}
-	if slices.Contains(h.Accepts, FillFails) {
-		kills = append(kills, "a Fails")
+	if slices.Contains(h.Accepts, FillFails) && failWay != "" {
+		kills = append(kills, "a Fails "+failWay)
 	}
 	return strings.Join(kills, ", or ")
+}
+
+// nonEmpty is ss without its empty strings, deduplicated in order.
+func nonEmpty(ss []string) []string {
+	var out []string
+	for _, s := range ss {
+		if s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// failWay says how step st can honestly be expected to fail (failCauseAt, the design gate's and the
+// witness's own predicate, read on the step's contract), "" when no failure is reachable on its path.
+func (c *checker) failWay(st StepForm) string {
+	key := st.Contract
+	if key == "" {
+		key = c.key
+	}
+	u, ok := c.unsats[key]
+	if !ok {
+		if v, err := newUnsat(c.d, key, true); err == nil {
+			u = &v
+		}
+		c.unsats[key] = u
+	}
+	if u == nil {
+		return ""
+	}
+	at := StepRef{Scenario: strings.TrimSuffix(string(st.Expect.ID), string(ExpectHole("", st.Seq))), Seq: st.Seq}
+	if _, projected := u.steps[at]; !projected {
+		return ""
+	}
+	cause, target := u.failCauseAt(at)
+	switch cause {
+	case failBranch:
+		return "on the refusing side of the decision at this step"
+	case failNotFound:
+		param, _ := u.notFoundInput(at)
+		return "given an id no step minted at " + string(InputHole(at.Scenario, at.Seq, param)) + " (the not-found refusal)"
+	case failInjected:
+		return "under " + string(failNextOption(target.Component, target.Op)) + " in the scenario's env before it"
+	case noFail:
+	}
+	return ""
 }
 
 // separateFinding is DISC/separate at the later scenario's first step at or after From.
