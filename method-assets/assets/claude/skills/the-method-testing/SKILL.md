@@ -310,15 +310,23 @@ inline.
    **When no honest fill meets a finding of your own.** Fill honestly first. If
    `checkTestPlan` still reports a `DISC/separate` or `DISC/kill` that you
    believe no honest fill can meet `[DISC]`, a service or frontend plan calls
-   `reportPlanBlocker` with `fillPath`, that finding's reference
-   (`<code>@hole <id>`, as printed) and a rationale. The platform judges the
-   claim with its own witness of the contract:
+   `reportPlanBlocker` with `fillPath`, that finding's reference and a
+   rationale. The reference is the code, `@`, then the printed location: the
+   check line `[DISC] (hole add-a-todo-P2/s1/expect) DISC/separate: ...` is
+   claimed as `DISC/separate@hole add-a-todo-P2/s1/expect`. Claim each such
+   finding the plan cannot meet. The platform judges the claim with its own
+   witness of the contract:
    - it refuses with a counter-example (the witness's fills of the scenarios
      involved): adopt them if they are honest for their paths, and check again.
      If one contradicts its path's labels or the contract, call
-     `reportPlanBlocker` again with the same reference and a `dispute` citing
-     that label or contract text;
-   - it refuses naming design findings: report those instead, as above;
+     `reportPlanBlocker` again with the same reference and a `dispute` (at most
+     4 KB) citing that label or contract text. A dispute is taken only after a
+     counter-example;
+   - it refuses naming design findings of the contract (e.g.
+     `DISC-E/separate@contract listRulingEngine op JudgeTitle`): call
+     `reportPlanBlocker` again naming the claim and every one of those
+     references together. The claim and the findings then go to the findings'
+     owners (the design is re-opened), `publishDraft` and stop;
    - it admits the claim, or takes the dispute: the activity stops as a
      platform defect for triage, never as a pass. `publishDraft` and stop.
 
