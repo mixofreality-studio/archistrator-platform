@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -489,7 +490,7 @@ func (l lowering) stepProbe(st testplan.StepForm, ls *LoweredStep) error {
 	if err != nil {
 		return err
 	}
-	pr, err := l.probe(*st.Effect, ch, st.Seq)
+	pr, err := l.probe(*st.Effect, ch, st.Seq, ls.Inputs)
 	if err != nil {
 		return err
 	}
@@ -544,7 +545,11 @@ func pathReply(sf testplan.ScenarioForm, node string) scenario.Reply {
 }
 
 // probe lowers the probe option an effect hole chooses.
-func (l lowering) probe(h testplan.Hole, ch testplan.Choose, seq int) (LoweredProbe, error) {
+//
+// A parameter the option fixes (Option.Fixed: the id the step's own Precondition mints) takes the step's
+// generated argument for the step parameter it names: the same mint's result, so the probe reads the
+// id the step used.
+func (l lowering) probe(h testplan.Hole, ch testplan.Choose, seq int, stepArgs []LoweredArg) (LoweredProbe, error) {
 	o, ok := optionOf(h.Options, ch.Option)
 	if !ok {
 		return LoweredProbe{}, fmt.Errorf("%s: %s is not one of its options", h.ID, ch.Option)
@@ -558,6 +563,18 @@ func (l lowering) probe(h testplan.Hole, ch testplan.Choose, seq int) (LoweredPr
 		if err := l.probeHole(oh, ch, seq, &pr); err != nil {
 			return pr, err
 		}
+	}
+	for _, param := range slices.Sorted(maps.Keys(o.Fixed)) {
+		i := slices.IndexFunc(stepArgs, func(a LoweredArg) bool {
+			ref, isRef := a.(ArgRef)
+			return isRef && ref.Name == o.Fixed[param]
+		})
+		if i < 0 {
+			return pr, fmt.Errorf("%s: option %s fixes %s by the step's %s, which no Precondition of the step mints", h.ID, o.ID, param, o.Fixed[param])
+		}
+		ref := stepArgs[i].(ArgRef)
+		ref.Name = param
+		pr.Inputs = append(pr.Inputs, ref)
 	}
 	return pr, nil
 }

@@ -904,8 +904,7 @@ func (c *checker) wrongKind(s site, h Hole, k FillKind) {
 		c.value(CodeValueFailsCode, s, h.ID, "the op declares no error (error: false), so no call of it fails; state its outcome as "+acceptsText(h), fix)
 		return
 	}
-	if k == FillReturns && slices.Contains(h.Minted, mintedText(nil)) {
-		c.minted(s, h, mintedText(nil))
+	if c.mintedKind(s, h, k) {
 		return
 	}
 	msg := fmt.Sprintf("hole %s takes %s, not %s", h.ID, acceptsText(h), k)
@@ -959,14 +958,36 @@ func (c *checker) returns(s site, h Hole, v Returns) {
 	}
 }
 
+// mintedKind reports VALUE/minted for a fill of a kind a minted hole refuses: a Returns where the whole
+// result is a minted id, a Literal where the parameter is one. ok is false for any other kind.
+func (c *checker) mintedKind(s site, h Hole, k FillKind) bool {
+	switch {
+	case k == FillReturns && slices.Contains(h.Minted, mintedText(nil)):
+		c.minted(s, h, mintedText(nil))
+	case k == FillLiteral && slices.Contains(h.Minted, mintedValue):
+		c.value(CodeValueMinted, s, h.ID, "the parameter is an id a call mints, and no design can know a minted value before the call: a value an earlier call mints is a ref, never a literal",
+			FillHole{Hole: s.at(h.ID), Constraint: refConstraint(h)})
+	default:
+		return false
+	}
+	return true
+}
+
 // minted is VALUE/minted: an expectation that states parts the call mints (Hole.Minted), which no design
 // can know before the call. A call that mints its result whole is expected as succeeds; any other states
 // the rest of its result. Either way a later call refs the minted value.
 func (c *checker) minted(s site, h Hole, parts ...string) {
-	msg := fmt.Sprintf("the call mints %s: no design can know a minted value before the call, so an expectation never states it", strings.Join(parts, ", "))
-	constraint := "succeeds (the step's effect probe proves the write), and a ref to the minted result in later steps"
-	if !slices.Contains(h.Minted, mintedText(nil)) {
-		constraint = "a returns that leaves out " + strings.Join(h.Minted, ", ") + ", and a ref to the minted value in later steps"
+	msg := fmt.Sprintf("%s is a minted id: no design can know a minted value before the call, so an expectation never states it", strings.Join(parts, ", "))
+	var constraint string
+	switch {
+	case !slices.Contains(h.Minted, mintedText(nil)):
+		constraint = "a returns that leaves out " + strings.Join(h.Minted, ", ") + " (an array matches element by element, its length exact), and a ref to the minted value where a later call takes it"
+	case s.inSetup:
+		constraint = "succeeds, and a ref to its result (setup<i>.result…) where a later setup call takes it"
+	case strings.Contains(string(h.ID), "/effect/"):
+		constraint = "succeeds"
+	default:
+		constraint = "succeeds (the step's effect probe proves the write), and a ref to the minted result in later steps"
 	}
 	c.value(CodeValueMinted, s, h.ID, msg, FillHole{Hole: s.at(h.ID), Constraint: constraint})
 }

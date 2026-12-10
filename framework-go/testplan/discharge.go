@@ -18,7 +18,9 @@ type Discharge interface{ discharge() }
 // ProbeVia is an effect probe, offered only on a step whose path writes: a non-blocking read of the
 // surface the generated test calls after the step with the inputs you fill, whose answer you state, and
 // which it also reads before the step, failing the step as vacuous when the answer already held then
-// (no such differential after a step expected to fail, or for a probe reading the step's own result).
+// (no such differential after a step expected to fail, or for a probe reading the step's own result: one
+// keyed by the id the step mints kills only when its answer states a value the step wrote, one of its
+// literal inputs). A probe parameter the step's own Precondition mints is fixed to that id (no hole).
 //
 // ProbeVia discharges an ObserveEffect. The step's own op with the step's own inputs is refused on the
 // fill (OBS). Offered own contract first.

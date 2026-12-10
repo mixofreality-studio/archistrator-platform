@@ -264,16 +264,18 @@ func editOp(sc *methodcheck.ServiceContract, name string, edit func(*methodcheck
 	return edit(&sc.Interface.Operations[i])
 }
 
-// addMintOp declares "Create<def>" returning {<def>: def}.
+// addMintOp declares "Create<def>" returning {<def>: def, created}.
 func addMintOp(sc *methodcheck.ServiceContract, def string) error {
 	if _, ok := sc.Defs[def]; !ok {
 		return fmt.Errorf("the contract has no $def %q to mint", def)
 	}
+	// The minted id is no value a plan can state (mintedParts), so the result also answers whether the
+	// call created it: a Returns of created: true is an honest kill (k2) of the new op.
 	member := lowerFirstRune(def)
 	result, err := json.Marshal(map[string]any{
 		"type":       "object",
-		"properties": map[string]any{member: map[string]any{"$ref": "#/$defs/" + def}},
-		"required":   []string{member},
+		"properties": map[string]any{member: map[string]any{"$ref": "#/$defs/" + def}, "created": map[string]any{"type": "boolean"}},
+		"required":   []string{member, "created"},
 	})
 	if err != nil {
 		return err
@@ -1349,15 +1351,36 @@ func (e planEdit) effect(site holeSite, o Option, ok bool) (Fill, error) {
 		return nil
 	}
 	cur := fillAt(e.r.Holes, site.path, site.id)
-	return e.pickVariant(site, cur, optionCodes(o), func(v int) (Fill, error) { return e.w.option(o, v, e.firstOption) }, probeExpect)
+	return e.pickVariant(site, cur, optionCodes(o), func(v int) (Fill, error) { return e.probeAt(site, o, v) }, probeExpect)
 }
 
-// firstOption answers a choice hole with its first option, every hole of it the witness's at variant 0.
+// probeAt is the witness's choice of probe o at variant v, made to kill by k3′ when it reads the step's own
+// minted id (withK3Prime).
+func (e planEdit) probeAt(site holeSite, o Option, v int) (Fill, error) {
+	c, err := e.w.option(o, v, e.firstOption)
+	if err != nil || site.step == nil {
+		return c, err
+	}
+	c, _ = e.w.withK3Prime(o, c, *site.step, e.r.Holes)
+	return c, nil
+}
+
+// firstOption answers a choice hole with its first option the witness can fill, every hole of it the
+// witness's at variant 0. An option it cannot fill (a mint whose id input a cycle cuts: a minted id has
+// no literal, and no step result to ref there) is passed over, as the witness's pre passes it over.
 func (e planEdit) firstOption(h Hole) (Fill, error) {
 	if len(h.Options) == 0 {
 		return nil, fmt.Errorf("hole %s offers no option", h.ID)
 	}
-	return e.w.option(h.Options[0], 0, e.firstOption)
+	var firstErr error
+	for _, o := range h.Options {
+		f, err := e.w.option(o, 0, e.firstOption)
+		if err == nil {
+			return f, nil
+		}
+		firstErr = cmpOr(firstErr, err)
+	}
+	return nil, firstErr
 }
 
 // observations is a reply's answer at variant v: the witness's text (replyObservation) of every element the
@@ -1472,12 +1495,21 @@ func (e planEdit) picked(site holeSite, options []OptionID) (Fill, error) {
 	case HoleKindEffect:
 		o, offered := optionIn(h.Options, first)
 		return e.effect(site, o, offered)
-	case HoleKindPre:
-		o, offered := optionIn(h.Options, first)
-		if !offered {
-			return nil, fmt.Errorf("hole %s does not offer %s", h.ID, first)
+	case HoleKindPre: // the first of options the witness can fill (a mint whose id input a cycle cuts has none)
+		var firstErr error
+		for _, id := range options {
+			o, offered := optionIn(h.Options, id)
+			if !offered {
+				firstErr = cmpOr(firstErr, fmt.Errorf("hole %s does not offer %s", h.ID, id))
+				continue
+			}
+			f, err := e.w.option(o, 0, e.firstOption)
+			if err == nil {
+				return f, nil
+			}
+			firstErr = cmpOr(firstErr, err)
 		}
-		return e.w.option(o, 0, e.firstOption)
+		return nil, firstErr
 	case HoleKindInput, HoleKindExpect, HoleKindReply, HoleKindAct, HoleKindEnv, HoleKindSubjects:
 	}
 	return nil, fmt.Errorf("hole %s (%s) takes no option this remedy can pick", h.ID, h.Kind)

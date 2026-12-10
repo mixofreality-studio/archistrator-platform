@@ -122,11 +122,13 @@ type Hole struct {
 	// kinds (declaredCodes). A Fails names one of them (or a kind of the callee's layer); two Fails
 	// separate only by two of them that conflict. It is not structure: the digest leaves it out.
 	Codes []string `json:"codes,omitempty"`
-	// Minted is, for an expect hole, every part of the call's result the call mints (mintedParts: an id no
-	// design can spell before the call), as "result" and its path (result.id, result.todos[0].id; "result"
-	// is the whole result). A Returns never states one: a later call refs it. A call that mints its whole
-	// result is expected as Succeeds (or Fails), never Returns. It is not structure: the digest leaves it
-	// out (Accepts carries what it changes about the fills a hole takes).
+	// Minted is, for an expect hole, every part of the call's result that is a minted id (mintedParts: a
+	// string id no design can spell before the call), as "result" and its path (result.id,
+	// result.todos[0].id; "result" is the whole result). A Returns never states one: a later call refs
+	// it. A call whose result is wholly minted is expected as Succeeds (or Fails), never Returns. For an
+	// input hole, Minted is ["value"] when the parameter is a minted id: it takes a ref, never a literal
+	// (mintedInput). It is not structure: the digest leaves it out (Accepts carries what it changes about
+	// the fills a hole takes).
 	Minted []string `json:"minted,omitempty"`
 }
 
@@ -139,6 +141,10 @@ type Option struct {
 	// Holes are the option's own holes: the probe's inputs, expect and principal; the mint call's
 	// inputs, principal and nested mints; the setup call's inputs, expect and principal.
 	Holes []Hole `json:"holes,omitempty"`
+	// Fixed is, for a probe option, its parameters that take the id the step's own Precondition mints, by
+	// the step parameter that Precondition fixes: the probe reads with the same minted id, so the
+	// parameter has no hole (testgen passes the mint's result).
+	Fixed map[string]string `json:"fixed,omitempty"`
 }
 
 // RefTarget is one earlier result, or a part of it, an input may reference. Its source and path are its

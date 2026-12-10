@@ -644,7 +644,7 @@
     "testPlan": {
       "orderManager": {
         "contract": "orderManager",
-        "formDigest": "2c12b3867eb3648c1b6b56b8f6e9eedfc87f55ada461477ff540ce1859a3334d",
+        "formDigest": "c9c058f9555ea8f54ea8a8c81a7dfe971771e0a6ab38a07319f1dba949856f52",
         "principals": {
           "customer": {
             "subject": "user-customer",
@@ -688,9 +688,9 @@
               "option": "probe:order-manager.GetOrder",
               "holes": {
                 "process-order-P1/s1/effect/in/orderId": {
-                  "kind": "literal",
+                  "kind": "ref",
                   "model": {
-                    "json": "o-1"
+                    "target": "s1.result"
                   }
                 },
                 "process-order-P1/s1/effect/expect": {
@@ -740,9 +740,9 @@
               "option": "probe:order-manager.GetOrder",
               "holes": {
                 "process-order-P2/s1/effect/in/orderId": {
-                  "kind": "literal",
+                  "kind": "ref",
                   "model": {
-                    "json": "o-2"
+                    "target": "s1.result"
                   }
                 },
                 "process-order-P2/s1/effect/expect": {

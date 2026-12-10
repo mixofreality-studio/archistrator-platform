@@ -77,11 +77,12 @@ func TestMinted_WholeResultExpect(t *testing.T) {
 					t.Errorf("%s minted %v, want %v", h.ID, h.Minted, want)
 				}
 			}
-			for _, op := range []string{"RetrieveList", "RetrieveItemsLeft", "StampListRevision"} {
+			// A read that answers stored ids keeps returns: it states the rest (the ids are minted parts).
+			for op, minted := range map[string][]string{"RetrieveList": {"result.todos[0].id"}, "RetrieveItemsLeft": nil, "StampListRevision": nil} {
 				for _, s := range stepsOn(f, op) {
 					h := s.st.Expect
-					if len(h.Minted) != 0 || !slices.Contains(h.Accepts, FillReturns) || slices.Contains(h.Accepts, FillSucceeds) {
-						t.Errorf("%s (%s) accepts %v minted %v, want returns and nothing minted", h.ID, op, h.Accepts, h.Minted)
+					if !slices.Equal(h.Minted, minted) || !slices.Contains(h.Accepts, FillReturns) || slices.Contains(h.Accepts, FillSucceeds) {
+						t.Errorf("%s (%s) accepts %v minted %v, want returns and minted %v", h.ID, op, h.Accepts, h.Minted, minted)
 					}
 				}
 			}
@@ -197,27 +198,63 @@ func withRecordTodoResult(t *testing.T, p methodcheck.Project, result string) me
 	return p
 }
 
-// TestMinted_SucceedsIsKilledByItsProbe: a succeeds step on a minting op is killed by its effect probe (k3),
-// so DISC holds without a Returns.
+// TestMinted_SucceedsIsKilledByItsProbe: a succeeds step on a minting op is killed by its effect probe (k3)
+// alone: the step states succeeds (no Fails at it), and stepKillsOp holds there; with RecordTodo
+// declaring no error, no Fails exists anywhere, and KillVerdicts still kills it.
 func TestMinted_SucceedsIsKilledByItsProbe(t *testing.T) {
-	for name, p := range mintedSubjects(t) {
+	subjects := mintedSubjects(t)
+	subjects["error:false"] = withTodosOps(t, func(ops map[string]*methodcheck.ContractOperation) { ops["RecordTodo"].Error = false })
+	for name, p := range subjects {
 		t.Run(name, func(t *testing.T) {
 			r := witnessOf(t, p, todosKey)
-			verdicts, err := KillVerdicts(p, todosKey, r)
-			if err != nil {
-				t.Fatal(err)
+			f := formOf(t, p, todosKey)
+			probed := 0
+			for _, s := range stepsOn(f, "RecordTodo") {
+				if _, ok := r.Holes[s.st.Expect.ID].(Succeeds); !ok {
+					continue
+				}
+				if _, ok := chosenProbe(r, s.st); !ok {
+					continue
+				}
+				probed++
+				if !stepKillsOp(f, r, s.st) {
+					t.Errorf("%s states succeeds with a probe, and kills nothing", s.st.Expect.ID)
+				}
 			}
-			if !verdicts["RecordTodo"] {
-				t.Errorf("RecordTodo is not killed: %v", verdicts)
+			if probed == 0 {
+				t.Fatal("no succeeds step with a probe: vacuous")
+			}
+			verdicts, err := KillVerdicts(p, todosKey, r)
+			if err != nil || !verdicts["RecordTodo"] {
+				t.Errorf("KillVerdicts = %v, %v; want RecordTodo killed", verdicts, err)
 			}
 		})
 	}
 }
 
-// TestMinted_IdentityIsABareString: only a bare (possibly nullable) string Def is an identity a call can
-// mint; an enum, a const, a number (a version a design states by rule), an object or a branch is not.
-func TestMinted_IdentityIsABareString(t *testing.T) {
-	defs := map[string]json.RawMessage{
+// TestMinted_SetupRemedyNamesNoProbe (M3): a setup call that states a minted id is told to expect
+// succeeds and ref the result in a later call; a setup call has no effect probe to name.
+func TestMinted_SetupRemedyNamesNoProbe(t *testing.T) {
+	p := loadKit(t, mintedKit)
+	r := witnessOf(t, p, todosKey)
+	scn := formOf(t, p, todosKey).Scenarios[0].ID
+	r.Holes[SetupHole(scn)] = Setup{Calls: []SetupCall{{
+		Op:     setupOption("todos-access", "RecordTodo"),
+		Inputs: map[HoleID]Fill{SetupInputHole("owner"): lit(`"u1"`), SetupInputHole("wording"): lit(`"milk"`)},
+		Expect: returnsOf(`"todo-1"`),
+	}}}
+	f := onlyFinding(t, checkRecord(t, p, todosKey, r, CheckOptions{}), CodeValueMinted, SetupHole(scn))
+	fix, ok := f.Remedies()[0].(FillHole)
+	if !ok || strings.Contains(fix.Constraint, "probe") || !strings.Contains(fix.Constraint, "succeeds") {
+		t.Errorf("remedy %+v, want succeeds and a later ref, no effect probe", f.Remedies()[0])
+	}
+}
+
+// TestMinted_StringIDsAreRefused: a minted part is a string id: an id-shaped Def (isIDSchema, the
+// obligation engine's one id predicate) of type string with no const. A number id (a version a design
+// states by rule), an enum, a const, an object, a branch or an alias is not one.
+func TestMinted_StringIDsAreRefused(t *testing.T) {
+	sc := methodcheck.ServiceContract{Defs: map[string]json.RawMessage{
 		"TodoId":   json.RawMessage(`{"type":"string","minLength":1}`),
 		"MaybeId":  json.RawMessage(`{"type":["string","null"]}`),
 		"Alias":    json.RawMessage(`{"$ref":"#/$defs/TodoId"}`),
@@ -226,11 +263,11 @@ func TestMinted_IdentityIsABareString(t *testing.T) {
 		"Fixed":    json.RawMessage(`{"type":"string","const":"x"}`),
 		"Todo":     json.RawMessage(`{"type":"object","properties":{"id":{"$ref":"#/$defs/TodoId"}}}`),
 		"OneOfIds": json.RawMessage(`{"oneOf":[{"type":"string"},{"type":"integer"}]}`),
-	}
-	want := map[Def]bool{"TodoId": true, "MaybeId": true, "Alias": true, "Version": false, "Status": false, "Fixed": false, "Todo": false, "OneOfIds": false}
+	}}
+	want := map[Def]bool{"TodoId": true, "MaybeId": false, "Alias": false, "Version": false, "Status": false, "Fixed": false, "Todo": false, "OneOfIds": false}
 	for d, w := range want {
-		if got := identityDef(defs, d); got != w {
-			t.Errorf("identityDef(%s) = %v, want %v", d, got, w)
+		if got := stringID(sc, d); got != w {
+			t.Errorf("stringID(%s) = %v, want %v", d, got, w)
 		}
 	}
 }

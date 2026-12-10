@@ -245,16 +245,22 @@ inline.
 4. **Take values from the design, never from code.** Values come from the
    contract's schemas and descriptions, the component's SRS, the glossary and
    the use case, all in the form's `context`. A value an earlier call mints is a
-   `ref`, never a literal `[VALUE]`. An expect hole's `minted` names the parts of
-   the call's result it mints (`result`, `result.id`): a `returns` never states
-   one, and a call that mints its whole result (its hole offers `succeeds`, not
-   `returns`) is expected as `succeeds`; its effect probe proves the write, and a
-   later step refs the id `[VALUE]`.
+   `ref`, never a literal `[VALUE]`: an input hole whose `minted` is `value`
+   takes a `ref` only, and a probe parameter the step's own Precondition mints
+   has no hole (the option's `fixed`: the probe reads that id). An expect hole's
+   `minted` names the minted ids of the call's result (`result`, `result.id`,
+   `result.todos[0].id`): a `returns` never states one. An object states the
+   members you name; an array matches element by element, its length exact, so
+   each element leaves the id out. A call that mints its whole result (its hole
+   offers `succeeds`, not `returns`) is expected as `succeeds`, and a later step
+   refs the id `[VALUE]`.
 5. **Make every assertion count.** Each operation the plan calls must fail its
    test when it does nothing: some step asserts a `fails`, a `returns` that a
-   do-nothing answer would not satisfy, or chooses an effect probe whose inputs
-   do not read the step's own result (such a probe has no before-state to
-   compare, so it proves nothing) `[DISC]`. A
+   do-nothing answer would not satisfy, or chooses an effect probe. A probe
+   whose inputs read the step's own result (the id the step mints) has no
+   before-state to compare: it kills only when its `returns` states a value the
+   step wrote, one of its literal inputs (the wording it recorded), never the id
+   `[DISC]`. A
    browser step states no outcome (its expect hole accepts nothing); what holds
    it is a reply observed past the gesture (not the element the gesture touched,
    not the URL a navigate went to) or its effect probe `[DISC]`. An effect probe
@@ -301,10 +307,10 @@ inline.
 
 | `kind` | What it is |
 |---|---|
-| `literal` | Literal is a value written out, {"json": the value}, valid against the hole's schema (full JSON Schema) and taken from the contract, the SRS, the glossary or the use case, never from an implementation. |
+| `literal` | Literal is a value written out, {"json": the value}, valid against the hole's schema (full JSON Schema) and taken from the contract, the SRS, the glossary or the use case, never from an implementation, and never a minted id (an input whose hole's minted is value takes a ref). |
 | `ref` | Ref is an earlier result, {"target": a target id}: one of the hole's targets, the first refTargetCount ids of its scenario's refTargetLists under the hole's schema then its own refTargets (a probeK.N target only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal. |
 | `omit` | Omit, {}, leaves out an optional (pointer) parameter. |
-| `returns` | Returns asserts the call answers with a result containing {"value": the expected JSON}: a non-empty subset of the result, valid against its schema, written as raw JSON and never as JSON in a string, and never stating a part the call mints (the hole's minted). |
+| `returns` | Returns asserts the call answers with a result containing {"value": the expected JSON}: a non-empty subset of the result, valid against its schema, written as raw JSON and never as JSON in a string, and never stating a minted id (the hole's minted): an object states the members it names, and an array matches element by element, its length exact, so each element leaves the minted id out. |
 | `fails` | Fails asserts the call fails with an error carrying {"code": the code}: one of the hole's codes (the callee's declared error codes) or a kind of its layer, for that refusal; accepted only on an operation that declares an error. |
 | `succeeds` | Succeeds, {}, asserts the call returns without error: on an operation with no result (never as a machine client's reply, which is its response), on one that mints its whole result (its hole's minted names result: an id no design knows before the call, so a later call refs it and its effect probe proves the write), or on a setup call. |
 | `choose` | Choose picks one option, {"option": an option id, "holes": {hole id: fill, …}}, of the hole's options or of the form's catalog the hole names, and fills every one of that option's own holes. |
@@ -319,7 +325,7 @@ inline.
 
 | `kind` | What it is |
 |---|---|
-| `probeVia` | ProbeVia is an effect probe, offered only on a step whose path writes: a non-blocking read of the surface the generated test calls after the step with the inputs you fill, whose answer you state, and which it also reads before the step, failing the step as vacuous when the answer already held then (no such differential after a step expected to fail, or for a probe reading the step's own result). |
+| `probeVia` | ProbeVia is an effect probe, offered only on a step whose path writes: a non-blocking read of the surface the generated test calls after the step with the inputs you fill, whose answer you state, and which it also reads before the step, failing the step as vacuous when the answer already held then (no such differential after a step expected to fail, or for a probe reading the step's own result: one keyed by the id the step mints kills only when its answer states a value the step wrote, one of its literal inputs). |
 | `uiObserve` | UIObserve is a browser reply: what the user is shown, as UI observations over UI-design elements of the asking screen, in the step's reply hole (it discharges an ObserveReply on a Browser surface). |
 | `responseIsReply` | ResponseIsReply is a machine client's reply: the response is what the actor sees, so the step's expect is returns or fails, never succeeds unless the call mints its whole response, and there is no extra hole (it discharges an ObserveReply on a Machine surface). |
 | `mintBySetup` | MintBySetup is a precondition's mint: a writing operation of the surface, called before the first step, whose result carries the id at its path, which the step's parameter then takes instead of a value you write (it discharges a Precondition). |

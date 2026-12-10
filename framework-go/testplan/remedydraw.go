@@ -198,9 +198,27 @@ const (
 // when sc's layer returns one from every op (declaresError).
 func declaredShape(sc methodcheck.ServiceContract, name string, shape opShape, over string) methodcheck.ContractOperation {
 	if shape == readShape {
-		return methodcheck.ContractOperation{Name: name, ReadOnly: true, Result: stateSchema(sc, over), Error: declaresError(sc)}
+		return methodcheck.ContractOperation{Name: name, ReadOnly: true, Result: readResult(sc, over), Error: declaresError(sc)}
 	}
 	return methodcheck.ContractOperation{Name: name, Params: []methodcheck.ContractParam{{Name: "value", Schema: stateSchema(sc, over)}}, Error: declaresError(sc)}
+}
+
+// readResult is the result of a read a remedy adds over state over: the state's schema, or, when the state
+// is a string id (a minted value no expectation can state: mintedParts), that id beside whether it is held,
+// so a Returns of found: true can kill the read.
+func readResult(sc methodcheck.ServiceContract, over string) json.RawMessage {
+	if !stringID(sc, Def(over)) {
+		return stateSchema(sc, over)
+	}
+	raw, err := json.Marshal(map[string]any{
+		"type":       "object",
+		"properties": map[string]any{lowerFirstRune(over): map[string]any{"$ref": "#/$defs/" + over}, "found": map[string]any{"type": "boolean"}},
+		"required":   []string{lowerFirstRune(over), "found"},
+	})
+	if err != nil {
+		return stateSchema(sc, over)
+	}
+	return raw
 }
 
 // declaresError: an op declared on contract sc declares error:true, because every op of its layer (a

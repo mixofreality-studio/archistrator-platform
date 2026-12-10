@@ -20,7 +20,7 @@ var maxFormBytes = map[string]int{
 	AcceptanceKey:          423_000,
 	"accessGrantingEngine": 78_000,
 	"listManager":          233_000,
-	"listRulingEngine":     66_000,
+	"listRulingEngine":     67_000, // RUN-047: the minted-id teaching lines
 	"messageBus":           84_000,
 	"todoApi":              115_000,
 	"todoListAccess":       160_000,

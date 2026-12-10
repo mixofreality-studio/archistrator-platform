@@ -21,7 +21,7 @@ type Fill interface {
 
 // Literal is a value written out, {"json": the value}, valid against the hole's schema (full JSON
 // Schema) and taken from the contract, the SRS, the glossary or the use case, never from an
-// implementation.
+// implementation, and never a minted id (an input whose hole's minted is value takes a ref).
 type Literal struct {
 	JSON json.RawMessage `json:"json"`
 }
@@ -39,7 +39,8 @@ type Omit struct{}
 
 // Returns asserts the call answers with a result containing {"value": the expected JSON}: a non-empty subset of
 // the result, valid against its schema, written as raw JSON and never as JSON in a string, and never stating a
-// part the call mints (the hole's minted).
+// minted id (the hole's minted): an object states the members it names, and an array matches element by
+// element, its length exact, so each element leaves the minted id out.
 type Returns struct {
 	Value json.RawMessage `json:"value"`
 }

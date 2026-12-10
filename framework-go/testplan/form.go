@@ -694,11 +694,11 @@ func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (
 			continue
 		}
 		sc, op, _ := declaredContractOp(b.s.p, pv.Component, pv.Op)
-		holes, err := b.callHoles(id, pv.Component, sc, op, nil, targets, probeExpect)
+		o, err := b.probeOptionOf(id, at, pv, sc, op, targets)
 		if err != nil {
 			return Hole{}, nil, err
 		}
-		h.Options = append(h.Options, Option{ID: probeOption(pv.Component, pv.Op), Discharge: pv, Holes: holes})
+		h.Options = append(h.Options, o)
 		if hasResult(op) {
 			schema, err := inlineDecoded(sc.Defs, op.Result)
 			if err != nil {
@@ -708,6 +708,25 @@ func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (
 		}
 	}
 	return h, results, nil
+}
+
+// probeOptionOf is the option of probe pv at step at: the probe call's holes, less the parameters the
+// step's own Precondition fixes (Option.Fixed).
+func (b formBuilder) probeOptionOf(id HoleID, at StepRef, pv ProbeVia, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, targets []resultSource) (Option, error) {
+	fixed := probeFixed(b.pre[locusKey(at, nil)], op)
+	skip := map[string]bool{}
+	for prm := range fixed {
+		skip[prm] = true
+	}
+	holes, err := b.callHoles(id, pv.Component, sc, op, skip, targets, probeExpect)
+	if err != nil {
+		return Option{}, err
+	}
+	o := Option{ID: probeOption(pv.Component, pv.Op), Discharge: pv, Holes: holes}
+	if len(fixed) > 0 {
+		o.Fixed = fixed
+	}
+	return o, nil
 }
 
 // preHole is a Precondition choice: one option per MintBySetup.
@@ -1004,10 +1023,17 @@ func (b formBuilder) asHole(id HoleID) Hole {
 // with the parameter's schema inlined and the closed catalog of earlier results that fit it.
 func (b formBuilder) inputHole(id HoleID, sc methodcheck.ServiceContract, prm methodcheck.ContractParam, earlier []resultSource) (Hole, error) {
 	accepts := []FillKind{FillLiteral, FillRef}
+	_, minted := mintedInput(b.s.ids, sc, prm)
+	if minted { // an id a write mints is an earlier call's result: a ref, never a literal
+		accepts = []FillKind{FillRef}
+	}
 	if prm.Pointer {
 		accepts = append(accepts, FillOmit)
 	}
 	h := newHole(id, HoleKindInput, accepts)
+	if minted {
+		h.Minted = []string{mintedValue}
+	}
 	schema, err := inlineSchema(sc.Defs, prm.Schema)
 	if err != nil {
 		return Hole{}, err
@@ -1044,7 +1070,7 @@ func (b formBuilder) expectHole(id HoleID, component string, sc methodcheck.Serv
 	if op.Error {
 		accepts = append(accepts, FillFails)
 	}
-	if (!hasResult(op) && allowSucceeds) || whole {
+	if (!hasResult(op) && allowSucceeds) || whole || mintsNumberID(sc, op) {
 		accepts = append(accepts, FillSucceeds)
 	}
 	h := newHole(id, HoleKindExpect, accepts)
@@ -1216,9 +1242,10 @@ type holeStructure struct {
 }
 
 type optionStructure struct {
-	ID        OptionID        `json:"id"`
-	Discharge Discharge       `json:"discharge"`
-	Holes     []holeStructure `json:"holes"`
+	ID        OptionID          `json:"id"`
+	Discharge Discharge         `json:"discharge"`
+	Holes     []holeStructure   `json:"holes"`
+	Fixed     map[string]string `json:"fixed,omitempty"`
 }
 
 func structureOf(h Hole) holeStructure {
@@ -1231,7 +1258,7 @@ func structureOf(h Hole) holeStructure {
 func optionStructures(os []Option) []optionStructure {
 	out := make([]optionStructure, 0, len(os))
 	for _, o := range os {
-		out = append(out, optionStructure{ID: o.ID, Discharge: o.Discharge, Holes: structuresOf(o.Holes)})
+		out = append(out, optionStructure{ID: o.ID, Discharge: o.Discharge, Holes: structuresOf(o.Holes), Fixed: o.Fixed})
 	}
 	return out
 }

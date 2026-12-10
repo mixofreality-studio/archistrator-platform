@@ -533,7 +533,8 @@ func (u unsat) usableProbes(o ObserveEffect) []ProbeVia {
 	return append(out, u.drawnReads()...)
 }
 
-// declaredProbes is the effect's probes whose outcome can be stated, in Discharges order.
+// declaredProbes is the effect's probes whose outcome can be stated and that can be called honestly (every
+// minted id they take has a source: probeIDs), in Discharges order.
 func (u unsat) declaredProbes(o ObserveEffect) []ProbeVia {
 	var out []ProbeVia
 	for _, d := range discharges(u.s.p, u.key, o, u.h) {
@@ -542,7 +543,9 @@ func (u unsat) declaredProbes(o ObserveEffect) []ProbeVia {
 			continue
 		}
 		if sc, op, ok := declaredContractOp(u.s.p, pv.Component, pv.Op); ok && outcomeStatable(sc, op, true) {
-			out = append(out, pv)
+			if available, _ := u.probeIDs(o.At, pv); available {
+				out = append(out, pv)
+			}
 		}
 	}
 	return out
@@ -762,7 +765,13 @@ func (u unsat) killFindings(o Kill) []Finding {
 	if u.killable(op) {
 		return nil
 	}
-	return u.ownedFindings(DISCE, CodeDiscNoKill, o.Op, o.Op+" admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply", u.amend(o.Op, changes...))
+	msg := o.Op + " admits no kill: no error, no result the null decidably fails, no effect probe and no observable reply"
+	if mintsWholeResult(u.s.contract, op) {
+		msg = o.Op + " admits no kill: no error, and its result is an id it mints (" + strings.Join(mintedTexts(u.s.contract, op), ", ") +
+			"), which no expectation states; a probe keyed by that id kills it only by stating a value the step writes, and none can. " +
+			"Add a read whose answer carries a value the step writes; or, when the result only echoes an input, type that parameter with the result's $def so the result is no longer minted"
+	}
+	return u.ownedFindings(DISCE, CodeDiscNoKill, o.Op, msg, u.amend(o.Op, changes...))
 }
 
 // killChanges is the contract changes that can make op killable: a result the null decidably fails, and,
@@ -808,12 +817,13 @@ func (u unsat) observedKill(op methodcheck.ContractOperation) bool {
 	})
 }
 
-// observedAt is the step an obligation observes in a way that kills: an ObserveEffect with a usable probe,
-// or a browser ObserveReply that can kill (browserKills).
+// observedAt is the step an obligation observes in a way that kills: an ObserveEffect with a usable probe
+// that kills (probeKills: k3, or k3′ for a probe keyed by the step's own minted id), or a browser
+// ObserveReply that can kill (browserKills).
 func (u unsat) observedAt(o Obligation) (StepRef, bool) {
 	switch o := o.(type) {
 	case ObserveEffect:
-		return o.At, len(u.usableProbes(o)) > 0
+		return o.At, slices.ContainsFunc(u.usableProbes(o), func(pv ProbeVia) bool { return u.probeKills(o.At, pv) })
 	case ObserveReply:
 		return o.At, u.browserKills(o)
 	case Precondition, RunAs, Kill, Separate:

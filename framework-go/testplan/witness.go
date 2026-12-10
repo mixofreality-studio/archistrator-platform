@@ -261,7 +261,7 @@ func (w witness) stepEffect(st StepForm, v int, holes map[HoleID]Fill) (bool, er
 	if st.Effect == nil || len(st.Effect.Accepts) == 0 {
 		return false, nil
 	}
-	f, err := w.effect(*st.Effect, v)
+	f, err := w.effect(*st.Effect, v, st, holes)
 	if err != nil {
 		return false, err
 	}
@@ -300,6 +300,12 @@ func (w witness) input(h Hole, v int) (Fill, error) {
 	case HoleKindAct:
 		return w.actions()
 	case HoleKindInput:
+		if slices.Contains(h.Minted, mintedValue) {
+			if ref, ok := mintedRef(h); ok {
+				return ref, nil
+			}
+			return nil, fmt.Errorf("hole %s: a minted id with no step result to ref", h.ID)
+		}
 		val, err := w.valueOf(h, v)
 		if err != nil {
 			return nil, err
@@ -313,9 +319,12 @@ func (w witness) input(h Hole, v int) (Fill, error) {
 // effect takes, of the probes whose holes it can fill, the one whose outcomes conflict on the most pairs of
 // the variants the witness generates (bestProbe): the same probe at every variant, so a Separate pair
 // separates on that probe's two expectations (different probes do not separate on their own).
-func (w witness) effect(h Hole, v int) (Fill, error) {
-	var filled []Choose
-	var scores []probeScore
+//
+// A probe that reads the step's own result (its minted id) is made to kill by k3′ (withK3Prime); one that
+// cannot is kept only when no probe kills.
+func (w witness) effect(h Hole, v int, st StepForm, holes map[HoleID]Fill) (Fill, error) {
+	var filled, killing []Choose
+	var scores, killScores []probeScore
 	var firstErr error
 	for _, o := range h.Options {
 		c, err := w.probe(o, v)
@@ -323,8 +332,16 @@ func (w witness) effect(h Hole, v int) (Fill, error) {
 			firstErr = cmpOr(firstErr, err)
 			continue
 		}
+		c, kills := w.withK3Prime(o, c, st, holes)
 		filled = append(filled, c)
 		scores = append(scores, w.probeScore(o))
+		if kills {
+			killing = append(killing, c)
+			killScores = append(killScores, w.probeScore(o))
+		}
+	}
+	if len(killing) > 0 {
+		return killing[bestProbe(killScores)], nil
 	}
 	if len(filled) == 0 {
 		return nil, cmpOr(firstErr, fmt.Errorf("hole %s has no probe", h.ID))

@@ -928,7 +928,7 @@ func haltProofs() map[string]haltProof {
 		"run042": {on: "first_stimulus_minted.json", reason: "Precondition on the minted id, with MintBySetup on the component's own create op. No seed exists to guess", prove: proveRun042Closes},
 		"run043": {on: "ra_empty_list.json (emptyListKit)", reason: "The empty-list branch is legitimately zero; per-op Kill holds elsewhere. Arranging the read is legal", prove: proveRun043Closes},
 		"run044": {on: "bus_longpoll_declared.json and the run044 fixture", reason: "No A1 attachment of Manager replies to Publish. ObserveEffect is discharged by the bus's non-blocking read; without it, OBS-E refuses the contract at design", prove: proveRun044Closes},
-		"run047": {on: "the run047 fixture and ra_minted_scalar_id.json", reason: "RecordTodo mints its whole result (TodoId), so its step is expected as succeeds, never a literal id: its effect probe kills it and a later call refs the id. Check refuses a literal at a minted path, and the witness states none, so gate 1 proves the form fillable honestly", prove: proveRun047Closes},
+		"run047": {on: "the run047 fixture and ra_minted_scalar_id.json", reason: "RecordTodo mints its whole result (TodoId), so its step is expected as succeeds, never a literal id, and a later call refs the id. A minted id is never a literal (Check: VALUE/minted at an input or an expectation), so the witness states none; the step is killed by an effect probe, a differential, or one keyed by the id itself that states a value the step wrote (k3′). A design with neither is DISC-E at design, so gate 1 witnesses only designs an honest plan can fill", prove: proveRun047Closes},
 	}
 }
 
@@ -936,13 +936,19 @@ func haltProofs() map[string]haltProof {
 // mints, could be expected only as returns (an id no design can know) or fails (a refusal on a success
 // path), while Check and the witness admitted an invented id. On the halt fixture and the gate-1 kit built
 // from its contract: the step's expect takes succeeds and names its minted result, the witness answers it
-// with succeeds or fails and passes Check, RecordTodo is killed, and a literal id is VALUE/minted.
+// with succeeds or fails and passes Check, RecordTodo is killed by its probe, and a literal id is
+// VALUE/minted. On the kit with its reads keyed by the TodoId (the review's repro): the id input is a ref,
+// k3′ kills through the own-result probe, and with no read that can carry what the step wrote the design
+// is DISC-E at design.
 func proveRun047Closes(t *testing.T) {
 	t.Helper()
 	TestMinted_WholeResultExpect(t)
 	TestMinted_WitnessStatesNoMintedValue(t)
 	TestMinted_SucceedsIsKilledByItsProbe(t)
 	TestMinted_CheckRefusesALiteralId(t)
+	TestMinted_IDInputIsARef(t)
+	TestMinted_K3PrimeKillsThroughAnOwnResultProbe(t)
+	TestMinted_NoHonestKillIsADesignFinding(t)
 }
 
 // proveRun042Closes: RUN-042's stp halted on an id its blind author had to seed. On first_stimulus_minted,

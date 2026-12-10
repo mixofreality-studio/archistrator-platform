@@ -43,7 +43,9 @@ func TestFormSchema_DefIdentityIsKept(t *testing.T) {
 			if owners == 0 {
 				t.Fatal("no owner input: vacuous")
 			}
-			_ = ids
+			if ids == 0 && name == "halts/run047.json" { // the kit has no op taking a TodoId
+				t.Fatal("no todoId input: the TodoId name is never shown kept")
+			}
 		})
 	}
 }

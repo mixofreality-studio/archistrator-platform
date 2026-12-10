@@ -3,8 +3,10 @@ package testplan
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
@@ -50,7 +52,10 @@ func KillVerdicts(p methodcheck.Project, contract string, r TestPlanRecord) (map
 //     nothing (the page never returns), so k1 and k2 never kill a browser op.
 //   - k2: the step's expect is a Returns its null result does not satisfy (returnsKill: the one predicate
 //     DISC-E's ∃ shares).
-//   - k3: the step's effect chooses one of its probes (the differential reads the unchanged state).
+//   - k3: the step's effect chooses one of its probes (the differential reads the unchanged state); a
+//     probe that reads the step's own result has no differential, and kills only by k3′: its Returns
+//     states a value the step wrote (k3Prime). Under the null nothing is written and each scenario starts
+//     from fresh state, so the read cannot answer it.
 //   - k4: a browser step's replies observe something other than the gesture's own state (ownState: the
 //     web null nulls the server op, never the page; only what the server confirms can fail).
 //
@@ -82,10 +87,85 @@ func stepKillsOp(f PlanForm, r TestPlanRecord, st StepForm) bool {
 	if v, ok := expect.(Returns); ok && slices.Contains(st.Expect.Accepts, FillReturns) && returnsKill(f.Schemas[st.Expect.Schema], v.Value) {
 		return true // k2
 	}
-	if _, ok := chosenProbe(r, st); ok && !probeReadsOwnStep(r, st) {
-		return true // k3
+	if _, ok := chosenProbe(r, st); ok && (!probeReadsOwnStep(r, st) || k3Prime(r, st)) {
+		return true // k3, or k3′ for a probe of the step's own result
 	}
 	return repliesKill(r, st) // k4
+}
+
+// k3Prime is k3′: the probe step st's effect chooses expects a Returns that states a value the step wrote,
+// a non-zero scalar (stepWritten) one of the step's literal inputs carries. A minted id is never one: the
+// step does not write it from its inputs, and no expectation states it (VALUE/minted).
+func k3Prime(r TestPlanRecord, st StepForm) bool {
+	o, ok := chosenProbe(r, st)
+	if !ok {
+		return false
+	}
+	ret, ok := chosenProbeExpect(r, st, o).(Returns)
+	if !ok {
+		return false
+	}
+	written := stepWritten(r, st)
+	v, err := decodeJSON(ret.Value)
+	if err != nil || len(written) == 0 {
+		return false
+	}
+	return slices.ContainsFunc(scalarLeaves(v), func(s string) bool { return written[s] })
+}
+
+// stepWritten is every non-zero scalar of step st's literal inputs, as canonical JSON.
+func stepWritten(r TestPlanRecord, st StepForm) map[string]bool {
+	out := map[string]bool{}
+	for _, h := range st.Inputs {
+		lit, ok := r.Holes[h.ID].(Literal)
+		if !ok {
+			continue
+		}
+		v, err := decodeJSON(lit.JSON)
+		if err != nil {
+			continue
+		}
+		for _, s := range scalarLeaves(v) {
+			out[s] = true
+		}
+	}
+	return out
+}
+
+// scalarLeaves is every non-zero scalar of a decoded JSON value (a non-empty string, a non-zero number,
+// true), as canonical JSON: what a null answer (zero values, empty lists) never carries.
+func scalarLeaves(v any) []string {
+	var out []string
+	switch x := v.(type) {
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			out = append(out, scalarLeaves(x[k])...)
+		}
+	case []any:
+		for _, e := range x {
+			out = append(out, scalarLeaves(e)...)
+		}
+	default:
+		if s, ok := writtenScalar(v); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// writtenScalar is a scalar a write carries (a non-empty string, a non-zero number, true), as canonical JSON.
+func writtenScalar(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		raw, err := json.Marshal(x)
+		return string(raw), err == nil && x != ""
+	case json.Number:
+		f, err := x.Float64()
+		return strconv.FormatFloat(f, 'g', -1, 64), err == nil && f != 0
+	case bool:
+		return "true", x
+	}
+	return "", false
 }
 
 // probeReadsOwnStep: the probe step st's effect chooses takes an input from st's own result or its own
@@ -514,24 +594,52 @@ func (c *checker) killFinding(op string, steps []StepForm) {
 	}
 	if len(rs) == 0 { // the design admits no kill (DISC-E's to report): the expects are still the plan's to fill
 		for _, st := range steps {
-			rs = append(rs, FillHole{Hole: st.Expect.ID, Constraint: "an outcome its null does not satisfy"})
+			rs = append(rs, FillHole{Hole: st.Expect.ID, Constraint: "an outcome its null does not satisfy, of " + acceptsText(st.Expect)})
 		}
 	}
 	c.held = append(c.held, heldDisc{key: CodeDiscKill + " " + op, holes: stepsAssertionHoles(steps)})
 	msg := fmt.Sprintf("no assertion of the plan kills %s: under its null (%s, a nil error, no effect) every step on it still passes, so the plan cannot tell a broken %s from a working one; "+
-		"assert, at one of its steps, a Returns the null does not satisfy, a Fails, an effect probe or a server-confirmed observation", op, null, op)
+		"assert, at one of its steps, %s", op, null, op, killWays(steps))
 	c.out[phaseDisc] = append(c.out[phaseDisc], entry{f: planFinding(DISC, CodeDiscKill, steps[0].Expect.ID, msg, rs[0], rs[1:]...)})
 }
 
-// killRemedies is what kills op at step st: an expect that kills (k1, k2), a probe (k3), an observation
-// past the gesture (k4).
+// killWays is the kinds of assertion that can kill an op at its steps, by what their holes accept: a Returns
+// or a Fails where an expect accepts one, an effect probe where a step offers one (k3′ for a probe keyed by
+// the step's own minted id), a server-confirmed observation where a reply is observable.
+func killWays(steps []StepForm) string {
+	var ways []string
+	for _, w := range []struct {
+		any  func(StepForm) bool
+		text string
+	}{
+		{func(st StepForm) bool { return slices.Contains(st.Expect.Accepts, FillReturns) }, "a Returns the null does not satisfy"},
+		{func(st StepForm) bool { return slices.Contains(st.Expect.Accepts, FillFails) }, "a Fails"},
+		{func(st StepForm) bool { return st.Effect != nil && len(st.Effect.Options) > 0 }, k3PrimeWay},
+		{func(st StepForm) bool { return slices.ContainsFunc(st.Replies, observable) }, "a server-confirmed observation"},
+	} {
+		if slices.ContainsFunc(steps, w.any) {
+			ways = append(ways, w.text)
+		}
+	}
+	if len(ways) == 0 {
+		return "an assertion its holes accept (none can kill it: the design's to cure)"
+	}
+	return strings.Join(ways, ", or ")
+}
+
+// k3PrimeWay is how an effect probe kills: a probe read with ids the step did not mint is a differential;
+// one keyed by the step's own minted id kills only when its expectation states a value the step wrote.
+const k3PrimeWay = "an effect probe (a probe keyed by the id the step itself mints kills only when its expectation states a value the step wrote, one of its literal inputs, never the id)"
+
+// killRemedies is what kills op at step st: an expect that kills (k1, k2), a probe (k3, k3′), an
+// observation past the gesture (k4).
 func killRemedies(st StepForm, zero json.RawMessage) []PlanRemedy {
 	var rs []PlanRemedy
 	if kills := expectKills(st.Expect, zero); kills != "" {
 		rs = append(rs, FillHole{Hole: st.Expect.ID, Constraint: kills})
 	}
 	if st.Effect != nil && len(st.Effect.Options) > 0 {
-		rs = append(rs, PickOption{Hole: st.Effect.ID, Options: optionIDs(st.Effect.Options)})
+		rs = append(rs, FillHole{Hole: st.Effect.ID, Constraint: k3PrimeWay}, PickOption{Hole: st.Effect.ID, Options: optionIDs(st.Effect.Options)})
 	}
 	for _, h := range st.Replies {
 		if observable(h) {

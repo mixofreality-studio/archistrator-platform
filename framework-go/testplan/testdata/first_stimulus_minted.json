@@ -89,6 +89,24 @@
                 {"from": "told", "to": "end", "kind": "controlFlow", "guard": ""}
               ]
             }
+          }, "rejectionReason": ""},
+          {"useCase": {
+            "id": "count-lists", "name": "Count the lists",
+            "actors": [{"id": "owner", "role": "List owner"}],
+            "trigger": "userAction", "classification": "core", "variationOf": null,
+            "activity": {
+              "nodes": [
+                {"id": "start", "kind": "start", "label": "", "roleName": "", "linkedActorId": null},
+                {"id": "a", "kind": "action", "label": "Count the lists", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "told", "kind": "sendSignal", "label": "Lists counted", "roleName": "List owner", "linkedActorId": "owner"},
+                {"id": "end", "kind": "end", "label": "", "roleName": "", "linkedActorId": null}
+              ],
+              "edges": [
+                {"from": "start", "to": "a", "kind": "controlFlow", "guard": ""},
+                {"from": "a", "to": "told", "kind": "controlFlow", "guard": ""},
+                {"from": "told", "to": "end", "kind": "controlFlow", "guard": ""}
+              ]
+            }
           }, "rejectionReason": ""}
         ]
       }
@@ -129,6 +147,12 @@
             {"activityNodeId": "a", "calls": [
               {"from": "owner", "to": "list-api", "mode": "sync", "label": "SaveList(list, status)", "alt": ""},
               {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "SaveList(list, status)", "alt": ""}
+            ]}
+          ]},
+          {"useCaseId": "count-lists", "key": "count-lists", "title": "Count the lists", "steps": [
+            {"activityNodeId": "a", "calls": [
+              {"from": "owner", "to": "list-api", "mode": "sync", "label": "CountLists()", "alt": ""},
+              {"from": "list-api", "to": "list-manager", "mode": "sync", "label": "CountLists()", "alt": ""}
             ]}
           ]},
           {"useCaseId": "set-up-list", "key": "set-up-list", "title": "Set up a list", "steps": [
@@ -176,7 +200,8 @@
           {"name": "ListRenameList", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "ListSetStatus", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/Status"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "ListSaveList", "params": [{"name": "Listlist", "schema": {"$ref": "#/$defs/List"}}, {"name": "Liststatus", "schema": {"$ref": "#/$defs/Status"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "ListGetList", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "ListGetList", "params": [{"name": "ListlistId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "ListCountLists", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },
@@ -198,7 +223,8 @@
           {"name": "RenameList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "SetStatus", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/Status"}, "error": true, "readOnly": false, "blocking": false},
           {"name": "SaveList", "params": [{"name": "list", "schema": {"$ref": "#/$defs/List"}}, {"name": "status", "schema": {"$ref": "#/$defs/Status"}}], "result": {"type": "object"}, "error": true, "readOnly": false, "blocking": false},
-          {"name": "GetList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false}
+          {"name": "GetList", "params": [{"name": "listId", "schema": {"$ref": "#/$defs/ListId"}}], "result": {"$ref": "#/$defs/List"}, "error": true, "readOnly": true, "blocking": false},
+          {"name": "CountLists", "params": [], "result": {"type": "object", "properties": {"total": {"type": "integer"}}}, "error": true, "readOnly": true, "blocking": false}
         ]
       }
     },

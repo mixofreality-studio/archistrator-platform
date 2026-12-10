@@ -25,6 +25,12 @@ A fourth: a form's schema table keeps a $def apart from an inline schema of equa
 is offered only to a parameter of its own $def (RUN-047 F5), which moves the forms of sixteen contracts;
 their plans' `formDigest` were re-stamped (no hole id moved, no answer changed).
 
+A fifth (RUN-047 review): a minted id is never a literal, at an input either (its hole takes a ref), a
+probe parameter the step's Precondition mints is fixed to it, and a number id also offers succeeds. That
+moves the forms of twelve contracts; their plans' `formDigest` were re-stamped (no answer changed). Check
+over the snapshot now also reports 38 VALUE/minted at sourceControlAccess's literal repo refs (inputs
+that a minted RepoRef or BranchRef should ref): archistrator's own re-authoring task converts them to refs.
+
 They are archistrator's own project *as it is today*, as opposed to `archistrator.project.json`. That
 older file is a November snapshot, and it stays the realistic generator fixture that modelgen,
 transportgen and composegen test against.
