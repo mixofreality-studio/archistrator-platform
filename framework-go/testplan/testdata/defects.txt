@@ -26,6 +26,7 @@ greenfield                       -
 mint_cycle                       OBS-E
 nullable_minted                  -
 ra_empty_list                    -
+ra_minted_scalar_id              -
 reads_without_writer             PRE-E
 todomvc                          -
 # The halted runs are archives of real bench runs (testdata/archives.txt): each is named by the defects
@@ -36,3 +37,4 @@ halts_run041                     CONTRACT-CLIENT,SCN-ACTOR-PATH-CLIENT,SCN-UNADD
 halts_run042                     -
 halts_run043                     -
 halts_run044                     CONTRACT-CLIENT,OBS-E,SCN-ACTOR-PATH-CLIENT,SCN-UNADDRESSED
+halts_run047                     CONTRACT-CLIENT,SCN-ACTOR-PATH-CLIENT,SCN-UNADDRESSED

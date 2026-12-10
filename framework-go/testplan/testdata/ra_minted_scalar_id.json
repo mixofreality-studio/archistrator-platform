@@ -1,0 +1,672 @@
+{
+  "id": "ra-minted-scalar-id",
+  "version": 1,
+  "phase": 0,
+  "owner": "owner@x",
+  "name": "RA Minted Scalar Id",
+  "slots": {
+    "4": {
+      "status": 2,
+      "kind": 4,
+      "model": {
+        "decisions": [
+          {
+            "useCase": {
+              "id": "add-todo",
+              "name": "Add a todo",
+              "actors": [
+                {
+                  "id": "owner",
+                  "role": "List owner"
+                }
+              ],
+              "trigger": "userAction",
+              "classification": "core",
+              "variationOf": null,
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "roleName": "",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "a",
+                    "kind": "action",
+                    "label": "Add a todo",
+                    "roleName": "List owner",
+                    "linkedActorId": "owner"
+                  },
+                  {
+                    "id": "added",
+                    "kind": "sendSignal",
+                    "label": "Todo added",
+                    "roleName": "List owner",
+                    "linkedActorId": "owner"
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "",
+                    "linkedActorId": null
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "start",
+                    "to": "a",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "a",
+                    "to": "added",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "added",
+                    "to": "end",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": ""
+          },
+          {
+            "useCase": {
+              "id": "show-list",
+              "name": "Show the list",
+              "actors": [
+                {
+                  "id": "owner",
+                  "role": "List owner"
+                }
+              ],
+              "trigger": "userAction",
+              "classification": "core",
+              "variationOf": null,
+              "activity": {
+                "nodes": [
+                  {
+                    "id": "start",
+                    "kind": "start",
+                    "label": "",
+                    "roleName": "",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "a",
+                    "kind": "action",
+                    "label": "Open the list",
+                    "roleName": "List owner",
+                    "linkedActorId": "owner"
+                  },
+                  {
+                    "id": "d1",
+                    "kind": "decision",
+                    "label": "Any items?",
+                    "roleName": "list-manager",
+                    "linkedActorId": null,
+                    "decidedBy": ""
+                  },
+                  {
+                    "id": "empty",
+                    "kind": "sendSignal",
+                    "label": "Nothing to do",
+                    "roleName": "List owner",
+                    "linkedActorId": "owner"
+                  },
+                  {
+                    "id": "items",
+                    "kind": "sendSignal",
+                    "label": "The items",
+                    "roleName": "List owner",
+                    "linkedActorId": "owner"
+                  },
+                  {
+                    "id": "m",
+                    "kind": "merge",
+                    "label": "",
+                    "roleName": "",
+                    "linkedActorId": null
+                  },
+                  {
+                    "id": "end",
+                    "kind": "end",
+                    "label": "",
+                    "roleName": "",
+                    "linkedActorId": null
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "start",
+                    "to": "a",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "a",
+                    "to": "d1",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "d1",
+                    "to": "empty",
+                    "kind": "guardedFlow",
+                    "guard": "[empty]"
+                  },
+                  {
+                    "from": "d1",
+                    "to": "items",
+                    "kind": "guardedFlow",
+                    "guard": "[has items]"
+                  },
+                  {
+                    "from": "empty",
+                    "to": "m",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "items",
+                    "to": "m",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  },
+                  {
+                    "from": "m",
+                    "to": "end",
+                    "kind": "controlFlow",
+                    "guard": ""
+                  }
+                ]
+              }
+            },
+            "rejectionReason": ""
+          }
+        ]
+      }
+    },
+    "5": {
+      "status": 2,
+      "kind": 5,
+      "model": {
+        "components": [
+          {
+            "id": "list-api",
+            "name": "ListApi",
+            "kind": "client",
+            "layer": "client",
+            "encapsulates": "list rest",
+            "atomicBusinessVerbs": [],
+            "surface": "rest"
+          },
+          {
+            "id": "list-manager",
+            "name": "ListManager",
+            "kind": "manager",
+            "layer": "manager",
+            "encapsulates": "list workflow",
+            "atomicBusinessVerbs": [
+              "add"
+            ]
+          },
+          {
+            "id": "todos-access",
+            "name": "TodosAccess",
+            "kind": "resourceAccess",
+            "layer": "resourceAccess",
+            "encapsulates": "todo storage",
+            "atomicBusinessVerbs": [
+              "record"
+            ]
+          },
+          {
+            "id": "todo-store",
+            "name": "TodoStore",
+            "kind": "resource",
+            "layer": "resource",
+            "encapsulates": "todo rows",
+            "atomicBusinessVerbs": []
+          }
+        ],
+        "relationships": [
+          {
+            "from": "list-api",
+            "to": "list-manager",
+            "mode": "sync",
+            "label": "adds | shows"
+          },
+          {
+            "from": "list-manager",
+            "to": "todos-access",
+            "mode": "sync",
+            "label": "stores"
+          },
+          {
+            "from": "todos-access",
+            "to": "todo-store",
+            "mode": "sync",
+            "label": "persists"
+          }
+        ],
+        "dynamicViews": [
+          {
+            "useCaseId": "add-todo",
+            "key": "add-todo",
+            "title": "Add a todo",
+            "steps": [
+              {
+                "activityNodeId": "a",
+                "calls": [
+                  {
+                    "from": "owner",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "AddTodo(owner, wording)",
+                    "alt": ""
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "list-manager",
+                    "mode": "sync",
+                    "label": "AddTodo(owner, wording)",
+                    "alt": ""
+                  },
+                  {
+                    "from": "list-manager",
+                    "to": "todos-access",
+                    "mode": "sync",
+                    "label": "RecordTodo(owner, wording)",
+                    "alt": ""
+                  },
+                  {
+                    "from": "todos-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "append a todo row",
+                    "alt": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "useCaseId": "show-list",
+            "key": "show-list",
+            "title": "Show the list",
+            "steps": [
+              {
+                "activityNodeId": "a",
+                "calls": [
+                  {
+                    "from": "owner",
+                    "to": "list-api",
+                    "mode": "sync",
+                    "label": "ShowList(owner)",
+                    "alt": ""
+                  },
+                  {
+                    "from": "list-api",
+                    "to": "list-manager",
+                    "mode": "sync",
+                    "label": "ShowList(owner)",
+                    "alt": ""
+                  },
+                  {
+                    "from": "list-manager",
+                    "to": "todos-access",
+                    "mode": "sync",
+                    "label": "RetrieveList(owner, view)",
+                    "alt": ""
+                  },
+                  {
+                    "from": "todos-access",
+                    "to": "todo-store",
+                    "mode": "sync",
+                    "label": "read the todo rows",
+                    "alt": ""
+                  },
+                  {
+                    "from": "list-manager",
+                    "to": "todos-access",
+                    "mode": "sync",
+                    "label": "RetrieveItemsLeft(owner)",
+                    "alt": ""
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "serviceContracts": {
+    "listApi": {
+      "component": "listApi",
+      "layer": "Client",
+      "$defs": {
+        "TodoId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque, store-independent identifier of one kept todo, minted by RecordTodo."
+        }
+      },
+      "interface": {
+        "name": "ListApi",
+        "layer": "Client",
+        "operations": [
+          {
+            "name": "ListAddTodo",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              {
+                "name": "wording",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoId"
+            },
+            "error": true,
+            "readOnly": false,
+            "blocking": false
+          },
+          {
+            "name": "ListShowList",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            ],
+            "result": {
+              "type": "object",
+              "properties": {
+                "itemsLeft": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "itemsLeft"
+              ]
+            },
+            "error": true,
+            "readOnly": true,
+            "blocking": false
+          }
+        ]
+      }
+    },
+    "listManager": {
+      "component": "listManager",
+      "layer": "Manager",
+      "$defs": {
+        "TodoId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque, store-independent identifier of one kept todo, minted by RecordTodo."
+        }
+      },
+      "interface": {
+        "name": "ListManager",
+        "layer": "Manager",
+        "operations": [
+          {
+            "name": "AddTodo",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              {
+                "name": "wording",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoId"
+            },
+            "error": true,
+            "readOnly": false,
+            "blocking": false
+          },
+          {
+            "name": "ShowList",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            ],
+            "result": {
+              "type": "object",
+              "properties": {
+                "itemsLeft": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "itemsLeft"
+              ]
+            },
+            "error": true,
+            "readOnly": true,
+            "blocking": false
+          }
+        ]
+      }
+    },
+    "todosAccess": {
+      "component": "todosAccess",
+      "layer": "ResourceAccess",
+      "goPackage": "internal/resourceaccess/todos",
+      "infra": [
+        "Postgres"
+      ],
+      "title": "TodosAccess \u2014 atomic business verbs over the Todo Store for each owner's todos and list change revision",
+      "$defs": {
+        "ItemsLeft": {
+          "type": "object",
+          "description": "How many of the owner's kept todos are not done.",
+          "properties": {
+            "itemsLeft": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "itemsLeft"
+          ],
+          "additionalProperties": false
+        },
+        "StoreRefusal": {
+          "type": "object",
+          "description": "A refusal from TodosAccess. Store/driver details never appear in it.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "TodoNotFound",
+                "InvalidRequest",
+                "StoreUnavailable",
+                "StoreFailure"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "Todo": {
+          "type": "object",
+          "description": "One kept todo as the owner's list holds it.",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/TodoId"
+            },
+            "wording": {
+              "type": "string",
+              "description": "The wording exactly as stored."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "True when the todo is finished."
+            }
+          },
+          "required": [
+            "id",
+            "wording",
+            "done"
+          ],
+          "additionalProperties": false
+        },
+        "TodoId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque, store-independent identifier of one kept todo, minted by RecordTodo."
+        },
+        "TodoList": {
+          "type": "object",
+          "description": "The owner's kept todos in the selected view, in kept (insertion) order.",
+          "properties": {
+            "todos": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Todo"
+              }
+            }
+          },
+          "required": [
+            "todos"
+          ],
+          "additionalProperties": false
+        },
+        "View": {
+          "type": "string",
+          "enum": [
+            "all",
+            "active",
+            "finished"
+          ],
+          "description": "Which kept todos a list read returns: every todo, only not-done ones, or only done ones."
+        }
+      },
+      "interface": {
+        "name": "TodosAccess",
+        "layer": "resourceaccess",
+        "operations": [
+          {
+            "name": "RecordTodo",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              {
+                "name": "wording",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoId"
+            },
+            "error": true,
+            "blocking": false
+          },
+          {
+            "name": "RetrieveList",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              {
+                "name": "view",
+                "schema": {
+                  "$ref": "#/$defs/View"
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/TodoList"
+            },
+            "error": true,
+            "readOnly": true,
+            "blocking": false
+          },
+          {
+            "name": "RetrieveItemsLeft",
+            "params": [
+              {
+                "name": "owner",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            ],
+            "result": {
+              "$ref": "#/$defs/ItemsLeft"
+            },
+            "error": true,
+            "readOnly": true,
+            "blocking": false
+          }
+        ]
+      },
+      "errorModel": {
+        "def": "StoreRefusal",
+        "discriminator": "kind"
+      },
+      "errorKinds": {
+        "InvalidRequest": "ContractMisuse",
+        "StoreFailure": "Infrastructure",
+        "StoreUnavailable": "Transient",
+        "TodoNotFound": "NotFound"
+      }
+    }
+  }
+}

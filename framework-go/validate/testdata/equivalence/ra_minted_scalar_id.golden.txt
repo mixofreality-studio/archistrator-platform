@@ -1,0 +1,5 @@
+# method
+APPC-SVC-SINGLE|1|component 2 (ListManager) has 1 op; App-C §6.2a advises avoiding contracts with a single operation|methodcheck.Location{Ordinal:2, Section:"component 2 (ListManager)", UseCase:"", Scenario:""}
+APPC-SVC-SINGLE|1|component 3 (TodosAccess) has 1 op; App-C §6.2a advises avoiding contracts with a single operation|methodcheck.Location{Ordinal:3, Section:"component 3 (TodosAccess)", UseCase:"", Scenario:""}
+GEN-SURFACE-SUPPORTED|2|Client "list-api" states surface rest, which the platform cannot generate yet (supported: )|methodcheck.Location{Ordinal:1, Section:"component list-api", UseCase:"", Scenario:""}
+# plan

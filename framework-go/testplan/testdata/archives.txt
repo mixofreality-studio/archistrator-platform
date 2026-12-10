@@ -13,3 +13,7 @@ RUN-041 run-20261202T074641Z-65af9d45 halt
 RUN-042 run-20261202T204454Z-54b780f8 halt
 RUN-043 run-20261203T000445Z-a84b4b30 halt
 RUN-044 run-20261203T014028Z-aae8dfc6 halt
+# RUN-047 run-20261210T042151Z-480b28dd halt: its stp halted on todosAccess, which only the archived state
+# repo's activity/C-todos-access ref carries (its main never committed it). halts/run047.json was trimmed
+# (-trim) from that ref's project.json, not from harvest/project.json, so this line stays a comment: a re-trim
+# from the archive would overwrite the fixture with a document that lacks the halting contract.
