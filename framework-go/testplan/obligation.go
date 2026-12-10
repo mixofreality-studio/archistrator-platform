@@ -572,18 +572,23 @@ func (s subject) separatingDecision(a, b scenario.Scenario) (string, int, bool) 
 //   - (i) the component deciding n (its lane's, else its decider's) is the subject;
 //   - (ii) the decider is reached from the subject before n: a call the subject makes, or one a component
 //     it reached makes, goes into the decider (a Client or a Manager upstream of the decision);
-//   - (iii) the decider's last drawn call before n goes into the subject (the answer it decides on).
+//   - (iii) the decider's last drawn call before n goes into the subject (the answer it decides on), and
+//     the subject's step is n's nearest read (readConsumed: no other decision lies between them).
 //
 // (iii) reads a drawing convention, which use-case authors (and the 6.13 prompt) must keep: the call
 // whose answer a decision reads is drawn last before it. A decider that calls the subject and then
 // some other component before deciding is read as deciding on that other component's answer, so the
-// subject owes no Separate there; draw the read call last, or the decision is not held to it.
+// subject owes no Separate there; draw the read call last, or the decision is not held to it. Likewise
+// a decision drawn after another decision with no call between them (RUN-050: `which-settlement` after
+// `permitted`) reads what the decider already holds (the request, prior data), not the subject's answer,
+// which the earlier decision consumed.
 //
-// A decision whose decider resolves to no component fails closed: the subject is bound.
+// A decision whose decider resolves to no component fails closed, by the same reading: the subject is
+// bound unless another decision consumed its answer first.
 func (s subject) affects(scn string, n scenario.Node, k int) bool {
 	decider := s.decider(n)
 	if decider == "" {
-		return true
+		return !s.readConsumed(scn, k)
 	}
 	self := s.selfKeys()
 	if self[decider] {
@@ -594,7 +599,39 @@ func (s subject) affects(scn string, n scenario.Node, k int) bool {
 		return true
 	}
 	reached, last := callsBefore(full, k, self, decider)
-	return reached[decider] || self[last] // (ii), (iii)
+	return reached[decider] || (self[last] && !s.readConsumed(scn, k)) // (ii), (iii)
+}
+
+// readConsumed: another decision or switch lies on scenario scn's path between the subject's last step at
+// or before path index k and the decision at k, so that decision is not the one that read the step's
+// answer (the nearer decision did). A scenario with no subject step before k consumes nothing.
+func (s subject) readConsumed(scn string, k int) bool {
+	sn, ok := s.scenarioOf(scn)
+	if !ok {
+		return false
+	}
+	p, _ := lastStepAtOrBefore(sn, k)
+	if p < 0 || p+1 >= k {
+		return false // no step before k, or the step is drawn at (or just before) the decision itself
+	}
+	for _, id := range sn.Path[p+1 : k] {
+		if n, ok := s.node(sn.UseCase, id); ok && (n.Kind == "decision" || n.Kind == "switch") {
+			return true
+		}
+	}
+	return false
+}
+
+// lastStepAtOrBefore is the path index and seq of projected scenario sn's last step drawn at or before path
+// index k; index -1 when it has none.
+func lastStepAtOrBefore(sn scenario.Scenario, k int) (int, int) {
+	p, seq := -1, 0
+	for _, st := range sn.Stimuli {
+		if i := slices.Index(sn.Path, st.Node); i >= 0 && i <= k && i >= p {
+			p, seq = i, st.Seq
+		}
+	}
+	return p, seq
 }
 
 // callsBefore walks the calls of full drawn at or before path index k: the components reached from
