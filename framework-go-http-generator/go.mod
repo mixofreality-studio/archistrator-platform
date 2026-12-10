@@ -3,7 +3,7 @@ module github.com/mixofreality-studio/archistrator-platform/framework-go-http-ge
 go 1.25.0
 
 require (
-	github.com/mixofreality-studio/archistrator-platform/framework-go v0.66.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go v0.67.0
 	github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel v0.11.0
 	gopkg.in/yaml.v3 v3.0.1
 )
