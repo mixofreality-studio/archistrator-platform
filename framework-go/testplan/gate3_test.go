@@ -836,13 +836,13 @@ func TestApplyRemedy_DoesNotMutateInput(t *testing.T) {
 	}
 }
 
-// TestHalts_NoDesignCauseReachesStp replays the six halted runs (testdata/halts, never edited): no design
+// TestHalts_NoDesignCauseReachesStp replays the seven halted runs (testdata/halts, never edited): no design
 // cause may reach the stp, and each halt closes for the reason SPEC §13's table gives.
 //
 // First the fixture: every contract it carries has a non-empty Unsatisfiable at ContractScope (the stp is
 // never dispatched) or a Witness that succeeds. Most halt fixtures do not carry the halting contract (task
 // 5.2 carry), so the architecture scope over the drawn ops is read too, and the log names which scope
-// caught it. run039, run040 and run041 carry contracts that witness; run044's design cause is
+// caught it. run039, run040, run041 and run047 carry contracts that witness; run044's design cause is
 // architectural and is caught there; run042 and run043 halted before any contract was committed, so no
 // scope of their fixtures can show the cause, and the test says so rather than pass them silently.
 //
@@ -856,7 +856,7 @@ func TestHalts_NoDesignCauseReachesStp(t *testing.T) {
 	)
 	want := map[string]string{
 		"run039": witnessed, "run040": witnessed, "run041": witnessed,
-		"run042": unproven, "run043": unproven, "run044": arch,
+		"run042": unproven, "run043": unproven, "run044": arch, "run047": witnessed,
 	}
 	proofs := haltProofs()
 	for _, n := range slices.Sorted(maps.Keys(want)) {
@@ -914,7 +914,7 @@ type haltProof struct {
 	prove      func(t *testing.T)
 }
 
-// haltProofs is the proof of each of the six halts, each a helper its own family's test also runs.
+// haltProofs is the proof of each of the seven halts, each a helper its own family's test also runs.
 func haltProofs() map[string]haltProof {
 	runas := haltProof{
 		on:     "the judged code (gate 4 source: testplan and testgen)",
@@ -928,7 +928,21 @@ func haltProofs() map[string]haltProof {
 		"run042": {on: "first_stimulus_minted.json", reason: "Precondition on the minted id, with MintBySetup on the component's own create op. No seed exists to guess", prove: proveRun042Closes},
 		"run043": {on: "ra_empty_list.json (emptyListKit)", reason: "The empty-list branch is legitimately zero; per-op Kill holds elsewhere. Arranging the read is legal", prove: proveRun043Closes},
 		"run044": {on: "bus_longpoll_declared.json and the run044 fixture", reason: "No A1 attachment of Manager replies to Publish. ObserveEffect is discharged by the bus's non-blocking read; without it, OBS-E refuses the contract at design", prove: proveRun044Closes},
+		"run047": {on: "the run047 fixture and ra_minted_scalar_id.json", reason: "RecordTodo mints its whole result (TodoId), so its step is expected as succeeds, never a literal id: its effect probe kills it and a later call refs the id. Check refuses a literal at a minted path, and the witness states none, so gate 1 proves the form fillable honestly", prove: proveRun047Closes},
 	}
+}
+
+// proveRun047Closes: RUN-047's stp halted because a step on RecordTodo, whose result is the bare TodoId it
+// mints, could be expected only as returns (an id no design can know) or fails (a refusal on a success
+// path), while Check and the witness admitted an invented id. On the halt fixture and the gate-1 kit built
+// from its contract: the step's expect takes succeeds and names its minted result, the witness answers it
+// with succeeds or fails and passes Check, RecordTodo is killed, and a literal id is VALUE/minted.
+func proveRun047Closes(t *testing.T) {
+	t.Helper()
+	TestMinted_WholeResultExpect(t)
+	TestMinted_WitnessStatesNoMintedValue(t)
+	TestMinted_SucceedsIsKilledByItsProbe(t)
+	TestMinted_CheckRefusesALiteralId(t)
 }
 
 // proveRun042Closes: RUN-042's stp halted on an id its blind author had to seed. On first_stimulus_minted,

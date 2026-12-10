@@ -134,14 +134,14 @@ func refStepsFixture(doc map[string]any) {
 }
 
 // withRefSteps fills orderManager's track-order scenario with two steps: step 1 reads the order its
-// Precondition mints, step 2 takes step 1's whole result as its argument, and step 2's probe reads a
-// path of step 1's result.
+// Precondition mints, step 2 takes step 1's whole result as its argument (PlaceOrder mints its whole
+// result, the OrderID, so it is expected as succeeds), and step 2's probe reads a path of step 1's result.
 func withRefSteps(t *testing.T, doc map[string]any) {
 	t.Helper()
 	refStepsFixture(doc)
 	setHole(t, doc, "orderManager", "track-order-P1/s1/expect", returnsFill(map[string]any{"id": "o-2"}))
 	setHole(t, doc, "orderManager", "track-order-P1/s2/in/order", refFill("s1.result"))
-	setHole(t, doc, "orderManager", "track-order-P1/s2/expect", returnsFill("o-2"))
+	setHole(t, doc, "orderManager", "track-order-P1/s2/expect", succeedsFill())
 	setHole(t, doc, "orderManager", "track-order-P1/s2/effect", chooseFill("probe:order-manager.GetOrder", map[string]any{
 		"track-order-P1/s2/effect/in/orderId": refFill("s1.result.id"),
 		"track-order-P1/s2/effect/expect":     returnsFill(map[string]any{"id": "o-2"}),
@@ -166,6 +166,51 @@ func TestGo_RefThreading(t *testing.T) {
 		if !strings.Contains(src, want) {
 			t.Errorf("missing %q in\n%s", want, src)
 		}
+	}
+}
+
+// withMintedRef is withRefSteps with step 2's probe reading the OrderID step 2 mints: a step expected as
+// succeeds on an op that mints its whole result still binds that result, so a later call refs it.
+func withMintedRef(t *testing.T, doc map[string]any) {
+	t.Helper()
+	withRefSteps(t, doc)
+	setHole(t, doc, "orderManager", "track-order-P1/s2/effect", chooseFill("probe:order-manager.GetOrder", map[string]any{
+		"track-order-P1/s2/effect/in/orderId": refFill("s2.result"),
+		"track-order-P1/s2/effect/expect":     returnsFill(map[string]any{"id": "o-2"}),
+		"track-order-P1/s2/effect/as":         asFill("customer"),
+	}))
+}
+
+// TestGo_SucceedsOnAMintingStepBindsItsResult (RUN-047): the step on PlaceOrder, whose result is the
+// OrderID it mints, asserts only that the call succeeded, binds its result, and a later call reads it.
+func TestGo_SucceedsOnAMintingStepBindsItsResult(t *testing.T) {
+	out := generateMutated(t, func(doc map[string]any) { withMintedRef(t, doc) })
+	src := string(out.Generated[orderGen])
+	for _, want := range []string{
+		// step 2 states succeeds: the emitted check needs no error and ignores the result
+		`{"kind":"succeeds","model":{}}`,
+		// its result is bound all the same, and the probe reads it
+		"out2, err2 = subject.PlaceOrder(",
+		"refInto(t, \"track-order-P1\", 2, out2, []any{}, &in.OrderId)",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("missing %q in\n%s", want, src)
+		}
+	}
+	if testing.Short() {
+		return
+	}
+	root := writeModule(t, map[string]string{
+		"internal/manager/billing/billing.go":                    stubBilling,
+		"internal/manager/order/order.go":                        stubOrder,
+		"internal/scenariocompose/compose.go":                    stubComposeBoth,
+		"internal/manager/billing/manager_scenarios.gen_test.go": string(out.Generated[billingGen]),
+		"internal/manager/order/manager_scenarios.gen_test.go":   string(out.Generated[orderGen]),
+		billingNull: string(out.Generated[billingNull]),
+		"internal/manager/order/null.gen_test.go": string(out.Generated["internal/manager/order/null.gen_test.go"]),
+	}, moduleOpts{})
+	if msg, err := goIn(root, nil, "vet", "./..."); err != nil {
+		t.Fatalf("the generated files do not type-check: %v\n%s", err, msg)
 	}
 }
 

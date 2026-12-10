@@ -32,8 +32,8 @@ type ProbeVia struct {
 type UIObserve struct{}
 
 // ResponseIsReply is a machine client's reply: the response is what the actor sees, so the step's expect
-// is returns or fails, never succeeds, and there is no extra hole (it discharges an ObserveReply on a
-// Machine surface).
+// is returns or fails, never succeeds unless the call mints its whole response, and there is no extra hole
+// (it discharges an ObserveReply on a Machine surface).
 type ResponseIsReply struct{}
 
 // MintBySetup is a precondition's mint: a writing operation of the surface, called before the first step,

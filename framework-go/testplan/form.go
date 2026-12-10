@@ -1024,39 +1024,45 @@ func (b formBuilder) valueSchema(sc methodcheck.ServiceContract, raw json.RawMes
 	return b.schemas.intern(raw, schema), nil
 }
 
-// expectHole is a call's own outcome: Returns on an op with a result, Fails on an op with Error, and
-// Succeeds on an op with no result when allowSucceeds (a machine reply IS the response, so it is never a
-// bare Succeeds). An unresolved op accepts nothing.
+// expectHole is a call's own outcome: Returns on an op with a result it does not mint whole, Fails on an
+// op with Error, and Succeeds on an op with no result when allowSucceeds (a machine reply IS the response,
+// so it is never a bare Succeeds) or on an op that mints its whole result (mintsWholeResult: no Returns
+// can state an id before the call; its write's effect probe proves the write, and a later call refs it).
+// Minted names the parts of the result the call mints. An unresolved op accepts nothing.
 func (b formBuilder) expectHole(id HoleID, component string, sc methodcheck.ServiceContract, op methodcheck.ContractOperation, hasOp, allowSucceeds bool) (Hole, error) {
 	if !hasOp {
 		return newHole(id, HoleKindExpect, nil), nil
 	}
+	whole := mintsWholeResult(sc, op)
 	var accepts []FillKind
-	if hasResult(op) {
+	if hasResult(op) && !whole {
 		accepts = append(accepts, FillReturns)
 	}
 	if op.Error {
 		accepts = append(accepts, FillFails)
 	}
-	if !hasResult(op) && allowSucceeds {
+	if (!hasResult(op) && allowSucceeds) || whole {
 		accepts = append(accepts, FillSucceeds)
 	}
 	h := newHole(id, HoleKindExpect, accepts)
 	if op.Error {
 		h.Codes = declaredCodes(b.s.p, component, sc)
 	}
+	h.Minted = mintedTexts(sc, op)
 	var err error
 	h.Schema, err = b.valueSchema(sc, op.Result)
 	return h, err
 }
 
-// setupExpectHole is a setup call's outcome: Returns on an op with a result, and Succeeds; never Fails.
+// setupExpectHole is a setup call's outcome: Returns on an op with a result it does not mint whole, and
+// Succeeds; never Fails. Minted names the parts of the result the call mints.
 func (b formBuilder) setupExpectHole(id HoleID, sc methodcheck.ServiceContract, op methodcheck.ContractOperation) (Hole, error) {
 	accepts := []FillKind{FillSucceeds}
-	if hasResult(op) {
+	if hasResult(op) && !mintsWholeResult(sc, op) {
 		accepts = []FillKind{FillReturns, FillSucceeds}
 	}
 	h := newHole(id, HoleKindExpect, accepts)
+	h.Minted = mintedTexts(sc, op)
 	var err error
 	h.Schema, err = b.valueSchema(sc, op.Result)
 	return h, err

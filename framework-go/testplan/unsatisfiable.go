@@ -998,11 +998,12 @@ func Merge(fs []Finding) []Finding {
 
 // ---- the outcome rules, shared by Unsatisfiable and the witness ----
 
-// canonicalResult is the canonical value of op's result (witnessValue over the inlined result) at
-// variant v, encoded. A value the generator cannot make is an ErrNoCanonicalValue.
+// canonicalResult is the canonical value of what a Returns may state of op's result (witnessValue over
+// statableResult: the inlined result with its minted parts left out) at variant v, encoded; nil when
+// nothing of it may be stated. A value the generator cannot make is an ErrNoCanonicalValue.
 func canonicalResult(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, seed string, v int) (json.RawMessage, error) {
-	schema, err := inlineDecoded(sc.Defs, op.Result)
-	if err != nil {
+	schema, ok, err := statableResult(sc, op)
+	if err != nil || !ok {
 		return nil, err
 	}
 	val, err := witnessValue(schema, seed, v)
@@ -1031,7 +1032,7 @@ func resultKills(sc methodcheck.ServiceContract, op methodcheck.ContractOperatio
 	if errors.As(err, &noValue) {
 		return true
 	}
-	return err == nil && returnsKills(sc, op, val)
+	return err == nil && !emptyValue(val) && returnsKills(sc, op, val)
 }
 
 // returnsStatable: the op's result admits a non-empty Returns value (an object with no members admits
@@ -1045,10 +1046,10 @@ func returnsStatable(sc methodcheck.ServiceContract, op methodcheck.ContractOper
 	return errors.As(err, &noValue) || (err == nil && !emptyValue(val))
 }
 
-// outcomeStatable: a call's expect can be filled: Fails (an error), a non-empty Returns, or Succeeds (no
-// result, where allowed).
+// outcomeStatable: a call's expect can be filled: Fails (an error), a non-empty Returns of what it does not
+// mint, or Succeeds (no result, where allowed; a result the call mints whole, always).
 func outcomeStatable(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, allowSucceeds bool) bool {
-	return op.Error || returnsStatable(sc, op) || (!hasResult(op) && allowSucceeds)
+	return op.Error || returnsStatable(sc, op) || mintsWholeResult(sc, op) || (!hasResult(op) && allowSucceeds)
 }
 
 // admitsTwo: the canonical values of a schema (inlined) at variants 0 and 1 differ (witnessValue): a

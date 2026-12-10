@@ -38,7 +38,8 @@ type Ref struct {
 type Omit struct{}
 
 // Returns asserts the call answers with a result containing {"value": the expected JSON}: a non-empty subset of
-// the result, valid against its schema, written as raw JSON and never as JSON in a string.
+// the result, valid against its schema, written as raw JSON and never as JSON in a string, and never stating a
+// part the call mints (the hole's minted).
 type Returns struct {
 	Value json.RawMessage `json:"value"`
 }
@@ -51,7 +52,9 @@ type Fails struct {
 }
 
 // Succeeds, {}, asserts the call returns without error: on an operation with no result (never as a
-// machine client's reply, which is its response), or on a setup call.
+// machine client's reply, which is its response), on one that mints its whole result (its hole's minted
+// names result: an id no design knows before the call, so a later call refs it and its effect probe proves
+// the write), or on a setup call.
 type Succeeds struct{}
 
 // Choose picks one option, {"option": an option id, "holes": {hole id: fill, …}}, of the hole's options or

@@ -122,6 +122,12 @@ type Hole struct {
 	// kinds (declaredCodes). A Fails names one of them (or a kind of the callee's layer); two Fails
 	// separate only by two of them that conflict. It is not structure: the digest leaves it out.
 	Codes []string `json:"codes,omitempty"`
+	// Minted is, for an expect hole, every part of the call's result the call mints (mintedParts: an id no
+	// design can spell before the call), as "result" and its path (result.id, result.todos[0].id; "result"
+	// is the whole result). A Returns never states one: a later call refs it. A call that mints its whole
+	// result is expected as Succeeds (or Fails), never Returns. It is not structure: the digest leaves it
+	// out (Accepts carries what it changes about the fills a hole takes).
+	Minted []string `json:"minted,omitempty"`
 }
 
 // Option is one legal answer to a choice hole, or one entry of a list hole's catalog.

@@ -731,10 +731,8 @@
             }
           },
           "process-order-P2/s1/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "o-2"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "process-order-P2/s1/effect": {
             "kind": "choose",

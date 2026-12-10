@@ -517,13 +517,23 @@ func (w witness) varies(h Hole, v int) bool {
 	return true
 }
 
-// schemaOf is the hole's decoded schema; no schema is the empty schema.
+// schemaOf is the hole's decoded schema with the parts the call mints left out (withoutParts over
+// Hole.Minted: a Returns never states them); no schema is the empty schema. A schema nothing of which
+// remains is errNothingToState.
 func (w witness) schemaOf(h Hole) (any, error) {
 	raw := w.schemas[h.Schema]
 	if len(raw) == 0 {
 		return map[string]any{}, nil
 	}
-	return decodeJSON(raw)
+	v, err := decodeJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	out, ok := withoutParts(v, mintedPathsOf(h))
+	if !ok {
+		return nil, errNothingToState
+	}
+	return out, nil
 }
 
 // valueOf is a value of the hole's schema, encoded.

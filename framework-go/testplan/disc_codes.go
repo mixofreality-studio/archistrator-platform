@@ -120,13 +120,11 @@ func outcomeConflicts(codes []string, sc methodcheck.ServiceContract, op methodc
 	return (op.Error && failCodesConflict(codes, a, b)) || resultConflicts(sc, op, a, b)
 }
 
-// resultConflicts: op's result's canonical values at variants a and b conflict (variantsConflict).
+// resultConflicts: the canonical values at variants a and b of what a Returns may state of op's result
+// (statableResult: its minted parts left out) conflict (variantsConflict).
 func resultConflicts(sc methodcheck.ServiceContract, op methodcheck.ContractOperation, a, b int) bool {
-	if !hasResult(op) {
-		return false
-	}
-	v, err := inlineDecoded(sc.Defs, op.Result)
-	return err == nil && variantsConflict(v, a, b)
+	v, ok, err := statableResult(sc, op)
+	return err == nil && ok && variantsConflict(v, a, b)
 }
 
 // conflictSeed is the seed variantsConflict generates both variants with, for DISC-E and the witness alike.

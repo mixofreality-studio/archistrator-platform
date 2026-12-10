@@ -27,6 +27,7 @@ const (
 	CodeValueShape           = "VALUE/shape"            // a fill that does not decode, a missing or extra hole, a kind the hole does not accept
 	CodeValueSchema          = "VALUE/schema"           // a Literal or Returns its schema refuses
 	CodeValueEmptyReturns    = "VALUE/empty-returns"    // a Returns that asserts nothing
+	CodeValueMinted          = "VALUE/minted"           // a Returns that states a value the call mints (Hole.Minted)
 	CodeValueRefTarget       = "VALUE/ref-target"       // a Ref to no legal earlier result
 	CodeValueUITarget        = "VALUE/ui-target"        // a UI action or observable on nothing the UI design has
 	CodeValueFailsCode       = "VALUE/fails-code"       // a Fails outside the op's error model
@@ -903,6 +904,10 @@ func (c *checker) wrongKind(s site, h Hole, k FillKind) {
 		c.value(CodeValueFailsCode, s, h.ID, "the op declares no error (error: false), so no call of it fails; state its outcome as "+acceptsText(h), fix)
 		return
 	}
+	if k == FillReturns && slices.Contains(h.Minted, mintedText(nil)) {
+		c.minted(s, h, mintedText(nil))
+		return
+	}
 	msg := fmt.Sprintf("hole %s takes %s, not %s", h.ID, acceptsText(h), k)
 	if s.loc != "" { // a part of a setup call, named by the label
 		msg = fmt.Sprintf("takes %s, not %s", acceptsText(h), k)
@@ -939,6 +944,31 @@ func (c *checker) returns(s site, h Hole, v Returns) {
 	if vi, bad := validateValue(c.f.Schemas[h.Schema], v.Value, true); bad {
 		c.value(CodeValueSchema, s, h.ID, vi.text(), fix)
 	}
+	val, err := decodeJSON(v.Value)
+	if err != nil {
+		return
+	}
+	var stated []string
+	for _, m := range h.Minted {
+		if path, ok := mintedPath(m); ok && statesPart(val, path) {
+			stated = append(stated, m)
+		}
+	}
+	if len(stated) > 0 {
+		c.minted(s, h, stated...)
+	}
+}
+
+// minted is VALUE/minted: an expectation that states parts the call mints (Hole.Minted), which no design
+// can know before the call. A call that mints its result whole is expected as succeeds; any other states
+// the rest of its result. Either way a later call refs the minted value.
+func (c *checker) minted(s site, h Hole, parts ...string) {
+	msg := fmt.Sprintf("the call mints %s: no design can know a minted value before the call, so an expectation never states it", strings.Join(parts, ", "))
+	constraint := "succeeds (the step's effect probe proves the write), and a ref to the minted result in later steps"
+	if !slices.Contains(h.Minted, mintedText(nil)) {
+		constraint = "a returns that leaves out " + strings.Join(h.Minted, ", ") + ", and a ref to the minted value in later steps"
+	}
+	c.value(CodeValueMinted, s, h.ID, msg, FillHole{Hole: s.at(h.ID), Constraint: constraint})
 }
 
 // ---- refs ----
