@@ -23,23 +23,7 @@ type scenarioFormWire ScenarioForm
 func (sf ScenarioForm) MarshalJSON() ([]byte, error) {
 	lists := map[SchemaKey][]RefTargetID{}
 	eachHole(sf, func(h Hole) { growList(lists, h) })
-	w := scenarioFormWire(sf)
-	compact := func(h Hole) Hole { return compactRefTargets(lists, h) }
-	w.Setup, w.Env = mapHole(sf.Setup, compact), mapHole(sf.Env, compact)
-	if sf.Browser != nil {
-		b := mapHole(*sf.Browser, compact)
-		w.Browser = &b
-	}
-	w.Pre = mapHoles(sf.Pre, compact)
-	w.Steps = make([]StepForm, len(sf.Steps))
-	for i, st := range sf.Steps {
-		st.Inputs, st.Expect, st.Replies = mapHoles(st.Inputs, compact), mapHole(st.Expect, compact), mapHoles(st.Replies, compact)
-		if st.Effect != nil {
-			e := mapHole(*st.Effect, compact)
-			st.Effect = &e
-		}
-		w.Steps[i] = st
-	}
+	w := scenarioFormWire(mapScenarioHoles(sf, func(h Hole) Hole { return compactRefTargets(lists, h) }))
 	if len(lists) > 0 {
 		w.RefTargetLists = lists
 	}
@@ -89,6 +73,29 @@ func eachHole(sf ScenarioForm, fn func(Hole)) {
 	for _, h := range ScenarioHoles(sf) {
 		walk(h)
 	}
+}
+
+// mapScenarioHoles is sf with fn applied to every hole of it (mapHole), copied: sf is never mutated.
+func mapScenarioHoles(sf ScenarioForm, fn func(Hole) Hole) ScenarioForm {
+	sf.Setup, sf.Env = mapHole(sf.Setup, fn), mapHole(sf.Env, fn)
+	if sf.Browser != nil {
+		b := mapHole(*sf.Browser, fn)
+		sf.Browser = &b
+	}
+	sf.Pre = mapHoles(sf.Pre, fn)
+	if sf.Steps != nil {
+		steps := make([]StepForm, len(sf.Steps))
+		for i, st := range sf.Steps {
+			st.Inputs, st.Expect, st.Replies = mapHoles(st.Inputs, fn), mapHole(st.Expect, fn), mapHoles(st.Replies, fn)
+			if st.Effect != nil {
+				e := mapHole(*st.Effect, fn)
+				st.Effect = &e
+			}
+			steps[i] = st
+		}
+		sf.Steps = steps
+	}
+	return sf
 }
 
 // mapHole is fn of h and of every hole of its options, copied: h itself is never mutated.
