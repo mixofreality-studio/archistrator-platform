@@ -182,6 +182,9 @@ inline.
 1. **Get the form.** Call `getTestPlanForm` with the contract key (`acceptance`
    for the acceptance plan). A large form arrives as a saved file path instead
    of inline text: Read it in pages with offset/limit until you have all of it.
+   The form is pretty-printed: a string too long for one Read line is folded into
+   `{"foldedText":[…parts…]}`, and its value is the parts concatenated. A fill never
+   copies the form's prose.
    It lays out every scenario with its title, guards,
    path and steps, and every hole with the fill kinds it accepts, its schema,
    its options and the earlier results it may reference; the table below says
@@ -275,7 +278,7 @@ inline.
    blocked section is never this plan's own, even when the verdict lists it too
    (the acceptance verdict carries the document's design findings). When the
    section is non-empty:
-   - a service or frontend plan calls `reportPlanBlocker` with the fill, those
+   - a service or frontend plan calls `reportPlanBlocker` with `fillPath` (the same `.aiarch/fill/<planKey>.json`, never the fill inline), those
      references exactly as printed, and a rationale naming the hole ids they
      block, then `publishDraft` and stops;
    - the acceptance plan has no `reportPlanBlocker`: its design findings are
