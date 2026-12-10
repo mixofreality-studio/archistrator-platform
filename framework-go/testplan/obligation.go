@@ -617,18 +617,34 @@ func callsBefore(full scenario.Scenario, k int, from map[string]bool, decider st
 }
 
 // decider is the component deciding n, normalized: its lane's when the lane is a component, else the
-// component it is recorded as decided by; "" when neither is a component.
+// component it is recorded as decided by; "" when neither is a component. A component is a contract's, or
+// a System component whose contract is not designed yet (RUN-047 review, run010: ListManager deciding d1
+// before its contract exists is still ListManager, not "no component", so a component that cannot affect
+// its decision owes it no Separate).
 func (s subject) decider(n scenario.Node) string {
 	for _, id := range []string{n.RoleName, n.DecidedBy} {
-		if id == "" {
-			continue
+		if c := s.componentNamed(id); c != "" {
+			return c
 		}
-		want := scenario.Normalize(id)
-		for k := range s.in.Contracts {
-			if scenario.Normalize(k) == want {
-				return want
-			}
+	}
+	return ""
+}
+
+// componentNamed is id normalized when it names a contract of the input, else the normalized id of the
+// System component (no Client) it names; "" when it names neither.
+func (s subject) componentNamed(id string) string {
+	if id == "" {
+		return ""
+	}
+	want := scenario.Normalize(id)
+	for k := range s.in.Contracts {
+		if scenario.Normalize(k) == want {
+			return want
 		}
+	}
+	sys, committed, err := s.p.System()
+	if c, found := findComponent(sys, id); err == nil && committed && found && c.Kind != "client" {
+		return scenario.Normalize(c.ID)
 	}
 	return ""
 }
