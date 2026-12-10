@@ -136,12 +136,7 @@ func (s subject) separateVariants(obs []Obligation) map[string][]variantFrom {
 	// fresh is the last variant given: a pair's later side takes a variant no other scenario has, above every
 	// branch variant and every pair variant given before, so it never lands on a side it must stay apart
 	// from (a branch it does not take, or another pair's).
-	fresh := 0
-	for _, xs := range out {
-		for _, x := range xs {
-			fresh = max(fresh, x.V)
-		}
-	}
+	fresh := highestVariant(out)
 	for _, o := range obs {
 		sp, ok := o.(Separate)
 		if !ok {
@@ -160,6 +155,17 @@ func (s subject) separateVariants(obs []Obligation) map[string][]variantFrom {
 		out[sp.B] = append(out[sp.B], variantFrom{From: sp.From, V: fresh})
 	}
 	return out
+}
+
+// highestVariant is the highest variant of any scenario's in vs (0 when none).
+func highestVariant(vs map[string][]variantFrom) int {
+	m := 0
+	for _, xs := range vs {
+		for _, x := range xs {
+			m = max(m, x.V)
+		}
+	}
+	return m
 }
 
 // branchVariants is each scenario's variants by branch (separateVariants): at a step a decision reads, the
@@ -205,15 +211,7 @@ func variantAt(variants map[string][]variantFrom, scn string, seq int) int {
 }
 
 // maxVariant is the highest variant the witness generates (0 with no Separate pair).
-func (w witness) maxVariant() int {
-	m := 0
-	for _, xs := range w.variants {
-		for _, x := range xs {
-			m = max(m, x.V)
-		}
-	}
-	return m
-}
+func (w witness) maxVariant() int { return highestVariant(w.variants) }
 
 // witnessPrincipals is a synthetic principal per RunAs actor; an agent's delegator is the first human
 // actor's principal, else a synthetic delegator.
