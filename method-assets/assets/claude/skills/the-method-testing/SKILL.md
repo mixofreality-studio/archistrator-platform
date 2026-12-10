@@ -249,7 +249,10 @@ inline.
    takes a `ref` only (to reach a not-found refusal, a step expected to `fails`
    states an id no step minted, such as `"absent-1"`), and a probe parameter the
    step's own Precondition mints
-   has no hole (the option's `fixed`: the probe reads that id). An expect hole's
+   has no hole (the option's `fixed`: the probe reads that id). A known limit:
+   an id a Precondition fixes on a scenario's first stimulus has no input hole
+   either, so "the first step on an unknown id is refused" cannot be planned
+   there; it is not a hole you missed. An expect hole's
    `minted` names the minted ids of the call's result (`result`, `result.id`,
    `result.todos[0].id`): a `returns` never states one. An object states the
    members you name; an array matches element by element, its length exact, so
@@ -257,8 +260,12 @@ inline.
    offers `succeeds`, not `returns`) is expected as `succeeds`, and a later step
    refs the id `[VALUE]`.
 5. **Make every assertion count.** Each operation the plan calls must fail its
-   test when it does nothing: some step asserts a `fails`, a `returns` that a
-   do-nothing answer would not satisfy, or chooses an effect probe. A probe
+   test when it does nothing: some step asserts a `fails` where that step can
+   fail, a `returns` that a do-nothing answer would not satisfy, or chooses an
+   effect probe. A declared error alone is no failure: a step can fail only on
+   the refusing side of a decision drawn on its path, given an id no step minted
+   (the not-found refusal above), or under a `failNext` the env offers on a call
+   it makes. Never assert a `fails` on a path that succeeds `[DISC]`. A probe
    whose inputs read the step's own result (the id the step mints) has no
    before-state to compare: it kills only when its `returns` states the literal
    the step wrote at the member that holds it, one the option's `echoes` names
@@ -314,7 +321,7 @@ inline.
 | `ref` | Ref is an earlier result, {"target": a target id}: one of the hole's targets, the first refTargetCount ids of its scenario's refTargetLists under the hole's schema then its own refTargets (a probeK.N target only when step K's effect chose option N), or setupI.result… naming the I-th call of the scenario's own setup list, an earlier one whose result fits; a value an earlier call mints is a ref, never a literal. |
 | `omit` | Omit, {}, leaves out an optional (pointer) parameter. |
 | `returns` | Returns asserts the call answers with a result containing {"value": the expected JSON}: a non-empty subset of the result, valid against its schema, written as raw JSON and never as JSON in a string, and never stating a minted id (the hole's minted): an object states the members it names, and an array matches element by element, its length exact, so each element leaves the minted id out. |
-| `fails` | Fails asserts the call fails with an error carrying {"code": the code}: one of the hole's codes (the callee's declared error codes) or a kind of its layer, for that refusal; accepted only on an operation that declares an error. |
+| `fails` | Fails asserts the call fails with an error carrying {"code": the code}: one of the hole's codes (the callee's declared error codes) or a kind of its layer, for that refusal; accepted only on an operation that declares an error, and asserted only where the step can fail: on the refusing side of a decision on its path, given an id no step minted, or under a failNext the env offers, never on a path that succeeds. |
 | `succeeds` | Succeeds, {}, asserts the call returns without error: on an operation with no result (never as a machine client's reply, which is its response), on one that mints its whole result (its hole's minted names result: an id no design knows before the call, so a later call refs it and its effect probe proves the write), or on a setup call. |
 | `choose` | Choose picks one option, {"option": an option id, "holes": {hole id: fill, …}}, of the hole's options or of the form's catalog the hole names, and fills every one of that option's own holes. |
 | `principal` | Principal is the identity an actor's calls run as, {"subject", "roles", "onBehalfOf", "intents"}, written in the plan's principals under the actor: onBehalfOf, the delegating human's subject, is required for an agent actor and refused for any other, and intents are allowed only with it. |

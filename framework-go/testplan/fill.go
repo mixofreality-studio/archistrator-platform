@@ -48,7 +48,8 @@ type Returns struct {
 
 // Fails asserts the call fails with an error carrying {"code": the code}: one of the hole's codes (the
 // callee's declared error codes) or a kind of its layer, for that refusal; accepted only on an operation
-// that declares an error.
+// that declares an error, and asserted only where the step can fail: on the refusing side of a decision on
+// its path, given an id no step minted, or under a failNext the env offers, never on a path that succeeds.
 type Fails struct {
 	Code string `json:"code"`
 }

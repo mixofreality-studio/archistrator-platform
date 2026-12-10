@@ -18,7 +18,7 @@ const inlineFormBytes = 50_000
 // rounded up to the next KB.
 var maxFormBytes = map[string]int{
 	AcceptanceKey:          423_000,
-	"accessGrantingEngine": 78_000,
+	"accessGrantingEngine": 79_000, // RUN-047 review round 4: the Fails teaching line (k1 needs a reachable failure)
 	"listManager":          233_000,
 	"listRulingEngine":     67_000, // RUN-047: the minted-id teaching lines
 	"messageBus":           84_000,
