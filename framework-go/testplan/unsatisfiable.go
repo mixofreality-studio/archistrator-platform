@@ -928,7 +928,7 @@ func (u unsat) separateFindings(sp Separate) []Finding {
 	if slices.ContainsFunc(steps, func(at StepRef) bool { _, ok := contractOp(u.s.contract, u.steps[at]); return !ok }) {
 		return nil
 	}
-	variants := separateVariants(u.obs)
+	variants := u.s.separateVariants(u.obs)
 	if slices.ContainsFunc(steps, func(at StepRef) bool {
 		a, b := variantAt(variants, sp.A, at.Seq), variantAt(variants, sp.B, at.Seq)
 		return u.canDiffer(at, u.steps[at], a, b) || u.repliesCanDiffer(sp, at, a, b)

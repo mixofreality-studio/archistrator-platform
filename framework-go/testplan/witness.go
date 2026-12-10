@@ -84,7 +84,7 @@ func buildWitness(u unsat) (TestPlanRecord, error) {
 	if err != nil {
 		return TestPlanRecord{}, err
 	}
-	w := witness{u: u, schemas: f.Schemas, variants: separateVariants(u.obs)}
+	w := witness{u: u, schemas: f.Schemas, variants: u.s.separateVariants(u.obs)}
 	w.uiDesigns, w.entry = surfaceDesigns(u.s.p, u.key), u.h.BrowserEntry[u.key]
 	r := TestPlanRecord{
 		Contract: u.key, FormDigest: f.Digest,
@@ -107,24 +107,61 @@ type witness struct {
 	entry     string
 }
 
-// variantFrom: from step seq From on, a scenario's values are generated as variant V.
-type variantFrom struct{ From, V int }
+// variantFrom: from step seq From on, a scenario's values are generated as variant V. A Branch entry holds
+// at step From alone: the answer a decision read there, by the branch the scenario takes (branchVariants).
+type variantFrom struct {
+	From, V int
+	Branch  bool
+}
 
-// separateVariants gives the later scenario of every Separate pair a variant greater than every variant
-// the earlier one has. Pairs come in Obligations order (the earlier scenario first, by projection order),
-// so a scenario's own variants are settled before it is the earlier one of a pair.
-func separateVariants(obs []Obligation) map[string][]variantFrom {
-	out := map[string][]variantFrom{}
+// separateVariants is the variants each scenario's values take, from a step on; the witness generates its
+// values at them and DISC-E judges a Separate pair at them (one predicate).
+//
+// First, by branch (RUN-050): where a decision on a scenario's path reads the subject's step (readBranch:
+// the decision branched on that step's answer), the scenario takes, at that step, the index of the branch
+// its path takes. Every scenario down one branch then states the same
+// answer there, and scenarios down different branches state answers that conflict where the result can: no
+// witness answers "refused" on one scenario and "permitted" on another that took the same branch, nor one
+// answer down both. Which answer means which branch is the guard's to say, and guards are prose (gate 7): the
+// witness never reads them, so an agent reading the guards may swap the answers between branches, never
+// merge them. A pair whose sides take two branches of a decision reading its step is then already apart.
+//
+// Any other Separate pair gives its later scenario a variant greater than every variant the earlier one has.
+// Pairs come in Obligations order (the earlier scenario first, by projection order), so a scenario's own
+// variants are settled before it is the earlier one of a pair.
+func (s subject) separateVariants(obs []Obligation) map[string][]variantFrom {
+	out := s.branchVariants()
 	for _, o := range obs {
 		sp, ok := o.(Separate)
 		if !ok {
 			continue
+		}
+		ia, _, okA := s.readBranch(sp.A, sp.Decision, sp.From)
+		ib, _, okB := s.readBranch(sp.B, sp.Decision, sp.From)
+		if okA && okB && ia != ib {
+			continue // apart by branch
 		}
 		v := 0
 		for _, a := range out[sp.A] {
 			v = max(v, a.V)
 		}
 		out[sp.B] = append(out[sp.B], variantFrom{From: sp.From, V: v + 1})
+	}
+	return out
+}
+
+// branchVariants is each scenario's variants by branch (separateVariants): at a step a decision reads, the
+// index of the branch the scenario's path takes there (an entry holds at that step alone, so decisions need
+// no separate runs, and a decision's first branch keeps the base variant 0).
+func (s subject) branchVariants() map[string][]variantFrom {
+	out := map[string][]variantFrom{}
+	for _, sn := range s.scenarios {
+		for k, id := range sn.Path {
+			_, seq := lastStepAtOrBefore(sn, k)
+			if i, _, ok := s.readBranch(sn.ID, id, seq); ok {
+				out[sn.ID] = append(out[sn.ID], variantFrom{From: seq, V: i, Branch: true})
+			}
+		}
 	}
 	return out
 }
@@ -137,7 +174,10 @@ func (w witness) variant(scn string, seq int) int { return variantAt(w.variants,
 func variantAt(variants map[string][]variantFrom, scn string, seq int) int {
 	v := 0
 	for _, x := range variants[scn] {
-		if seq >= x.From {
+		if x.Branch && x.From == seq {
+			return x.V
+		}
+		if !x.Branch && seq >= x.From {
 			v = max(v, x.V)
 		}
 	}

@@ -603,23 +603,87 @@ func (s subject) affects(scn string, n scenario.Node, k int) bool {
 }
 
 // readConsumed: another decision or switch lies on scenario scn's path between the subject's last step at
-// or before path index k and the decision at k, so that decision is not the one that read the step's
-// answer (the nearer decision did). A scenario with no subject step before k consumes nothing.
+// or before path index k (that step's own node included: a call drawn on a decision node is read by that
+// decision) and the decision at k, so that decision is not the one that read the step's answer (the nearer
+// decision did). A scenario with no subject step before k consumes nothing.
 func (s subject) readConsumed(scn string, k int) bool {
 	sn, ok := s.scenarioOf(scn)
 	if !ok {
 		return false
 	}
 	p, _ := lastStepAtOrBefore(sn, k)
-	if p < 0 || p+1 >= k {
-		return false // no step before k, or the step is drawn at (or just before) the decision itself
+	if p < 0 || p >= k {
+		return false // no step before k, or the step is drawn at the decision itself
 	}
-	for _, id := range sn.Path[p+1 : k] {
+	for _, id := range sn.Path[p:k] { // the step's own node counts: a decision drawn there read it first
 		if n, ok := s.node(sn.UseCase, id); ok && (n.Kind == "decision" || n.Kind == "switch") {
 			return true
 		}
 	}
 	return false
+}
+
+// readBranch is, when decision (or switch) d of projected scenario scn read the subject's step seq
+// (decidesOnSubject; and no other decision lies between them, readConsumed), the
+// index of the branch scn's path takes at d among d's out-edges (diagram order: typed, the edge's target)
+// and how many out-edges d has.
+func (s subject) readBranch(scn, d string, seq int) (int, int, bool) {
+	sn, n, k, ok := s.decisionOnPath(scn, d)
+	if !ok {
+		return 0, 0, false
+	}
+	if p, last := lastStepAtOrBefore(sn, k); p < 0 || last != seq || s.readConsumed(scn, k) || !s.decidesOnSubject(scn, n, k) {
+		return 0, 0, false
+	}
+	targets := s.outTargets(sn.UseCase, d)
+	i := slices.Index(targets, sn.Path[k+1])
+	return i, len(targets), i >= 0
+}
+
+// decisionOnPath is projected scenario scn, its node d and d's path index, when d is a decision or switch
+// on scn's path that the path leaves (a branch is taken there).
+func (s subject) decisionOnPath(scn, d string) (scenario.Scenario, scenario.Node, int, bool) {
+	sn, ok := s.scenarioOf(scn)
+	k := slices.Index(sn.Path, d)
+	if !ok || k < 0 || k+1 >= len(sn.Path) {
+		return scenario.Scenario{}, scenario.Node{}, 0, false
+	}
+	n, found := s.node(sn.UseCase, d)
+	return sn, n, k, found && (n.Kind == "decision" || n.Kind == "switch")
+}
+
+// decidesOnSubject: decision n (at path index k of scn) is decided on the subject's answer by someone else:
+// no component decides it, or its decider is another component, not reached from the subject, whose last
+// drawn call before n goes into the subject. A decision the subject makes itself is not: its own answer can
+// carry every branch it takes, so no one decision's branch fixes it.
+func (s subject) decidesOnSubject(scn string, n scenario.Node, k int) bool {
+	decider := s.decider(n)
+	if decider == "" {
+		return true
+	}
+	self := s.selfKeys()
+	full, ok := s.fullScenario(scn)
+	if self[decider] || !ok {
+		return false
+	}
+	reached, last := callsBefore(full, k, self, decider)
+	return !reached[decider] && self[last]
+}
+
+// outTargets is the targets of decision d's out-edges in use case uc, in diagram order.
+func (s subject) outTargets(uc, d string) []string {
+	var out []string
+	for _, dg := range s.in.Diagrams {
+		if dg.UseCaseID != uc {
+			continue
+		}
+		for _, e := range dg.Edges {
+			if e.From == d {
+				out = append(out, e.To)
+			}
+		}
+	}
+	return out
 }
 
 // lastStepAtOrBefore is the path index and seq of projected scenario sn's last step drawn at or before path
