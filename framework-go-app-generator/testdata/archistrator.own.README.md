@@ -9,6 +9,14 @@ One edit since: the final-review fix wave (F5) stopped offering advanceClock on 
 browser forms, which moves those forms' digests, so the eight web and MCP client plans' `formDigest`
 were re-stamped on their new forms (no answer changed). archistrator re-stamps its own the same way.
 
+A second edit since: RUN-047's fix (a step on an op that mints its whole result is expected as
+succeeds, and no expectation states a minted part) moves the forms of eight contracts (agenticJobAccess,
+billingManager, deliveryManager, mcpClient, mcpClientBilling, mcpClientOperations, operationsManager,
+sourceControlAccess), so their plans' `formDigest` were re-stamped (no hole id moved). sourceControlAccess
+stated 22 minted values: its steps on ops that mint their whole result (a bare string ref Def) now expect
+succeeds, and its other expectations leave out the minted member (`Repo`). archistrator converts its own
+plans the same way.
+
 They are archistrator's own project *as it is today*, as opposed to `archistrator.project.json`. That
 older file is a November snapshot, and it stays the realistic generator fixture that modelgen,
 transportgen and composegen test against.

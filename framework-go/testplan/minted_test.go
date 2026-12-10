@@ -213,3 +213,24 @@ func TestMinted_SucceedsIsKilledByItsProbe(t *testing.T) {
 		})
 	}
 }
+
+// TestMinted_IdentityIsABareString: only a bare (possibly nullable) string Def is an identity a call can
+// mint; an enum, a const, a number (a version a design states by rule), an object or a branch is not.
+func TestMinted_IdentityIsABareString(t *testing.T) {
+	defs := map[string]json.RawMessage{
+		"TodoId":   json.RawMessage(`{"type":"string","minLength":1}`),
+		"MaybeId":  json.RawMessage(`{"type":["string","null"]}`),
+		"Alias":    json.RawMessage(`{"$ref":"#/$defs/TodoId"}`),
+		"Version":  json.RawMessage(`{"type":"integer","minimum":1}`),
+		"Status":   json.RawMessage(`{"type":"string","enum":["open","done"]}`),
+		"Fixed":    json.RawMessage(`{"type":"string","const":"x"}`),
+		"Todo":     json.RawMessage(`{"type":"object","properties":{"id":{"$ref":"#/$defs/TodoId"}}}`),
+		"OneOfIds": json.RawMessage(`{"oneOf":[{"type":"string"},{"type":"integer"}]}`),
+	}
+	want := map[Def]bool{"TodoId": true, "MaybeId": true, "Alias": true, "Version": false, "Status": false, "Fixed": false, "Todo": false, "OneOfIds": false}
+	for d, w := range want {
+		if got := identityDef(defs, d); got != w {
+			t.Errorf("identityDef(%s) = %v, want %v", d, got, w)
+		}
+	}
+}

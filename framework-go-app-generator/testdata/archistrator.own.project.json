@@ -49364,7 +49364,7 @@
       },
       "agenticJobAccess": {
         "contract": "agenticJobAccess",
-        "formDigest": "d91293c21eaa6c671f9943e644e6aabbdbd32d00b04947976f2a599d17a79bc2",
+        "formDigest": "021b2683d0b3f50d9f830686a23ab10ac39467af8a1bf29e82ae35237cc3efed",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -50276,7 +50276,7 @@
       },
       "billingManager": {
         "contract": "billingManager",
-        "formDigest": "dad33b268b13d06fa23a78f198a923b93569604a8a9f87ce1b5c1633c34b795f",
+        "formDigest": "1ff1f0f291853c3bfcd2709bcef5cb806b4adf6fa9454f675e401156b35d5d8c",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -50290,7 +50290,7 @@
       },
       "deliveryManager": {
         "contract": "deliveryManager",
-        "formDigest": "4982f1cc901589a8ec2cf2b9844c81bfbdb5804515d4e6673003087af41ec420",
+        "formDigest": "15bfffd9cb4146fb008f95e2ce36b7cf475f243b9ffdc797bcf2b19d85330569",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -52683,21 +52683,21 @@
       },
       "mcpClient": {
         "contract": "mcpClient",
-        "formDigest": "8985d627f99db928979e3286931750d4d0957b7f51a09d7bbfdf334e07ba80b1",
+        "formDigest": "b3c058ce7664d33aab0d312e3b0b99c84ce41cf09680b78b16fc57aa309373b3",
         "principals": {},
         "subjects": {},
         "holes": {}
       },
       "mcpClientBilling": {
         "contract": "mcpClientBilling",
-        "formDigest": "6f06feb00345863685537b17de91a0adaf2a4243325e2a7d2a8daf07be71e595",
+        "formDigest": "806bb28c9ec1384d3d5a87c9794b4b529c792413084068e49f518a41e46c58ad",
         "principals": {},
         "subjects": {},
         "holes": {}
       },
       "mcpClientOperations": {
         "contract": "mcpClientOperations",
-        "formDigest": "26cc07bf1032e6e5c6312cb8c5f9a2996cf6b80c14a102a74d80ec728ae29eb3",
+        "formDigest": "d4a9a74c7df4ff2eaeacbc2bf29aaa692d4f7a5c6f1913adbb5c52ce859491a9",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -54096,7 +54096,7 @@
       },
       "operationsManager": {
         "contract": "operationsManager",
-        "formDigest": "bb8862eef56f97db6c3111da830274e06d40a9db1306fb82c3fb0e12942a0532",
+        "formDigest": "f980a94b9bade34f56c4651eba24e59bc5842cec19155bed2409a4e580b82183",
         "principals": {},
         "subjects": {},
         "holes": {
@@ -55964,7 +55964,7 @@
       },
       "sourceControlAccess": {
         "contract": "sourceControlAccess",
-        "formDigest": "9f5f062a06c2c87147e10f5c53a2d4a163a01ce55e16943f52393ecd5a4a328c",
+        "formDigest": "7e45c98fb4ab41c336f09b27efb4a9e53878a021efb35b835729b74e1c50a693",
         "principals": {},
         "subjects": {},
         "holes": {
@@ -55978,7 +55978,6 @@
             "kind": "returns",
             "model": {
               "value": {
-                "Repo": "local|local/stp-sca-acq-p2",
                 "WebURL": "",
                 "Found": true
               }
@@ -56072,7 +56071,6 @@
             "kind": "returns",
             "model": {
               "value": {
-                "Repo": "local|local/stp-sca-acq-p4",
                 "WebURL": "",
                 "Found": true
               }
@@ -56166,7 +56164,6 @@
             "kind": "returns",
             "model": {
               "value": {
-                "Repo": "local|local/stp-sca-eapa-p1",
                 "WebURL": "",
                 "Found": true
               }
@@ -56194,10 +56191,8 @@
             }
           },
           "execute-a-project-activity-P1/s3/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P1/s3/in/branch": {
             "kind": "literal",
@@ -56221,10 +56216,8 @@
             }
           },
           "execute-a-project-activity-P1/s4/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "local#activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P1/s4/in/cred": {
             "kind": "literal",
@@ -56299,7 +56292,6 @@
             "kind": "returns",
             "model": {
               "value": {
-                "Repo": "local|local/stp-sca-eapa-p2",
                 "WebURL": "",
                 "Found": true
               }
@@ -56327,10 +56319,8 @@
             }
           },
           "execute-a-project-activity-P2/s3/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P2/s3/in/branch": {
             "kind": "literal",
@@ -56354,10 +56344,8 @@
             }
           },
           "execute-a-project-activity-P2/s4/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "local#activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P2/s4/in/cred": {
             "kind": "literal",
@@ -56432,7 +56420,6 @@
             "kind": "returns",
             "model": {
               "value": {
-                "Repo": "local|local/stp-sca-eapa-p5",
                 "WebURL": "",
                 "Found": true
               }
@@ -56490,10 +56477,8 @@
             }
           },
           "execute-a-project-activity-P5/s3/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P5/s3/in/branch": {
             "kind": "literal",
@@ -56517,10 +56502,8 @@
             }
           },
           "execute-a-project-activity-P5/s4/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "local#activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P5/s4/in/cred": {
             "kind": "literal",
@@ -56583,7 +56566,6 @@
             "kind": "returns",
             "model": {
               "value": {
-                "Repo": "local|local/stp-sca-eapa-p5",
                 "WebURL": "",
                 "Found": true
               }
@@ -56611,10 +56593,8 @@
             }
           },
           "execute-a-project-activity-P5/s8/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P5/s8/in/branch": {
             "kind": "literal",
@@ -56638,10 +56618,8 @@
             }
           },
           "execute-a-project-activity-P5/s9/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "local#activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P5/s9/in/cred": {
             "kind": "literal",
@@ -56686,7 +56664,6 @@
             "kind": "returns",
             "model": {
               "value": {
-                "Repo": "local|local/stp-sca-eapa-p6",
                 "WebURL": "",
                 "Found": true
               }
@@ -56714,10 +56691,8 @@
             }
           },
           "execute-a-project-activity-P6/s3/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P6/s3/in/branch": {
             "kind": "literal",
@@ -56741,10 +56716,8 @@
             }
           },
           "execute-a-project-activity-P6/s4/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "local#activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P6/s4/in/cred": {
             "kind": "literal",
@@ -56819,7 +56792,6 @@
             "kind": "returns",
             "model": {
               "value": {
-                "Repo": "local|local/stp-sca-eapa-p7",
                 "WebURL": "",
                 "Found": true
               }
@@ -56847,10 +56819,8 @@
             }
           },
           "execute-a-project-activity-P7/s3/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P7/s3/in/branch": {
             "kind": "literal",
@@ -56874,10 +56844,8 @@
             }
           },
           "execute-a-project-activity-P7/s4/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "local#activity/C-SCA"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "execute-a-project-activity-P7/s4/in/cred": {
             "kind": "literal",
@@ -56952,7 +56920,6 @@
             "kind": "returns",
             "model": {
               "value": {
-                "Repo": "local|local/stp-sca-rusc-p2",
                 "WebURL": "",
                 "Found": true
               }
@@ -57018,10 +56985,8 @@
             }
           },
           "replan-under-scope-change-P2/s3/expect": {
-            "kind": "returns",
-            "model": {
-              "value": "aiarch/session/amendment-1"
-            }
+            "kind": "succeeds",
+            "model": {}
           },
           "replan-under-scope-change-P2/s3/in/branch": {
             "kind": "literal",

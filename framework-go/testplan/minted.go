@@ -20,10 +20,10 @@ import (
 
 // mintedParts is every part of op's result the call mints and no design can spell: each path (mintPaths)
 // at which the result carries an identity Def the op hands out (mintedBy). An identity is a Def whose
-// value is a bare string or number with no enum and no const; a minted object Def (the Todo a create
-// answers with) is not one, and its members are judged by their own Defs, while an enum or a const is a
-// value the design spells. The empty path is the whole result. Paths are in rendered order, without
-// repeats.
+// value is a bare string with no enum and no const (an id, a ref, a token). A minted object Def (the Todo
+// a create answers with) is not one: its members are judged by their own Defs. Nor is an enum or a const,
+// whose values the design spells, or a number, which a design states by rule (a new project's version is
+// 1). The empty path is the whole result. Paths are in rendered order, without repeats.
 func mintedParts(sc methodcheck.ServiceContract, op methodcheck.ContractOperation) [][]PathSeg {
 	var out [][]PathSeg
 	for _, d := range mintedBy(sc, op) {
@@ -35,8 +35,8 @@ func mintedParts(sc methodcheck.ServiceContract, op methodcheck.ContractOperatio
 	return slices.CompactFunc(out, func(a, b []PathSeg) bool { return renderPath(a) == renderPath(b) })
 }
 
-// identityDef: the Def's value, its $defs inlined, is a bare string or number: no enum, no const, no
-// members, no items and no branches.
+// identityDef: the Def's value, its $defs inlined, is a bare (possibly nullable) string: no enum, no
+// const, no members, no items and no branches.
 func identityDef(defs map[string]json.RawMessage, d Def) bool {
 	ref, err := json.Marshal(map[string]string{"$ref": "#/$defs/" + string(d)})
 	if err != nil {
@@ -55,17 +55,17 @@ func identityDef(defs map[string]json.RawMessage, d Def) bool {
 			return false
 		}
 	}
-	scalar := false
+	str := false
 	for _, ty := range schemaTypes(m) {
 		switch ty {
-		case "string", "integer", "number":
-			scalar = true
+		case "string":
+			str = true
 		case "null":
 		default:
 			return false
 		}
 	}
-	return scalar
+	return str
 }
 
 // mintsWholeResult: op mints parts of its result and, those left out, the result admits nothing to state
