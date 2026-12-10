@@ -348,7 +348,7 @@ jobs:
           fi
       # Each gate is required by one PASS line of its own, so a rename or a -run that stops matching cannot drop
       # a gate silently: 1, 2, 3, 4 (one predicate per concept, and the twins share it), 5, 6 (every variant
-      # taught, and the skill's table matches), 7 (and its allowlist is exact), then the six historical
+      # taught, and the skill's table matches), 7 (and its allowlist is exact), then the seven historical
       # halts, each closing for SPEC §13's reason, then gate 9's Tier 1 half and the kit defect table
       # (gate 1 witnesses only kits the design gates admit).
       - name: Rule algebra gates (testplan TestWitness|TestGate|TestHalts)
@@ -363,7 +363,8 @@ jobs:
             TestGate5_FacetPairsHaveInteractionRows TestGate6_EveryVariantTaught TestGate6_SkillTableMatches \
             TestGate7_NoProseRead TestGate7_AllowlistIsExact TestHalts_NoDesignCauseReachesStp \
             TestHalts_NoDesignCauseReachesStp/run039 TestHalts_NoDesignCauseReachesStp/run040 TestHalts_NoDesignCauseReachesStp/run041 \
-            TestHalts_NoDesignCauseReachesStp/run042 TestHalts_NoDesignCauseReachesStp/run043 TestHalts_NoDesignCauseReachesStp/run044; do
+            TestHalts_NoDesignCauseReachesStp/run042 TestHalts_NoDesignCauseReachesStp/run043 TestHalts_NoDesignCauseReachesStp/run044 \
+            TestHalts_NoDesignCauseReachesStp/run047; do
             grep -q -- "--- PASS: ${gate} " gates.log || { echo "::error::${gate} did not run and pass"; exit 1; }
           done
       - name: Kit defect table (validate TestKits_ErrorsAreTheirNamedDefects)
