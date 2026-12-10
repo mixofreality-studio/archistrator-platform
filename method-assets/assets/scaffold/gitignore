@@ -2,3 +2,5 @@
 /test-results/
 /.temporal/
 .aiarch/traces/
+# The test-plan step's working fill (fillPath): recorded through recordPhaseArtifact, never committed.
+.aiarch/fill/

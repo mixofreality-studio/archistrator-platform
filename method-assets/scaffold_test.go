@@ -18,6 +18,21 @@ var testData = ScaffoldData{
 	StateMcpModuleVersion: "v0.0.0-test",
 }
 
+// The stp writes its fill to .aiarch/fill/<planKey>.json and passes the path (fillPath); the file is a
+// working copy, never a tracked one, so the scaffold's .gitignore keeps an agent's `git add -A` off it.
+func TestScaffold_GitignoreKeepsTheFillFilesOut(t *testing.T) {
+	files, err := ScaffoldFiles(testData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ignore := string(files[".gitignore"])
+	for _, want := range []string{".aiarch/fill/", ".aiarch/traces/"} {
+		if !strings.Contains(ignore, "\n"+want+"\n") {
+			t.Errorf(".gitignore lacks %s:\n%s", want, ignore)
+		}
+	}
+}
+
 func TestScaffoldFiles(t *testing.T) {
 	files, err := ScaffoldFiles(testData)
 	if err != nil {
