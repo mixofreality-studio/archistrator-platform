@@ -54,3 +54,17 @@ func TestGenerateErrorConstructors(t *testing.T) {
 		t.Errorf("listRulingEngine declares no error model, but got a constructor:\n%s", src)
 	}
 }
+
+// A contract whose error model the generator cannot emit without a clash (a $def named like a generated
+// constructor, here todoListAccess's AccessError renamed TodoListAccessError) is refused naming the rule
+// that refuses it at detailed design, CONTRACT-ERROR-KIND, never emitted as a package with two
+// TodoListAccessError symbols. The generator and the rule share one predicate
+// (methodcheck.ErrorConstructorProblems).
+func TestGenerateErrorConstructors_RefusesWhatTheRuleRefuses(t *testing.T) {
+	raw := strings.ReplaceAll(string(testfixtures.Fixture(t, "todomvc")), `"AccessError"`, `"TodoListAccessError"`)
+	raw = strings.ReplaceAll(raw, `#/$defs/AccessError"`, `#/$defs/TodoListAccessError"`)
+	_, err := modelgen.Generate([]byte(raw), modelgen.Config{ModulePath: "example.com/conformance/todomvc"})
+	if err == nil || !strings.Contains(err.Error(), "CONTRACT-ERROR-KIND") || !strings.Contains(err.Error(), "TodoListAccessError") {
+		t.Fatalf("Generate = %v, want a refusal naming CONTRACT-ERROR-KIND and the clashing $def", err)
+	}
+}

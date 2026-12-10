@@ -63,7 +63,82 @@ func contractErrorKindFindings(key string, sc ServiceContract) []Finding {
 				"%s's error code %s is no %s error kind (%s): map it in errorKinds to the kind it reaches a caller as", key, code, layer, strings.Join(kinds, ", ")))
 		}
 	}
+	return append(out, constructorFindings(key, sc, at)...)
+}
+
+// constructorFindings is one Error per ErrorConstructorProblems of sc.
+func constructorFindings(key string, sc ServiceContract, at *Location) []Finding {
+	var out []Finding
+	for _, problem := range ErrorConstructorProblems(sc) {
+		out = append(out, errorFinding(ruleContractErrorKind, at, "%s's %s", key, problem))
+	}
 	return out
+}
+
+// ErrorConstructorProblems is why the code-carrying errors of sc cannot be generated, one message per
+// problem with its remedy: modelgen emits <Iface><Code>Error per code of the error model and <Iface>Error
+// for a code held as a string, for a contract (not a Client's) that names an errorModel and has an
+// operation that can fail. A code must be a Go identifier, no two codes may differ only in case (their
+// constructors would share a name once the code's first letter is raised), and no $def may be named
+// like a generated constructor. CONTRACT-ERROR-KIND refuses each at detailed design and the generator
+// refuses the same set, so a contract the rule admits always generates. Nil when nothing is generated.
+func ErrorConstructorProblems(sc ServiceContract) []string {
+	layer := ContractLayer(sc)
+	if sc.ErrorModel == nil || strings.EqualFold(layer, "client") || !slices.ContainsFunc(sc.Interface.Operations, func(o ContractOperation) bool { return o.Error }) {
+		return nil
+	}
+	codes, err := sc.ErrorModel.Codes(sc.Defs)
+	if err != nil {
+		return nil // the model does not resolve: refused on its own
+	}
+	out := codeProblems(sc, codes)
+	names := ErrorConstructorNames(sc.Interface.Name, codes)
+	for _, def := range slices.Sorted(maps.Keys(sc.Defs)) {
+		if slices.Contains(names, def) {
+			out = append(out, fmt.Sprintf("$def %s is named like a generated constructor of its error model (%s): rename the $def", def, strings.Join(names, ", ")))
+		}
+	}
+	return out
+}
+
+// codeProblems is every code that names no constructor, or names one another code names too.
+func codeProblems(sc ServiceContract, codes []string) []string {
+	model := sc.ErrorModel.Def + "." + sc.ErrorModel.Discriminator
+	var out []string
+	for i, code := range codes {
+		if !goIdentifier(code) {
+			out = append(out, fmt.Sprintf("error code %q is no Go identifier, so it names no generated constructor: rename it in %s to letters, digits and underscores, leading with a letter", code, model))
+		}
+		for _, other := range codes[i+1:] {
+			if strings.EqualFold(code, other) {
+				out = append(out, fmt.Sprintf("error codes %s and %s differ only in case, so their generated constructors share a name: keep one, or rename the other in %s", code, other, model))
+			}
+		}
+	}
+	return out
+}
+
+// ErrorConstructorNames is the generated constructors of an interface's error codes: <Iface><Code>Error
+// per code (its first letter raised) and the dispatcher <Iface>Error.
+func ErrorConstructorNames(iface string, codes []string) []string {
+	out := []string{iface + "Error"}
+	for _, code := range codes {
+		if code != "" {
+			out = append(out, iface+strings.ToUpper(code[:1])+code[1:]+"Error")
+		}
+	}
+	return out
+}
+
+// goIdentifier: s is a Go identifier (ASCII letters, digits and underscores, not leading with a digit).
+func goIdentifier(s string) bool {
+	for i, r := range s {
+		letter := r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
+		if !letter && (i == 0 || r < '0' || r > '9') {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // undeclaredErrorModelFindings judges a contract that declares no errorModel: a mapping in errorKinds

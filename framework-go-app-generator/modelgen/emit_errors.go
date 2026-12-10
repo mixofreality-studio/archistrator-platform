@@ -29,6 +29,13 @@ func emitErrorConstructors(buf *bytes.Buffer, iface Interface, meta contractMeta
 	if err != nil {
 		return fmt.Errorf("interface %q: %w", iface.Name, err)
 	}
+	// The one predicate CONTRACT-ERROR-KIND refuses at detailed design: a contract the rule admits
+	// generates, and one it refuses is never emitted with a clash.
+	if problems := methodcheck.ErrorConstructorProblems(asServiceContract(iface, meta)); len(problems) > 0 {
+		return fmt.Errorf("interface %q: CONTRACT-ERROR-KIND refuses its error model: %s", iface.Name, strings.Join(problems, "; "))
+	}
+	names := methodcheck.ErrorConstructorNames(iface.Name, codes)
+	ctor := func(i int) string { return names[i+1] }
 	lc := layerContext[iface.Layer]
 	kinds, _ := methodcheck.LayerErrorKinds(iface.Layer)
 	pendingImports[lc.path] = lc.alias
@@ -36,30 +43,27 @@ func emitErrorConstructors(buf *bytes.Buffer, iface Interface, meta contractMeta
 	fmt.Fprintf(buf, "// The code-carrying errors of %s's error model (%s.%s): return a refusal through its\n", iface.Name, meta.ErrorModel.Def, meta.ErrorModel.Discriminator)
 	buf.WriteString("// constructor, whose detail leads with the code, so every caller (the generated errorHasCode, a REST\n")
 	buf.WriteString("// handler's message, an MCP tool's text) reads the code the test plan names.\n\n")
-	for _, code := range codes {
+	for i, code := range codes {
 		kind, err := codeKind(iface, meta, kinds, code)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(buf, "// %s is %s's %s error: a %s.%s whose detail leads with %q.\n", constructorName(iface.Name, code), iface.Name, code, lc.alias, kind, code)
-		fmt.Fprintf(buf, "func %s(detail string) %s {\n\treturn %s.New(%s.%s, %q+detail)\n}\n\n", constructorName(iface.Name, code), typ, lc.alias, lc.alias, kind, code+": ")
+		fmt.Fprintf(buf, "// %s is %s's %s error: a %s.%s whose detail leads with %q.\n", ctor(i), iface.Name, code, lc.alias, kind, code)
+		fmt.Fprintf(buf, "func %s(detail string) %s {\n\treturn %s.New(%s.%s, %q+detail)\n}\n\n", ctor(i), typ, lc.alias, lc.alias, kind, code+": ")
 	}
 	fmt.Fprintf(buf, "// %sError is the error of code, one of %s's declared codes, by its constructor; any other code is\n", iface.Name, iface.Name)
 	fmt.Fprintf(buf, "// no code of the error model, answered as an infrastructure failure that still names it.\n")
-	fmt.Fprintf(buf, "func %sError(code, detail string) %s {\n\tswitch code {\n", iface.Name, typ)
-	for _, code := range codes {
-		fmt.Fprintf(buf, "\tcase %q:\n\t\treturn %s(detail)\n", code, constructorName(iface.Name, code))
+	fmt.Fprintf(buf, "func %s(code, detail string) %s {\n\tswitch code {\n", names[0], typ)
+	for i, code := range codes {
+		fmt.Fprintf(buf, "\tcase %q:\n\t\treturn %s(detail)\n", code, ctor(i))
 	}
 	fmt.Fprintf(buf, "\t}\n\treturn %s.New(%s, code+\": \"+detail)\n}\n\n", lc.alias, undeclaredKind(lc.alias, kinds))
 	return nil
 }
 
 // codeKind is the layer kind code reaches a caller as: its errorKinds mapping, else the kind it names.
-// A code that is no Go identifier, or reaches no kind of the layer (kinds), is an error.
+// A code that reaches no kind of the layer (kinds) is an error (CONTRACT-ERROR-KIND refuses it too).
 func codeKind(iface Interface, meta contractMeta, kinds []string, code string) (string, error) {
-	if !validIdentifier(code) {
-		return "", fmt.Errorf("interface %q: error code %q is no Go identifier, so it names no constructor: spell the codes of %s.%s as identifiers", iface.Name, code, meta.ErrorModel.Def, meta.ErrorModel.Discriminator)
-	}
 	kind := code
 	if mapped, ok := meta.ErrorKinds[code]; ok {
 		kind = mapped
@@ -70,21 +74,17 @@ func codeKind(iface Interface, meta contractMeta, kinds []string, code string) (
 	return kind, nil
 }
 
-// constructorName is the constructor of one code: <Iface><Code>Error, the code's first letter raised. A
-// code that is no Go identifier is refused (validIdentifier) before any is named.
-func constructorName(iface, code string) string {
-	return iface + exportName(code) + "Error"
-}
-
-// validIdentifier: code spells a Go identifier once its first letter is raised.
-func validIdentifier(code string) bool {
-	for i, r := range code {
-		letter := r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
-		if !letter && (i == 0 || r < '0' || r > '9') {
-			return false
-		}
+// asServiceContract is the part of the contract ErrorConstructorProblems reads: its interface's name,
+// layer and which operations fail, its error model and its $defs.
+func asServiceContract(iface Interface, meta contractMeta) methodcheck.ServiceContract {
+	ops := make([]methodcheck.ContractOperation, 0, len(iface.Operations))
+	for _, o := range iface.Operations {
+		ops = append(ops, methodcheck.ContractOperation{Name: o.Name, Error: o.Error})
 	}
-	return code != ""
+	return methodcheck.ServiceContract{
+		Layer: iface.Layer, ErrorModel: meta.ErrorModel, ErrorKinds: meta.ErrorKinds, Defs: meta.Defs,
+		Interface: methodcheck.ContractInterface{Name: iface.Name, Layer: iface.Layer, Operations: ops},
+	}
 }
 
 // undeclaredKind is the kind an undeclared code is answered with: the layer's Infrastructure, else (an

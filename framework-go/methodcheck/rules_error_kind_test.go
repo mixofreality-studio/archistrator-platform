@@ -103,3 +103,41 @@ func assertErrorKindFindings(t *testing.T, got []Finding, sev Severity, want []s
 		}
 	}
 }
+
+// An error model whose code-carrying errors the generator cannot emit (modelgen's <Iface><Code>Error and
+// <Iface>Error) is refused at detailed design: a code that is no Go identifier, two codes one case-fold
+// apart, and a $def named like a generated constructor. ErrorConstructorProblems is the one predicate the
+// rule and the generator share, so a contract the rule admits always generates.
+func TestContractErrorKind_GeneratableErrorModel(t *testing.T) {
+	model := func(codes []string, extraDef string) ServiceContract {
+		enum, _ := json.Marshal(codes)
+		defs := map[string]json.RawMessage{"AccessError": json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":` + string(enum) + `}}}`)}
+		if extraDef != "" {
+			defs[extraDef] = json.RawMessage(`{"type":"string"}`)
+		}
+		kinds := map[string]string{}
+		for _, c := range codes {
+			kinds[c] = "NotFound"
+		}
+		return ServiceContract{Layer: "ResourceAccess", Interface: ContractInterface{Name: "TodoListAccess", Operations: failingOp.Operations},
+			ErrorModel: &projectmodel.ErrorModel{Def: "AccessError", Discriminator: "kind"}, Defs: defs, ErrorKinds: kinds}
+	}
+	for _, c := range []struct {
+		name string
+		sc   ServiceContract
+		want []string
+	}{
+		{"generatable", model([]string{"TodoNotFound", "Gone"}, ""), nil},
+		{"no identifier", model([]string{"TodoNotFound", "not-found"}, ""), []string{`code "not-found" is no Go identifier`}},
+		{"case-fold duplicate", model([]string{"TodoNotFound", "todoNotFound"}, ""), []string{`codes TodoNotFound and todoNotFound differ only in case`}},
+		{"def named like the dispatcher", model([]string{"TodoNotFound", "Gone"}, "TodoListAccessError"), []string{`$def TodoListAccessError is named like a generated constructor`}},
+		{"def named like a code's constructor", model([]string{"TodoNotFound", "Gone"}, "TodoListAccessGoneError"), []string{`$def TodoListAccessGoneError is named like a generated constructor`}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			assertErrorKindFindings(t, contractErrorKindFindings("todoListAccess", c.sc), SeverityError, c.want)
+			if got := ErrorConstructorProblems(c.sc); len(got) != len(c.want) {
+				t.Errorf("ErrorConstructorProblems = %v, want %d", got, len(c.want))
+			}
+		})
+	}
+}
