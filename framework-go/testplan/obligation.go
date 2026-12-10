@@ -285,6 +285,66 @@ func (s subject) closedBySibling(scn string, st scenario.Stimulus) bool {
 	return i >= 0 && i+1 < len(full.Stimuli) && full.Stimuli[i+1].Input.Alternation == st.Input.Alternation
 }
 
+// probeCanChange: probe pv can show what step at writes on its path (RUN-053: a probe that cannot change
+// kills nothing, and the generated differential guard fails a step it is the only answer of). It cannot
+// when the subject is a Manager, the segment the step opens on the path is determined, and the leaves it
+// writes are disjoint from the leaves the probe reads from (the probe's own drawn chain, determined as a
+// read on every path; a leaf probe reads itself). Anything the drawing does not decide can change: an
+// existential gate never fires on what the drawing does not decide.
+func (s subject) probeCanChange(at StepRef, pv ProbeVia) bool {
+	if !s.isKind("manager") {
+		return true
+	}
+	sys, committed, err := s.p.System()
+	if err != nil || !committed {
+		return true
+	}
+	pc, ok := findComponent(sys, pv.Component)
+	if !ok {
+		return true
+	}
+	writes, ok := s.stepWritesTo(sys, at)
+	if !ok || len(writes) == 0 {
+		return true
+	}
+	reads, ok := s.probeReadsFrom(pc, pv.Op)
+	return !ok || overlaps(reads, writes)
+}
+
+// stepWritesTo is the leaves the segment step at opens on its path writes (segmentWritesTo); ok is false
+// when the step or the segment is not determined.
+func (s subject) stepWritesTo(sys methodcheck.System, at StepRef) (map[string]bool, bool) {
+	sn, ok := s.scenarioOf(at.Scenario)
+	c, okC := findComponent(sys, s.component)
+	i := slices.IndexFunc(sn.Stimuli, func(st scenario.Stimulus) bool { return st.Seq == at.Seq })
+	if !ok || !okC || i < 0 {
+		return nil, false
+	}
+	return s.p.managerChains().segmentWritesTo(c, sourceID(at.Scenario), sn.Stimuli[i])
+}
+
+// overlaps: a and b share a key.
+func overlaps(a, b map[string]bool) bool {
+	for k := range a {
+		if b[k] {
+			return true
+		}
+	}
+	return false
+}
+
+// probeReadsFrom is the leaves a probe of component pc's op reads from: a leaf's own state, or a Manager
+// op's determined read chain (opReadsFrom); ok is false otherwise.
+func (s subject) probeReadsFrom(pc methodcheck.Component, op string) (map[string]bool, bool) {
+	switch {
+	case strings.EqualFold(pc.Kind, "resourceAccess") || strings.EqualFold(pc.Kind, "utility"):
+		return map[string]bool{scenario.Normalize(pc.ID): true}, true
+	case strings.EqualFold(pc.Kind, "manager"):
+		return s.p.managerChains().opReadsFrom(pc, op)
+	}
+	return nil, false
+}
+
 // pathWrites: the segment st opens on scenario scn (an acceptance variant's source scenario) writes, or
 // is not determined to write nothing.
 func (s subject) pathWrites(scn string, st scenario.Stimulus) bool {

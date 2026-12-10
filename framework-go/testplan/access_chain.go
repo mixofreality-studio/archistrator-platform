@@ -31,6 +31,9 @@ type chainVerdict struct {
 	opened  int
 	write   bool
 	allRead bool
+	// readsFrom is the leaves (Normalize of their ids) the op's segments read from: what a probe of the
+	// op can show (probeCanChange).
+	readsFrom map[string]bool
 }
 
 // access is the verdict as an Access and its Source.
@@ -149,6 +152,48 @@ func (m *managerChains) walkOf(key string) chainWalk {
 	return w
 }
 
+// segmentWritesTo is the leaves the one segment a stimulus into Manager c opens on drawn scenario scn
+// writes (segmentWrites), when the segment is determined; ok is false otherwise.
+func (m *managerChains) segmentWritesTo(c methodcheck.Component, scn string, st scenario.Stimulus) (map[string]bool, bool) {
+	seg := m.segmentAt(c, scn, st)
+	if !segmentDetermined(seg) {
+		return nil, false
+	}
+	return seg.writesTo, true
+}
+
+// segmentDetermined: seg was found, calls something, and either writes or classifies every call as a read.
+func segmentDetermined(seg *chainSegment) bool {
+	return seg != nil && seg.calls > 0 && (seg.write || seg.allRead)
+}
+
+// segmentAt is the segment a stimulus into Manager c opens on drawn scenario scn, walked; nil when none does.
+func (m *managerChains) segmentAt(c methodcheck.Component, scn string, st scenario.Stimulus) *chainSegment {
+	if !m.derive() {
+		return nil
+	}
+	w := m.walkOf(scenario.Normalize(c.ID))
+	i := slices.IndexFunc(m.scns, func(s scenario.Scenario) bool { return s.ID == scn })
+	if i < 0 {
+		return nil
+	}
+	return w.segmentOf(m.scns[i].Stimuli, st)
+}
+
+// opReadsFrom is the leaves Manager c's op reads from on every path it is drawn on, when every one of its
+// segments is a determined read; ok is false otherwise.
+func (m *managerChains) opReadsFrom(c methodcheck.Component, op string) (map[string]bool, bool) {
+	vs, ok := m.verdictsOf(c)
+	if !ok {
+		return nil, false
+	}
+	v := vs[op]
+	if v == nil || v.write || v.opened == 0 || !v.allRead || len(v.readsFrom) == 0 {
+		return nil, false
+	}
+	return v.readsFrom, true
+}
+
 // segmentWrites is what the one segment a stimulus into Manager c opens shows, on drawn scenario scn:
 // the stimulus at st's node calling st's op (by its call provenance when it has one). writes: some call
 // of the segment goes into a leaf op AccessOf classifies as a write. determined: the segment was found,
@@ -156,19 +201,11 @@ func (m *managerChains) walkOf(key string) chainWalk {
 // drawn call, a call into a Manager or a Client, an op on no path) is undetermined, and an obligation
 // read off it fails closed.
 func (m *managerChains) segmentWrites(c methodcheck.Component, scn string, st scenario.Stimulus) (writes, determined bool) {
-	if !m.derive() {
-		return false, false
-	}
-	w := m.walkOf(scenario.Normalize(c.ID))
-	i := slices.IndexFunc(m.scns, func(s scenario.Scenario) bool { return s.ID == scn })
-	if i < 0 {
-		return false, false
-	}
-	seg := w.segmentOf(m.scns[i].Stimuli, st)
+	seg := m.segmentAt(c, scn, st)
 	if seg == nil {
 		return false, false
 	}
-	return seg.write, seg.calls > 0 && (seg.write || seg.allRead)
+	return seg.write, segmentDetermined(seg)
 }
 
 // actorSegmentWrites is what the calls an actor's stimulus st opens show on drawn scenario scn: the
@@ -303,6 +340,8 @@ type chainSegment struct {
 	write   bool
 	allRead bool
 	down    map[string]bool // Normalize of the Manager and the Engines the segment reached
+	// writesTo and readsFrom are the leaves (Normalize of their ids) the segment's calls write and read.
+	writesTo, readsFrom map[string]bool
 }
 
 type chainWalk struct {
@@ -375,12 +414,15 @@ func (w *chainWalk) leafCall(seg *chainSegment, callee methodcheck.Component, op
 		seg.allRead = false
 		return
 	}
+	leaf := scenario.Normalize(callee.ID)
 	for _, op := range ops {
 		a, _ := accessOf(w.m.p, callee.ID, op, w.m)
 		switch a.(type) {
 		case Writes:
 			seg.write, seg.allRead = true, false
+			seg.writesTo = addKey(seg.writesTo, leaf)
 		case Reads:
+			seg.readsFrom = addKey(seg.readsFrom, leaf)
 		}
 	}
 }
@@ -398,7 +440,19 @@ func (w *chainWalk) finish(seg *chainSegment) {
 		v.opened++
 		v.write = v.write || seg.write
 		v.allRead = v.allRead && seg.calls > 0 && seg.allRead
+		for leaf := range seg.readsFrom {
+			v.readsFrom = addKey(v.readsFrom, leaf)
+		}
 	}
+}
+
+// addKey is m with k set, made when nil.
+func addKey(m map[string]bool, k string) map[string]bool {
+	if m == nil {
+		m = map[string]bool{}
+	}
+	m[k] = true
+	return m
 }
 
 // callOps is the ops a stimulus calls: its resolved op, else the ops its drawn call's label leads with.

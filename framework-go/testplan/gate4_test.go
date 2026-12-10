@@ -673,8 +673,9 @@ var concepts = []concept{
 		nameRe:   regexp.MustCompile(`(?i)lateroutcome`),
 	},
 	{
-		name:     "path writes (an effect is owed per path)",
-		deciders: []string{"testplan.subject.pathWrites", "testplan.managerChains.segmentWrites", "testplan.managerChains.actorSegmentWrites", "testplan.acceptance.stepWrites"},
+		name: "path writes (an effect is owed per path)",
+		// segmentWritesTo: which leaves the one segment writes (probeCanChange, RUN-053), off the same walk.
+		deciders: []string{"testplan.subject.pathWrites", "testplan.managerChains.segmentWrites", "testplan.managerChains.segmentWritesTo", "testplan.managerChains.actorSegmentWrites", "testplan.acceptance.stepWrites"},
 		body: func(f srcFunc) string {
 			return callsAny(f, "testplan.managerChains.segmentWrites", "testplan.managerChains.actorSegmentWrites")
 		},

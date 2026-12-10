@@ -586,7 +586,7 @@ func (u unsat) declaredProbes(o ObserveEffect) []ProbeVia {
 			continue
 		}
 		if sc, op, ok := declaredContractOp(u.s.p, pv.Component, pv.Op); ok && outcomeStatable(sc, op, true) {
-			if available, _ := u.probeIDs(o.At, pv); available {
+			if available, _ := u.probeIDs(o.At, pv); available && u.s.probeCanChange(o.At, pv) {
 				out = append(out, pv)
 			}
 		}

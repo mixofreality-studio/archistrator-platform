@@ -111,3 +111,32 @@ func TestStaticDifferential_OnlyProbeIsADesignGap(t *testing.T) {
 		t.Errorf("remedies %v: want AddReadOp", fs[i].Remedies())
 	}
 }
+
+// TestProbeCanChange_DesignGateCountsOnlyProbesThatCan (RUN-053, the static kill rules at design): a probe
+// counts for an effect (OBS-E's usable probes, DISC-E's k3) only where it can show what the step writes on
+// that path. The own snapshot's billingManager bills a cycle (its segment writes billing state); the
+// operationsManager's queries read operations state only, so they cannot change there, and the billing
+// cycle's own read stays the reader.
+func TestProbeCanChange_DesignGateCountsOnlyProbesThatCan(t *testing.T) {
+	u, err := newUnsat(newDesign(loadProjectFile(t, ownSnapshotPath)), "billingManager", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := StepRef{Scenario: "bill-the-user-for-usage-P1", Seq: 1}
+	for _, c := range []struct {
+		probe ProbeVia
+		can   bool
+	}{
+		{ProbeVia{Component: "billing-manager", Op: "GetBillingCycle"}, true},
+		{ProbeVia{Component: "operations-manager", Op: "QueryCostProjection"}, false},
+		{ProbeVia{Component: "operations-manager", Op: "QueryDeploymentHealth"}, false},
+	} {
+		if got := u.s.probeCanChange(at, c.probe); got != c.can {
+			t.Errorf("probeCanChange(%s, %s.%s) = %v, want %v", at.Scenario, c.probe.Component, c.probe.Op, got, c.can)
+		}
+	}
+	got := u.usableProbes(ObserveEffect{At: at})
+	if len(got) != 1 || got[0].Op != "GetBillingCycle" {
+		t.Errorf("usable probes = %v, want GetBillingCycle alone", got)
+	}
+}
