@@ -36,6 +36,12 @@ on:
       - 'framework-go-app-generator/v*'
       - 'framework-go-scenariohost/v*'
       - 'framework-go-conformance/v*'
+      - 'framework-go-infrastructure-github/v*'
+      - 'framework-go-infrastructure-keycloak/v*'
+      - 'framework-go-infrastructure-llm/v*'
+      - 'framework-go-infrastructure-otel/v*'
+      - 'framework-go-infrastructure-postgres/v*'
+      - 'framework-go-infrastructure-temporal/v*'
       - 'method-assets/v*'
 
 jobs:
