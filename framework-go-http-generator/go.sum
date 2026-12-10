@@ -12,8 +12,8 @@ github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.2 h1:sGm2vDRFUrQJO/Veii4h4z
 github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.2/go.mod h1:wd1YpapPLivG6nQgbf7ZkG1hhSOXDhhn4MLTknx2aAc=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.28.0 h1:HWRh5R2+9EifMyIHV7ZV+MIZqgz+PMpZ14Jynv3O2Zs=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.28.0/go.mod h1:JfhWUomR1baixubs02l85lZYYOm7LV6om4ceouMv45c=
-github.com/mixofreality-studio/archistrator-platform/framework-go v0.67.0 h1:jB5MvbLaO0BtHBWi9DD7UfNClTi62za+WOA95i4NJCg=
-github.com/mixofreality-studio/archistrator-platform/framework-go v0.67.0/go.mod h1:Ky9wHj2DSmy+OzMiL9VkBJI0RSTzWVOLn6AyF1s4ig8=
+github.com/mixofreality-studio/archistrator-platform/framework-go v0.68.0 h1:MoCCjXnKPgqkLgf1Usg4sclXR0+HlFFXfzcwyD7/U94=
+github.com/mixofreality-studio/archistrator-platform/framework-go v0.68.0/go.mod h1:Ky9wHj2DSmy+OzMiL9VkBJI0RSTzWVOLn6AyF1s4ig8=
 github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel v0.11.0 h1:TLdyB+BpeGOyeoF1FSgfhXY4+MN6H/DR406w8YmB2/Q=
 github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel v0.11.0/go.mod h1:YbfS35fW8k0sFydWYKFYdWDP64y4BzigHXUDMJRRDSs=
 github.com/nexus-rpc/sdk-go v0.6.0 h1:QRgnP2zTbxEbiyWG/aXH8uSC5LV/Mg1fqb19jb4DBlo=
