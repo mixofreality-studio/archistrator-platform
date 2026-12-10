@@ -300,6 +300,9 @@ func (w witness) step(sf ScenarioForm, st StepForm, holes map[HoleID]Fill) error
 	if err != nil {
 		return err
 	}
+	if probed {
+		w.unvacuous(sf, st, v, holes)
+	}
 	at := StepRef{Scenario: sf.ID, Seq: st.Seq}
 	cause, target := w.u.failCauseAt(at)
 	if err := w.stepExpect(st.Expect, v, observed || probed, cause != noFail, holes); err != nil {
@@ -330,6 +333,45 @@ func (w witness) stepEffect(st StepForm, v int, holes map[HoleID]Fill) (bool, er
 	}
 	holes[st.Effect.ID] = f
 	return len(st.Effect.Options) > 0, nil
+}
+
+// unvacuous re-fills step st's probe when, as filled so far, it would state the answer the same probe
+// stated after an earlier step with no write between (vacuousProbe, the static differential): the same
+// options at later variants, in the hole's order, until one states an answer that changed. A probe the plan
+// says did not change kills nothing, and the generated differential guard fails it; when none changes, the
+// first choice stays (DISC/kill or OBS-E report it).
+func (w witness) unvacuous(sf ScenarioForm, st StepForm, v int, holes map[HoleID]Fill) {
+	i := slices.IndexFunc(sf.Steps, func(x StepForm) bool { return x.Seq == st.Seq })
+	if i < 0 {
+		return
+	}
+	if _, vacuous := vacuousProbe(TestPlanRecord{Holes: holes}, sf.Steps, i); !vacuous {
+		return
+	}
+	first := holes[st.Effect.ID]
+	for _, o := range st.Effect.Options {
+		if w.refillProbe(sf, i, o, v, holes) {
+			return
+		}
+	}
+	holes[st.Effect.ID] = first
+}
+
+// refillProbe fills step i's effect with option o at the next variants after v until its statement is
+// not vacuous; it reports whether one was.
+func (w witness) refillProbe(sf ScenarioForm, i int, o Option, v int, holes map[HoleID]Fill) bool {
+	st := sf.Steps[i]
+	for k := 1; k <= 3; k++ {
+		c, err := w.probe(o, v+k)
+		if err != nil {
+			return false
+		}
+		holes[st.Effect.ID], _ = w.withK3Prime(o, c, st, holes)
+		if _, vacuous := vacuousProbe(TestPlanRecord{Holes: holes}, sf.Steps, i); !vacuous {
+			return true
+		}
+	}
+	return false
 }
 
 // stepExpect fills a step's expect hole into holes, unless it accepts nothing (a browser step's).

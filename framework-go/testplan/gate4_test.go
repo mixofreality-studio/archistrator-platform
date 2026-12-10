@@ -342,15 +342,17 @@ func familySites(src map[string]srcFunc, f Family) []string {
 // family, or it now reaches the predicate) fails, and so does a new site absent from both.
 var notDeciding = map[Family]map[string]string{
 	OBS: {
-		"testplan.ObserveEffect.Family": "tags the obligation; Discharges is applied to it",
-		"testplan.ObserveReply.Family":  "tags the obligation; Discharges is applied to it",
-		"testplan.checker.hostless":     "OBS/no-host: the platform's NoHost skip, a harness gap no discharge decides",
+		"testplan.ObserveEffect.Family":   "tags the obligation; Discharges is applied to it",
+		"testplan.ObserveReply.Family":    "tags the obligation; Discharges is applied to it",
+		"testplan.checker.hostless":       "OBS/no-host: the platform's NoHost skip, a harness gap no discharge decides",
+		"testplan.checker.vacuityFinding": "OBS/unchanged: the static differential compares the plan's own probe statements; the probes on offer are the effect hole's, built through Discharges",
 	},
 	OBSE: {
-		"testplan.checker.unobservable":  "an effect hole with no option: effectHole built its options through Discharges",
-		"testplan.drawnNoReader":         "architecture scope: drawn ops, classified by accessOf; no contract to discharge yet",
-		"testplan.unsat.noReaderFinding": "picks the finding's remedies (MarkReadOnly, AddReadOp, MarkNonBlocking); whether a reader exists was decided by its callers (obligationFindings, readAsWriteFindings) through usableProbes → discharges",
-		"testplan.unsat.replyFindings":   "a machine reply's discharge (ResponseIsReply) is unconditional; this judges outcomeStatable",
+		"testplan.checker.unobservable":   "an effect hole with no option: effectHole built its options through Discharges",
+		"testplan.checker.vacuityFinding": "the static differential's design gap: the effect hole's only option (built through Discharges) states no change; no other read is on offer",
+		"testplan.drawnNoReader":          "architecture scope: drawn ops, classified by accessOf; no contract to discharge yet",
+		"testplan.unsat.noReaderFinding":  "picks the finding's remedies (MarkReadOnly, AddReadOp, MarkNonBlocking); whether a reader exists was decided by its callers (obligationFindings, readAsWriteFindings) through usableProbes → discharges",
+		"testplan.unsat.replyFindings":    "a machine reply's discharge (ResponseIsReply) is unconditional; this judges outcomeStatable",
 	},
 	PRE: {
 		"testplan.Precondition.Family": "tags the obligation; Mints is applied to it",

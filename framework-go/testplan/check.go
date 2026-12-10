@@ -34,6 +34,7 @@ const (
 	CodeValueNoClock         = "VALUE/no-clock"         // an advanceClock on a form whose subject does not run on the harness clock
 	CodeObsProbeSelf         = "OBS/probe-self"         // an effect probe that re-reads the step with the step's own inputs
 	CodeObsIllegalOption     = "OBS/illegal-option"     // an effect choice the hole does not offer
+	CodeObsUnchanged         = "OBS/unchanged"          // a probe stating the answer it already gave before the step, no write between (vacuity.go)
 	CodePreIllegalOption     = "PRE/illegal-option"     // a Precondition choice the hole does not offer
 	CodeRunAsMissing         = "RUNAS/missing"          // a call run as a principal key the plan does not have
 	CodeRunAsDelegation      = "RUNAS/delegation"       // an agent without its delegator, or a delegator on a non-agent

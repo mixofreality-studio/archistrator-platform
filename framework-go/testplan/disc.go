@@ -87,8 +87,8 @@ func stepKillsOp(f PlanForm, r TestPlanRecord, st StepForm) bool {
 	if v, ok := expect.(Returns); ok && slices.Contains(st.Expect.Accepts, FillReturns) && returnsKill(f.Schemas[st.Expect.Schema], v.Value) {
 		return true // k2
 	}
-	if _, ok := chosenProbe(r, st); ok && (!probeReadsOwnStep(r, st) || k3Prime(f, r, st)) {
-		return true // k3, or k3′ for a probe of the step's own result
+	if _, ok := chosenProbe(r, st); ok && (!probeReadsOwnStep(r, st) || k3Prime(f, r, st)) && !probeVacuous(f, r, st) {
+		return true // k3, or k3′ for a probe of the step's own result; never a probe the plan says did not change
 	}
 	return repliesKill(r, st) // k4
 }
@@ -569,6 +569,7 @@ func (c *checker) disc() {
 	for _, o := range c.obs {
 		c.judgeDisc(o, refused)
 	}
+	c.vacuityFindings()
 }
 
 // judgeDisc judges one DISC obligation; any other obligation is an earlier phase's.

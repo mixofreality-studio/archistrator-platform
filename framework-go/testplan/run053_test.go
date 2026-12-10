@@ -1,6 +1,8 @@
 package testplan
 
 import (
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -36,5 +38,76 @@ func TestAlternation_SiblingClosedSegmentOwesNoEffect(t *testing.T) {
 		if !owed[6] {
 			t.Errorf("%s s6 owes no effect: the path's drawn calls are its segment's", scn)
 		}
+	}
+}
+
+// sameProbeAs makes step to's effect choose the probe step from chose, with the same inputs and the same
+// stated answer (its holes re-keyed under to's effect).
+func sameProbeAs(t *testing.T, r TestPlanRecord, scn string, from, to int) {
+	t.Helper()
+	ch, ok := r.Holes[EffectHole(scn, from)].(Choose)
+	if !ok {
+		t.Fatalf("%s s%d chose no probe", scn, from)
+	}
+	src, dst := string(EffectHole(scn, from)), string(EffectHole(scn, to))
+	holes := map[HoleID]Fill{}
+	for id, f := range ch.Holes {
+		holes[HoleID(dst+strings.TrimPrefix(string(id), src))] = f
+	}
+	r.Holes[EffectHole(scn, to)] = Choose{Option: ch.Option, Holes: holes}
+}
+
+// TestStaticDifferential_PlanFinding (RUN-053): a probe stating, after a step, the answer the same probe
+// already stated after an earlier step with no write between proves nothing (the generated differential
+// guard fails it at runtime). Where the hole offers another probe it is the plan's finding, remedied by
+// picking another or stating the changed answer; it is no kill (k3 needs a probe that can change).
+func TestStaticDifferential_PlanFinding(t *testing.T) {
+	p := loadKit(t, "first_stimulus_minted.json")
+	const key, scn = "listManager", "set-up-list-P1"
+	r := witnessOf(t, p, key)
+	sameProbeAs(t, r, scn, 1, 2)
+	fs := withCode(checkRecord(t, p, key, r, CheckOptions{}), CodeObsUnchanged)
+	if len(fs) != 1 {
+		t.Fatalf("OBS/unchanged findings = %s, want one at s2", renderFindings(fs))
+	}
+	assertPlanFinding(t, fs[0], CodeObsUnchanged, EffectHole(scn, 2))
+	if !slices.ContainsFunc(fs[0].Remedies(), func(rm Remedy) bool {
+		po, ok := rm.(PickOption)
+		return ok && slices.Contains(po.Options, OptionID("probe:list-manager.GetList"))
+	}) {
+		t.Errorf("remedies %v: want PickOption of the other probe", fs[0].Remedies())
+	}
+	f := formOf(t, p, key)
+	sf, _ := scenarioFormOf(f, scn)
+	if !probeVacuous(f, r, sf.Steps[1]) {
+		t.Error("probeVacuous(s2) = false")
+	}
+}
+
+// TestStaticDifferential_OnlyProbeIsADesignGap (RUN-053): the same with the hole offering no other probe:
+// the plan cannot pick one that changes, so the finding is the detailed design's (OBS-E/no-reader, add a
+// read this write changes), a blocker the plan can report, not a dead end.
+func TestStaticDifferential_OnlyProbeIsADesignGap(t *testing.T) {
+	// first_stimulus_minted with GetList blocking: an effect hole offers CountLists alone.
+	p := loadKitJSON(t, "first_stimulus_minted.json", func(doc map[string]any) {
+		opOf(t, doc, "listManager", "GetList")["blocking"] = true
+	})
+	const key, scn = "listManager", "set-up-list-P1"
+	r := witnessOf(t, p, key)
+	sameProbeAs(t, r, scn, 2, 3)
+	fs := checkRecord(t, p, key, r, CheckOptions{})
+	i := slices.IndexFunc(fs, func(f Finding) bool { return f.Code == CodeObsNoReader && strings.Contains(f.Message(), "step 3") })
+	if i < 0 {
+		t.Fatalf("findings = %s, want OBS-E/no-reader on step 3's only probe", renderFindings(fs))
+	}
+	if _, design := fs[i].Owner().(DetailedDesign); !design {
+		t.Errorf("owner %T, want the detailed design", fs[i].Owner())
+	}
+	if !slices.ContainsFunc(fs[i].Remedies(), func(rm Remedy) bool {
+		ac, ok := rm.(AmendContract)
+		_, read := ac.Change.(AddReadOp)
+		return ok && read
+	}) {
+		t.Errorf("remedies %v: want AddReadOp", fs[i].Remedies())
 	}
 }
