@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
+	"github.com/mixofreality-studio/archistrator-platform/framework-go/errorcode"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/scenario"
 )
@@ -858,11 +859,39 @@ func (c *checker) failsCode(s site, h Hole, v Fails) {
 		return
 	}
 	codes := failsCodes(c.d, s.callee)
-	if len(codes) == 0 || codeIn(v.Code, codes) {
+	if len(codes) == 0 {
 		return
 	}
-	c.value(CodeValueFailsCode, s, h.ID, fmt.Sprintf("%s fails with no code %q: its error model's codes and its layer's error kinds are %s", s.callee, v.Code, strings.Join(codes, ", ")),
-		FillHole{Hole: s.at(h.ID), Constraint: "one of " + strings.Join(codes, ", ")})
+	spellings := codeSpellingsAt(codes, restSurface(c.d, s.callee))
+	if slices.Contains(spellings, v.Code) {
+		return
+	}
+	c.value(CodeValueFailsCode, s, h.ID, fmt.Sprintf("%s fails with no code %q: a code is matched exactly, case and all, and the codes its calls can answer with are %s", s.callee, v.Code, strings.Join(spellings, ", ")),
+		FillHole{Hole: s.at(h.ID), Constraint: "exactly one of " + strings.Join(spellings, ", ")})
+}
+
+// codeSpellingsAt is every spelling the generated code match accepts for codes, exactly as written: each
+// code itself (every dialect matches it as a case-sensitive substring of the error text, or as the layer
+// error's kind), and, on a REST surface only, each error kind's wire code (restErrorHasCode reads the
+// wire code of a kind; the Go and MCP matches never see one). Sorted, without repeats.
+func codeSpellingsAt(codes []string, rest bool) []string {
+	out := slices.Clone(codes)
+	if rest {
+		for _, c := range codes {
+			if wire, ok := errorcode.Wire(c); ok {
+				out = append(out, wire)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// restSurface: component is a REST machine Client, whose generated scenarios match a code through its
+// error kind's wire code too.
+func restSurface(d design, component string) bool {
+	c, ok := systemComponent(d, component)
+	return ok && c.Kind == "client" && c.Surface == methodcheck.SurfaceREST
 }
 
 // wrongKind is a fill of a kind the hole does not accept. A Fails on a step's or probe's expect of an op
@@ -1462,19 +1491,9 @@ func contractCodes(d design, component string, seamOnly, kinds bool) []string {
 	return slices.Compact(codes)
 }
 
-// codeIn: code is one of codes, by any spelling the generated code match reads (codeSpellings: the code,
-// or a known kind's wire code), compared normalized (normalizeCode): "NotFound", "not_found" and
-// "not found" are one code.
+// codeIn: code is one of codes exactly, case and all, as the generated code match reads a declared code.
 func codeIn(code string, codes []string) bool {
-	want := normalizeCode(code)
-	for _, c := range codes {
-		for _, sp := range codeSpellings(c) {
-			if normalizeCode(sp) == want {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.Contains(codes, code)
 }
 
 // advanceClock: offered only where the harness controls the clock the subject runs on, by a positive Go

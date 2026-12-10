@@ -97,6 +97,40 @@ func TestCheck_FailsCodeIsTheCalleesErrorModel(t *testing.T) {
 	}
 }
 
+// A Fails code is matched at runtime as a case-sensitive substring of the error text (or the kind's
+// name), never normalised, so Check admits exactly a declared spelling: "refused", "todo not found" and
+// "Not Found" are no code any call answers with. A kind's wire spelling ("forbidden", "not_found")
+// reaches only the REST dialect, whose match also reads the wire code: admitted on todoApi (REST),
+// refused on listManager (a Go call) and todoMcpServer (MCP text). The remedy names the exact spellings.
+func TestCheck_FailsCodeIsExactAsRuntimeMatchesIt(t *testing.T) {
+	p := todomvc(t)
+	const scn = "work-the-list-P3"
+	for key, wireOK := range map[string]bool{"listManager": false, "todoMcpServer": false, "todoApi": true} {
+		t.Run(key, func(t *testing.T) {
+			r := witnessOf(t, p, key)
+			h := ExpectHole(scn, 1)
+			check := func(code string) []Finding {
+				t.Helper()
+				r.Holes[h] = Fails{Code: code}
+				return withCode(checkRecord(t, p, key, r, CheckOptions{}), CodeValueFailsCode)
+			}
+			for _, bad := range []string{"refused", "todo not found", "Not Found", "contract misuse"} {
+				f := onlyFinding(t, check(bad), CodeValueFailsCode, h)
+				assertMessage(t, f, bad, "Refused")
+			}
+			for _, wire := range []string{"forbidden", "not_found", "contract_misuse"} {
+				fs := check(wire)
+				if wireOK && len(fs) != 0 {
+					t.Errorf("Fails{%s} (a wire code the REST match reads) refused on a REST client: %s", wire, renderFindings(fs))
+				}
+				if !wireOK && len(fs) != 1 {
+					t.Errorf("Fails{%s} (a wire code only REST answers with) = %s, want one VALUE/fails-code", wire, renderFindings(fs))
+				}
+			}
+		})
+	}
+}
+
 // A probe's Fails is held to the probed op's error model the same way: todoListAccess's reads fail
 // with its AccessError codes or a ResourceAccess kind, never a code of neither.
 func TestCheck_ProbeFailsCodeIsTheProbedOpsErrorModel(t *testing.T) {
