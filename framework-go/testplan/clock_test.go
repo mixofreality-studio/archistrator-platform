@@ -46,3 +46,30 @@ func TestCheck_AdvanceClockRefusedOffTheHostClock(t *testing.T) {
 		})
 	}
 }
+
+// VALUE/no-clock says why the form offers no advanceClock: the harness controls no clock at all, or the
+// subject runs in the launched app (a browser surface, a machine client, the acceptance plan), never one
+// reason for the other.
+func TestCheck_NoClockStatesItsReason(t *testing.T) {
+	p := todomvc(t)
+	d := newDesign(p)
+	for _, c := range []struct {
+		key   string
+		clock bool
+		want  string
+	}{
+		{"todoWebApp", true, "browser surface"},
+		{"todoApi", true, "machine client"},
+		{AcceptanceKey, true, "acceptance plan"},
+		{"listManager", false, "the harness controls no clock"},
+	} {
+		got := noClockReason(d, c.key, HarnessCapabilities{Clock: c.clock})
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%s (clock %v): reason %q, want it to say %q", c.key, c.clock, got, c.want)
+		}
+	}
+	r := witnessOf(t, p, "todoWebApp")
+	scn := formOf(t, p, "todoWebApp").Scenarios[0].ID
+	r.Holes[EnvHole(scn)] = Env{Steps: []EnvStep{AdvanceClock{Duration: "15m"}}}
+	assertMessage(t, onlyFinding(t, checkRecord(t, p, "todoWebApp", r, CheckOptions{}), CodeValueNoClock, EnvHole(scn)), "browser surface")
+}

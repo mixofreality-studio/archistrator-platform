@@ -1496,12 +1496,28 @@ func codeIn(code string, codes []string) bool {
 	return slices.Contains(codes, code)
 }
 
+// noClockReason is why the form of key offers no advanceClock under harness h: the harness controls no
+// clock, or the subject runs in the launched app, whose clock the harness does not control (the
+// acceptance plan, a browser surface, a machine client: formBuilder.onHostClock and the acceptance form).
+func noClockReason(d design, key string, h HarnessCapabilities) string {
+	const launched = ", which runs in the launched app, whose clock the harness does not control"
+	switch {
+	case !h.Clock:
+		return "the harness controls no clock"
+	case key == AcceptanceKey:
+		return "the acceptance plan drives the launched app, whose clock the harness does not control"
+	case d.browserSurface(key):
+		return "the subject is a browser surface" + launched
+	}
+	return "the subject is a machine client" + launched
+}
+
 // advanceClock: offered only where the harness controls the clock the subject runs on, by a positive Go
 // duration. Elsewhere (a browser surface, a machine client, the acceptance plan: the launched app keeps its
 // own clock) the step moves nothing the subject reads, so it is the plan's to remove (VALUE/no-clock).
 func (c *checker) advanceClock(s site, h Hole, e AdvanceClock, _ PickOption) {
 	if !slices.Contains(h.Catalog, advanceClockOption) {
-		c.value(CodeValueNoClock, s, h.ID, "advanceClock moves the harness clock, but this subject runs in the launched app, whose clock the harness does not control: the step changes nothing it reads",
+		c.value(CodeValueNoClock, s, h.ID, "advanceClock moves the harness clock, but "+noClockReason(c.d, c.key, c.d.capabilities())+": the step changes nothing it reads",
 			FillHole{Hole: h.ID, Constraint: "the same env steps without the advanceClock step: remove it, and arrange the state another way (setup, failNext)"})
 		return
 	}
