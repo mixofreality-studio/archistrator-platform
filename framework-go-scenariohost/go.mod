@@ -4,8 +4,8 @@ go 1.25.4
 
 require (
 	github.com/go-git/go-git/v5 v5.19.1
-	github.com/mixofreality-studio/archistrator-platform/framework-go v0.66.0
-	github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator v0.47.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go v0.67.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator v0.48.0
 	github.com/mixofreality-studio/archistrator-platform/framework-go-infrastructure-github v0.3.0
 	github.com/mixofreality-studio/archistrator-platform/framework-go-infrastructure-postgres v0.1.1
 	github.com/mixofreality-studio/archistrator-platform/framework-go-infrastructure-temporal v0.3.0
