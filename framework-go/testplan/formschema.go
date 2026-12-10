@@ -535,36 +535,94 @@ func stripRequired(v any) any {
 
 // ---- the schema table ----
 
-// schemaTable interns every schema of a form once. While the form is built, a schema is keyed by the
-// full sha256 of its canonical bytes; finalKeys then names each body by content: the smallest $def name
-// some pure "$ref" to it carried, unless another body already holds that name, else "sha256:" and its
-// first 12 hex digits. The result depends only on the set of bodies and the names they carried, never
-// on the order they were met.
+// schemaTable interns every schema of a form once per identity: a schema that is a pure "$ref" to a
+// $def is that $def, and an inline schema is no $def, however equal their bodies (RUN-047: an inline
+// owner string is not the TodoId it looks like). While the form is built, a schema is keyed by the full
+// sha256 of its canonical bytes and, for a $def, "#" and the $def's name; finalKeys then names each entry:
+// a $def by its name, unless another body already holds that name, else (and an inline schema always)
+// "sha256:" and its first 12 hex digits. The result depends only on the set of entries, never on the order
+// they were met.
 type schemaTable struct {
-	bodies map[string]json.RawMessage // full hash → canonical body
-	names  map[string]map[string]bool // full hash → the $def names pure references to it carried
+	bodies map[string]json.RawMessage // provisional key → canonical body
+	names  map[string]map[string]bool // provisional key → the $def name it is, for a $def's entry
 }
 
 func newSchemaTable() *schemaTable {
 	return &schemaTable{bodies: map[string]json.RawMessage{}, names: map[string]map[string]bool{}}
 }
 
-// intern records body (canonical bytes) and, when source is a pure reference to a $def, its name. It
-// returns the body's provisional key. An empty body has no key.
+// intern records body (canonical bytes) under its identity: the $def source is a pure reference to, if
+// any. It returns the entry's provisional key. An empty body has no key.
 func (t *schemaTable) intern(source, body json.RawMessage) SchemaKey {
 	if len(body) == 0 {
 		return ""
 	}
 	sum := sha256.Sum256(body)
 	h := hex.EncodeToString(sum[:])
-	t.bodies[h] = body
-	if name, ok := pureDefRef(source); ok {
-		if t.names[h] == nil {
-			t.names[h] = map[string]bool{}
-		}
-		t.names[h][name] = true
+	name, isDef := pureDefRef(source)
+	if isDef {
+		h += "#" + name
+		t.names[h] = map[string]bool{name: true}
 	}
+	t.bodies[h] = body
 	return SchemaKey(h)
+}
+
+// defRef is the pure reference to $def name, nil for "" (no $def).
+func defRef(name string) json.RawMessage {
+	if name == "" {
+		return nil
+	}
+	raw, err := json.Marshal(map[string]string{"$ref": "#/$defs/" + name})
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
+// defsAt is, by rendered path (renderPath), the $def each part of a schema is: a part written as a pure
+// "$ref" to a $def is that $def; the walk follows the reference into the $def (once per path: a $def
+// already on the path closes a cycle), properties by name and items at Index 0, as subSchemas does over
+// the inlined schema. A part that is no $def has no entry.
+func defsAt(raw json.RawMessage, defs map[string]json.RawMessage) map[string]string {
+	out := map[string]string{}
+	walkDefsAt(raw, defs, []PathSeg{}, map[string]bool{}, out)
+	return out
+}
+
+func walkDefsAt(raw json.RawMessage, defs map[string]json.RawMessage, path []PathSeg, onPath map[string]bool, out map[string]string) {
+	if len(raw) == 0 {
+		return
+	}
+	if name, ok := pureDefRef(raw); ok {
+		walkDefRefAt(name, defs, path, onPath, out)
+		return
+	}
+	var n struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+		Items      json.RawMessage            `json:"items"`
+	}
+	if json.Unmarshal(raw, &n) != nil {
+		return
+	}
+	for _, name := range slices.Sorted(maps.Keys(n.Properties)) {
+		walkDefsAt(n.Properties[name], defs, append(slices.Clone(path), Member{Name: name}), onPath, out)
+	}
+	walkDefsAt(n.Items, defs, append(slices.Clone(path), Index{N: 0}), onPath, out)
+}
+
+// walkDefRefAt records that the part at path is $def name (the outermost reference wins) and walks into
+// the $def, unless it is already on the path (a cycle).
+func walkDefRefAt(name string, defs map[string]json.RawMessage, path []PathSeg, onPath map[string]bool, out map[string]string) {
+	if _, seen := out[renderPath(path)]; !seen {
+		out[renderPath(path)] = name
+	}
+	if onPath[name] {
+		return
+	}
+	onPath[name] = true
+	walkDefsAt(defs[name], defs, path, onPath, out)
+	delete(onPath, name)
 }
 
 // pureDefRef: source, without its annotations, is exactly {"$ref": "#/$defs/<name>"}.

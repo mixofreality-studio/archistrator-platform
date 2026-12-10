@@ -21,6 +21,10 @@ A third: a setup call's inputs are keyed by the catalog option's input hole ids 
 spelling the form shows), so the 16 bare-parameter keys of the plans' setup calls were re-keyed (no value
 changed). archistrator re-keys its own the same way.
 
+A fourth: a form's schema table keeps a $def apart from an inline schema of equal body, and a ref target
+is offered only to a parameter of its own $def (RUN-047 F5), which moves the forms of sixteen contracts;
+their plans' `formDigest` were re-stamped (no hole id moved, no answer changed).
+
 They are archistrator's own project *as it is today*, as opposed to `archistrator.project.json`. That
 older file is a November snapshot, and it stays the realistic generator fixture that modelgen,
 transportgen and composegen test against.

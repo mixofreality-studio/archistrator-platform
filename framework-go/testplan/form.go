@@ -518,10 +518,12 @@ func (b formBuilder) useCaseNames() map[string]string {
 	return out
 }
 
-// resultSource is an earlier result an input may reference: its source and its inlined schema.
+// resultSource is an earlier result an input may reference: its source, its inlined schema, and the $def
+// each part of it is (defsAt, by rendered path), which a ref target keeps (refTargets).
 type resultSource struct {
 	from   RefSource
 	schema any
+	defs   map[string]string
 }
 
 func (b formBuilder) scenarioForm(sn scenario.Scenario) (ScenarioForm, error) {
@@ -579,7 +581,7 @@ func (b formBuilder) stepForm(scn string, st scenario.Stimulus, earlier []result
 		if err != nil {
 			return StepForm{}, nil, nil, err
 		}
-		results = append(results, resultSource{from: StepResult{Seq: st.Seq}, schema: schema})
+		results = append(results, resultSource{from: StepResult{Seq: st.Seq}, schema: schema, defs: defsAt(op.Result, b.s.contract.Defs)})
 	}
 	if b.effect[at] {
 		// A probe is read after the step: its inputs may reference the step's own result too.
@@ -702,7 +704,7 @@ func (b formBuilder) effectHole(id HoleID, at StepRef, targets []resultSource) (
 			if err != nil {
 				return Hole{}, nil, err
 			}
-			results = append(results, resultSource{from: ProbeResult{Seq: at.Seq, N: len(h.Options)}, schema: schema})
+			results = append(results, resultSource{from: ProbeResult{Seq: at.Seq, N: len(h.Options)}, schema: schema, defs: defsAt(op.Result, sc.Defs)})
 		}
 	}
 	return h, results, nil
@@ -1011,7 +1013,8 @@ func (b formBuilder) inputHole(id HoleID, sc methodcheck.ServiceContract, prm me
 		return Hole{}, err
 	}
 	h.Schema = b.schemas.intern(prm.Schema, schema)
-	h.RefTargets, err = b.refTargets(schema, earlier)
+	def, _ := pureDefRef(prm.Schema)
+	h.RefTargets, err = b.refTargets(schema, def, earlier)
 	return h, err
 }
 
@@ -1068,25 +1071,42 @@ func (b formBuilder) setupExpectHole(id HoleID, sc methodcheck.ServiceContract, 
 	return h, err
 }
 
-// refTargets is every part of an earlier result whose schema fits param, in source order and, within a
-// source, depth first (members by name, items at Index 0), by id. Each is recorded once in the
-// scenario's target table.
-func (b formBuilder) refTargets(param json.RawMessage, earlier []resultSource) ([]RefTargetID, error) {
+// refTargets is every part of an earlier result that is what param is: the same $def (def, "" for a
+// parameter that is no pure $def reference) as the part (defsAt), and a schema that fits param's. A
+// parameter that merely looks like a $def (an inline string an id's Def equals once its annotations are
+// stripped) is not that $def, so it is offered no such id, and a $def parameter no part of another kind.
+// In source order and, within a source, depth first (members by name, items at Index 0), by id. Each is
+// recorded once in the scenario's target table, its schema interned under its $def.
+func (b formBuilder) refTargets(param json.RawMessage, def string, earlier []resultSource) ([]RefTargetID, error) {
 	var out []RefTargetID
 	for _, src := range earlier {
 		for _, sub := range subSchemas(src.schema) {
-			raw, err := json.Marshal(sub.schema)
+			id, ok, err := b.refTarget(param, def, src, sub)
 			if err != nil {
 				return nil, err
 			}
-			if schemaFits(param, raw) {
-				id := refTargetID(src.from, sub.path)
-				b.targets[id] = RefTarget{ID: id, Schema: b.schemas.intern(nil, raw)}
+			if ok {
 				out = append(out, id)
 			}
 		}
 	}
 	return out, nil
+}
+
+// refTarget is the target one part of an earlier result is for a parameter of $def def and schema param,
+// recorded in the scenario's target table; ok is false when the part is another $def's or does not fit.
+func (b formBuilder) refTarget(param json.RawMessage, def string, src resultSource, sub subSchema) (RefTargetID, bool, error) {
+	partDef := src.defs[renderPath(sub.path)]
+	if partDef != def {
+		return "", false, nil
+	}
+	raw, err := json.Marshal(sub.schema)
+	if err != nil || !schemaFits(param, raw) {
+		return "", false, err
+	}
+	id := refTargetID(src.from, sub.path)
+	b.targets[id] = RefTarget{ID: id, Schema: b.schemas.intern(defRef(partDef), raw)}
+	return id, true, nil
 }
 
 // pathView renders the scenario's path for reading.

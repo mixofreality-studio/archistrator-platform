@@ -58,6 +58,9 @@ holds the result to zero Error findings, with no waiver. Every judgement made:
 
 ### Test plans
 
+- Setup calls key their inputs by the catalog option's input hole ids (`setup/in/<param>`, RUN-047 F4).
+  The listManager, todoApi and todoMcpServer plans are re-stamped on their forms after RUN-047 F5 (a
+  ref target is offered only to a parameter of its own $def); no answer changed.
 - `principals`: `team-member` runs as subject `alice` (role `member`), `team-agent` as
   `agent-1` (role `agent`, `onBehalfOf` `alice`: the retired principal-delegation rule, Task 2.13c), on
   every plan whose Client an actor calls.

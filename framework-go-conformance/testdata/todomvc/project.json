@@ -6752,7 +6752,7 @@
       },
       "listManager": {
         "contract": "listManager",
-        "formDigest": "a1ae0a56feb1b2e39b48807605abd8494e4d4eec91eaedc605a2edcaff451adf",
+        "formDigest": "4dfb7d2d185f93bdae135ac85963a66177d151af9769b31d01a562efc8a005fa",
         "principals": {
           "team-agent": {
             "subject": "agent-1",
@@ -12154,7 +12154,7 @@
       },
       "todoApi": {
         "contract": "todoApi",
-        "formDigest": "1a073d4bc0b8d0dac002d089038d54a86befbe725a7e02e1200f8baae29aec54",
+        "formDigest": "a68c35dc622d51d6c780d777deee78699135ff27b0af0bdd2e49748909363eac",
         "principals": {
           "team-agent": {
             "subject": "agent-1",
@@ -16517,7 +16517,7 @@
       },
       "todoMcpServer": {
         "contract": "todoMcpServer",
-        "formDigest": "12f3d21fccb3ca35066e58b701b82380c34f5aa6aeb8b2c68f22f311695007b8",
+        "formDigest": "205b2efb5b280237fb16377193871bd02b7a9468becf74e609e71ebc26774e4f",
         "principals": {
           "team-agent": {
             "subject": "agent-1",

@@ -49161,7 +49161,7 @@
     "testPlan": {
       "activityExecutionAccess": {
         "contract": "activityExecutionAccess",
-        "formDigest": "7693e16c4aa025924ca0f6cc7d904d7e44be571d52684ea4a4dd1c6ba4d6640b",
+        "formDigest": "d9c656106166df2d9fe971f7716881cf6c3bc9ce22bf76a41baefb2ad53ef1ae",
         "principals": {},
         "subjects": {},
         "holes": {
@@ -49364,14 +49364,14 @@
       },
       "agenticJobAccess": {
         "contract": "agenticJobAccess",
-        "formDigest": "021b2683d0b3f50d9f830686a23ab10ac39467af8a1bf29e82ae35237cc3efed",
+        "formDigest": "b3fc5e1fee3a39cb9ba19dcfcada49f056911b599d737e18d7d7ca756160700b",
         "principals": {},
         "subjects": {},
         "holes": {}
       },
       "artifactAccess": {
         "contract": "artifactAccess",
-        "formDigest": "09ba145640ce0c86b84bdf123cc4f88a777e46a65c35baa1f4c6a5c783278b0a",
+        "formDigest": "ddcfed75ecffa7f0929bd9890d82572be0adbf2aa0b4bbf013d685de187a9a92",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -50276,7 +50276,7 @@
       },
       "billingManager": {
         "contract": "billingManager",
-        "formDigest": "1ff1f0f291853c3bfcd2709bcef5cb806b4adf6fa9454f675e401156b35d5d8c",
+        "formDigest": "49f91cbc95411bbedcee889463433203bfe7e53f738fa4d4f11572729ecf76ed",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -50290,7 +50290,7 @@
       },
       "deliveryManager": {
         "contract": "deliveryManager",
-        "formDigest": "15bfffd9cb4146fb008f95e2ce36b7cf475f243b9ffdc797bcf2b19d85330569",
+        "formDigest": "b3fb50de0765a3ff483f26bdbbdab49197fadb619d0014d7d9c3e9f8d5826d93",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -50383,14 +50383,14 @@
       },
       "designSessionAccess": {
         "contract": "designSessionAccess",
-        "formDigest": "1373f5a94d57c1af909ce911a9ef599426118fe94bfe971a5427d9e6c0103f54",
+        "formDigest": "d31e45ceb5da9afaf992c06d055f3b5f6cc0da663db4d01885ddafe9020025cf",
         "principals": {},
         "subjects": {},
         "holes": {}
       },
       "episodeAccess": {
         "contract": "episodeAccess",
-        "formDigest": "0b82fd0df421943800f7eeb345a6c3f2cae1aaafb20f3ce3970969d74a297967",
+        "formDigest": "33203dc26c555c996f75c976d18edb2812d0532cf51f1f30343fdc34810c34a0",
         "principals": {},
         "subjects": {},
         "holes": {
@@ -52377,7 +52377,7 @@
       },
       "gitActivityStatusAccess": {
         "contract": "gitActivityStatusAccess",
-        "formDigest": "1448b6df1433f50b32009947c2f2e42bc4e8e3021d105cee17dc9f3d4e14ac58",
+        "formDigest": "a723c9cf7fc4fe13ebc12e60140482ba9a13535b97af248711d4bd700533676f",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -52683,21 +52683,21 @@
       },
       "mcpClient": {
         "contract": "mcpClient",
-        "formDigest": "b3c058ce7664d33aab0d312e3b0b99c84ce41cf09680b78b16fc57aa309373b3",
+        "formDigest": "35faced7052b795c4026472fb159e273da94542bc5bbc29931dbfc71ef0b5aac",
         "principals": {},
         "subjects": {},
         "holes": {}
       },
       "mcpClientBilling": {
         "contract": "mcpClientBilling",
-        "formDigest": "806bb28c9ec1384d3d5a87c9794b4b529c792413084068e49f518a41e46c58ad",
+        "formDigest": "e2e0c7f7a05316cbe30bb0f247bf4942f570ade305241afc8a1778c1b86c0ed3",
         "principals": {},
         "subjects": {},
         "holes": {}
       },
       "mcpClientOperations": {
         "contract": "mcpClientOperations",
-        "formDigest": "d4a9a74c7df4ff2eaeacbc2bf29aaa692d4f7a5c6f1913adbb5c52ce859491a9",
+        "formDigest": "334dfb7a303c252fbdcf2aac9ac5968a316c0fd98493ffa1399b9a7b78a942f2",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -52790,7 +52790,7 @@
       },
       "messageBus": {
         "contract": "messageBus",
-        "formDigest": "5ab82044c1e5e8385fb12c8f0c0f9574f8e512b6ecd2b147306b5ab2ed95ba55",
+        "formDigest": "eb51c0e3d53f1db6e676ac302a54cb9e4b1387358ad3e5a1b3c1004fdbdab2f2",
         "principals": {},
         "subjects": {},
         "holes": {}
@@ -54096,7 +54096,7 @@
       },
       "operationsManager": {
         "contract": "operationsManager",
-        "formDigest": "f980a94b9bade34f56c4651eba24e59bc5842cec19155bed2409a4e580b82183",
+        "formDigest": "936c3557d1f9d4c8f33102560f035f9701fe5e9ee700660facf64cfed461cb63",
         "principals": {},
         "subjects": {},
         "holes": {
@@ -54224,7 +54224,7 @@
       },
       "projectStateAccess": {
         "contract": "projectStateAccess",
-        "formDigest": "364d9d8e2d0dcf017e9efbd01eaeb37ba1e6d6f7316e740fa02ef9f2860276b2",
+        "formDigest": "59fa0294a9d6a64cd9066b004bfe31c11b557edbcbc4f2df2dffc69bb7defe8e",
         "principals": {},
         "subjects": {},
         "holes": {
@@ -54566,7 +54566,7 @@
       },
       "reviewEngine": {
         "contract": "reviewEngine",
-        "formDigest": "6516cde2ff20eda39ceea61582fa837e68b39c65ae11fe044f914e8a5bf30ccd",
+        "formDigest": "50a9d0ce56142146b4e35883f1876dcbae86275735c40369906f9b63a0292b95",
         "principals": {},
         "subjects": {},
         "holes": {
@@ -55964,7 +55964,7 @@
       },
       "sourceControlAccess": {
         "contract": "sourceControlAccess",
-        "formDigest": "7e45c98fb4ab41c336f09b27efb4a9e53878a021efb35b835729b74e1c50a693",
+        "formDigest": "378bfb37ffef6564c7327b62b5ccac9d30515f5f9e728a32fc0e8ec920a9039b",
         "principals": {},
         "subjects": {},
         "holes": {

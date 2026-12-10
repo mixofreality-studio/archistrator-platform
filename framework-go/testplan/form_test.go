@@ -1021,19 +1021,24 @@ func TestForm_NoOptionListRepeatedAcrossScenarios(t *testing.T) {
 	}
 }
 
-// Every schema of the form is in its table once: no two keys share a body, every key a hole or ref
-// target names resolves, every table entry is used, and no schema body appears inline anywhere else in
-// the form. (Context is excluded: it is the contract's prose as written, not the form's schemas.)
+// Every schema of the form is in its table once per identity: two keys share a body only as two
+// identities (two $defs, or a $def and an inline schema: RUN-047, an inline owner string is not the TodoId
+// it looks like), so no two inline keys share one; every key a hole or ref target names resolves, every
+// table entry is used, and no schema body appears inline anywhere else in the form. (Context is excluded:
+// it is the contract's prose as written, not the form's schemas.)
 func TestForm_SchemasInternedOnce(t *testing.T) {
 	keys, forms := everyForm(t)
 	for _, k := range keys {
 		f := forms[k]
-		bodies := map[string]SchemaKey{}
+		inline := map[string]SchemaKey{}
 		for key, body := range f.Schemas {
-			if other, dup := bodies[string(body)]; dup {
-				t.Fatalf("%s: keys %s and %s share one body", k, key, other)
+			if !strings.HasPrefix(string(key), "sha256:") {
+				continue
 			}
-			bodies[string(body)] = key
+			if other, dup := inline[string(body)]; dup {
+				t.Fatalf("%s: inline keys %s and %s share one body", k, key, other)
+			}
+			inline[string(body)] = key
 		}
 		used := map[SchemaKey]bool{}
 		note := func(at string, key SchemaKey) {

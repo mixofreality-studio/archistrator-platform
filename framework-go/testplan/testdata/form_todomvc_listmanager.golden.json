@@ -1,6 +1,6 @@
 {
   "contract": "listManager",
-  "digest": "a1ae0a56feb1b2e39b48807605abd8494e4d4eec91eaedc605a2edcaff451adf",
+  "digest": "4dfb7d2d185f93bdae135ac85963a66177d151af9769b31d01a562efc8a005fa",
   "context": {
     "contract": {
       "component": "",
@@ -711,7 +711,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "add-a-todo-P1/s1/effect/in/view",
@@ -757,10 +757,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -771,7 +767,6 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title"
         ]
@@ -1062,7 +1057,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "clear-completed-todos-P1/s1/effect/in/view",
@@ -1108,10 +1103,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -1122,7 +1113,6 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title"
         ]
@@ -1386,7 +1376,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "discard-a-todo-P1/s1/effect/in/view",
@@ -1432,10 +1422,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -1446,7 +1432,6 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title"
         ]
@@ -1622,7 +1607,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s1/effect/in/view",
@@ -1682,7 +1667,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 7
+              "refTargetCount": 5
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s2/in/todoId",
@@ -1692,7 +1677,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 7
+              "refTargetCount": 5
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s2/in/wording",
@@ -1702,7 +1687,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 7
+              "refTargetCount": 5
             }
           ],
           "expect": {
@@ -1745,7 +1730,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 10
+                    "refTargetCount": 7
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s2/effect/in/view",
@@ -1806,7 +1791,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 14
+              "refTargetCount": 10
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s3/in/todoId",
@@ -1816,7 +1801,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 14
+              "refTargetCount": 10
             }
           ],
           "expect": {
@@ -1859,7 +1844,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 17
+                    "refTargetCount": 12
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s3/effect/in/view",
@@ -1920,7 +1905,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 21
+              "refTargetCount": 15
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s4/in/todoId",
@@ -1930,7 +1915,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 21
+              "refTargetCount": 15
             },
             {
               "id": "drive-the-list-from-agent-tooling-P1/s4/in/completed",
@@ -1983,7 +1968,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 24
+                    "refTargetCount": 17
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s4/effect/in/view",
@@ -2044,7 +2029,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 28
+              "refTargetCount": 20
             }
           ],
           "expect": {
@@ -2087,7 +2072,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 31
+                    "refTargetCount": 22
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s5/effect/in/view",
@@ -2148,7 +2133,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 35
+              "refTargetCount": 25
             }
           ],
           "expect": {
@@ -2191,7 +2176,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 38
+                    "refTargetCount": 27
                   },
                   {
                     "id": "drive-the-list-from-agent-tooling-P1/s6/effect/in/view",
@@ -2238,10 +2223,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -2272,10 +2253,6 @@
         {
           "id": "probe1.1.result.view",
           "schema": "View"
-        },
-        {
-          "id": "s2.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s2.result.todo.completed",
@@ -2310,10 +2287,6 @@
           "schema": "View"
         },
         {
-          "id": "s3.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s3.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -2346,10 +2319,6 @@
           "schema": "View"
         },
         {
-          "id": "s4.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s4.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -2372,10 +2341,6 @@
         {
           "id": "probe4.1.result.view",
           "schema": "View"
-        },
-        {
-          "id": "s5.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s5.result.todo.id",
@@ -2402,10 +2367,6 @@
           "schema": "View"
         },
         {
-          "id": "s6.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s6.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -2423,42 +2384,31 @@
           "probe5.1.result.view"
         ],
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title",
           "probe1.1.result.owner",
           "probe1.1.result.todos[0].id",
           "probe1.1.result.todos[0].title",
-          "probe1.1.result.view",
-          "s2.result.outcome",
           "s2.result.todo.id",
           "s2.result.todo.title",
           "probe2.1.result.owner",
           "probe2.1.result.todos[0].id",
           "probe2.1.result.todos[0].title",
-          "probe2.1.result.view",
-          "s3.result.outcome",
           "s3.result.todo.id",
           "s3.result.todo.title",
           "probe3.1.result.owner",
           "probe3.1.result.todos[0].id",
           "probe3.1.result.todos[0].title",
-          "probe3.1.result.view",
-          "s4.result.outcome",
           "s4.result.todo.id",
           "s4.result.todo.title",
           "probe4.1.result.owner",
           "probe4.1.result.todos[0].id",
           "probe4.1.result.todos[0].title",
-          "probe4.1.result.view",
-          "s5.result.outcome",
           "s5.result.todo.id",
           "s5.result.todo.title",
           "probe5.1.result.owner",
           "probe5.1.result.todos[0].id",
           "probe5.1.result.todos[0].title",
-          "probe5.1.result.view",
-          "s6.result.outcome",
           "s6.result.todo.id",
           "s6.result.todo.title"
         ],
@@ -2636,7 +2586,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 3
+              "refTargetCount": 2
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s2/in/todoId",
@@ -2646,7 +2596,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 3
+              "refTargetCount": 2
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s2/in/wording",
@@ -2656,7 +2606,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 3
+              "refTargetCount": 2
             }
           ],
           "expect": {
@@ -2693,7 +2643,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 6
+              "refTargetCount": 4
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s3/in/todoId",
@@ -2703,7 +2653,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 6
+              "refTargetCount": 4
             }
           ],
           "expect": {
@@ -2740,7 +2690,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 9
+              "refTargetCount": 6
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s4/in/todoId",
@@ -2750,7 +2700,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 9
+              "refTargetCount": 6
             },
             {
               "id": "drive-the-list-from-agent-tooling-P2/s4/in/completed",
@@ -2797,7 +2747,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 12
+              "refTargetCount": 8
             }
           ],
           "expect": {
@@ -2834,7 +2784,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 15
+              "refTargetCount": 10
             }
           ],
           "expect": {
@@ -2857,10 +2807,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -2871,10 +2817,6 @@
         {
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
-        },
-        {
-          "id": "s2.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s2.result.todo.completed",
@@ -2889,10 +2831,6 @@
           "schema": "sha256:00404e686415"
         },
         {
-          "id": "s3.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s3.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -2905,20 +2843,12 @@
           "schema": "sha256:00404e686415"
         },
         {
-          "id": "s4.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s4.result.todo.id",
           "schema": "sha256:00404e686415"
         },
         {
           "id": "s4.result.todo.title",
           "schema": "sha256:00404e686415"
-        },
-        {
-          "id": "s5.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s5.result.todo.id",
@@ -2931,19 +2861,14 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title",
-          "s2.result.outcome",
           "s2.result.todo.id",
           "s2.result.todo.title",
-          "s3.result.outcome",
           "s3.result.todo.id",
           "s3.result.todo.title",
-          "s4.result.outcome",
           "s4.result.todo.id",
           "s4.result.todo.title",
-          "s5.result.outcome",
           "s5.result.todo.id",
           "s5.result.todo.title"
         ],
@@ -3101,7 +3026,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "mark-a-todo-completed-or-active-P1/s1/effect/in/view",
@@ -3147,10 +3072,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -3161,7 +3082,6 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title"
         ]
@@ -3964,7 +3884,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "reword-a-todo-P2/s1/effect/in/view",
@@ -4010,10 +3930,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -4024,7 +3940,6 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title"
         ]
@@ -4216,7 +4131,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "reword-a-todo-P3/s1/effect/in/view",
@@ -4262,10 +4177,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -4276,7 +4187,6 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title"
         ]
@@ -4554,7 +4464,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "toggle-all-todos-P1/s1/effect/in/view",
@@ -4600,10 +4510,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -4614,7 +4520,6 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title"
         ]
@@ -4772,7 +4677,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "toggle-all-todos-P2/s1/effect/in/view",
@@ -4818,10 +4723,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -4832,7 +4733,6 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title"
         ]
@@ -5030,7 +4930,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "work-the-list-P1/s1/effect/in/view",
@@ -5090,7 +4990,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 7
+              "refTargetCount": 5
             },
             {
               "id": "work-the-list-P1/s2/in/todoId",
@@ -5100,7 +5000,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 7
+              "refTargetCount": 5
             },
             {
               "id": "work-the-list-P1/s2/in/wording",
@@ -5110,7 +5010,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 7
+              "refTargetCount": 5
             }
           ],
           "expect": {
@@ -5153,7 +5053,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 10
+                    "refTargetCount": 7
                   },
                   {
                     "id": "work-the-list-P1/s2/effect/in/view",
@@ -5214,7 +5114,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 14
+              "refTargetCount": 10
             },
             {
               "id": "work-the-list-P1/s3/in/todoId",
@@ -5224,7 +5124,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 14
+              "refTargetCount": 10
             }
           ],
           "expect": {
@@ -5267,7 +5167,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 17
+                    "refTargetCount": 12
                   },
                   {
                     "id": "work-the-list-P1/s3/effect/in/view",
@@ -5328,7 +5228,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 21
+              "refTargetCount": 15
             },
             {
               "id": "work-the-list-P1/s4/in/todoId",
@@ -5338,7 +5238,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 21
+              "refTargetCount": 15
             },
             {
               "id": "work-the-list-P1/s4/in/completed",
@@ -5391,7 +5291,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 24
+                    "refTargetCount": 17
                   },
                   {
                     "id": "work-the-list-P1/s4/effect/in/view",
@@ -5452,7 +5352,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 28
+              "refTargetCount": 20
             }
           ],
           "expect": {
@@ -5495,7 +5395,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 31
+                    "refTargetCount": 22
                   },
                   {
                     "id": "work-the-list-P1/s5/effect/in/view",
@@ -5556,7 +5456,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 35
+              "refTargetCount": 25
             }
           ],
           "expect": {
@@ -5599,7 +5499,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 38
+                    "refTargetCount": 27
                   },
                   {
                     "id": "work-the-list-P1/s6/effect/in/view",
@@ -5646,10 +5546,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -5680,10 +5576,6 @@
         {
           "id": "probe1.1.result.view",
           "schema": "View"
-        },
-        {
-          "id": "s2.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s2.result.todo.completed",
@@ -5718,10 +5610,6 @@
           "schema": "View"
         },
         {
-          "id": "s3.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s3.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -5754,10 +5642,6 @@
           "schema": "View"
         },
         {
-          "id": "s4.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s4.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -5780,10 +5664,6 @@
         {
           "id": "probe4.1.result.view",
           "schema": "View"
-        },
-        {
-          "id": "s5.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s5.result.todo.id",
@@ -5810,10 +5690,6 @@
           "schema": "View"
         },
         {
-          "id": "s6.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s6.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -5831,42 +5707,31 @@
           "probe5.1.result.view"
         ],
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title",
           "probe1.1.result.owner",
           "probe1.1.result.todos[0].id",
           "probe1.1.result.todos[0].title",
-          "probe1.1.result.view",
-          "s2.result.outcome",
           "s2.result.todo.id",
           "s2.result.todo.title",
           "probe2.1.result.owner",
           "probe2.1.result.todos[0].id",
           "probe2.1.result.todos[0].title",
-          "probe2.1.result.view",
-          "s3.result.outcome",
           "s3.result.todo.id",
           "s3.result.todo.title",
           "probe3.1.result.owner",
           "probe3.1.result.todos[0].id",
           "probe3.1.result.todos[0].title",
-          "probe3.1.result.view",
-          "s4.result.outcome",
           "s4.result.todo.id",
           "s4.result.todo.title",
           "probe4.1.result.owner",
           "probe4.1.result.todos[0].id",
           "probe4.1.result.todos[0].title",
-          "probe4.1.result.view",
-          "s5.result.outcome",
           "s5.result.todo.id",
           "s5.result.todo.title",
           "probe5.1.result.owner",
           "probe5.1.result.todos[0].id",
           "probe5.1.result.todos[0].title",
-          "probe5.1.result.view",
-          "s6.result.outcome",
           "s6.result.todo.id",
           "s6.result.todo.title"
         ],
@@ -6072,7 +5937,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 3
+                    "refTargetCount": 2
                   },
                   {
                     "id": "work-the-list-P2/s1/effect/in/view",
@@ -6132,7 +5997,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 7
+              "refTargetCount": 5
             },
             {
               "id": "work-the-list-P2/s2/in/todoId",
@@ -6142,7 +6007,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 7
+              "refTargetCount": 5
             },
             {
               "id": "work-the-list-P2/s2/in/wording",
@@ -6152,7 +6017,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 7
+              "refTargetCount": 5
             }
           ],
           "expect": {
@@ -6195,7 +6060,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 10
+                    "refTargetCount": 7
                   },
                   {
                     "id": "work-the-list-P2/s2/effect/in/view",
@@ -6256,7 +6121,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 14
+              "refTargetCount": 10
             },
             {
               "id": "work-the-list-P2/s3/in/todoId",
@@ -6266,7 +6131,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 14
+              "refTargetCount": 10
             }
           ],
           "expect": {
@@ -6309,7 +6174,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 17
+                    "refTargetCount": 12
                   },
                   {
                     "id": "work-the-list-P2/s3/effect/in/view",
@@ -6370,7 +6235,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 21
+              "refTargetCount": 15
             },
             {
               "id": "work-the-list-P2/s4/in/todoId",
@@ -6380,7 +6245,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 21
+              "refTargetCount": 15
             },
             {
               "id": "work-the-list-P2/s4/in/completed",
@@ -6433,7 +6298,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 24
+                    "refTargetCount": 17
                   },
                   {
                     "id": "work-the-list-P2/s4/effect/in/view",
@@ -6494,7 +6359,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 28
+              "refTargetCount": 20
             }
           ],
           "expect": {
@@ -6537,7 +6402,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 31
+                    "refTargetCount": 22
                   },
                   {
                     "id": "work-the-list-P2/s5/effect/in/view",
@@ -6598,7 +6463,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 35
+              "refTargetCount": 25
             }
           ],
           "expect": {
@@ -6641,7 +6506,7 @@
                       "ref"
                     ],
                     "schema": "sha256:00404e686415",
-                    "refTargetCount": 38
+                    "refTargetCount": 27
                   },
                   {
                     "id": "work-the-list-P2/s6/effect/in/view",
@@ -6688,10 +6553,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -6722,10 +6583,6 @@
         {
           "id": "probe1.1.result.view",
           "schema": "View"
-        },
-        {
-          "id": "s2.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s2.result.todo.completed",
@@ -6760,10 +6617,6 @@
           "schema": "View"
         },
         {
-          "id": "s3.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s3.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -6796,10 +6649,6 @@
           "schema": "View"
         },
         {
-          "id": "s4.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s4.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -6822,10 +6671,6 @@
         {
           "id": "probe4.1.result.view",
           "schema": "View"
-        },
-        {
-          "id": "s5.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s5.result.todo.id",
@@ -6852,10 +6697,6 @@
           "schema": "View"
         },
         {
-          "id": "s6.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s6.result.todo.id",
           "schema": "sha256:00404e686415"
         },
@@ -6873,42 +6714,31 @@
           "probe5.1.result.view"
         ],
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title",
           "probe1.1.result.owner",
           "probe1.1.result.todos[0].id",
           "probe1.1.result.todos[0].title",
-          "probe1.1.result.view",
-          "s2.result.outcome",
           "s2.result.todo.id",
           "s2.result.todo.title",
           "probe2.1.result.owner",
           "probe2.1.result.todos[0].id",
           "probe2.1.result.todos[0].title",
-          "probe2.1.result.view",
-          "s3.result.outcome",
           "s3.result.todo.id",
           "s3.result.todo.title",
           "probe3.1.result.owner",
           "probe3.1.result.todos[0].id",
           "probe3.1.result.todos[0].title",
-          "probe3.1.result.view",
-          "s4.result.outcome",
           "s4.result.todo.id",
           "s4.result.todo.title",
           "probe4.1.result.owner",
           "probe4.1.result.todos[0].id",
           "probe4.1.result.todos[0].title",
-          "probe4.1.result.view",
-          "s5.result.outcome",
           "s5.result.todo.id",
           "s5.result.todo.title",
           "probe5.1.result.owner",
           "probe5.1.result.todos[0].id",
           "probe5.1.result.todos[0].title",
-          "probe5.1.result.view",
-          "s6.result.outcome",
           "s6.result.todo.id",
           "s6.result.todo.title"
         ],
@@ -7092,7 +6922,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 3
+              "refTargetCount": 2
             },
             {
               "id": "work-the-list-P3/s2/in/todoId",
@@ -7102,7 +6932,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 3
+              "refTargetCount": 2
             },
             {
               "id": "work-the-list-P3/s2/in/wording",
@@ -7112,7 +6942,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 3
+              "refTargetCount": 2
             }
           ],
           "expect": {
@@ -7149,7 +6979,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 6
+              "refTargetCount": 4
             },
             {
               "id": "work-the-list-P3/s3/in/todoId",
@@ -7159,7 +6989,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 6
+              "refTargetCount": 4
             }
           ],
           "expect": {
@@ -7196,7 +7026,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 9
+              "refTargetCount": 6
             },
             {
               "id": "work-the-list-P3/s4/in/todoId",
@@ -7206,7 +7036,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 9
+              "refTargetCount": 6
             },
             {
               "id": "work-the-list-P3/s4/in/completed",
@@ -7253,7 +7083,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 12
+              "refTargetCount": 8
             }
           ],
           "expect": {
@@ -7290,7 +7120,7 @@
                 "ref"
               ],
               "schema": "sha256:00404e686415",
-              "refTargetCount": 15
+              "refTargetCount": 10
             }
           ],
           "expect": {
@@ -7313,10 +7143,6 @@
       ],
       "targets": [
         {
-          "id": "s1.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s1.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -7327,10 +7153,6 @@
         {
           "id": "s1.result.todo.title",
           "schema": "sha256:00404e686415"
-        },
-        {
-          "id": "s2.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s2.result.todo.completed",
@@ -7345,10 +7167,6 @@
           "schema": "sha256:00404e686415"
         },
         {
-          "id": "s3.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s3.result.todo.completed",
           "schema": "sha256:7cb541e84f22"
         },
@@ -7361,20 +7179,12 @@
           "schema": "sha256:00404e686415"
         },
         {
-          "id": "s4.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
-        },
-        {
           "id": "s4.result.todo.id",
           "schema": "sha256:00404e686415"
         },
         {
           "id": "s4.result.todo.title",
           "schema": "sha256:00404e686415"
-        },
-        {
-          "id": "s5.result.outcome",
-          "schema": "sha256:3ef16cd28a97"
         },
         {
           "id": "s5.result.todo.id",
@@ -7387,19 +7197,14 @@
       ],
       "refTargetLists": {
         "sha256:00404e686415": [
-          "s1.result.outcome",
           "s1.result.todo.id",
           "s1.result.todo.title",
-          "s2.result.outcome",
           "s2.result.todo.id",
           "s2.result.todo.title",
-          "s3.result.outcome",
           "s3.result.todo.id",
           "s3.result.todo.title",
-          "s4.result.outcome",
           "s4.result.todo.id",
           "s4.result.todo.title",
-          "s5.result.outcome",
           "s5.result.todo.id",
           "s5.result.todo.title"
         ],
@@ -7883,18 +7688,6 @@
       "type": "string"
     },
     "sha256:00404e686415": {
-      "type": "string"
-    },
-    "sha256:3ef16cd28a97": {
-      "enum": [
-        "added",
-        "notAdded",
-        "retitled",
-        "removed",
-        "marked",
-        "toggled",
-        "cleared"
-      ],
       "type": "string"
     },
     "sha256:7cb541e84f22": {
