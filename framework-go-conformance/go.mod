@@ -3,11 +3,11 @@ module github.com/mixofreality-studio/archistrator-platform/framework-go-conform
 go 1.25.4
 
 require (
-	github.com/mixofreality-studio/archistrator-platform/framework-go v0.66.0
-	github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator v0.47.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go v0.67.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go-app-generator v0.48.0
 	github.com/mixofreality-studio/archistrator-platform/framework-go-projectmodel v0.11.0
-	github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost v0.21.0
-	github.com/mixofreality-studio/archistrator-platform/method-assets v0.62.0
+	github.com/mixofreality-studio/archistrator-platform/framework-go-scenariohost v0.22.0
+	github.com/mixofreality-studio/archistrator-platform/method-assets v0.63.0
 )
 
 require (
@@ -106,7 +106,7 @@ require (
 
 require (
 	github.com/google/jsonschema-go v0.4.3 // indirect
-	github.com/mixofreality-studio/archistrator-platform/framework-go-http-generator v0.9.0 // indirect
+	github.com/mixofreality-studio/archistrator-platform/framework-go-http-generator v0.10.0 // indirect
 	github.com/modelcontextprotocol/go-sdk v1.6.1 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
