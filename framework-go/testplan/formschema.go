@@ -349,22 +349,18 @@ func refTargetSchema(targets []RefTargetID) any {
 	return map[string]any{"anyOf": []any{map[string]any{"enum": ids}, setup}}
 }
 
-// setupCallSchema is one SetupCall through catalog option o: its op, an input per parameter hole, its
-// expect, and the principal key it runs as when the callee authorizes.
+// setupCallSchema is one SetupCall through catalog option o: its op, an input per input hole keyed by the
+// hole's id, its expect, and the principal key it runs as when the callee authorizes.
 func (g schemaGen) setupCallSchema(o Option) map[string]any {
 	inputs := map[string]any{}
-	var params []string
+	var keys []string
 	props := map[string]any{"op": map[string]any{"const": string(o.ID)}}
 	required := []string{"op", "inputs", "expect"}
 	for _, h := range o.Holes {
 		switch h.Kind {
 		case HoleKindInput:
-			param, ok := inputParam(h.ID)
-			if !ok {
-				panic("testplan: input hole " + string(h.ID) + " is outside the HoleID grammar")
-			}
-			inputs[param] = g.fillSchema(h)
-			params = append(params, param)
+			inputs[string(h.ID)] = g.fillSchema(h)
+			keys = append(keys, string(h.ID))
 		case HoleKindExpect:
 			props["expect"] = g.fillSchema(h)
 		case HoleKindPrincipal:
@@ -376,7 +372,7 @@ func (g schemaGen) setupCallSchema(o Option) map[string]any {
 			panic(fmt.Sprintf("testplan: unknown HoleKind %q", h.Kind))
 		}
 	}
-	props["inputs"] = object(inputs, params)
+	props["inputs"] = object(inputs, keys)
 	return object(props, required)
 }
 

@@ -77,7 +77,7 @@ func setupOnFirstScenario(t *testing.T, doc map[string]any, form testplan.PlanFo
 	opt, call := setupCallOn(t, form, component)
 	inputs := map[string]any{}
 	for name := range call.Inputs {
-		inputs[name] = litFill(literal)
+		inputs[string(name)] = litFill(literal)
 	}
 	setHole(t, doc, key, string(sf.Setup.ID), setupFill(setupCallFill(string(opt), call.As, inputs, succeedsFill())))
 	return sf

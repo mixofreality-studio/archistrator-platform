@@ -17,6 +17,10 @@ stated 22 minted values: its steps on ops that mint their whole result (a bare s
 succeeds, and its other expectations leave out the minted member (`Repo`). archistrator converts its own
 plans the same way.
 
+A third: a setup call's inputs are keyed by the catalog option's input hole ids (`setup/in/<param>`, the
+spelling the form shows), so the 16 bare-parameter keys of the plans' setup calls were re-keyed (no value
+changed). archistrator re-keys its own the same way.
+
 They are archistrator's own project *as it is today*, as opposed to `archistrator.project.json`. That
 older file is a November snapshot, and it stays the realistic generator fixture that modelgen,
 transportgen and composegen test against.

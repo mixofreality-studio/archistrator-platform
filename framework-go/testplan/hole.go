@@ -260,6 +260,10 @@ func PreHole(scn string, seq int, param string, nested ...string) HoleID {
 // SetupHole is the free setup list: <scenario>/setup.
 func SetupHole(scn string) HoleID { return HoleID(scn + "/setup") }
 
+// SetupInputHole is the setup catalog's input hole of a parameter, setup/in/<param>: the id the form shows
+// on every catalog option and the key of that input in a SetupCall's inputs, one spelling for both.
+func SetupInputHole(param string) HoleID { return catalogSetupParent.in(param) }
+
 // EnvHole is the environment list: <scenario>/env.
 func EnvHole(scn string) HoleID { return HoleID(scn + "/env") }
 

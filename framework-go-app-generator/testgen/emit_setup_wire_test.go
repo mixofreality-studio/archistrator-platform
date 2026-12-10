@@ -72,12 +72,12 @@ func TestPlaywright_SetupResultIsThreaded(t *testing.T) {
 	opt, call := setupCallOn(t, form, "todo-api")
 	inputs := map[string]any{}
 	for name := range call.Inputs {
-		inputs[name] = litFill("x")
+		inputs[string(name)] = litFill("x")
 	}
 	first := setupCallFill(string(opt), call.As, inputs, returnsFill(map[string]any{"outcome": "added"}))
 	second := setupCallFill(string(opt), call.As, map[string]any{}, succeedsFill())
 	for name := range call.Inputs {
-		second["inputs"].(map[string]any)[name] = refFill("setup1.result.outcome")
+		second["inputs"].(map[string]any)[string(name)] = refFill("setup1.result.outcome")
 	}
 	setHole(t, doc, key, string(sf.Setup.ID), setupFill(first, second))
 	spec := string(mustGenerate(t, doc).Generated["uitests/generated/"+key+"/"+sf.ID+".spec.gen.ts"])

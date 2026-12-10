@@ -304,7 +304,7 @@ func marshalSetupCall(c SetupCall) (json.RawMessage, error) {
 	return json.Marshal(struct {
 		Op     OptionID                   `json:"op"`
 		As     string                     `json:"as,omitempty"`
-		Inputs map[string]json.RawMessage `json:"inputs"`
+		Inputs map[HoleID]json.RawMessage `json:"inputs"`
 		Expect json.RawMessage            `json:"expect"`
 	}{c.Op, c.As, inputs, expect})
 }
@@ -610,7 +610,7 @@ func decodeSetupCall(raw []byte) (SetupCall, error) {
 	var v struct {
 		Op     OptionID                   `json:"op"`
 		As     string                     `json:"as"`
-		Inputs map[string]json.RawMessage `json:"inputs"`
+		Inputs map[HoleID]json.RawMessage `json:"inputs"`
 		Expect json.RawMessage            `json:"expect"`
 	}
 	if err := sumwire.StrictDecode(raw, &v); err != nil {

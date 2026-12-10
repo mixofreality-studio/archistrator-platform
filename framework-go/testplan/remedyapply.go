@@ -1514,13 +1514,11 @@ func (e planEdit) setupCall(o Option) (SetupCall, error) {
 	if err != nil {
 		return SetupCall{}, err
 	}
-	call := SetupCall{Op: o.ID, Inputs: map[string]Fill{}}
+	call := SetupCall{Op: o.ID, Inputs: map[HoleID]Fill{}}
 	for _, oh := range o.Holes {
 		switch oh.Kind {
 		case HoleKindInput:
-			if param, ok := inputParam(oh.ID); ok {
-				call.Inputs[param] = ch.Holes[oh.ID]
-			}
+			call.Inputs[oh.ID] = ch.Holes[oh.ID]
 		case HoleKindExpect:
 			call.Expect = ch.Holes[oh.ID]
 		case HoleKindPrincipal:

@@ -54460,19 +54460,19 @@
                 {
                   "op": "setup:project-state-access.CreateProject",
                   "inputs": {
-                    "name": {
+                    "setup/in/name": {
                       "kind": "literal",
                       "model": {
                         "json": "STP View State Log P2"
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "stp-psa-owner-vsl-p2"
                       }
                     },
-                    "projectID": {
+                    "setup/in/projectID": {
                       "kind": "literal",
                       "model": {
                         "json": "stp-psa-vsl-p2"
@@ -54489,19 +54489,19 @@
                 {
                   "op": "setup:project-state-access.RecordReviewPolicy",
                   "inputs": {
-                    "expectedVersion": {
+                    "setup/in/expectedVersion": {
                       "kind": "literal",
                       "model": {
                         "json": 1
                       }
                     },
-                    "idempotencyKey": {
+                    "setup/in/idempotencyKey": {
                       "kind": "literal",
                       "model": {
                         "json": "stp-psa-vsl-p2:policy"
                       }
                     },
-                    "policy": {
+                    "setup/in/policy": {
                       "kind": "literal",
                       "model": {
                         "json": {
@@ -54509,7 +54509,7 @@
                         }
                       }
                     },
-                    "projectID": {
+                    "setup/in/projectID": {
                       "kind": "literal",
                       "model": {
                         "json": "stp-psa-vsl-p2"
@@ -54526,19 +54526,19 @@
                 {
                   "op": "setup:project-state-access.SetResearchInput",
                   "inputs": {
-                    "expectedVersion": {
+                    "setup/in/expectedVersion": {
                       "kind": "literal",
                       "model": {
                         "json": 2
                       }
                     },
-                    "projectID": {
+                    "setup/in/projectID": {
                       "kind": "literal",
                       "model": {
                         "json": "stp-psa-vsl-p2"
                       }
                     },
-                    "research": {
+                    "setup/in/research": {
                       "kind": "literal",
                       "model": {
                         "json": {
@@ -56026,7 +56026,7 @@
                 {
                   "op": "setup:source-control-access.CommitManagedFiles",
                   "inputs": {
-                    "cred": {
+                    "setup/in/cred": {
                       "kind": "literal",
                       "model": {
                         "json": {
@@ -56035,7 +56035,7 @@
                         }
                       }
                     },
-                    "files": {
+                    "setup/in/files": {
                       "kind": "literal",
                       "model": {
                         "json": [
@@ -56046,7 +56046,7 @@
                         ]
                       }
                     },
-                    "repo": {
+                    "setup/in/repo": {
                       "kind": "literal",
                       "model": {
                         "json": "local|local/stp-sca-acq-p2"
@@ -56119,7 +56119,7 @@
                 {
                   "op": "setup:source-control-access.CommitManagedFiles",
                   "inputs": {
-                    "cred": {
+                    "setup/in/cred": {
                       "kind": "literal",
                       "model": {
                         "json": {
@@ -56128,7 +56128,7 @@
                         }
                       }
                     },
-                    "files": {
+                    "setup/in/files": {
                       "kind": "literal",
                       "model": {
                         "json": [
@@ -56139,7 +56139,7 @@
                         ]
                       }
                     },
-                    "repo": {
+                    "setup/in/repo": {
                       "kind": "literal",
                       "model": {
                         "json": "local|local/stp-sca-acq-p4"

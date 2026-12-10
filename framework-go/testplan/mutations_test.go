@@ -378,7 +378,7 @@ func lowerSetup(t *testing.T, m mutationSubject) mutated {
 	if slices.Contains(setup.Catalog, setupOption(callee, op)) {
 		return skipMutation(fmt.Sprintf("%s.%s is on the setup surface", callee, op))
 	}
-	r.Holes[setup.ID] = Setup{Calls: []SetupCall{{Op: setupOption(callee, op), Inputs: map[string]Fill{}, Expect: Succeeds{}}}}
+	r.Holes[setup.ID] = Setup{Calls: []SetupCall{{Op: setupOption(callee, op), Inputs: map[HoleID]Fill{}, Expect: Succeeds{}}}}
 	return mutated{r: r, target: fmt.Sprintf("%s calls %s.%s", setup.ID, callee, op)}
 }
 

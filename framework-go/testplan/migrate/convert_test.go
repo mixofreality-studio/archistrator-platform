@@ -396,7 +396,7 @@ func TestConvert_SurfaceArrangeBecomesSetup(t *testing.T) {
 	fill, unfilled := convert(t, planText(binding("add-P1", arrange, addStep())))
 	wantFill(t, fill, "add-P1/setup", testplan.Setup{Calls: []testplan.SetupCall{{
 		Op: "setup:list-manager.AddTodo", As: "team-member",
-		Inputs: map[string]testplan.Fill{"owner": testplan.Literal{JSON: json.RawMessage(`"alice"`)}, "wording": testplan.Literal{JSON: json.RawMessage(`"Walk dog"`)}},
+		Inputs: map[testplan.HoleID]testplan.Fill{"setup/in/owner": testplan.Literal{JSON: json.RawMessage(`"alice"`)}, "setup/in/wording": testplan.Literal{JSON: json.RawMessage(`"Walk dog"`)}},
 		Expect: testplan.Returns{Value: json.RawMessage(`{"outcome":"added"}`)},
 	}}})
 	wantFill(t, fill, "add-P1/env", testplan.Env{Steps: []testplan.EnvStep{}})

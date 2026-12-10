@@ -1003,9 +1003,9 @@ func proveRun043Closes(t *testing.T) {
 	r := witnessOf(t, p, key)
 	r.Holes[ExpectHole(empty, 1)] = returnsOf(`{"active":0,"total":0}`)
 	r.Holes[SetupHole(items)] = Setup{Calls: []SetupCall{
-		{Op: "setup:todo-list-access.RecordTodo", Inputs: map[string]Fill{"title": lit(`"milk"`)}, Expect: Succeeds{}},
-		{Op: "setup:todo-list-access.RecordTodo", Inputs: map[string]Fill{"title": lit(`"eggs"`)}, Expect: Succeeds{}},
-		{Op: "setup:todo-list-access.RecallList", Inputs: map[string]Fill{}, Expect: returnsOf(`{"active":2,"total":2}`)},
+		{Op: "setup:todo-list-access.RecordTodo", Inputs: map[HoleID]Fill{"setup/in/title": lit(`"milk"`)}, Expect: Succeeds{}},
+		{Op: "setup:todo-list-access.RecordTodo", Inputs: map[HoleID]Fill{"setup/in/title": lit(`"eggs"`)}, Expect: Succeeds{}},
+		{Op: "setup:todo-list-access.RecallList", Inputs: map[HoleID]Fill{}, Expect: returnsOf(`{"active":2,"total":2}`)},
 	}}
 	r.Holes[ExpectHole(items, 1)] = returnsOf(`{"active":2,"total":2}`)
 	if fs := checkRecord(t, p, key, r, CheckOptions{}); len(fs) != 0 {

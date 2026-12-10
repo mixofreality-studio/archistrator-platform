@@ -413,12 +413,11 @@ func (c converter) setupCall(h testplan.Hole, cc oldContractCall) (testplan.Setu
 	if !ok {
 		return testplan.SetupCall{}, false
 	}
-	call := testplan.SetupCall{Op: id, As: as, Inputs: map[string]testplan.Fill{}}
+	call := testplan.SetupCall{Op: id, As: as, Inputs: map[testplan.HoleID]testplan.Fill{}}
 	for _, oh := range o.Holes {
 		switch oh.Kind {
 		case testplan.HoleKindInput:
-			param, _ := inputParam(oh.ID)
-			call.Inputs[param] = fills[oh.ID]
+			call.Inputs[oh.ID] = fills[oh.ID]
 		case testplan.HoleKindExpect:
 			call.Expect = fills[oh.ID]
 		}

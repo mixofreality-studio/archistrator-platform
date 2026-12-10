@@ -340,9 +340,9 @@ func (l lowering) setupCall(h testplan.Hole, n int, call testplan.SetupCall) (Lo
 // setupInput appends free setup call n's answer to input hole ih of its catalog option.
 func setupInput(args []LoweredArg, ih testplan.Hole, call testplan.SetupCall, n int) ([]LoweredArg, error) {
 	param := lastSegment(ih.ID)
-	f, ok := call.Inputs[param]
+	f, ok := call.Inputs[ih.ID]
 	if !ok {
-		return nil, fmt.Errorf("no input %s", param)
+		return nil, fmt.Errorf("no input %s", ih.ID)
 	}
 	return appendArg(args, param, f, setupOnly(n))
 }

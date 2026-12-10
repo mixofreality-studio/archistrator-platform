@@ -7967,19 +7967,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "add-a-todo-P1-t1"
@@ -8058,19 +8058,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "add-a-todo-P2-t1"
@@ -8101,19 +8101,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "clear-completed-todos-P1-t1"
@@ -8137,19 +8137,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "clear-completed-todos-P1-t2"
@@ -8173,19 +8173,19 @@
                   "op": "setup:list-manager.MarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -8260,19 +8260,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "come-back-to-an-intact-list-P1-t1"
@@ -8296,19 +8296,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "come-back-to-an-intact-list-P1-t2"
@@ -8332,19 +8332,19 @@
                   "op": "setup:list-manager.MarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -8375,19 +8375,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "discard-a-todo-P1-t1"
@@ -8411,19 +8411,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "discard-a-todo-P1-t2"
@@ -8498,19 +8498,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P1-t1"
@@ -8534,19 +8534,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P1-t2"
@@ -8570,19 +8570,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P1-t3"
@@ -8920,19 +8920,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "bob",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "bob"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Secret"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P2-t9"
@@ -8963,19 +8963,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "mark-a-todo-completed-or-active-P1-t1"
@@ -9050,19 +9050,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "bob",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "bob"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Secret"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P1-t9"
@@ -9093,19 +9093,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P2-t1"
@@ -9129,19 +9129,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P2-t2"
@@ -9165,19 +9165,19 @@
                   "op": "setup:list-manager.MarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -9201,19 +9201,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P2-t3"
@@ -9244,19 +9244,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P3-t1"
@@ -9280,19 +9280,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P3-t2"
@@ -9316,19 +9316,19 @@
                   "op": "setup:list-manager.MarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -9352,19 +9352,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P3-t3"
@@ -9395,19 +9395,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "review-the-list-in-a-chosen-view-P1-t1"
@@ -9431,19 +9431,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "review-the-list-in-a-chosen-view-P1-t2"
@@ -9467,19 +9467,19 @@
                   "op": "setup:list-manager.MarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -9510,19 +9510,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "reword-a-todo-P2-t1"
@@ -9597,19 +9597,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "reword-a-todo-P3-t1"
@@ -9679,19 +9679,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "see-how-many-todos-are-left-P1-t1"
@@ -9715,19 +9715,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "see-how-many-todos-are-left-P1-t2"
@@ -9751,19 +9751,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "see-how-many-todos-are-left-P1-t3"
@@ -9787,19 +9787,19 @@
                   "op": "setup:list-manager.MarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup3.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -9830,19 +9830,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "toggle-all-todos-P1-t1"
@@ -9866,19 +9866,19 @@
                   "op": "setup:list-manager.MarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup1.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -9902,19 +9902,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "toggle-all-todos-P1-t2"
@@ -9938,19 +9938,19 @@
                   "op": "setup:list-manager.MarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup3.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -10029,19 +10029,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "toggle-all-todos-P2-t1"
@@ -10065,19 +10065,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "toggle-all-todos-P2-t2"
@@ -10101,19 +10101,19 @@
                   "op": "setup:list-manager.MarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -10192,19 +10192,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P1-t1"
@@ -10228,19 +10228,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P1-t2"
@@ -10264,19 +10264,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P1-t3"
@@ -10614,19 +10614,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P2-t1"
@@ -10650,19 +10650,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P2-t2"
@@ -10686,19 +10686,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P2-t3"
@@ -11036,19 +11036,19 @@
                   "op": "setup:list-manager.AddTodo",
                   "as": "bob",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "bob"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Secret"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P3-t9"
@@ -11913,7 +11913,7 @@
                 {
                   "op": "setup:message-bus.Publish",
                   "inputs": {
-                    "event": {
+                    "setup/in/event": {
                       "kind": "literal",
                       "model": {
                         "json": {
@@ -12979,19 +12979,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P1-t1"
@@ -13015,19 +13015,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P1-t2"
@@ -13051,19 +13051,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P1-t3"
@@ -13106,19 +13106,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P2-t1"
@@ -13142,19 +13142,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P2-t2"
@@ -13178,19 +13178,19 @@
                   "op": "setup:todo-api.ListMarkTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -13214,19 +13214,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P2-t3"
@@ -13257,19 +13257,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P3-t1"
@@ -13293,19 +13293,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P3-t2"
@@ -13329,19 +13329,19 @@
                   "op": "setup:todo-api.ListMarkTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -13365,19 +13365,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P3-t3"
@@ -13408,19 +13408,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P1-t1"
@@ -13444,19 +13444,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P1-t2"
@@ -13480,19 +13480,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P1-t3"
@@ -13523,19 +13523,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P2-t1"
@@ -13559,19 +13559,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P2-t2"
@@ -13595,19 +13595,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-agent",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P2-t3"
@@ -13776,19 +13776,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "clr-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Keep"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "c1"
@@ -13809,19 +13809,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "clr-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Done"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "c2"
@@ -13842,19 +13842,19 @@
                 {
                   "op": "setup:todo-list-access.SetCompletion",
                   "inputs": {
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "clr-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "c2"
@@ -13914,19 +13914,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "intact-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "First"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "i1"
@@ -13947,19 +13947,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "intact-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Second"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "i2"
@@ -13980,19 +13980,19 @@
                 {
                   "op": "setup:todo-list-access.SetCompletion",
                   "inputs": {
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "intact-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "i2"
@@ -14073,19 +14073,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "disc-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "One"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "d1"
@@ -14106,19 +14106,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "disc-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Two"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "d2"
@@ -14491,19 +14491,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "agent-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "agent-owner-t0"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Zero"
@@ -14594,19 +14594,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "mark-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Task"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "m1"
@@ -14666,19 +14666,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "res-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Read"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "r1"
@@ -14699,19 +14699,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "res-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Write"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "r2"
@@ -14732,19 +14732,19 @@
                 {
                   "op": "setup:todo-list-access.SetCompletion",
                   "inputs": {
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "res-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "r2"
@@ -14804,19 +14804,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "view-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Active one"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "v1"
@@ -14837,19 +14837,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "view-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Done one"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "v2"
@@ -14870,19 +14870,19 @@
                 {
                   "op": "setup:todo-list-access.SetCompletion",
                   "inputs": {
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "view-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "v2"
@@ -14973,19 +14973,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "rw-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Old title"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "w1"
@@ -15006,19 +15006,19 @@
                 {
                   "op": "setup:todo-list-access.SetCompletion",
                   "inputs": {
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "rw-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "w1"
@@ -15093,19 +15093,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "rw3-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Doomed"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "w3"
@@ -15170,19 +15170,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "left-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "One"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "l1"
@@ -15203,19 +15203,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "left-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Two"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "l2"
@@ -15236,19 +15236,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "left-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Three"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "l3"
@@ -15269,19 +15269,19 @@
                 {
                   "op": "setup:todo-list-access.SetCompletion",
                   "inputs": {
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "left-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "l2"
@@ -15407,19 +15407,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "tg1-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "A"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "a1"
@@ -15440,19 +15440,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "tg1-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "B"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "a2"
@@ -15473,19 +15473,19 @@
                 {
                   "op": "setup:todo-list-access.SetCompletion",
                   "inputs": {
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "tg1-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "a1"
@@ -15506,19 +15506,19 @@
                 {
                   "op": "setup:todo-list-access.SetCompletion",
                   "inputs": {
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "tg1-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "a2"
@@ -15644,19 +15644,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "tg2-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "A"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "b1"
@@ -15677,19 +15677,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "tg2-owner"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "B"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "b2"
@@ -15710,19 +15710,19 @@
                 {
                   "op": "setup:todo-list-access.SetCompletion",
                   "inputs": {
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
                       }
                     },
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "tg2-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "b2"
@@ -16095,19 +16095,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "work1-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "work1-owner-t0"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Zero"
@@ -16480,19 +16480,19 @@
                 {
                   "op": "setup:todo-list-access.RecordTodo",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "work2-owner"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "literal",
                       "model": {
                         "json": "work2-owner-t0"
                       }
                     },
-                    "title": {
+                    "setup/in/title": {
                       "kind": "literal",
                       "model": {
                         "json": "Zero"
@@ -17796,19 +17796,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "add-a-todo-P1-t1"
@@ -17841,19 +17841,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "add-a-todo-P2-t1"
@@ -17886,19 +17886,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "clear-completed-todos-P1-t1"
@@ -17924,19 +17924,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "clear-completed-todos-P1-t2"
@@ -17962,19 +17962,19 @@
                   "op": "setup:todo-mcp-server.ListMarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -18007,19 +18007,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "come-back-to-an-intact-list-P1-t1"
@@ -18045,19 +18045,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "come-back-to-an-intact-list-P1-t2"
@@ -18083,19 +18083,19 @@
                   "op": "setup:todo-mcp-server.ListMarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -18128,19 +18128,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "discard-a-todo-P1-t1"
@@ -18166,19 +18166,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "discard-a-todo-P1-t2"
@@ -18211,19 +18211,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P1-t1"
@@ -18249,19 +18249,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P1-t2"
@@ -18287,19 +18287,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P1-t3"
@@ -18332,19 +18332,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "bob",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "bob"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Secret"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "drive-the-list-from-agent-tooling-P2-t9"
@@ -18377,19 +18377,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "mark-a-todo-completed-or-active-P1-t1"
@@ -18422,19 +18422,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "bob",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "bob"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Secret"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P1-t9"
@@ -18467,19 +18467,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P2-t1"
@@ -18505,19 +18505,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P2-t2"
@@ -18543,19 +18543,19 @@
                   "op": "setup:todo-mcp-server.ListMarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -18581,19 +18581,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P2-t3"
@@ -18626,19 +18626,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P3-t1"
@@ -18664,19 +18664,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P3-t2"
@@ -18702,19 +18702,19 @@
                   "op": "setup:todo-mcp-server.ListMarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -18740,19 +18740,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "resume-the-list-P3-t3"
@@ -18785,19 +18785,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "review-the-list-in-a-chosen-view-P1-t1"
@@ -18823,19 +18823,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "review-the-list-in-a-chosen-view-P1-t2"
@@ -18861,19 +18861,19 @@
                   "op": "setup:todo-mcp-server.ListMarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -18906,19 +18906,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "reword-a-todo-P2-t1"
@@ -18951,19 +18951,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "reword-a-todo-P3-t1"
@@ -18996,19 +18996,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "see-how-many-todos-are-left-P1-t1"
@@ -19034,19 +19034,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "see-how-many-todos-are-left-P1-t2"
@@ -19072,19 +19072,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "see-how-many-todos-are-left-P1-t3"
@@ -19110,19 +19110,19 @@
                   "op": "setup:todo-mcp-server.ListMarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup3.result.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -19155,19 +19155,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "toggle-all-todos-P1-t1"
@@ -19193,19 +19193,19 @@
                   "op": "setup:todo-mcp-server.ListMarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup1.result.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -19231,19 +19231,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "toggle-all-todos-P1-t2"
@@ -19269,19 +19269,19 @@
                   "op": "setup:todo-mcp-server.ListMarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup3.result.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -19314,19 +19314,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "toggle-all-todos-P2-t1"
@@ -19352,19 +19352,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "toggle-all-todos-P2-t2"
@@ -19390,19 +19390,19 @@
                   "op": "setup:todo-mcp-server.ListMarkTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "todoId": {
+                    "setup/in/todoId": {
                       "kind": "ref",
                       "model": {
                         "target": "setup2.result.result.todo.id"
                       }
                     },
-                    "completed": {
+                    "setup/in/completed": {
                       "kind": "literal",
                       "model": {
                         "json": true
@@ -19435,19 +19435,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P1-t1"
@@ -19473,19 +19473,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P1-t2"
@@ -19511,19 +19511,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P1-t3"
@@ -19556,19 +19556,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P2-t1"
@@ -19594,19 +19594,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P2-t2"
@@ -19632,19 +19632,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Call mum"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P2-t3"
@@ -19677,19 +19677,19 @@
                   "op": "setup:todo-mcp-server.ListAddTodo",
                   "as": "bob",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "bob"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Secret"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "work-the-list-P3-t9"
@@ -21373,19 +21373,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21409,7 +21409,7 @@
                   "op": "setup:todo-api.ListToggleAll",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
@@ -21429,19 +21429,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-3"
@@ -21472,19 +21472,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21515,19 +21515,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21551,19 +21551,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-2"
@@ -21594,19 +21594,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21637,19 +21637,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21680,19 +21680,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21723,19 +21723,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21759,7 +21759,7 @@
                   "op": "setup:todo-api.ListToggleAll",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
@@ -21779,19 +21779,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-3"
@@ -21822,19 +21822,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21865,19 +21865,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21908,19 +21908,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21951,19 +21951,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -21994,19 +21994,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -22030,7 +22030,7 @@
                   "op": "setup:todo-api.ListToggleAll",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
@@ -22057,19 +22057,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -23528,19 +23528,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -23564,7 +23564,7 @@
                   "op": "setup:todo-api.ListToggleAll",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
@@ -23584,19 +23584,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-3"
@@ -23627,19 +23627,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -23670,19 +23670,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -23706,19 +23706,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Walk dog"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-2"
@@ -23749,19 +23749,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -23792,19 +23792,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -23835,19 +23835,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -23878,19 +23878,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Pay rent"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -23914,7 +23914,7 @@
                   "op": "setup:todo-api.ListToggleAll",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
@@ -23934,19 +23934,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-3"
@@ -23977,19 +23977,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -24020,19 +24020,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -24056,7 +24056,7 @@
                   "op": "setup:todo-api.ListToggleAll",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
@@ -24083,19 +24083,19 @@
                   "op": "setup:todo-api.ListAddTodo",
                   "as": "team-member",
                   "inputs": {
-                    "owner": {
+                    "setup/in/owner": {
                       "kind": "literal",
                       "model": {
                         "json": "alice"
                       }
                     },
-                    "wording": {
+                    "setup/in/wording": {
                       "kind": "literal",
                       "model": {
                         "json": "Buy milk"
                       }
                     },
-                    "requestId": {
+                    "setup/in/requestId": {
                       "kind": "literal",
                       "model": {
                         "json": "arrange-1"
@@ -25326,19 +25326,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -25362,19 +25362,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Pay rent"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-pay-rent"
@@ -25398,19 +25398,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Call mum"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-call-mum"
@@ -25760,19 +25760,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -25796,19 +25796,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Pay rent"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-pay-rent"
@@ -25832,19 +25832,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Call mum"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-call-mum"
@@ -26194,19 +26194,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -26237,19 +26237,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -26326,19 +26326,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -26362,19 +26362,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Pay rent"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-pay-rent"
@@ -26398,19 +26398,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Call mum"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-call-mum"
@@ -26434,19 +26434,19 @@
                 "op": "setup:todo-api.ListMarkTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "todoId": {
+                  "setup/in/todoId": {
                     "kind": "ref",
                     "model": {
                       "target": "setup2.result.todo.id"
                     }
                   },
-                  "completed": {
+                  "setup/in/completed": {
                     "kind": "literal",
                     "model": {
                       "json": true
@@ -26531,19 +26531,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -26567,19 +26567,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Pay rent"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-pay-rent"
@@ -26603,19 +26603,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Call mum"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-call-mum"
@@ -26639,19 +26639,19 @@
                 "op": "setup:todo-api.ListMarkTodo",
                 "as": "team-agent",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "todoId": {
+                  "setup/in/todoId": {
                     "kind": "ref",
                     "model": {
                       "target": "setup2.result.todo.id"
                     }
                   },
-                  "completed": {
+                  "setup/in/completed": {
                     "kind": "literal",
                     "model": {
                       "json": true
@@ -26732,19 +26732,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Pay rent"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-pay-rent"
@@ -26768,7 +26768,7 @@
                 "op": "setup:todo-api.ListToggleAll",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
@@ -26788,19 +26788,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -26824,19 +26824,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Call mum"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-call-mum"
@@ -26867,19 +26867,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Pay rent"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-pay-rent"
@@ -26903,7 +26903,7 @@
                 "op": "setup:todo-api.ListToggleAll",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
@@ -26923,19 +26923,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -26959,19 +26959,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Call mum"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-call-mum"
@@ -27002,19 +27002,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -27160,19 +27160,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -27196,19 +27196,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Pay rent"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-pay-rent"
@@ -27232,19 +27232,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Call mum"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-call-mum"
@@ -27906,19 +27906,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -27942,19 +27942,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Pay rent"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-pay-rent"
@@ -27978,19 +27978,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Call mum"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-call-mum"
@@ -28652,19 +28652,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Pay rent"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-pay-rent"
@@ -28688,7 +28688,7 @@
                 "op": "setup:todo-api.ListToggleAll",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
@@ -28708,19 +28708,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -29156,19 +29156,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"
@@ -29199,19 +29199,19 @@
                 "op": "setup:todo-api.ListAddTodo",
                 "as": "team-member",
                 "inputs": {
-                  "owner": {
+                  "setup/in/owner": {
                     "kind": "literal",
                     "model": {
                       "json": "alice"
                     }
                   },
-                  "wording": {
+                  "setup/in/wording": {
                     "kind": "literal",
                     "model": {
                       "json": "Walk dog"
                     }
                   },
-                  "requestId": {
+                  "setup/in/requestId": {
                     "kind": "literal",
                     "model": {
                       "json": "acc-walk-dog"

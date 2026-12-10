@@ -337,7 +337,7 @@ func TestPrincipalKey_ByInputActor(t *testing.T) {
 
 // setupCall is a call of listManager's AddTodo catalog option.
 func addTodoCall(as string, owner Fill, expect Fill) SetupCall {
-	return SetupCall{Op: lmAddTodo, As: as, Inputs: map[string]Fill{"owner": owner, "wording": lit(`"milk"`), "requestId": lit(`"r1"`)}, Expect: expect}
+	return SetupCall{Op: lmAddTodo, As: as, Inputs: map[HoleID]Fill{"setup/in/owner": owner, "setup/in/wording": lit(`"milk"`), "setup/in/requestId": lit(`"r1"`)}, Expect: expect}
 }
 
 func TestCheck_SetupCallsAgainstTheCatalog(t *testing.T) {
@@ -362,9 +362,9 @@ func TestCheck_SetupCallsAgainstTheCatalog(t *testing.T) {
 		code string
 		says string // the reason the message gives
 	}{
-		{"an op off the catalog", SetupCall{Op: "setup:list-manager.Nope", As: "team-member", Inputs: map[string]Fill{}, Expect: Succeeds{}}, CodeValueShape, "not a setup op"},
+		{"an op off the catalog", SetupCall{Op: "setup:list-manager.Nope", As: "team-member", Inputs: map[HoleID]Fill{}, Expect: Succeeds{}}, CodeValueShape, "not a setup op"},
 		{"a setup that fails", addTodoCall("team-member", lit(`"ann"`), Fails{Code: "x"}), CodeValueShape, "sets nothing up"},
-		{"a value off the schema", addTodoCall("team-member", lit(`7`), Succeeds{}), CodeValueSchema, "input owner"},
+		{"a value off the schema", addTodoCall("team-member", lit(`7`), Succeeds{}), CodeValueSchema, "input setup/in/owner"},
 		{"a ref to itself", addTodoCall("team-member", Ref{Target: "setup2.result.todo.id"}, Succeeds{}), CodeValueRefTarget, "earlier call"},
 		{"a ref to a later call", addTodoCall("team-member", Ref{Target: "setup3.result.todo.id"}, Succeeds{}), CodeValueRefTarget, "setup list has 2 calls"},
 		{"a path the result lacks", addTodoCall("team-member", Ref{Target: "setup1.result.nope"}, Succeeds{}), CodeValueRefTarget, "has no .nope"},
@@ -384,8 +384,8 @@ func TestCheck_SetupCallsAgainstTheCatalog(t *testing.T) {
 	}
 	// A missing input and an extra one.
 	call := addTodoCall("team-member", lit(`"ann"`), Succeeds{})
-	delete(call.Inputs, "wording")
-	call.Inputs["colour"] = lit(`"red"`)
+	delete(call.Inputs, SetupInputHole("wording"))
+	call.Inputs[SetupInputHole("colour")] = lit(`"red"`)
 	if fs := run(call); len(fs) != 2 || fs[0].Code != CodeValueShape || fs[1].Code != CodeValueShape {
 		t.Fatalf("a missing and an extra input: %s, want two VALUE/shape", renderFindings(fs))
 	}
@@ -396,7 +396,7 @@ func TestCheck_SetupRefToAResultlessCallRefused(t *testing.T) {
 	const bus = "messageBus"
 	setup := SetupHole(addScn)
 	r := witnessOf(t, p, bus)
-	publish := SetupCall{Op: "setup:message-bus.Publish", Inputs: map[string]Fill{"event": lit(`{"owner":"ann"}`)}, Expect: Succeeds{}}
+	publish := SetupCall{Op: "setup:message-bus.Publish", Inputs: map[HoleID]Fill{"setup/in/event": lit(`{"owner":"ann"}`)}, Expect: Succeeds{}}
 	r.Holes[setup] = Setup{Calls: []SetupCall{publish}}
 	if fs := checkRecord(t, p, bus, r, CheckOptions{}); len(fs) != 0 {
 		t.Fatalf("a legal setup call: %s", renderFindings(fs))
@@ -660,14 +660,14 @@ func TestCheck_FixRound1(t *testing.T) {
 	t.Run("a written setup call's missing parts are never collapsed", func(t *testing.T) {
 		r := witnessOf(t, p, lm)
 		call := addTodoCall("", lit(`"ann"`), Succeeds{})
-		delete(call.Inputs, "wording")
+		delete(call.Inputs, SetupInputHole("wording"))
 		r.Holes[setup] = Setup{Calls: []SetupCall{call}}
 		delete(r.Holes, ExpectHole(addScn, 1))
 		fs := checkRecord(t, p, lm, r, CheckOptions{Partial: true})
 		if len(fs) != 3 {
 			t.Fatalf("findings = %s, want the summary of the one unfilled hole and the call's two missing parts", renderFindings(fs))
 		}
-		for _, want := range []string{"setup call 1 (setup:list-manager.AddTodo): input wording: not filled", "setup call 1 (setup:list-manager.AddTodo): as: not filled"} {
+		for _, want := range []string{"setup call 1 (setup:list-manager.AddTodo): input setup/in/wording: not filled", "setup call 1 (setup:list-manager.AddTodo): as: not filled"} {
 			if !slices.ContainsFunc(fs, func(f Finding) bool {
 				return f.Code == CodeValueShape && f.At() == Locus(HoleLocus{Hole: setup}) && strings.HasPrefix(f.Message(), want)
 			}) {
@@ -803,7 +803,7 @@ func TestCheck_EveryRefusalIsReported(t *testing.T) {
 
 	// A ref to a setup call whose op is off the catalog: the call's op and the ref are refused each.
 	r := witnessOf(t, p, lm)
-	r.Holes[setup] = Setup{Calls: []SetupCall{{Op: "setup:list-manager.Nope", Inputs: map[string]Fill{}, Expect: Succeeds{}}}}
+	r.Holes[setup] = Setup{Calls: []SetupCall{{Op: "setup:list-manager.Nope", Inputs: map[HoleID]Fill{}, Expect: Succeeds{}}}}
 	r.Holes[InputHole(addScn, 1, "owner")] = Ref{Target: "setup1.result"}
 	fs := checkRecord(t, p, lm, r, CheckOptions{})
 	if len(fs) != 2 {
@@ -817,7 +817,7 @@ func TestCheck_EveryRefusalIsReported(t *testing.T) {
 
 	// A setup call of an authorizing op with no inputs and no as: each missing part is reported.
 	r = witnessOf(t, p, lm)
-	r.Holes[setup] = Setup{Calls: []SetupCall{{Op: lmAddTodo, Inputs: map[string]Fill{}, Expect: added}}}
+	r.Holes[setup] = Setup{Calls: []SetupCall{{Op: lmAddTodo, Inputs: map[HoleID]Fill{}, Expect: added}}}
 	fs = checkRecord(t, p, lm, r, CheckOptions{})
 	if len(fs) != 4 { // owner, wording, requestId, as
 		t.Fatalf("findings = %s, want the three inputs and the principal", renderFindings(fs))
@@ -829,7 +829,7 @@ func TestCheck_EveryRefusalIsReported(t *testing.T) {
 	// A setup call of an op whose callee does not authorize takes no as.
 	const bus = "messageBus"
 	r = witnessOf(t, p, bus)
-	r.Holes[setup] = Setup{Calls: []SetupCall{{Op: "setup:message-bus.Publish", As: "team-member", Inputs: map[string]Fill{"event": lit(`{"owner":"ann"}`)}, Expect: Succeeds{}}}}
+	r.Holes[setup] = Setup{Calls: []SetupCall{{Op: "setup:message-bus.Publish", As: "team-member", Inputs: map[HoleID]Fill{"setup/in/event": lit(`{"owner":"ann"}`)}, Expect: Succeeds{}}}}
 	onlyFinding(t, checkRecord(t, p, bus, r, CheckOptions{}), CodeValueShape, setup)
 }
 

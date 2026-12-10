@@ -3,6 +3,7 @@ package testgen
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mixofreality-studio/archistrator-platform/framework-go/methodcheck"
@@ -39,9 +40,18 @@ func setupFill(calls ...map[string]any) map[string]any {
 	return envelope("setup", map[string]any{"calls": append([]any{}, anys(calls)...)})
 }
 
-// setupCallFill is one free setup call: "setup:<component>.<Op>", as, inputs by parameter, expect.
+// setupCallFill is one free setup call: "setup:<component>.<Op>", as, inputs, expect. An input given by
+// its bare parameter name is keyed by its catalog hole id, setup/in/<param> (testplan.SetupInputHole), as
+// the fill spells it.
 func setupCallFill(op, as string, inputs map[string]any, expect map[string]any) map[string]any {
-	c := map[string]any{"op": op, "inputs": inputs, "expect": expect}
+	keyed := map[string]any{}
+	for k, v := range inputs {
+		if !strings.Contains(k, "/") {
+			k = string(testplan.SetupInputHole(k))
+		}
+		keyed[k] = v
+	}
+	c := map[string]any{"op": op, "inputs": keyed, "expect": expect}
 	if as != "" {
 		c["as"] = as
 	}

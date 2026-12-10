@@ -143,7 +143,7 @@ func TestFillWire_DuplicateKeysRefused(t *testing.T) {
 
 // A plain json.Marshal of a container (or of a record) keeps the envelopes.
 func TestFillWire_PlainMarshalKeepsEnvelopes(t *testing.T) {
-	setup := Setup{Calls: []SetupCall{{Op: "setup:a.B", As: "m", Inputs: map[string]Fill{"p": Literal{JSON: json.RawMessage(`1`)}}, Expect: Succeeds{}}}}
+	setup := Setup{Calls: []SetupCall{{Op: "setup:a.B", As: "m", Inputs: map[HoleID]Fill{"setup/in/p": Literal{JSON: json.RawMessage(`1`)}}, Expect: Succeeds{}}}}
 	choose := Choose{Option: "o", Holes: map[HoleID]Fill{"h": Ref{Target: "s1.result"}}}
 	for name, v := range map[string]any{"choose": choose, "setup": setup, "setup call": setup.Calls[0], "choose in map": map[string]Fill{"k": choose}} {
 		raw, err := json.Marshal(v)
@@ -164,7 +164,7 @@ func TestFillWire_PlainMarshalKeepsEnvelopes(t *testing.T) {
 		t.Errorf("empty kind: %v", err)
 	}
 	raw, _ := json.Marshal(setup.Calls[0])
-	if string(raw) != `{"op":"setup:a.B","as":"m","inputs":{"p":{"kind":"literal","model":{"json":1}}},"expect":{"kind":"succeeds","model":{}}}` {
+	if string(raw) != `{"op":"setup:a.B","as":"m","inputs":{"setup/in/p":{"kind":"literal","model":{"json":1}}},"expect":{"kind":"succeeds","model":{}}}` {
 		t.Errorf("setup call = %s", raw)
 	}
 	back, err := UnmarshalFill(mustWire(setup))

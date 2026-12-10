@@ -620,11 +620,11 @@ func setupCallOn(t *testing.T, f testplan.PlanForm, component string) (testplan.
 		if !strings.HasPrefix(string(o.ID), "setup:"+component+".") {
 			continue
 		}
-		call := testplan.SetupCall{Op: o.ID, Inputs: map[string]testplan.Fill{}, Expect: testplan.Succeeds{}}
+		call := testplan.SetupCall{Op: o.ID, Inputs: map[testplan.HoleID]testplan.Fill{}, Expect: testplan.Succeeds{}}
 		for _, h := range o.Holes {
 			switch h.Kind {
 			case testplan.HoleKindInput:
-				call.Inputs[paramOf(h.ID)] = testplan.Literal{JSON: json.RawMessage(`"x"`)}
+				call.Inputs[h.ID] = testplan.Literal{JSON: json.RawMessage(`"x"`)}
 			case testplan.HoleKindPrincipal:
 				if len(h.Catalog) > 0 {
 					call.As = strings.TrimPrefix(string(h.Catalog[0]), "principal:")

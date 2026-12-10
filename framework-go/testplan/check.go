@@ -1367,8 +1367,8 @@ func (c *checker) runAsNames(h Hole, bare bool) []string {
 
 // ---- the setup and environment lists ----
 
-// setup judges each call of a scenario's setup list against its catalog option: its inputs (by
-// parameter, each a hole of the option), its expect (Succeeds or Returns, never Fails) and the principal
+// setup judges each call of a scenario's setup list against its catalog option: its inputs (keyed by the
+// option's input hole ids, setup/in/<param>), its expect (Succeeds or Returns, never Fails) and the principal
 // it runs as (exactly when the callee authorizes). A call may reference only earlier calls' results.
 func (c *checker) setup(s site, h Hole, v Setup) {
 	for i, call := range v.Calls {
@@ -1383,24 +1383,34 @@ func (c *checker) setup(s site, h Hole, v Setup) {
 }
 
 func (c *checker) setupCall(s site, o Option, call SetupCall) {
-	params := map[string]bool{}
+	inputs := map[HoleID]bool{}
 	var asHole *Hole
 	for _, oh := range o.Holes {
 		switch oh.Kind {
 		case HoleKindInput:
-			param, _ := inputParam(oh.ID)
-			params[param] = true
-			c.setupInput(s.with("input "+param+": "), oh, call.Inputs[param])
+			inputs[oh.ID] = true
+			c.setupInput(s.with("input "+string(oh.ID)+": "), oh, call.Inputs[oh.ID])
 		case HoleKindExpect:
 			c.hole(s.with("expect: "), oh, call.Expect)
 		case HoleKindPrincipal:
 			asHole = &oh
 		}
 	}
-	for _, param := range slices.Sorted(maps.Keys(call.Inputs)) {
-		if !params[param] {
-			c.shape(s, s.loc, fmt.Sprintf("%s takes no parameter %s", o.ID, param), FillHole{Hole: s.loc, Constraint: "the op's parameters only"})
+	var ids []string
+	for id := range inputs {
+		ids = append(ids, string(id))
+	}
+	slices.Sort(ids)
+	keys := strings.Join(ids, ", ")
+	for _, k := range slices.Sorted(maps.Keys(call.Inputs)) {
+		if inputs[k] {
+			continue
 		}
+		msg := fmt.Sprintf("%s has no input %s; its inputs are keyed by the option's input hole ids (%s)", o.ID, k, keys)
+		if inputs[SetupInputHole(string(k))] {
+			msg = fmt.Sprintf("%s keys input %s by its hole id: write %s", o.ID, k, SetupInputHole(string(k)))
+		}
+		c.shape(s, s.loc, msg, FillHole{Hole: s.loc, Constraint: "inputs keyed by " + keys})
 	}
 	c.setupAs(s, asHole, call.As)
 }

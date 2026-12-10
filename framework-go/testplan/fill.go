@@ -92,7 +92,8 @@ type UIObservations struct {
 
 // Setup is the scenario's free setup list, {"calls": [{"op", "as", "inputs", "expect"}, …]}: real
 // contract calls from the setup catalog, made in order before the precondition mints, the environment
-// and the first step, each expecting returns or succeeds and never fails.
+// and the first step, each with its inputs keyed by the catalog option's input hole ids (setup/in/<param>)
+// and expecting returns or succeeds, never fails.
 //
 // It is SPEC §5.7's setup model.
 type Setup struct {
@@ -156,8 +157,9 @@ type SetupCall struct {
 	Op OptionID `json:"op"`
 	// As is a principal key or an extra-subject key; required iff the callee authorizes, else empty.
 	As string `json:"as,omitempty"`
-	// Inputs are Literal | Ref | Omit, per parameter, all present.
-	Inputs map[string]Fill `json:"inputs"`
+	// Inputs are Literal | Ref | Omit, one per input hole of the catalog option, keyed by that hole's id
+	// (setup/in/<param>, SetupInputHole): the spelling the form shows, all present.
+	Inputs map[HoleID]Fill `json:"inputs"`
 	// Expect is Succeeds | Returns. Never Fails: a setup call that fails sets nothing up.
 	Expect Fill `json:"expect"`
 }

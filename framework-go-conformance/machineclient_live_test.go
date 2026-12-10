@@ -46,7 +46,7 @@ const (
 // as the setup left it.
 var liveSetupRead = map[string]any{
 	"op": "setup:todo-api.ListOpenList", "as": "team-agent",
-	"inputs": map[string]any{"owner": fillLiteral("alice"), "view": fillLiteral("all")},
+	"inputs": map[string]any{"setup/in/owner": fillLiteral("alice"), "setup/in/view": fillLiteral("all")},
 	"expect": fillOf("returns", map[string]any{"value": map[string]any{"owner": "alice", "totalCount": 3, "itemsLeft": 2}}),
 }
 
