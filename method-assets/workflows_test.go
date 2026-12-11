@@ -1,9 +1,14 @@
 package methodassets
 
 import (
+	"os"
+	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestWorkflowTemplates(t *testing.T) {
@@ -107,12 +112,32 @@ func TestWorkflowTemplatesRunTheSpec(t *testing.T) {
 			`git fetch --no-tags --unshallow origin`,
 			`main_sha="$(git rev-parse --verify "refs/remotes/origin/main^{commit}")"`,
 			`echo "main_sha=${main_sha}" >> "$GITHUB_OUTPUT"`,
-			"AIARCH_MAIN_SHA: ${{ steps.spec.outputs.main_sha }}",
-			`--base "${AIARCH_BASE}" --head "$(git rev-parse FETCH_HEAD)" --main "${AIARCH_MAIN_SHA}"`,
-			`--base "${AIARCH_BASE}" --head "$(git rev-parse FETCH_HEAD)" --no-main`,
 			// Ruling R12: runs on one branch queue, never cancel; bounded.
 			"cancel-in-progress: false", "timeout-minutes: 90", "timeout-minutes: 25", "timeout-minutes: 45",
 		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: missing %q", name, want)
+			}
+		}
+		// The pinned base and main reach the edit-scope gate. In the design workflow
+		// they stay in the job; in construct they cross to the gate job as the
+		// construct job's spec-step outputs (sealed before the agent ran), and the
+		// gate judges the verified candidate rather than whatever origin holds.
+		scope := []string{
+			"AIARCH_MAIN_SHA: ${{ steps.spec.outputs.main_sha }}",
+			`--base "${AIARCH_BASE}" --head "$(git rev-parse FETCH_HEAD)" --main "${AIARCH_MAIN_SHA}"`,
+			`--base "${AIARCH_BASE}" --head "$(git rev-parse FETCH_HEAD)" --no-main`,
+		}
+		if name == "aiarch-construct.yml.tmpl" {
+			scope = []string{
+				"main_sha: ${{ steps.spec.outputs.main_sha }}", "base: ${{ steps.spec.outputs.base }}",
+				"MAIN_SHA: ${{ needs.construct.outputs.main_sha }}", "BASE: ${{ needs.construct.outputs.base }}",
+				`printf 'AIARCH_MAIN_SHA=%s\n' "${MAIN_SHA}"`, `printf 'AIARCH_BASE=%s\n' "${BASE}"`,
+				`--base "${AIARCH_BASE}" --head "${AIARCH_CANDIDATE}" --main "${AIARCH_MAIN_SHA}"`,
+				`--base "${AIARCH_BASE}" --head "${AIARCH_CANDIDATE}" --no-main`,
+			}
+		}
+		for _, want := range scope {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: missing %q", name, want)
 			}
@@ -234,5 +259,385 @@ func TestWorkflowTemplatesUploadTheExecutionLog(t *testing.T) {
 	if strings.Index(s, "Upload the agent's execution log") < strings.Index(s, "id: agent") ||
 		strings.Index(s, "Upload the agent's execution log") > strings.Index(s, "Gate the edit scope") {
 		t.Error("the upload step must sit between the agent step and the gates")
+	}
+}
+
+// ghWorkflow is the slice of a GitHub Actions workflow the gate-job tests read, decoded
+// from the RENDERED template (the scaffold's [[ ]] actions are gone by then, so the
+// document is plain YAML).
+type ghWorkflow struct {
+	Jobs map[string]ghJob `yaml:"jobs"`
+}
+
+type ghJob struct {
+	Needs          any               `yaml:"needs"`
+	Permissions    map[string]string `yaml:"permissions"`
+	If             string            `yaml:"if"`
+	RunsOn         string            `yaml:"runs-on"`
+	TimeoutMinutes int               `yaml:"timeout-minutes"`
+	Outputs        map[string]string `yaml:"outputs"`
+	Steps          []ghStep          `yaml:"steps"`
+}
+
+type ghStep struct {
+	Name string            `yaml:"name"`
+	ID   string            `yaml:"id"`
+	If   string            `yaml:"if"`
+	Uses string            `yaml:"uses"`
+	Run  string            `yaml:"run"`
+	With map[string]any    `yaml:"with"`
+	Env  map[string]string `yaml:"env"`
+}
+
+// parsedConstructWorkflow decodes the rendered construct workflow as YAML.
+func parsedConstructWorkflow(t *testing.T) ghWorkflow {
+	t.Helper()
+	var wf ghWorkflow
+	if err := yaml.Unmarshal([]byte(renderedConstructWorkflow(t)), &wf); err != nil {
+		t.Fatalf("the rendered construct workflow is not YAML: %v", err)
+	}
+	return wf
+}
+
+// scriptLines are a run: body's lines that are not shell comments.
+func scriptLines(run string) []string {
+	var out []string
+	for l := range strings.SplitSeq(run, "\n") {
+		if s := strings.TrimSpace(l); s != "" && !strings.HasPrefix(s, "#") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// runs reports whether a step's script (comments aside) contains s.
+func (s ghStep) runs(sub string) bool {
+	return strings.Contains(strings.Join(scriptLines(s.Run), "\n"), sub)
+}
+
+// stepIndex is the index of the first step of job whose script contains sub, or -1.
+func stepIndex(job ghJob, sub string) int {
+	for i, s := range job.Steps {
+		if s.runs(sub) {
+			return i
+		}
+	}
+	return -1
+}
+
+// TestConstructGateRunsOnSeparateJob (ruling R27 closed, earmark E3): the gates that judge
+// the agent run in their own job, on a fresh runner, which takes only the pushed candidate
+// commit. Nothing the agent's runner wrote (spec.json, the job env, the checkout, the
+// installed binary) reaches them: the gate job checks the candidate out itself, re-resolves
+// the spec and re-installs the pinned binary and the toolchains.
+func TestConstructGateRunsOnSeparateJob(t *testing.T) {
+	wf := parsedConstructWorkflow(t)
+	construct, ok := wf.Jobs["construct"]
+	if !ok {
+		t.Fatal("the construct workflow has no `construct` job")
+	}
+	gate, ok := wf.Jobs["gate"]
+	if !ok {
+		t.Fatal("the construct workflow has no `gate` job: the gates still run on the agent's runner (R27)")
+	}
+
+	// needs: construct, and it runs even when construct failed or timed out: a required
+	// check whose job is SKIPPED counts as passing.
+	switch n := gate.Needs.(type) {
+	case string:
+		if n != "construct" {
+			t.Errorf("gate.needs = %q, want construct", n)
+		}
+	case []any:
+		if len(n) != 1 || n[0] != "construct" {
+			t.Errorf("gate.needs = %v, want construct", n)
+		}
+	default:
+		t.Errorf("gate.needs = %v, want construct", gate.Needs)
+	}
+	if !strings.Contains(gate.If, "!cancelled()") {
+		t.Errorf("gate.if = %q: it must run whenever the run was not cancelled (a skipped gate reads as green)", gate.If)
+	}
+	// It runs the candidate's code, so it holds no grant beyond pushing the record.
+	if !reflect.DeepEqual(gate.Permissions, map[string]string{"contents": "write"}) {
+		t.Errorf("gate.permissions = %v, want only contents: write", gate.Permissions)
+	}
+	if gate.RunsOn != "ubuntu-24.04" {
+		t.Errorf("gate.runs-on = %q, want ubuntu-24.04", gate.RunsOn)
+	}
+	if gate.TimeoutMinutes <= 0 || construct.TimeoutMinutes <= 0 {
+		t.Errorf("both jobs must bound themselves: construct %d, gate %d", construct.TimeoutMinutes, gate.TimeoutMinutes)
+	}
+	checkConstructHandsOver(t, construct)
+	checkGateOwnsItsInputs(t, gate)
+	checkGateReadsOnlyTheHandOver(t, construct, gate)
+
+	// The R27 posture comment is gone: the boundary it earmarked now exists.
+	tmpl, err := assetsFS.ReadFile("assets/workflows/aiarch-construct.yml.tmpl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"POSTURE (ruling R27)", "DRIFT GUARDRAILS", "(earmarked)"} {
+		if strings.Contains(string(tmpl), gone) {
+			t.Errorf("the template still carries the R27 posture comment (%q)", gone)
+		}
+	}
+}
+
+// checkConstructHandsOver: no gate runs on the agent's runner, which hands the gate job the
+// candidate it pushed after the agent.
+func checkConstructHandsOver(t *testing.T, construct ghJob) {
+	t.Helper()
+	for _, s := range construct.Steps {
+		for _, verb := range []string{"edit-scope", "run-checks", "record-check-run"} {
+			if s.runs(verb) {
+				t.Errorf("construct step %q runs %s: the gates belong to the gate job", s.Name, verb)
+			}
+		}
+	}
+
+	// The construct job hands over the candidate: it pushes the published commit to the
+	// candidate ref after the agent, and exposes candidate_sha and agent_ran.
+	for _, out := range []string{"candidate_sha", "agent_ran"} {
+		if !strings.Contains(construct.Outputs[out], "steps.") {
+			t.Errorf("construct.outputs.%s = %q, want a step output", out, construct.Outputs[out])
+		}
+	}
+	agent, push := -1, stepIndex(construct, "refs/aiarch/candidate/${AIARCH_ACTIVITY_ID}/${GITHUB_RUN_ID}")
+	for i, s := range construct.Steps {
+		if s.ID == "agent" {
+			agent = i
+		}
+	}
+	if agent < 0 || push < agent {
+		t.Errorf("the construct job must push the candidate ref after the agent step (agent %d, push %d)", agent, push)
+	}
+}
+
+// checkGateOwnsItsInputs: the gate job checks out the candidate itself and installs its own
+// binary and spec, and runs nothing from the candidate tree before the edit scope.
+func checkGateOwnsItsInputs(t *testing.T, gate ghJob) {
+	t.Helper()
+	checkout := -1
+	for i, s := range gate.Steps {
+		if strings.HasPrefix(s.Uses, "actions/checkout@") {
+			if s.Uses != "actions/checkout@v4" {
+				t.Errorf("gate checkout uses %q, want actions/checkout@v4", s.Uses)
+			}
+			if ref, _ := s.With["ref"].(string); ref != "${{ needs.construct.outputs.candidate_sha }}" {
+				t.Errorf("gate checkout ref = %q, want the candidate sha", ref)
+			}
+			checkout = i
+			break
+		}
+	}
+	if checkout < 0 {
+		t.Fatal("the gate job has no checkout of its own")
+	}
+	install := stepIndex(gate, `go install github.com/mixofreality-studio/archistrator/server/cmd/aiarch-state-mcp@"${AIARCH_STATE_MCP_PIN}"`)
+	if install < 0 {
+		t.Error("the gate job must install the pinned aiarch-state-mcp itself")
+	} else if pin := gate.Steps[install].Env["AIARCH_STATE_MCP_PIN"]; pin != "0123456789abcdef0123456789abcdef01234567" {
+		t.Errorf("the gate's binary pin = %q, want the rendered pin", pin)
+	}
+	spec := stepIndex(gate, `task-spec --activity "${AIARCH_ACTIVITY_ID}" --task "${AIARCH_TASK_ID}"`)
+	if spec < 0 || spec < install {
+		t.Errorf("the gate job must re-resolve the spec with its own binary (task-spec at %d, install at %d)", spec, install)
+	}
+	if spec >= 0 && !gate.Steps[spec].runs(`if [ "${got}" != "${AIARCH_SPEC_HASH}" ]; then`) {
+		t.Error("the gate's spec must be held to the dispatched hash")
+	}
+	// The check run's record is the last record-check-run (the red record of a run with no
+	// candidate comes before the gates it stands in for).
+	scope, checks, record := stepIndex(gate, "edit-scope --spec"), stepIndex(gate, "run-checks --gate --spec"), -1
+	for i, s := range gate.Steps {
+		if s.runs("record-check-run --spec") {
+			record = i
+		}
+	}
+	if scope < spec || checks < scope || record < checks {
+		t.Errorf("the gate job must run the spec, edit scope, checks and record in order (spec %d, scope %d, checks %d, record %d)", spec, scope, checks, record)
+	}
+	// Nothing from the candidate tree runs before the edit scope is judged: its npm
+	// dependencies install after it, and the job never runs the agent-side generators.
+	if npm := stepIndex(gate, "npm ci"); npm >= 0 && npm < scope {
+		t.Errorf("the gate installs the candidate's npm dependencies (step %d) before the edit scope gate (step %d)", npm, scope)
+	}
+	for _, gone := range []string{"make gen-tests", "gen-models", "seat-assets", ".generate"} {
+		if i := stepIndex(gate, gone); i >= 0 {
+			t.Errorf("gate step %q runs %q: the gate judges what was pushed, it generates nothing", gate.Steps[i].Name, gone)
+		}
+	}
+	// The spec, the env and every other file of the agent's runner stay there. The one
+	// thing the gate may download is the agent's execution log, for reporting.
+	for _, s := range gate.Steps {
+		if strings.HasPrefix(s.Uses, "actions/download-artifact@") {
+			if name, _ := s.With["name"].(string); !strings.HasPrefix(name, "execution-log-") {
+				t.Errorf("gate step %q downloads %q from the construct job: only the execution log may cross", s.Name, name)
+			}
+		}
+		if strings.Contains(s.Uses, "claude-code-action") {
+			t.Errorf("gate step %q runs the agent", s.Name)
+		}
+	}
+}
+
+// checkGateReadsOnlyTheHandOver: the gate reads the construct job's declared hand-over and
+// nothing else; base and main_sha are the pre-agent spec-step values.
+func checkGateReadsOnlyTheHandOver(t *testing.T, construct, gate ghJob) {
+	t.Helper()
+	// The gate reads only the construct job's declared hand-over, never another output.
+	allowed := map[string]bool{"candidate_sha": true, "agent_ran": true, "base": true, "main_sha": true}
+	raw, err := yaml.Marshal(gate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`needs\.construct\.outputs\.([A-Za-z0-9_-]+)`).FindAllStringSubmatch(string(raw), -1) {
+		if !allowed[m[1]] {
+			t.Errorf("the gate reads needs.construct.outputs.%s: only candidate_sha, agent_ran and the pre-agent base and main_sha may cross", m[1])
+		}
+	}
+	for out := range construct.Outputs {
+		if !allowed[out] {
+			t.Errorf("construct.outputs.%s: the construct job exposes only the candidate, agent_ran and the pre-agent base and main_sha", out)
+		}
+	}
+	// base and main_sha were computed before the agent ran, from the spec step.
+	for out, want := range map[string]string{"base": "${{ steps.spec.outputs.base }}", "main_sha": "${{ steps.spec.outputs.main_sha }}"} {
+		if got := construct.Outputs[out]; got != want {
+			t.Errorf("construct.outputs.%s = %q, want %q (the pre-agent value)", out, got, want)
+		}
+	}
+}
+
+// TestConstructGateRecordsRedWhenAgentProducedNothing: a gate job with no candidate to judge
+// (the agent never ran, or nothing was pushed) never ends without a CheckRun, which would
+// read as "nothing failed". It records a red run with cause agent-produced-nothing on the
+// activity branch, one failed result per spec check, and fails the job.
+func TestConstructGateRecordsRedWhenAgentProducedNothing(t *testing.T) {
+	wf := parsedConstructWorkflow(t)
+	gate, ok := wf.Jobs["gate"]
+	if !ok {
+		t.Fatal("the construct workflow has no `gate` job")
+	}
+	var red ghStep
+	for _, s := range gate.Steps {
+		if strings.Contains(s.If, "needs.construct.outputs.agent_ran != 'true'") &&
+			strings.Contains(s.If, "needs.construct.outputs.candidate_sha == ''") {
+			red = s
+			break
+		}
+	}
+	if red.Name == "" {
+		t.Fatal("no gate step is guarded on agent_ran != 'true' || candidate_sha == ''")
+	}
+	for _, want := range []string{"record-check-run --spec", "agent-produced-nothing"} {
+		if !red.runs(want) {
+			t.Errorf("step %q does not run %q", red.Name, want)
+		}
+	}
+	lines := scriptLines(red.Run)
+	if len(lines) == 0 || strings.TrimSpace(lines[len(lines)-1]) != "exit 1" {
+		t.Errorf("step %q must end with `exit 1`", red.Name)
+	}
+	if !strings.HasPrefix(red.If, "${{ always() &&") {
+		t.Errorf("step %q must run after a failed step too: if = %q", red.Name, red.If)
+	}
+	// The record's artifact is uploaded for this run too.
+	uploaded := false
+	for _, s := range gate.Steps {
+		if strings.HasPrefix(s.Uses, "actions/upload-artifact@") && strings.Contains(s.If, "steps."+red.ID+".outcome") && red.ID != "" {
+			uploaded = true
+		}
+	}
+	if !uploaded {
+		t.Errorf("the check-results upload must also run after step %q (id %q)", red.Name, red.ID)
+	}
+
+	requireJQ(t)
+	const spec = `{"activity":"C-orders","task":"integration","hash":"` + gateHash + `",` +
+		`"checks":[{"id":"build","kind":"command"},{"id":"scn/a","kind":"scenario","source":{"contract":"Orders"}}]}`
+	run := func(t *testing.T, branchExists bool, agentRan, candidate string) (remote, log, tmp string, err error) {
+		t.Helper()
+		remote, work := bareWithBranch(t, "main")
+		if branchExists {
+			commitOn(t, remote, "activity/C-orders", "main", "earlier.txt")
+		}
+		tmp = t.TempDir()
+		if err := os.WriteFile(filepath.Join(tmp, "spec.json"), []byte(spec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		bin := filepath.Join(tmp, "aiarch-state-mcp")
+		// The fake recorder holds the results to the spec (as the real one does) and
+		// appends its argv to the state document, so the commit shows what it recorded.
+		writeExecutable(t, bin, `[ "$1" = record-check-run ] || exit 2
+results=""; prev=""
+for a in "$@"; do [ "${prev}" = --results ] && results="${a}"; prev="${a}"; done
+jq -e 'length == 2 and all(.[]; .status == "fail")' "${results}" > /dev/null || { echo "bad results"; cat "${results}"; exit 1; }
+cp "${results}" "$RUNNER_TEMP/recorded.json"
+echo "$*" >> .aiarch/state/project.json
+`)
+		env := map[string]string{
+			"MCP_BIN": bin, "RUNNER_TEMP": tmp, "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1",
+			"AIARCH_ACTIVITY_ID": "C-orders", "AIARCH_REVISION": "C-orders:integration:1", "AIARCH_SPEC_HASH": gateHash,
+		}
+		for k, v := range red.Env {
+			switch {
+			case strings.Contains(v, "outputs.agent_ran"):
+				env[k] = agentRan
+			case strings.Contains(v, "outputs.candidate_sha"):
+				env[k] = candidate
+			case strings.Contains(v, "steps.spec.outputs.at"):
+				env[k] = git(t, work, "rev-parse", "HEAD")
+			case strings.Contains(v, "steps.spec.outputs.kind"):
+				env[k] = "dispatch"
+			case strings.Contains(v, "steps.statemcp.outputs.bin"):
+				env[k] = bin
+			}
+		}
+		log, err = runStepScript(t, red.Run, work, env)
+		return remote, log, tmp, err
+	}
+	for label, c := range map[string]struct {
+		branch              bool
+		agentRan, candidate string
+	}{
+		"agent never ran, no branch":   {false, "false", ""},
+		"agent ran, nothing pushed":    {false, "true", ""},
+		"agent never ran, branch kept": {true, "", ""},
+	} {
+		t.Run(label, func(t *testing.T) {
+			t.Parallel()
+			remote, log, tmp, err := run(t, c.branch, c.agentRan, c.candidate)
+			if err == nil {
+				t.Fatalf("the step must fail the job:\n%s", log)
+			}
+			if !strings.Contains(log, "::error::") || !strings.Contains(log, "agent-produced-nothing") {
+				t.Errorf("the failure must name the cause agent-produced-nothing:\n%s", log)
+			}
+			recorded, rerr := os.ReadFile(filepath.Join(tmp, "recorded.json"))
+			if rerr != nil {
+				t.Fatalf("record-check-run never ran:\n%s", log)
+			}
+			if !strings.Contains(string(recorded), `"checkId": "scn/a"`) && !strings.Contains(string(recorded), `"checkId":"scn/a"`) {
+				t.Errorf("every spec check needs a result:\n%s", recorded)
+			}
+			if !strings.Contains(string(recorded), "agent-produced-nothing") {
+				t.Errorf("each result must point at the cause:\n%s", recorded)
+			}
+			subjects := git(t, remote, "log", "--format=%s", "activity/C-orders")
+			if !strings.HasPrefix(subjects, "checks: record run gh-7-1\n") {
+				t.Errorf("the red run must be recorded on the activity branch; log:\n%s", subjects)
+			}
+			if c.branch && !strings.Contains(subjects, "earlier.txt") {
+				t.Errorf("the record must land on the existing branch tip; log:\n%s", subjects)
+			}
+			state := git(t, remote, "show", "activity/C-orders:.aiarch/state/project.json")
+			for _, want := range []string{"--run-id gh-7-1", "--artifact check-results-C-orders-7-1", "--revision C-orders:integration:1"} {
+				if !strings.Contains(state, want) {
+					t.Errorf("record-check-run was not called with %q:\n%s", want, state)
+				}
+			}
+		})
 	}
 }

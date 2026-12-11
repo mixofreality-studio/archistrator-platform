@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -313,10 +314,15 @@ func TestEditScopeGate_PassesShasAndMain(t *testing.T) {
 	for name, wf := range gateWorkflows(t) {
 		spec := stepNamed(t, wf.steps, "Resolve the task spec")
 		gate := stepNamed(t, wf.steps, "Gate the edit scope")
-		gateEnv := func(tmp, base, mainSHA string) map[string]string {
+		// The construct gate job judges the verified candidate (AIARCH_CANDIDATE, which its
+		// own checkout fetched); the design gate fetches the branch itself.
+		gateEnv := func(tmp, base, mainSHA, head string) map[string]string {
 			e := map[string]string{
 				"MCP_BIN": filepath.Join(tmp, "aiarch-state-mcp"), "RUNNER_TEMP": tmp, "AIARCH_ACTIVITY_ID": "C-orders",
 				"AIARCH_BASE": base, "AIARCH_MAIN_SHA": mainSHA, "AIARCH_SPEC_HASH": gateHash,
+			}
+			if name == "construct" {
+				e["AIARCH_CANDIDATE"] = head
 			}
 			for k, v := range wf.env {
 				e[k] = v
@@ -346,7 +352,10 @@ func TestEditScopeGate_PassesShasAndMain(t *testing.T) {
 				base = git(t, work, "rev-parse", "HEAD")
 			}
 			head := commitOn(t, remote, wf.branch, wf.branch, "agent.txt") // the agent publishes
-			if log, err := runStepScript(t, gate.run, work, gateEnv(tmp, base, outs["main_sha"])); err != nil {
+			if name == "construct" {
+				git(t, work, "fetch", "-q", "origin", wf.branch) // the gate job's checkout of the candidate
+			}
+			if log, err := runStepScript(t, gate.run, work, gateEnv(tmp, base, outs["main_sha"], head)); err != nil {
 				t.Fatalf("the gate broke the edit-scope contract: %v\n%s", err, log)
 			}
 			args, _ := os.ReadFile(filepath.Join(tmp, "edit-scope.args"))
@@ -366,11 +375,14 @@ func TestEditScopeGate_PassesShasAndMain(t *testing.T) {
 			t.Parallel()
 			remote, work := bareWithBranch(t, "trunk")
 			base := git(t, work, "rev-parse", "HEAD")
-			commitOn(t, remote, wf.branch, "trunk", "agent.txt")
+			head := commitOn(t, remote, wf.branch, "trunk", "agent.txt")
+			if name == "construct" {
+				git(t, work, "fetch", "-q", "origin", wf.branch)
+			}
 			tmp := t.TempDir()
 			writeExecutable(t, filepath.Join(tmp, "aiarch-state-mcp"), fakeStateMCP)
 			writeGateSpec(t, tmp, gateHash)
-			if log, err := runStepScript(t, gate.run, work, gateEnv(tmp, base, "")); err != nil {
+			if log, err := runStepScript(t, gate.run, work, gateEnv(tmp, base, "", head)); err != nil {
 				t.Fatalf("the gate broke the edit-scope contract without a main: %v\n%s", err, log)
 			}
 			args, _ := os.ReadFile(filepath.Join(tmp, "edit-scope.args"))
@@ -402,8 +414,15 @@ func bareWithBranch(t *testing.T, branch string) (remote, work string) {
 	return remote, work
 }
 
+// TestChecksStep_FailsClearlyWhenTheAgentNeverPushed: the design workflow's checks step
+// fails clearly on a branch nobody pushed. The construct workflow's gate job never reaches
+// its checks without a verified candidate; it records that case red instead
+// (TestConstructGateRecordsRedWhenAgentProducedNothing, TestGateVerifyCandidate_*).
 func TestChecksStep_FailsClearlyWhenTheAgentNeverPushed(t *testing.T) {
 	for name, wf := range gateWorkflows(t) {
+		if name == "construct" {
+			continue
+		}
 		t.Run(name, func(t *testing.T) {
 			checks := stepNamed(t, wf.steps, "Run the checks")
 			_, work := bareWithBranch(t, "main-only")
@@ -632,5 +651,324 @@ func TestGeneratorsStep_RunsWhatTheSpecNames(t *testing.T) {
 	}
 	if got, _, err := run(t, `{"generate":[{"title":"x","argv":["sh","-c","true"]}]}`); err == nil || got != "" {
 		t.Errorf("a non go-tool generator must be refused: %v %q", err, got)
+	}
+}
+
+// jobStep is the step of job (YAML-decoded from the rendered construct workflow) with name.
+func jobStep(t *testing.T, job, name string) ghStep {
+	t.Helper()
+	j, ok := parsedConstructWorkflow(t).Jobs[job]
+	if !ok {
+		t.Fatalf("the construct workflow has no %q job", job)
+	}
+	for _, s := range j.Steps {
+		if s.Name == name {
+			return s
+		}
+	}
+	t.Fatalf("the %s job has no step %q", job, name)
+	return ghStep{}
+}
+
+// TestConstructPublishesTheCandidate: after the agent, the construct job pins the published
+// activity-branch tip under refs/aiarch/candidate/<activity>/<run_id> and hands its SHA and
+// whether the agent ran to the gate job; a branch nobody pushed hands over no candidate.
+func TestConstructPublishesTheCandidate(t *testing.T) {
+	step := jobStep(t, "construct", "Publish the candidate for the gate job")
+	if step.Env["AGENT_OUTCOME"] != "${{ steps.agent.outcome }}" {
+		t.Errorf("agent_ran must come from the agent step's outcome: env = %v", step.Env)
+	}
+	run := func(t *testing.T, pushed bool, outcome string) (remote string, outs map[string]string, log string, err error) {
+		t.Helper()
+		remote, work := bareWithBranch(t, "main")
+		if pushed {
+			commitOn(t, remote, "activity/C-orders", "main", "agent.txt")
+		}
+		tmp := t.TempDir()
+		outFile := filepath.Join(tmp, "output")
+		log, err = runStepScript(t, step.Run, work, map[string]string{
+			"AGENT_OUTCOME": outcome, "AIARCH_ACTIVITY_ID": "C-orders", "GITHUB_RUN_ID": "7", "GITHUB_OUTPUT": outFile,
+		})
+		return remote, readOutputs(t, outFile), log, err
+	}
+	t.Run("published", func(t *testing.T) {
+		t.Parallel()
+		remote, outs, log, err := run(t, true, "failure")
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		tip := git(t, remote, "rev-parse", "activity/C-orders")
+		if outs["candidate_sha"] != tip || outs["agent_ran"] != "true" {
+			t.Errorf("outputs = %v, want candidate_sha %s and agent_ran true (a failed agent step still ran)", outs, tip)
+		}
+		if ref := git(t, remote, "rev-parse", "refs/aiarch/candidate/C-orders/7"); ref != tip {
+			t.Errorf("refs/aiarch/candidate/C-orders/7 = %s, want %s", ref, tip)
+		}
+	})
+	t.Run("never pushed", func(t *testing.T) {
+		t.Parallel()
+		_, outs, log, err := run(t, false, "success")
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if c, ok := outs["candidate_sha"]; !ok || c != "" {
+			t.Errorf("candidate_sha = %q (present %v), want present and empty", c, ok)
+		}
+	})
+	for _, outcome := range []string{"skipped", "cancelled", ""} {
+		t.Run("agent "+outcome, func(t *testing.T) {
+			t.Parallel()
+			_, outs, log, err := run(t, true, outcome)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, log)
+			}
+			if outs["agent_ran"] != "false" {
+				t.Errorf("agent_ran = %q for outcome %q, want false", outs["agent_ran"], outcome)
+			}
+		})
+	}
+}
+
+// TestGateValidatesItsInputs: the gate job holds the dispatch ids and the construct job's
+// pre-agent SHAs to their shapes before any use, and hands them on through the job env.
+func TestGateValidatesItsInputs(t *testing.T) {
+	step := jobStep(t, "gate", "Validate the gate's inputs")
+	if first := parsedConstructWorkflow(t).Jobs["gate"].Steps[0].Name; first != step.Name {
+		t.Fatalf("the gate job's first step is %q; it must validate its inputs", first)
+	}
+	sha := strings.Repeat("a", 40)
+	good := map[string]string{
+		"ACTIVITY_ID": "C-orders", "TASK_ID": "integration", "SPEC_HASH": gateHash,
+		"REVISION": "C-orders:integration:1", "BASE": sha, "MAIN_SHA": "",
+	}
+	run := func(t *testing.T, over map[string]string) (string, string, error) {
+		t.Helper()
+		ghEnv := filepath.Join(t.TempDir(), "github_env")
+		env := map[string]string{"GITHUB_ENV": ghEnv}
+		for k, v := range good {
+			env[k] = v
+		}
+		for k, v := range over {
+			env[k] = v
+		}
+		log, err := runStepScript(t, step.Run, t.TempDir(), env)
+		written, _ := os.ReadFile(ghEnv)
+		return string(written), log, err
+	}
+	written, log, err := run(t, nil)
+	if err != nil {
+		t.Fatalf("valid inputs were refused: %v\n%s", err, log)
+	}
+	for _, want := range []string{"AIARCH_ACTIVITY_ID=C-orders\n", "AIARCH_BASE=" + sha + "\n", "AIARCH_MAIN_SHA=\n", "AIARCH_SPEC_HASH=" + gateHash + "\n"} {
+		if !strings.Contains(written, want) {
+			t.Errorf("GITHUB_ENV lacks %q:\n%s", want, written)
+		}
+	}
+	if _, log, err := run(t, map[string]string{"BASE": "", "MAIN_SHA": ""}); err != nil {
+		t.Errorf("a construct job that stopped before its spec step hands over no SHAs, and that is valid: %v\n%s", err, log)
+	}
+	for label, over := range map[string]map[string]string{
+		"ref name as base":  {"BASE": "main"},
+		"newline in base":   {"BASE": sha + "\nAIARCH_SPEC_HASH=x"},
+		"short main":        {"MAIN_SHA": "abc123"},
+		"hostile activity":  {"ACTIVITY_ID": "C-orders\nAIARCH_BASE=x"},
+		"activity with ..":  {"ACTIVITY_ID": "a/../b"},
+		"spec hash not hex": {"SPEC_HASH": strings.Repeat("z", 64)},
+	} {
+		t.Run(label, func(t *testing.T) {
+			written, log, err := run(t, over)
+			if err == nil {
+				t.Fatalf("the gate accepted a %s:\n%s", label, log)
+			}
+			if written != "" {
+				t.Errorf("a refused input must write nothing to the job env:\n%s", written)
+			}
+		})
+	}
+}
+
+// TestGateSpecStep_ResolvesThePreAgentState: the gate job resolves the spec with its own
+// binary from the state the server hashed (the pre-agent base), never from the candidate
+// the agent wrote, and refuses a drifted hash. With no base (the construct job stopped
+// before its spec step, so no agent ran) it reads the activity branch, else the dispatch commit.
+func TestGateSpecStep_ResolvesThePreAgentState(t *testing.T) {
+	requireJQ(t)
+	step := jobStep(t, "gate", "Re-resolve the task spec on this runner")
+	// The fake task-spec records the state it was handed and writes a spec of kind dispatch.
+	fake := `[ "$1" = task-spec ] || exit 2
+root="" out=""
+while [ $# -gt 0 ]; do case "$1" in --root) root="$2"; shift ;; --out) out="$2"; shift ;; esac; shift; done
+cp "${root}/.aiarch/state/project.json" "$RUNNER_TEMP/seen.json"
+printf '{"identity":{"kind":"dispatch"},"hash":"%s"}\n' "$PRINTED_HASH" > "${out}"
+printf '%s\n' "$PRINTED_HASH"
+`
+	setState := func(t *testing.T, dir, v string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, ".aiarch", "state", "project.json"), []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git(t, dir, "commit", "-q", "-am", "state "+v)
+	}
+	run := func(t *testing.T, work, base, printed string) (map[string]string, string, string, error) {
+		t.Helper()
+		tmp := t.TempDir()
+		bin := filepath.Join(tmp, "aiarch-state-mcp")
+		writeExecutable(t, bin, fake)
+		outFile := filepath.Join(tmp, "output")
+		log, err := runStepScript(t, step.Run, work, map[string]string{
+			"MCP_BIN": bin, "RUNNER_TEMP": tmp, "GITHUB_OUTPUT": outFile, "PRINTED_HASH": printed,
+			"AIARCH_ACTIVITY_ID": "C-orders", "AIARCH_TASK_ID": "integration", "AIARCH_SPEC_HASH": gateHash,
+			"AIARCH_BASE": base, "AIARCH_MAIN_SHA": "", "GITHUB_SHA": git(t, work, "rev-parse", "HEAD"),
+		})
+		seen, _ := os.ReadFile(filepath.Join(tmp, "seen.json"))
+		return readOutputs(t, outFile), string(seen), log, err
+	}
+	t.Run("base, not the candidate", func(t *testing.T) {
+		t.Parallel()
+		_, work := bareWithBranch(t, "main")
+		setState(t, work, `"base"`)
+		base := git(t, work, "rev-parse", "HEAD")
+		setState(t, work, `"agent"`) // the candidate this job checked out
+		outs, seen, log, err := run(t, work, base, gateHash)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if seen != `"base"` {
+			t.Errorf("task-spec read %q, want the pre-agent base's state", seen)
+		}
+		if outs["kind"] != "dispatch" || outs["at"] != base {
+			t.Errorf("outputs = %v, want kind dispatch at %s", outs, base)
+		}
+	})
+	t.Run("drifted", func(t *testing.T) {
+		t.Parallel()
+		_, work := bareWithBranch(t, "main")
+		outs, _, log, err := run(t, work, git(t, work, "rev-parse", "HEAD"), strings.Repeat("f", 64))
+		if err == nil || !strings.Contains(log, "task spec drifted") {
+			t.Fatalf("a drifted spec must fail the gate: %v\n%s", err, log)
+		}
+		if _, ok := outs["kind"]; ok {
+			t.Errorf("a drifted spec must write no kind: %v", outs)
+		}
+	})
+	t.Run("no base: the activity branch", func(t *testing.T) {
+		t.Parallel()
+		remote, work := bareWithBranch(t, "main")
+		tip := commitOn(t, remote, "activity/C-orders", "main", "earlier.txt")
+		outs, _, log, err := run(t, work, "", gateHash)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if outs["at"] != tip {
+			t.Errorf("at = %q, want the activity branch tip %s", outs["at"], tip)
+		}
+	})
+	t.Run("no base, no branch: the dispatch commit", func(t *testing.T) {
+		t.Parallel()
+		_, work := bareWithBranch(t, "main")
+		outs, _, log, err := run(t, work, "", gateHash)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if outs["at"] != git(t, work, "rev-parse", "HEAD") {
+			t.Errorf("at = %q, want the dispatch commit", outs["at"])
+		}
+	})
+}
+
+// TestGateVerifyCandidate_HoldsThePointerToOrigin: the candidate SHA the construct job wrote
+// after the agent is a pointer, not evidence. The gate judges it only when it is a full SHA,
+// the commit the gate checked out, and the tip of origin's activity branch.
+func TestGateVerifyCandidate_HoldsThePointerToOrigin(t *testing.T) {
+	step := jobStep(t, "gate", "Verify the candidate")
+	for _, want := range []string{
+		"steps.spec.outcome == 'success'", "needs.construct.outputs.candidate_sha != ''",
+		"needs.construct.outputs.agent_ran == 'true'", "steps.spec.outputs.kind == 'job'",
+	} {
+		if !strings.Contains(step.If, want) {
+			t.Errorf("the verify step's if lacks %q: %s", want, step.If)
+		}
+	}
+	run := func(t *testing.T, candidate func(remote, work, tip string) string) (string, string, error) {
+		t.Helper()
+		remote, work := bareWithBranch(t, "main")
+		tip := commitOn(t, remote, "activity/C-orders", "main", "agent.txt")
+		git(t, work, "fetch", "-q", "origin", "activity/C-orders")
+		git(t, work, "checkout", "-q", "--detach", tip) // actions/checkout of the candidate
+		ghEnv := filepath.Join(t.TempDir(), "github_env")
+		log, err := runStepScript(t, step.Run, work, map[string]string{
+			"CANDIDATE": candidate(remote, work, tip), "AIARCH_ACTIVITY_ID": "C-orders", "GITHUB_ENV": ghEnv,
+		})
+		written, _ := os.ReadFile(ghEnv)
+		return string(written), log, err
+	}
+	// The agent's runner named, and the checkout fetched, a commit that is not what origin's
+	// branch holds (an older commit of it): only the tip check refuses this one.
+	t.Run("checked out, but not the branch tip", func(t *testing.T) {
+		t.Parallel()
+		remote, work := bareWithBranch(t, "main")
+		older := commitOn(t, remote, "activity/C-orders", "main", "agent.txt")
+		commitOn(t, remote, "activity/C-orders", "activity/C-orders", "later.txt")
+		git(t, work, "fetch", "-q", "origin", "activity/C-orders")
+		git(t, work, "checkout", "-q", "--detach", older)
+		ghEnv := filepath.Join(t.TempDir(), "github_env")
+		log, err := runStepScript(t, step.Run, work, map[string]string{
+			"CANDIDATE": older, "AIARCH_ACTIVITY_ID": "C-orders", "GITHUB_ENV": ghEnv,
+		})
+		if err == nil || !strings.Contains(log, "is not the tip of origin's activity/C-orders") {
+			t.Fatalf("the gate accepted a candidate that is not the published tip: %v\n%s", err, log)
+		}
+		if written, _ := os.ReadFile(ghEnv); len(written) != 0 {
+			t.Errorf("a refused candidate must reach no later step: %q", written)
+		}
+	})
+	t.Run("the published tip", func(t *testing.T) {
+		t.Parallel()
+		var want string
+		written, log, err := run(t, func(_, _, tip string) string { want = tip; return tip })
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if written != "AIARCH_CANDIDATE="+want+"\n" {
+			t.Errorf("GITHUB_ENV = %q", written)
+		}
+	})
+	for label, pick := range map[string]func(remote, work, tip string) string{
+		"not the branch tip": func(remote, _, _ string) string { return git(t, remote, "rev-parse", "main") },
+		"a ref name":         func(_, _, _ string) string { return "activity/C-orders" },
+		"newline injected":   func(_, _, tip string) string { return tip + "\nAIARCH_CANDIDATE=x" },
+		"short sha":          func(_, _, tip string) string { return tip[:12] },
+	} {
+		t.Run(label, func(t *testing.T) {
+			t.Parallel()
+			written, log, err := run(t, pick)
+			if err == nil {
+				t.Fatalf("the gate accepted a candidate that is %s:\n%s", label, log)
+			}
+			if written != "" {
+				t.Errorf("a refused candidate must reach no later step: %q", written)
+			}
+		})
+	}
+}
+
+// TestGateProvisionsLikeConstruct: the gate job installs the same toolchains, by the same plan,
+// as the construct job did before the agent, so the gate's checks find the tools the agent's
+// run_checks found. Each install runs only once the candidate is verified.
+func TestGateProvisionsLikeConstruct(t *testing.T) {
+	for _, name := range []string{
+		"Plan the check toolchains", "Set up Node (for the spec's npm checks)", "Install the check dirs' npm dependencies",
+		"Install golangci-lint (for the spec's lint check)", "Install the Playwright browser (for the spec's web scenario checks)",
+		"Set up Go (for the aiarch-state MCP server)", "Obtain the aiarch-state MCP server",
+	} {
+		c, g := jobStep(t, "construct", name), jobStep(t, "gate", name)
+		if c.Run != g.Run || c.Uses != g.Uses || !reflect.DeepEqual(c.Env, g.Env) {
+			t.Errorf("the gate's %q differs from the construct job's", name)
+		}
+		if strings.HasPrefix(name, "Plan") || strings.HasPrefix(name, "Install") || strings.HasPrefix(name, "Set up Node") {
+			if !strings.Contains(g.If, "steps.candidate.outcome == 'success'") {
+				t.Errorf("the gate's %q must wait for a verified candidate: if = %q", name, g.If)
+			}
+		}
 	}
 }

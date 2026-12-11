@@ -65,8 +65,10 @@ var (
 
 // parseSteps reads the steps of the rendered workflow. It is deliberately a small
 // line reader for this file's own style (block-scalar `run: |` bodies, flat `env:`
-// maps) rather than a YAML library: method-assets has no YAML dependency, and a
-// step shape this reader does not understand fails the test rather than slipping by.
+// maps) rather than a YAML library: it keeps each script byte-exact for the bash runs,
+// and a step shape this reader does not understand fails the test rather than slipping
+// by. It reads the steps of every job in file order; the job structure is checked on
+// the YAML-decoded document (workflows_test.go, parsedConstructWorkflow).
 func parseSteps(t *testing.T, doc string) []workflowStep {
 	t.Helper()
 	lines := strings.Split(doc, "\n")
