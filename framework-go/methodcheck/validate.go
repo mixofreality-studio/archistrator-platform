@@ -41,7 +41,7 @@ func ValidateProject(p Project, o ValidateOptions) ([]Finding, error) {
 	// before that, its findings would name a later slot's absence as this slot's defect.
 	// A rule that reads the whole contract set holds Error only once every contract-bearing
 	// component has a contract (ruleFullSeverity): until then it is advisory.
-	return downgradeUntilFullyRecorded(p, withPrerequisitesRecorded(p, all)), nil
+	return stampFixes(downgradeUntilFullyRecorded(p, withPrerequisitesRecorded(p, all))), nil
 }
 
 // scenarioFindings derives the project's scenarios ONCE and runs the rules that

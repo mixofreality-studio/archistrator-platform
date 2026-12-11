@@ -159,7 +159,7 @@ func finalize(findings []Finding) ValidationResult {
 			break
 		}
 	}
-	return ValidationResult{Verdict: verdict, Findings: findings}
+	return ValidationResult{Verdict: verdict, Findings: stampFixes(findings)}
 }
 
 // sortFindings orders findings by (Location.Ordinal, RuleID). Ported verbatim.

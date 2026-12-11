@@ -42,7 +42,7 @@ func CheckScenarioComposeTestOnly(t *testing.T, spec Spec) {
 		t.Fatalf("arch: ./... matched no packages; the test-substrate check would pass vacuously")
 	}
 	for _, v := range scenarioComposeTestOnlyViolations(pkgs, spec) {
-		t.Errorf("%s: %s: %s", v.Pkg, v.Rule, v.Detail)
+		reportViolation(t, v)
 	}
 }
 

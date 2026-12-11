@@ -109,7 +109,7 @@ func CheckContractDuplication(t *testing.T, spec Spec) {
 	}
 
 	for _, v := range contractDuplicationViolations(pkgs) {
-		t.Errorf("%s: %s %s: %s", v.Pkg, v.Rule, v.Iface, v.Detail)
+		reportFields(t, v.Pkg, v.Iface, v.Rule, v.Detail)
 	}
 }
 

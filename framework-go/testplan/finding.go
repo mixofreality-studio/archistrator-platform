@@ -141,7 +141,24 @@ func (f Finding) ToMethodcheck() methodcheck.Finding {
 		Severity: sev,
 		Message:  f.Code + ": " + f.message,
 		Location: f.location(),
+		Fix:      familyFix[f.Family],
 	}
+}
+
+// familyFix is the fix line a test-plan finding renders with, by family: a plan finding's own remedies
+// are typed (Remedies), and these lines say which of them to take and where. Every family has one
+// (TestEveryFamilyHasFix).
+var familyFix = map[Family]string{
+	OBS:    "Edit the plan's observation hole named in this finding: pick an effect probe the step's write can change, and never one that re-reads the step with the step's own inputs.",
+	PRE:    "Edit the plan's precondition hole named in this finding: choose one of the mint options the hole offers, so the precondition is set up by a call that exists.",
+	RUNAS:  "Edit the plan's runAs entries named in this finding: give each call a principal key the plan declares, with the delegator an agent needs and none on a non-agent.",
+	DISC:   "Edit the plan so some assertion fails under the null subject for the op named in this finding, by stating a result, an error code or an observation that differs between the real and the null run.",
+	VALUE:  "Edit the plan's fill named in this finding so it decodes, satisfies the hole's schema and kind, references only earlier results, and states only codes the op's error model declares.",
+	STALE:  "Regenerate the plan form from the current contracts, then re-fill the holes it adds and delete the ones it no longer has.",
+	OBSE:   "Amend the design as the finding's remedy says: add a non-blocking read that observes the write, or state the reply, so the op's effect can be observed.",
+	PREE:   "Amend the design as the finding's remedy says: add a mint option for the precondition, break the cycle, or add a writer the stateful surface's reads can observe.",
+	RUNASE: "Amend the design as the finding's remedy says: give the stimulus an actor, or the acceptance variant a single actor on a browser.",
+	DISCE:  "Amend the contract as the finding's remedy says: give the op an outcome (a result or an error code) a plan can state.",
 }
 
 // location is the methodcheck location of f.At.

@@ -1,6 +1,7 @@
 package arch
 
 import (
+	"fmt"
 	"go/ast"
 	"go/types"
 	"os"
@@ -96,8 +97,8 @@ func CheckGeneratedSurface(t *testing.T, spec Spec, allowlist map[string][]strin
 		return
 	}
 	for _, v := range vios {
-		t.Errorf("%s: exported %s %s is neither generated contract surface nor allowlisted "+
-			"(unexport it, or add it to the allowlist with a category justification)", v.rel, v.kind, v.sym)
+		reportViolation(t, fileLayoutViolation{v.rel, v.sym, ruleSurfaceUnexported,
+			fmt.Sprintf("exported %s is neither generated contract surface nor allowlisted", v.kind)})
 	}
 }
 

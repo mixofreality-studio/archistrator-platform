@@ -60,6 +60,9 @@ type Finding struct {
 	Severity Severity  `json:"severity"`
 	Message  string    `json:"message"`
 	Location *Location `json:"location,omitempty"`
+	// Fix is the remediation line for the rule, written for an AI agent: one imperative sentence
+	// saying what to change and where. It is stamped from Remediation(RuleID), never set by an emitter.
+	Fix string `json:"fix,omitempty"`
 }
 
 // ValidationResult is the whole output of a verb. A model that fails validation is

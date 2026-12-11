@@ -28,6 +28,7 @@
 package arch
 
 import (
+	"fmt"
 	"go/types"
 	"path/filepath"
 	"regexp"
@@ -265,8 +266,8 @@ func checkPackage(t *testing.T, pkg *packages.Package, spec Spec, layerIndex fun
 		// dir) lands here and fails the build. Method has only Clients /
 		// Managers / Engines / ResourceAccess / Resources / Utilities; shared
 		// typed models belong to the ResourceAccess that fronts them.
-		t.Errorf("arch: %s is not part of any Method layer — it sits outside the layer model; the only permitted internal package roots are: %s. Move it into the layer that owns it (shared typed models belong to their fronting ResourceAccess), do not create an out-of-band package.",
-			pkg.PkgPath, permitted)
+		reportViolation(t, fileLayoutViolation{pkg.PkgPath, "", ruleLayerUnclassified,
+			fmt.Sprintf("the package is not part of any Method layer — it sits outside the layer model; the only permitted internal package roots are: %s", permitted)})
 		return
 	}
 	checkPackageImports(t, pkg, spec, pkgIdx, layer, layerIndex)
@@ -353,8 +354,8 @@ func checkImport(t *testing.T, ip, pkgPath string, spec Spec, pkgIdx int, layer 
 	t.Helper()
 	if strings.Contains(ip, "go.temporal.io") {
 		if layer.Name != spec.TemporalLayer && !isExempt {
-			t.Errorf("arch: %s (%s layer) imports Temporal %q; only the %s layer may (or a package explicitly listed in Spec.TemporalExemptPackages)",
-				pkgPath, layer.Name, ip, spec.TemporalLayer)
+			reportViolation(t, fileLayoutViolation{pkgPath, ip, ruleTemporalLayer,
+				fmt.Sprintf("the %s layer imports Temporal; only the %s layer may (or a package explicitly listed in Spec.TemporalExemptPackages)", layer.Name, spec.TemporalLayer)})
 		}
 		return
 	}
@@ -364,11 +365,11 @@ func checkImport(t *testing.T, ip, pkgPath string, spec Spec, pkgIdx int, layer 
 	}
 	switch {
 	case j < pkgIdx:
-		t.Errorf("arch: %s (%s) imports %s (%s) — upward import forbidden",
-			pkgPath, layer.Name, ip, spec.Layers[j].Name)
+		reportViolation(t, fileLayoutViolation{pkgPath, ip, ruleUpwardImport,
+			fmt.Sprintf("a %s package imports a %s package — upward import forbidden", layer.Name, spec.Layers[j].Name)})
 	case j == pkgIdx:
-		t.Errorf("arch: %s imports sibling %s in the same %s layer — sideways import forbidden; Method components do not call peers in their own layer",
-			pkgPath, ip, layer.Name)
+		reportViolation(t, fileLayoutViolation{pkgPath, ip, ruleSidewaysImport,
+			fmt.Sprintf("imports a sibling in the same %s layer — sideways import forbidden; Method components do not call peers in their own layer", layer.Name)})
 	}
 }
 
@@ -387,8 +388,8 @@ func checkPackageInterfaces(t *testing.T, pkg *packages.Package, layer Layer) {
 		checkInterfaceMethodReturns(t, pkg, name, iface)
 	}
 	if !matched {
-		t.Errorf("arch: %s (%s) exposes no exported interface matching %q",
-			pkg.PkgPath, layer.Name, layer.IfaceSuffix.String())
+		reportViolation(t, fileLayoutViolation{pkg.PkgPath, "", ruleIfaceMissing,
+			fmt.Sprintf("the %s package exposes no exported interface matching %q", layer.Name, layer.IfaceSuffix.String())})
 	}
 }
 
@@ -398,8 +399,8 @@ func checkInterfaceMethodReturns(t *testing.T, pkg *packages.Package, name strin
 		sig := m.Type().(*types.Signature)
 		res := sig.Results()
 		if res.Len() == 0 || res.At(res.Len()-1).Type().String() != "error" {
-			t.Errorf("arch: %s.%s.%s last result is not error",
-				pkg.PkgPath, name, m.Name())
+			reportViolation(t, fileLayoutViolation{pkg.PkgPath, name + "." + m.Name(), ruleIfaceErrorResult,
+				"the method's last result is not error"})
 		}
 	}
 }
@@ -426,8 +427,8 @@ func checkPackageAllowlist(t *testing.T, pkg *packages.Package, allowed []string
 			continue
 		}
 		if !isAllowedImport(ip, allowed) {
-			t.Errorf("arch: %s imports %q — disallowed dependency (not on the sanctioned allowlist; an aiarch operator must add it before it may be used)",
-				pkg.PkgPath, ip)
+			reportViolation(t, fileLayoutViolation{pkg.PkgPath, ip, ruleDisallowedDep,
+				"disallowed dependency (not on the sanctioned allowlist; an aiarch operator must add it before it may be used)"})
 		}
 	}
 }

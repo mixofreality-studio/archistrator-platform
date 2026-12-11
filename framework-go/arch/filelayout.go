@@ -101,7 +101,7 @@ func CheckFileLayout(t *testing.T, spec Spec) {
 	}
 
 	for _, v := range fileLayoutViolations(pkgs, spec) {
-		t.Errorf("%s: %s %s: %s", v.Pkg, v.Rule, v.File, v.Detail)
+		reportViolation(t, v)
 	}
 
 	// ARCH-TEST-COMPOSE, in-file-fake half: needs the test variants and types.
@@ -114,7 +114,7 @@ func CheckFileLayout(t *testing.T, spec Spec) {
 		t.Fatalf("arch: %d package load error(s) in test code; fix the test build before checking for in-file fakes", n)
 	}
 	for _, v := range contractFakeViolations(testPkgs, spec) {
-		t.Errorf("%s: %s %s: %s", v.Pkg, v.Rule, v.File, v.Detail)
+		reportViolation(t, v)
 	}
 
 	// ARCH-SCENARIOCOMPOSE-TEST-ONLY: the test substrates stay out of the binary.

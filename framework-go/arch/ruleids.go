@@ -23,6 +23,15 @@ func RuleIDs() []string {
 		ruleScenarioComposeTestOnly,
 		ruleNoExportedHandIface,
 		ruleNoForeignContractRedecl,
+		ruleLayerUnclassified,
+		ruleTemporalLayer,
+		ruleUpwardImport,
+		ruleSidewaysImport,
+		ruleIfaceMissing,
+		ruleIfaceErrorResult,
+		ruleDisallowedDep,
+		ruleSurfaceUnexported,
+		ruleModuleFile,
 	}
 	sort.Strings(ids)
 	return ids

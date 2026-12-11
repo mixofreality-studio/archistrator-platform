@@ -66,7 +66,7 @@ func CheckModuleFile(t *testing.T, moduleRoot string) {
 		t.Fatalf("arch: %v", err)
 	}
 	for _, v := range moduleFileViolations(raw) {
-		t.Errorf("%s: %s", path, v)
+		reportViolation(t, fileLayoutViolation{path, "", ruleModuleFile, v})
 	}
 }
 

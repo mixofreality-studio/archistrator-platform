@@ -248,7 +248,9 @@ func runLayerAndAlignmentChecks(t *testing.T, spec ProjectSpec, proj Project, pk
 // rule, applied at the test boundary.
 func reportFindings(t *testing.T, findings []Finding) {
 	t.Helper()
-	for _, f := range findings {
+	// Every printed finding carries its rule's fix, whichever gate built it (an existential design
+	// gate or a FindingPolicy included): this is the one place they all pass through.
+	for _, f := range stampFixes(findings) {
 		msg := formatFinding(f)
 		if f.Severity == SeverityError {
 			t.Errorf("%s", msg)
@@ -263,7 +265,11 @@ func formatFinding(f Finding) string {
 	if f.Location != nil && f.Location.Section != "" {
 		at = "  (at " + f.Location.Section + ")"
 	}
-	return severityLabel(f.Severity) + "  [" + string(f.RuleID) + "]  " + f.Message + at
+	out := severityLabel(f.Severity) + "  [" + string(f.RuleID) + "]  " + f.Message + at
+	if f.Fix != "" {
+		out += "\n         → fix: " + f.Fix
+	}
+	return out
 }
 
 // alignProject reconciles the System with the code, given what the project's own progress says
