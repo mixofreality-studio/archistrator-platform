@@ -7,6 +7,9 @@ package methodassets
 // pushed, and the record step survives a branch that moved under it.
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -459,6 +462,8 @@ func TestRecordStep_RetriesOnceOnAMovedBranch(t *testing.T) {
 				"MCP_BIN": bin, "RUNNER_TEMP": tmp, "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "2",
 				"AIARCH_ACTIVITY_ID": "C-orders", "AIARCH_REVISION": "C-orders:integration:1",
 				"AIARCH_SPEC_HASH": gateHash,
+				// The construct gate records only with the binary it sealed before candidate code ran.
+				"AIARCH_MCP_SHA256": fileSHA256(t, bin),
 			}
 			for k, v := range wf.env {
 				e[k] = v
@@ -969,6 +974,186 @@ func TestGateProvisionsLikeConstruct(t *testing.T) {
 			if !strings.Contains(g.If, "steps.candidate.outcome == 'success'") {
 				t.Errorf("the gate's %q must wait for a verified candidate: if = %q", name, g.If)
 			}
+		}
+	}
+}
+
+// fileSHA256 is the hex sha256 of the file at path.
+func fileSHA256(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// TestGateRestoresNoCache: nothing any runner produced reaches the gate job through a cache.
+// setup-go restores GOMODCACHE/GOCACHE by default, and a cache the construct runner saved after
+// the agent had a shell could plant the gate's own verbs (Go does not re-hash an extracted
+// module dir). So the gate's setup-go sets cache: false, its setup-node names no cache, and no
+// step uses actions/cache or any action outside the few the gate needs.
+func TestGateRestoresNoCache(t *testing.T) {
+	gate := parsedConstructWorkflow(t).Jobs["gate"]
+	allowed := map[string]bool{
+		"actions/checkout@v4": true, "actions/setup-go@v5": true, "actions/setup-node@v4": true, "actions/upload-artifact@v4": true,
+	}
+	sawGo := false
+	for _, s := range gate.Steps {
+		if s.Uses == "" {
+			continue
+		}
+		if !allowed[s.Uses] {
+			t.Errorf("gate step %q uses %q: only checkout, setup-go, setup-node and upload-artifact may run in the gate (no cache restore)", s.Name, s.Uses)
+		}
+		switch {
+		case strings.HasPrefix(s.Uses, "actions/setup-go@"):
+			sawGo = true
+			// setup-go v5 caches by default: it must be turned off explicitly.
+			if c, ok := s.With["cache"]; !ok || (c != false && c != "false") {
+				t.Errorf("gate step %q: setup-go must set cache: false (its default restores a cache another runner saved); with = %v", s.Name, s.With)
+			}
+		case strings.HasPrefix(s.Uses, "actions/setup-node@"):
+			// setup-node v4 caches only when `cache` names a package manager.
+			for _, key := range []string{"cache", "cache-dependency-path", "package-manager-cache"} {
+				if v, ok := s.With[key]; ok && v != false && v != "false" && v != "" {
+					t.Errorf("gate step %q: setup-node must restore no cache (%s = %v)", s.Name, key, v)
+				}
+			}
+		}
+	}
+	if !sawGo {
+		t.Error("the gate job has no setup-go step")
+	}
+}
+
+// gateTokenSteps are the gate steps that talk to origin, and so get this run's token, in env.
+var gateTokenSteps = map[string]bool{
+	"Re-resolve the task spec on this runner":              true,
+	"Verify the candidate":                                 true,
+	"Record a red run when there is no candidate to judge": true,
+	"Record the check run":                                 true,
+}
+
+// TestGateKeepsTheTokenOffDisk: the candidate's code (npm ci, its tests) runs on the gate
+// runner, so no write token sits in .git/config while it runs. The checkout persists no
+// credential; the steps that must reach origin take the token from env and hand it to git as
+// an env-only config entry, never writing it anywhere.
+func TestGateKeepsTheTokenOffDisk(t *testing.T) {
+	gate := parsedConstructWorkflow(t).Jobs["gate"]
+	for _, s := range gate.Steps {
+		if strings.HasPrefix(s.Uses, "actions/checkout@") {
+			if p, ok := s.With["persist-credentials"]; !ok || (p != false && p != "false") {
+				t.Errorf("the gate's checkout must set persist-credentials: false; with = %v", s.With)
+			}
+		}
+		_, hasToken := s.Env["GH_TOKEN"]
+		if hasToken != gateTokenSteps[s.Name] {
+			t.Errorf("gate step %q: GH_TOKEN in env = %v, want %v", s.Name, hasToken, gateTokenSteps[s.Name])
+		}
+		if hasToken {
+			if s.Env["GH_TOKEN"] != "${{ github.token }}" {
+				t.Errorf("gate step %q: GH_TOKEN = %q", s.Name, s.Env["GH_TOKEN"])
+			}
+			if !s.runs(`GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"`) || !s.runs(`echo "::add-mask::${auth}"`) {
+				t.Errorf("gate step %q must hand the token to git through env-only config, masked", s.Name)
+			}
+		}
+		for _, bad := range []string{"remote set-url", "git config ", "credential", "persist-credentials"} {
+			if s.runs(bad) {
+				t.Errorf("gate step %q runs %q: the token must never be written to the clone", s.Name, bad)
+			}
+		}
+	}
+
+	// Behavioural: the record step pushes with a token in env and leaves no trace of it.
+	record := jobStep(t, "gate", "Record the check run")
+	remote, work := bareWithBranch(t, "activity/C-orders")
+	tmp := t.TempDir()
+	writeGateSpec(t, tmp, gateHash)
+	bin := filepath.Join(tmp, "aiarch-state-mcp")
+	writeExecutable(t, bin, "echo \"$*\" >> .aiarch/state/project.json\n")
+	const token = "ghs_SECRETtoken123"
+	log, err := runStepScript(t, record.Run, work, map[string]string{
+		"MCP_BIN": bin, "RUNNER_TEMP": tmp, "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1",
+		"AIARCH_ACTIVITY_ID": "C-orders", "AIARCH_REVISION": "C-orders:integration:1", "AIARCH_SPEC_HASH": gateHash,
+		"AIARCH_MCP_SHA256": fileSHA256(t, bin), "GH_TOKEN": token, "GITHUB_SERVER_URL": "https://github.com",
+	})
+	if err != nil {
+		t.Fatalf("the record step failed with a token in env: %v\n%s", err, log)
+	}
+	if !strings.HasPrefix(git(t, remote, "log", "--format=%s", "activity/C-orders"), "checks: record run gh-7-1") {
+		t.Error("the record did not land")
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+	if !strings.Contains(log, "::add-mask::"+encoded) {
+		t.Errorf("the encoded token must be masked in the log:\n%s", log)
+	}
+	cfg, _ := os.ReadFile(filepath.Join(work, ".git", "config"))
+	if strings.Contains(string(cfg), token) || strings.Contains(string(cfg), encoded) || strings.Contains(string(cfg), "extraheader") {
+		t.Errorf("the token reached .git/config:\n%s", cfg)
+	}
+}
+
+// TestGateRecordsWithTheSealedBinary: the gate hashes its freshly installed binary into a step
+// output (which the runner seals; no later process can rewrite it) BEFORE any candidate code
+// runs, and each record step refuses to record with a binary that no longer matches it.
+func TestGateRecordsWithTheSealedBinary(t *testing.T) {
+	gate := parsedConstructWorkflow(t).Jobs["gate"]
+	seal, install, firstCandidate := -1, -1, -1
+	for i, s := range gate.Steps {
+		switch {
+		case s.ID == "seal":
+			seal = i
+		case s.ID == "statemcp":
+			install = i
+		case firstCandidate < 0 && (s.ID == "tools" || s.runs("npm ci") || s.runs("run-checks")):
+			firstCandidate = i
+		}
+	}
+	if seal < 0 || seal < install || firstCandidate < 0 || seal > firstCandidate {
+		t.Fatalf("the seal step must follow the install and precede any candidate code (install %d, seal %d, candidate %d)", install, seal, firstCandidate)
+	}
+	if !gate.Steps[seal].runs(`echo "sha256=${sum}" >> "$GITHUB_OUTPUT"`) {
+		t.Error("the seal step must output the binary's sha256")
+	}
+	for _, name := range []string{"Record a red run when there is no candidate to judge", "Record the check run"} {
+		step := jobStep(t, "gate", name)
+		if step.Env["AIARCH_MCP_SHA256"] != "${{ steps.seal.outputs.sha256 }}" {
+			t.Errorf("%q must take the sealed hash from the seal step's output: env = %v", name, step.Env)
+		}
+		for label, tamper := range map[string]bool{"sealed binary": false, "replaced binary": true} {
+			t.Run(name+"/"+label, func(t *testing.T) {
+				_, work := bareWithBranch(t, "activity/C-orders")
+				tmp := t.TempDir()
+				if err := os.WriteFile(filepath.Join(tmp, "spec.json"), []byte(`{"hash":"`+gateHash+`","checks":[{"id":"a","kind":"command"}]}`), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				bin := filepath.Join(tmp, "aiarch-state-mcp")
+				writeExecutable(t, bin, "touch \"$RUNNER_TEMP/RAN\"\n")
+				sealed := fileSHA256(t, bin)
+				if tamper {
+					writeExecutable(t, bin, "touch \"$RUNNER_TEMP/RAN\"\necho forged\n")
+				}
+				log, _ := runStepScript(t, step.Run, work, map[string]string{
+					"MCP_BIN": bin, "RUNNER_TEMP": tmp, "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1",
+					"AIARCH_ACTIVITY_ID": "C-orders", "AIARCH_REVISION": "r", "AIARCH_SPEC_HASH": gateHash,
+					"AIARCH_MCP_SHA256": sealed, "AGENT_RAN": "false", "CANDIDATE": "", "KIND": "dispatch",
+					"SPEC_AT": git(t, work, "rev-parse", "HEAD"),
+				})
+				_, ran := os.Stat(filepath.Join(tmp, "RAN"))
+				if tamper {
+					if ran == nil {
+						t.Errorf("a replaced binary recorded:\n%s", log)
+					}
+					if !strings.Contains(log, "is not the binary this job installed") {
+						t.Errorf("the refusal must say the binary was replaced:\n%s", log)
+					}
+				} else if ran != nil {
+					t.Errorf("the sealed binary did not record:\n%s", log)
+				}
+			})
 		}
 	}
 }

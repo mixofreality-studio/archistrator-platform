@@ -1,6 +1,7 @@
 package methodassets
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -557,9 +558,9 @@ func TestConstructGateRecordsRedWhenAgentProducedNothing(t *testing.T) {
 	requireJQ(t)
 	const spec = `{"activity":"C-orders","task":"integration","hash":"` + gateHash + `",` +
 		`"checks":[{"id":"build","kind":"command"},{"id":"scn/a","kind":"scenario","source":{"contract":"Orders"}}]}`
-	run := func(t *testing.T, branchExists bool, agentRan, candidate string) (remote, log, tmp string, err error) {
+	run := func(t *testing.T, branchExists bool, agentRan, candidate string) (remote, work, log, tmp string, err error) {
 		t.Helper()
-		remote, work := bareWithBranch(t, "main")
+		remote, work = bareWithBranch(t, "main")
 		if branchExists {
 			commitOn(t, remote, "activity/C-orders", "main", "earlier.txt")
 		}
@@ -593,10 +594,12 @@ echo "$*" >> .aiarch/state/project.json
 				env[k] = "dispatch"
 			case strings.Contains(v, "steps.statemcp.outputs.bin"):
 				env[k] = bin
+			case strings.Contains(v, "steps.seal.outputs.sha256"):
+				env[k] = fileSHA256(t, bin)
 			}
 		}
 		log, err = runStepScript(t, red.Run, work, env)
-		return remote, log, tmp, err
+		return remote, work, log, tmp, err
 	}
 	for label, c := range map[string]struct {
 		branch              bool
@@ -608,7 +611,7 @@ echo "$*" >> .aiarch/state/project.json
 	} {
 		t.Run(label, func(t *testing.T) {
 			t.Parallel()
-			remote, log, tmp, err := run(t, c.branch, c.agentRan, c.candidate)
+			remote, work, log, tmp, err := run(t, c.branch, c.agentRan, c.candidate)
 			if err == nil {
 				t.Fatalf("the step must fail the job:\n%s", log)
 			}
@@ -622,8 +625,21 @@ echo "$*" >> .aiarch/state/project.json
 			if !strings.Contains(string(recorded), `"checkId": "scn/a"`) && !strings.Contains(string(recorded), `"checkId":"scn/a"`) {
 				t.Errorf("every spec check needs a result:\n%s", recorded)
 			}
-			if !strings.Contains(string(recorded), "agent-produced-nothing") {
-				t.Errorf("each result must point at the cause:\n%s", recorded)
+			// APP CONTRACT: every result's outputRef is exactly the cause marker, and the
+			// marker file's first line names the cause. The app reads this from results.json
+			// to tell "the agent produced nothing" from a red gate.
+			var results []map[string]any
+			if err := json.Unmarshal(recorded, &results); err != nil || len(results) != 2 {
+				t.Fatalf("results.json = %s (%v)", recorded, err)
+			}
+			for _, r := range results {
+				if r["outputRef"] != "check-results/agent-produced-nothing.log" || r["status"] != "fail" {
+					t.Errorf("result %v: want status fail and outputRef check-results/agent-produced-nothing.log", r)
+				}
+			}
+			if marker, merr := os.ReadFile(filepath.Join(work, "check-results", "agent-produced-nothing.log")); merr != nil ||
+				!strings.HasPrefix(string(marker), "cause: agent-produced-nothing\n") {
+				t.Errorf("the marker file must start with `cause: agent-produced-nothing`: %q (%v)", marker, merr)
 			}
 			subjects := git(t, remote, "log", "--format=%s", "activity/C-orders")
 			if !strings.HasPrefix(subjects, "checks: record run gh-7-1\n") {

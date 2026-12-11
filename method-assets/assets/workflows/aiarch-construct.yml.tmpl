@@ -749,8 +749,15 @@ jobs:
   # from the candidate tree, so candidate code runs on this runner (after the edit
   # scope is judged, before the record). The boundary is a fresh runner plus a spec
   # the agent cannot alter: the agent can no longer rewrite, while it runs, what
-  # judges it. A check written to tamper with the later steps of THIS runner is a
-  # residual a separate record-only job would close.
+  # judges it. Against the candidate's code this job only hardens: it restores no
+  # cache any runner saved, keeps the write token off disk (the checkout persists
+  # none; the steps that reach origin take it from env), and records only with the
+  # binary it sealed before that code ran. It does NOT stop a forged verdict:
+  # candidate code runs as the same user (with the runner's sudo), so it can rewrite
+  # check-results/results.json, the spec or the tools the record step uses, or read
+  # the token from a later step's process. That residual is earmarked for a later
+  # wave (a separate uid or sandbox for the checks, or a record-only job that takes
+  # the uploaded results).
   #
   # IT ALWAYS RUNS (`!cancelled()`), also when construct failed or timed out: a
   # required check whose job is SKIPPED counts as passing (the design workflow's
@@ -846,11 +853,19 @@ jobs:
         with:
           ref: ${{ needs.construct.outputs.candidate_sha }}
           fetch-depth: 0
+          # No write token in .git/config while the candidate's code runs here. The
+          # steps that reach origin take the token from env, for their own git only.
+          persist-credentials: false
 
       - name: Set up Go (for the aiarch-state MCP server)
         uses: actions/setup-go@v5
         with:
           go-version: '[[.GoVersion]]'
+          # NO cache. setup-go restores GOMODCACHE/GOCACHE by default, and a cache the
+          # construct runner saved after the agent had a shell could plant this job's
+          # own verbs (Go does not re-hash an extracted module dir). The gate restores
+          # nothing any runner produced: setup-node names no cache, no actions/cache.
+          cache: false
 
       # The same pinned binary the construct job installed, installed again here: the
       # one on the agent's runner is the agent's to replace.
@@ -865,6 +880,17 @@ jobs:
           go install [[.StateMcpModulePath]]@"${AIARCH_STATE_MCP_PIN}"
           echo "bin=${GOBIN}/aiarch-state-mcp" >> "$GITHUB_OUTPUT"
 
+      # THE SEAL: the installed binary's hash, as a step output. The runner holds step
+      # outputs itself, so no process on this runner can rewrite it later; the record
+      # steps refuse a binary that no longer matches. It runs before any candidate code.
+      - name: Seal the gate's binary
+        id: seal
+        env:
+          MCP_BIN: ${{ steps.statemcp.outputs.bin }}
+        run: |
+          sum="$(sha256sum "${MCP_BIN}" | cut -d' ' -f1)"
+          echo "sha256=${sum}" >> "$GITHUB_OUTPUT"
+
       # THE SPEC, re-resolved here and never taken from the construct job. task-spec
       # reads only .aiarch/state/project.json, which is taken from the commit the
       # server hashed: the pre-agent base. (The candidate's state carries the agent's
@@ -877,7 +903,15 @@ jobs:
         id: spec
         env:
           MCP_BIN: ${{ steps.statemcp.outputs.bin }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # This run's token, for this step's git only: handed to git as an env-only
+          # config entry (as actions/checkout does), never written to the clone.
+          if [ -n "${GH_TOKEN}" ]; then
+            auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
+            echo "::add-mask::${auth}"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          fi
           at="${AIARCH_BASE}"
           if [ -z "${at}" ]; then
             branch="activity/${AIARCH_ACTIVITY_ID}"
@@ -920,7 +954,15 @@ jobs:
         if: ${{ steps.spec.outcome == 'success' && needs.construct.outputs.candidate_sha != '' && (needs.construct.outputs.agent_ran == 'true' || steps.spec.outputs.kind == 'job') }}
         env:
           CANDIDATE: ${{ needs.construct.outputs.candidate_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # This run's token, for this step's git only: handed to git as an env-only
+          # config entry (as actions/checkout does), never written to the clone.
+          if [ -n "${GH_TOKEN}" ]; then
+            auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
+            echo "::add-mask::${auth}"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          fi
           case "${CANDIDATE}" in *$'\n'*) echo "::error::the construct job's candidate_sha is not a commit SHA"; exit 1 ;; esac
           if ! printf '%s' "${CANDIDATE}" | grep -Ex -- '[0-9a-f]{40}([0-9a-f]{24})?' > /dev/null; then
             echo "::error::the construct job's candidate_sha is not a commit SHA"; exit 1
@@ -953,13 +995,33 @@ jobs:
           CANDIDATE: ${{ needs.construct.outputs.candidate_sha }}
           KIND: ${{ steps.spec.outputs.kind }}
           SPEC_AT: ${{ steps.spec.outputs.at }}
+          GH_TOKEN: ${{ github.token }}
+          AIARCH_MCP_SHA256: ${{ steps.seal.outputs.sha256 }}
         run: |
+          # This run's token, for this step's git only: handed to git as an env-only
+          # config entry (as actions/checkout does), never written to the clone.
+          if [ -n "${GH_TOKEN}" ]; then
+            auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
+            echo "::add-mask::${auth}"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          fi
           # The spec the record reads must still be the one the server dispatched.
           spec_hash="$(jq -er .hash "${RUNNER_TEMP}/spec.json")" || spec_hash=""
           if [ "${spec_hash}" != "${AIARCH_SPEC_HASH}" ]; then
             echo "::error::${RUNNER_TEMP}/spec.json no longer carries the dispatched spec hash ${AIARCH_SPEC_HASH}"
             exit 2
           fi
+          # Record only with the binary this job sealed before any candidate code ran:
+          # copied to a fresh directory, the copy checked against the seal, and the copy
+          # run (so a swap after the check does not reach the record).
+          sealed_dir="$(mktemp -d)"
+          cp "${MCP_BIN}" "${sealed_dir}/aiarch-state-mcp"
+          got_sha="$(sha256sum "${sealed_dir}/aiarch-state-mcp" | cut -d' ' -f1)"
+          if [ "${got_sha}" != "${AIARCH_MCP_SHA256}" ]; then
+            echo "::error::${MCP_BIN} is not the binary this job installed (sha256 ${got_sha}, sealed ${AIARCH_MCP_SHA256}): refusing to record"
+            exit 2
+          fi
+          MCP_BIN="${sealed_dir}/aiarch-state-mcp"
           if [ -z "${CANDIDATE}" ] || { [ "${AGENT_RAN}" != true ] && [ "${KIND}" != job ]; }; then
             cause=agent-produced-nothing
             why="the agent never ran or published no commit, so there was nothing to judge"
@@ -1180,13 +1242,33 @@ jobs:
         if: ${{ always() && steps.checks.outcome == 'success' }}
         env:
           MCP_BIN: ${{ steps.statemcp.outputs.bin }}
+          GH_TOKEN: ${{ github.token }}
+          AIARCH_MCP_SHA256: ${{ steps.seal.outputs.sha256 }}
         run: |
+          # This run's token, for this step's git only: handed to git as an env-only
+          # config entry (as actions/checkout does), never written to the clone.
+          if [ -n "${GH_TOKEN}" ]; then
+            auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
+            echo "::add-mask::${auth}"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          fi
           # The spec the gate reads must still be the one the server dispatched.
           spec_hash="$(jq -er .hash "${RUNNER_TEMP}/spec.json")" || spec_hash=""
           if [ "${spec_hash}" != "${AIARCH_SPEC_HASH}" ]; then
             echo "::error::${RUNNER_TEMP}/spec.json no longer carries the dispatched spec hash ${AIARCH_SPEC_HASH}"
             exit 2
           fi
+          # Record only with the binary this job sealed before any candidate code ran:
+          # copied to a fresh directory, the copy checked against the seal, and the copy
+          # run (so a swap after the check does not reach the record).
+          sealed_dir="$(mktemp -d)"
+          cp "${MCP_BIN}" "${sealed_dir}/aiarch-state-mcp"
+          got_sha="$(sha256sum "${sealed_dir}/aiarch-state-mcp" | cut -d' ' -f1)"
+          if [ "${got_sha}" != "${AIARCH_MCP_SHA256}" ]; then
+            echo "::error::${MCP_BIN} is not the binary this job installed (sha256 ${got_sha}, sealed ${AIARCH_MCP_SHA256}): refusing to record"
+            exit 2
+          fi
+          MCP_BIN="${sealed_dir}/aiarch-state-mcp"
           branch="activity/${AIARCH_ACTIVITY_ID}"
           run_id="gh-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           record() {
