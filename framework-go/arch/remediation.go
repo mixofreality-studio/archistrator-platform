@@ -47,6 +47,10 @@ var remediations = map[string]string{
 	ruleDisallowedDep:              "Remove the import of this third-party package and use the framework or a sanctioned dependency instead; if it is truly required, ask for a design amendment, because only the platform operator can add it to the allowlist.",
 	ruleSurfaceUnexported:          "Unexport the symbol if it is not part of the contract; if callers need it, change the contract in the design and regenerate, and never hand-edit generated code to expose it.",
 	ruleModuleFile:                 "Delete the toolchain line and every local-path replace directive from go.mod; the module builds with the job's toolchain and resolves dependencies from released versions.",
+	ruleNoNolint:                   "Delete the //nolint comment and fix the code the linter flagged; hand-written code may not suppress a linter, so change the code until the lint passes.",
+	ruleNoBuildConstraint:          "Delete the //go:build or // +build line so the file always compiles; a build-constrained file drops out of the build and out of every gate, so put the behavior in unconditional code.",
+	ruleNoTestDetect:               "Remove the code that detects it is under test (the testing import, testing.Testing, a test flag lookup or an os.Args[0] test check) and make the code behave the same in production and in tests.",
+	ruleNoEnvBranchOnCI:            "Remove the branch on the CI environment variable and take the setting from the component's configuration instead; a Manager, Engine or ResourceAccess must behave the same in CI and in production.",
 }
 
 // Remediation is the fix line of the arch rule, or "" for a rule no violation carries.

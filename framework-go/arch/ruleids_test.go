@@ -27,7 +27,7 @@ func TestRuleIDs_CoverEveryViolationRule(t *testing.T) {
 	}
 
 	fset := token.NewFileSet()
-	files := []string{"filelayout.go", "contractdup.go", "scenariocompose_testonly.go", "remediation.go", "arch.go", "gensurface.go", "module.go"}
+	files := []string{"filelayout.go", "contractdup.go", "scenariocompose_testonly.go", "remediation.go", "arch.go", "gensurface.go", "module.go", "antigaming.go"}
 	consts := map[string]string{}
 	var parsed []*ast.File
 	for _, name := range files {

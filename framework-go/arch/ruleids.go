@@ -32,6 +32,10 @@ func RuleIDs() []string {
 		ruleDisallowedDep,
 		ruleSurfaceUnexported,
 		ruleModuleFile,
+		ruleNoNolint,
+		ruleNoBuildConstraint,
+		ruleNoTestDetect,
+		ruleNoEnvBranchOnCI,
 	}
 	sort.Strings(ids)
 	return ids

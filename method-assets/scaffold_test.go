@@ -270,12 +270,12 @@ func TestScaffoldGateDerivesItsPrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 	gate := string(out[ArchGatePath])
-	for _, want := range []string{"package internal_test", "func TestFileLayout", "func TestGeneratedOnlyPublic", "func TestMethodLayering", "func TestMethod(", "validate.Check(t, methodcheck.ProjectSpec{", "arch.MethodSpec(moduleRoot)", "arch.CheckModuleFile", "SupportedSurfaces: appgen.SupportedSurfaces()", "framework-go-app-generator/appgen\""} {
+	for _, want := range []string{"package internal_test", "func TestFileLayout", "func TestAntiGaming", "arch.CheckAntiGamingLayout(t, arch.MethodSpec(moduleRoot))", "func TestGeneratedOnlyPublic", "func TestMethodLayering", "func TestMethod(", "validate.Check(t, methodcheck.ProjectSpec{", "arch.MethodSpec(moduleRoot)", "arch.CheckModuleFile", "SupportedSurfaces: appgen.SupportedSurfaces()", "framework-go-app-generator/appgen\""} {
 		if !strings.Contains(gate, want) {
 			t.Errorf("the seated gate is missing %q", want)
 		}
 	}
-	if got := strings.Count(gate, "arch.MethodSpec(moduleRoot)"); got != 4 {
+	if got := strings.Count(gate, "arch.MethodSpec(moduleRoot)"); got != 5 {
 		t.Errorf("every one of the gate's checks must judge the module's derived spec, %d do:\n%s", got, gate)
 	}
 	if _, stale := out["aiarch_method_test.go"]; stale {

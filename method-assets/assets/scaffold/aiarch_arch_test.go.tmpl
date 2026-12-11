@@ -8,6 +8,9 @@
 //     composed by hand (ARCH-TEST-COMPOSE: the only tests in a component package are the
 //     generated scenarios and null-subject files, and no hooks file or in-file fake of a
 //     contract exists; each test's subject comes from the generated scenariocompose package);
+//   - TestAntiGaming: hand-written code does not suppress a linter (ARCH-NO-NOLINT), constrain its
+//     own build (ARCH-NO-BUILD-CONSTRAINT), detect that it is under test (ARCH-NO-TEST-DETECT) or
+//     branch on the CI environment (ARCH-NO-ENV-BRANCH-ON-CI); generated files are exempt;
 //   - TestGeneratedOnlyPublic: only the generated contract is exported;
 //   - TestMethodLayering: downward-only imports, Temporal isolation, interface naming,
 //     the dependency menu, no hand-duplicated contract, and a go.mod every clone resolves;
@@ -35,6 +38,10 @@ const moduleRoot = ".."
 
 func TestFileLayout(t *testing.T) {
 	arch.CheckFileLayout(t, arch.MethodSpec(moduleRoot))
+}
+
+func TestAntiGaming(t *testing.T) {
+	arch.CheckAntiGamingLayout(t, arch.MethodSpec(moduleRoot))
 }
 
 func TestGeneratedOnlyPublic(t *testing.T) {
