@@ -1,6 +1,8 @@
 package methodcheck
 
 import (
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -44,6 +46,9 @@ func TestFindingCarriesFix(t *testing.T) {
 		t.Fatalf("fixture must trip CUC-CARD, got:\n%s", dumpFindings(findings))
 	}
 	for _, f := range findings {
+		if f.Severity == SeverityInfo {
+			continue
+		}
 		if f.Fix == "" || f.Fix != Remediation(f.RuleID) {
 			t.Errorf("%s: Fix = %q, want Remediation(%s) = %q", f.RuleID, f.Fix, f.RuleID, Remediation(f.RuleID))
 		}
@@ -60,16 +65,34 @@ func TestFindingCarriesFix(t *testing.T) {
 	}
 }
 
-// reportFindings stamps a finding built outside ValidateProject (an existential design gate, a policy).
-func TestFormatFindingStampsAtTheReportingBoundary(t *testing.T) {
-	var logged []string
-	f := Finding{RuleID: ruleCucCard, Severity: SeverityWarning, Message: "m"}
-	stamped := stampFixes([]Finding{f})
-	logged = append(logged, formatFinding(stamped[0]))
-	if !strings.Contains(logged[0], "→ fix: ") {
-		t.Errorf("stamped finding renders without a fix line: %s", logged[0])
+const reportFindingsSubprocessEnv = "METHODCHECK_REPORTFINDINGS_SUBPROCESS"
+
+// TestReportFindingsPrintsFixForUnstampedFinding drives reportFindings itself with a finding no
+// ValidateProject stamped (an existential design gate builds such findings) and requires the printed
+// line to carry the fix: deleting the stampFixes call in reportFindings fails it. reportFindings routes
+// an Error to t.Errorf, so the failing direction is observed by re-exec'ing the test binary.
+func TestReportFindingsPrintsFixForUnstampedFinding(t *testing.T) {
+	if os.Getenv(reportFindingsSubprocessEnv) == "1" {
+		reportFindings(t, []Finding{{RuleID: ruleCucCard, Severity: SeverityError, Message: "unstamped"}})
+		return
 	}
-	if got := formatFinding(Finding{RuleID: "NO-SUCH-RULE", Severity: SeverityInfo, Message: "m"}); strings.Contains(got, "→ fix:") {
-		t.Errorf("a finding with no remediation must not render an empty fix line: %s", got)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestReportFindingsPrintsFixForUnstampedFinding$", "-test.v")
+	cmd.Env = append(os.Environ(), reportFindingsSubprocessEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("an Error finding must fail the child:\n%s", out)
+	}
+	if !strings.Contains(string(out), "→ fix: "+Remediation(ruleCucCard)) {
+		t.Errorf("reportFindings printed no fix line:\n%s", out)
+	}
+}
+
+func TestFormatFindingFixLine(t *testing.T) {
+	if got := formatFinding(Finding{RuleID: "NO-SUCH-RULE", Severity: SeverityError, Message: "m"}); strings.Contains(got, "→ fix:") {
+		t.Errorf("a finding with no remediation must not render a fix line: %s", got)
+	}
+	info := stampFixes([]Finding{{RuleID: ruleDVPlannedSkipped, Severity: SeverityInfo, Message: "m"}})[0]
+	if info.Fix != "" || strings.Contains(formatFinding(info), "→ fix:") {
+		t.Errorf("an Info finding is advisory and prints no fix line: %+v", info)
 	}
 }

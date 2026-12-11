@@ -98,7 +98,7 @@ func CheckGeneratedSurface(t *testing.T, spec Spec, allowlist map[string][]strin
 	}
 	for _, v := range vios {
 		reportViolation(t, fileLayoutViolation{v.rel, v.sym, ruleSurfaceUnexported,
-			fmt.Sprintf("exported %s is neither generated contract surface nor allowlisted", v.kind)})
+			fmt.Sprintf("exported %s is neither generated contract surface nor allowlisted; only an operator may add an allowlist entry", v.kind)})
 	}
 }
 

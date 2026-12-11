@@ -266,7 +266,7 @@ func formatFinding(f Finding) string {
 		at = "  (at " + f.Location.Section + ")"
 	}
 	out := severityLabel(f.Severity) + "  [" + string(f.RuleID) + "]  " + f.Message + at
-	if f.Fix != "" {
+	if f.Fix != "" && f.Severity != SeverityInfo {
 		out += "\n         → fix: " + f.Fix
 	}
 	return out

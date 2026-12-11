@@ -110,7 +110,7 @@ var remediations = map[RuleID]string{
 	ruleSysNoSkip:                "Remove the layer-skipping call and route it through the intermediate layer (Client to Manager to Engine or ResourceAccess to Resource).",
 	ruleSysNoUp:                  "Remove the call from the lower layer up to a higher one; calls flow down (or Manager to Engine at equal rank), so use a queued event published by a Manager instead.",
 	ruleSysPubDest:               "Deliver the event only to a Client or Manager subscriber, or remove the subscription from the non-subscribing component.",
-	ruleSysPubOrig:               "Publish the event from a Client or Manager only; move the publish into the Manager that triggers the change.",
+	ruleSysPubOrig:               "Move the publish into the Manager that triggers the change; only Managers publish events.",
 	ruleSysRAOrphan:              "Add a relationship from this ResourceAccess to the Resource (or documented external system) it encapsulates, or delete the ResourceAccess.",
 	ruleSysRelDup:                "Delete the duplicate relationship, and aggregate relationships with different labels onto one edge with a pipe-joined label.",
 	ruleSysSurfaceEntry:          "Add the required surface entry as one alternative group at the actor's first step of the use case, or record a System.waivers entry for it.",
@@ -140,18 +140,19 @@ var remediations = map[RuleID]string{
 	ruleVolAxis:                  "Add volatilities on the missing axis so the analysis spans both sameCustomerOverTime and allCustomersAtOneTime.",
 	ruleVolAxisExplicit:          "Set the volatility's axis to sameCustomerOverTime or allCustomersAtOneTime.",
 	ruleVolGloss:                 "Define the volatility's concepts as glossary terms first, or reword the volatility to use terms the glossary already defines.",
-	ruleVolNOB:                   "Confirm this volatility is real and not nature-of-business, and reword its rationale to drop speculative language, or remove the volatility.",
-	ruleVolTrace:                 "Reword the volatility so it shares vocabulary with the scrubbed requirement that justifies it, or add that requirement; every volatility must trace to one.",
+	ruleVolNOB:                   "Show the volatility is a real, expected change backed by a scrubbed requirement, or remove it if it is nature-of-business or speculative; do not just reword the rationale.",
+	ruleVolTrace:                 "Trace the volatility to the scrubbed requirement or glossary term it actually comes from and cite it, or remove the volatility if no requirement supports it.",
 }
 
 // Remediation is the fix line of rule id, or "" for an id the validator does not emit.
 func Remediation(id RuleID) string { return remediations[id] }
 
-// stampFixes sets Fix on every finding that has none from its rule's remediation. It copies nothing: it
+// stampFixes sets Fix on every finding that has none from its rule's remediation. An Info finding is
+// advisory and asks for no change, so it gets none. It copies nothing: it
 // edits findings in place, so call it on a slice the caller owns.
 func stampFixes(findings []Finding) []Finding {
 	for i := range findings {
-		if findings[i].Fix == "" {
+		if findings[i].Fix == "" && findings[i].Severity != SeverityInfo {
 			findings[i].Fix = Remediation(findings[i].RuleID)
 		}
 	}

@@ -39,13 +39,13 @@ var remediations = map[string]string{
 	ruleNoExportedHandIface:        "Delete the exported hand-written interface and use the package's generated contract interface instead; do not redeclare a contract the generator already owns.",
 	ruleNoForeignContractRedecl:    "Delete the interface that duplicates another package's generated contract and import that contract from its owning package instead of redeclaring it.",
 	ruleLayerUnclassified:          "Move this package under the layer root that owns it (a Client, Manager, Engine, ResourceAccess, Resource or Utility directory); shared typed models belong to their fronting ResourceAccess, so do not create an out-of-band package.",
-	ruleTemporalLayer:              "Remove the Temporal import from this package and move the workflow or activity code into a Manager; only the Manager layer (or a package listed in TemporalExemptPackages) may import Temporal.",
+	ruleTemporalLayer:              "Remove the Temporal import from this package and move the workflow or activity code into the one layer the detail names as allowed to import Temporal (or ask for a design amendment to list this package in TemporalExemptPackages).",
 	ruleUpwardImport:               "Remove the import of the higher-layer package; calls flow downward only, so invert the dependency by having the higher layer pass in what this package needs, or publish a queued event from a Manager.",
 	ruleSidewaysImport:             "Remove the import of the same-layer sibling and move the interaction into the Manager that orchestrates both; Method components never call peers in their own layer.",
 	ruleIfaceMissing:               "Export an interface in this package whose name matches the layer's naming suffix and that declares the component's contract; the layer's generated contract interface normally provides it, so re-run generation if it is missing.",
 	ruleIfaceErrorResult:           "Change the interface method so its last result is error; every operation of this layer returns an error, so update the contract and re-run generation rather than editing the generated port by hand.",
 	ruleDisallowedDep:              "Remove the import of this third-party package and use the framework or a sanctioned dependency instead; if it is truly required, ask for a design amendment, because only the platform operator can add it to the allowlist.",
-	ruleSurfaceUnexported:          "Unexport the symbol (lower-case its name), or move it into the generated contract surface; the package may expose only its generated contract and allowlisted symbols.",
+	ruleSurfaceUnexported:          "Unexport the symbol if it is not part of the contract; if callers need it, change the contract in the design and regenerate, and never hand-edit generated code to expose it.",
 	ruleModuleFile:                 "Delete the toolchain line and every local-path replace directive from go.mod; the module builds with the job's toolchain and resolves dependencies from released versions.",
 }
 
