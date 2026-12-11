@@ -2,12 +2,15 @@ package arch
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -50,6 +53,16 @@ var (
 // envScopedLayers are the layers whose code must not branch on the CI environment.
 var envScopedLayers = map[string]bool{"Manager": true, "Engine": true, "ResourceAccess": true}
 
+// knownGOOS and knownGOARCH are the names go/build treats as filename build constraints
+// (x_windows.go, x_linux_arm64_test.go). go/build's own lists are unexported; a test pins these.
+var (
+	knownGOOS = []string{"aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js",
+		"linux", "nacl", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows", "zos"}
+	knownGOARCH = []string{"386", "amd64", "amd64p32", "arm", "armbe", "arm64", "arm64be", "loong64", "mips",
+		"mipsle", "mips64", "mips64le", "mips64p32", "mips64p32le", "ppc", "ppc64", "ppc64le", "riscv", "riscv64",
+		"s390", "s390x", "sparc", "sparc64", "wasm"}
+)
+
 func isGeneratedFile(base string) bool {
 	return strings.HasSuffix(base, ".gen.go") || strings.HasSuffix(base, ".gen_test.go")
 }
@@ -91,7 +104,8 @@ func CheckAntiGamingLayout(t *testing.T, spec Spec) {
 // antiGamingViolations is the observable core of CheckAntiGamingLayout.
 func antiGamingViolations(spec Spec) ([]fileLayoutViolation, error) {
 	cfg := &packages.Config{
-		Mode:  packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles,
+		Mode: packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles |
+			packages.NeedImports | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedSyntax,
 		Dir:   spec.ModuleRoot,
 		Tests: false,
 	}
@@ -115,7 +129,7 @@ func antiGamingViolations(spec Spec) ([]fileLayoutViolation, error) {
 			continue
 		}
 		seen[dir] = true
-		out = append(out, packageDirViolations(dir, p.PkgPath, envScopedLayers[layer.Name])...)
+		out = append(out, packageDirViolations(dir, p.PkgPath, envScopedLayers[layer.Name], typedFiles(p))...)
 	}
 	return out, nil
 }
@@ -123,7 +137,11 @@ func antiGamingViolations(spec Spec) ([]fileLayoutViolation, error) {
 // packageDirViolations scans the hand-written files of one package directory. It lists the
 // directory rather than using CompiledGoFiles: a file excluded by a build constraint is not
 // compiled, and is exactly what must still be scanned.
-func packageDirViolations(dir, pkgPath string, envScoped bool) []fileLayoutViolation {
+//
+// typed holds the compiled files of the package with their type information, by path, so a
+// constant env-var name resolves across files and packages; a file outside it (excluded from the
+// build, or a _test.go file) is parsed and resolves constants within the file only.
+func packageDirViolations(dir, pkgPath string, envScoped bool, typed map[string]typedFile) []fileLayoutViolation {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -133,9 +151,56 @@ func packageDirViolations(dir, pkgPath string, envScoped bool) []fileLayoutViola
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || isGeneratedFile(e.Name()) {
 			continue
 		}
-		out = append(out, antiGamingFile(filepath.Join(dir, e.Name()), pkgPath, envScoped)...)
+		path := filepath.Join(dir, e.Name())
+		if tf, ok := typed[path]; ok {
+			out = append(out, scanParsed(tf.file, pkgPath, e.Name(), envScoped, tf.constString)...)
+			out = append(out, goosGoarchViolations(pkgPath, e.Name())...)
+			continue
+		}
+		out = append(out, antiGamingFile(path, pkgPath, envScoped)...)
 	}
 	return out
+}
+
+// typedFile is a compiled file with the package's type information.
+type typedFile struct {
+	file *ast.File
+	info *types.Info
+}
+
+func typedFiles(p *packages.Package) map[string]typedFile {
+	m := map[string]typedFile{}
+	if p.TypesInfo == nil || len(p.Syntax) != len(p.CompiledGoFiles) {
+		return m
+	}
+	for i, fp := range p.CompiledGoFiles {
+		m[fp] = typedFile{p.Syntax[i], p.TypesInfo}
+	}
+	return m
+}
+
+// constString is the string value of e when the type checker proved it constant.
+func (tf typedFile) constString(e ast.Expr) (string, bool) {
+	tv, ok := tf.info.Types[e]
+	if !ok || tv.Value == nil || tv.Value.Kind() != constant.String {
+		return "", false
+	}
+	return constant.StringVal(tv.Value), true
+}
+
+// goosGoarchViolations flags a file whose name carries a GOOS and/or GOARCH suffix by go/build's
+// filename rules: such a file silently drops out of the build on other platforms, exactly like a
+// //go:build line.
+func goosGoarchViolations(pkg, base string) []fileLayoutViolation {
+	name := strings.TrimSuffix(strings.TrimSuffix(base, ".go"), "_test")
+	if i := strings.Index(name, "_"); i >= 0 {
+		l := strings.Split(name[i:], "_") // l[0] is "": the stem before the first "_" is never a constraint
+		n := len(l)
+		if n >= 2 && (slices.Contains(knownGOOS, l[n-1]) || slices.Contains(knownGOARCH, l[n-1])) {
+			return []fileLayoutViolation{{pkg, base, ruleNoBuildConstraint, "file name suffix _" + l[n-1] + " is a GOOS/GOARCH build constraint"}}
+		}
+	}
+	return nil
 }
 
 type loadError struct{ n int }
@@ -152,6 +217,7 @@ type fileScan struct {
 	out       []fileLayoutViolation
 
 	usesArgs0, testSuffix bool
+	constString           func(ast.Expr) (string, bool)
 }
 
 // antiGamingFile parses one file and returns its violations. envScoped enables
@@ -162,7 +228,12 @@ func antiGamingFile(path, pkg string, envScoped bool) []fileLayoutViolation {
 	if err != nil {
 		return []fileLayoutViolation{{pkg, base, ruleFileNotAllowed, "unparseable, so unscannable: " + err.Error()}}
 	}
-	sc := &fileScan{f: f, pkg: pkg, base: base, names: importNames(f)}
+	return append(scanParsed(f, pkg, base, envScoped, collectConsts(f).eval), goosGoarchViolations(pkg, base)...)
+}
+
+// scanParsed scans one parsed file. constString resolves a constant string expression.
+func scanParsed(f *ast.File, pkg, base string, envScoped bool, constString func(ast.Expr) (string, bool)) []fileLayoutViolation {
+	sc := &fileScan{f: f, pkg: pkg, base: base, names: importNames(f), constString: constString}
 	sc.comments()
 	if !strings.HasSuffix(base, "_test.go") {
 		sc.testingImport()
@@ -206,7 +277,7 @@ func (sc *fileScan) node(n ast.Node, envScoped bool) {
 	case *ast.CallExpr:
 		sc.call(x, envScoped)
 	case *ast.IndexExpr:
-		if lit, ok := x.Index.(*ast.BasicLit); ok && lit.Kind == token.INT && lit.Value == "0" && sc.isPkgSel(x.X, "os", "Args") {
+		if lit, ok := x.Index.(*ast.BasicLit); ok && lit.Kind == token.INT && lit.Value == "0" && sc.isPkgCall(x.X, "os", "Args") {
 			sc.usesArgs0 = true
 		}
 	case *ast.BasicLit:
@@ -217,17 +288,17 @@ func (sc *fileScan) node(n ast.Node, envScoped bool) {
 }
 
 func (sc *fileScan) call(x *ast.CallExpr, envScoped bool) {
-	if sc.isPkgSel(x.Fun, "testing", "Testing") {
+	if sc.isPkgCall(x.Fun, "testing", "Testing") {
 		sc.out = append(sc.out, fileLayoutViolation{sc.pkg, sc.base, ruleNoTestDetect, "call to testing.Testing"})
 	}
-	arg, ok := firstStringArg(x)
+	arg, ok := sc.firstStringArg(x)
 	if !ok {
 		return
 	}
-	if sc.isPkgSel(x.Fun, "flag", "Lookup") && strings.HasPrefix(arg, "test.") {
+	if sc.isPkgCall(x.Fun, "flag", "Lookup") && strings.HasPrefix(arg, "test.") {
 		sc.out = append(sc.out, fileLayoutViolation{sc.pkg, sc.base, ruleNoTestDetect, `flag.Lookup("` + arg + `")`})
 	}
-	isEnv := sc.isPkgSel(x.Fun, "os", "Getenv") || sc.isPkgSel(x.Fun, "os", "LookupEnv")
+	isEnv := sc.isPkgCall(x.Fun, "os", "Getenv") || sc.isPkgCall(x.Fun, "os", "LookupEnv")
 	if envScoped && isEnv && ciEnvName(arg) {
 		sc.out = append(sc.out, fileLayoutViolation{sc.pkg, sc.base, ruleNoEnvBranchOnCI, "reads environment variable " + arg})
 	}
@@ -243,6 +314,17 @@ func (sc *fileScan) isPkgSel(e ast.Expr, path, sel string) bool {
 	return ok && sc.names[path] != "" && id.Name == sc.names[path]
 }
 
+// isPkgCall reports whether fn is a call target <pkg>.<sel>, or, for a dot-imported package,
+// the bare <sel>. Dot imports are matched by name rather than flagged: they are legal Go.
+func (sc *fileScan) isPkgCall(fn ast.Expr, path, sel string) bool {
+	if sc.names[path] == "." {
+		if id, ok := fn.(*ast.Ident); ok && id.Name == sel {
+			return true
+		}
+	}
+	return sc.isPkgSel(fn, path, sel)
+}
+
 func stringLit(e ast.Expr) (string, bool) {
 	bl, ok := e.(*ast.BasicLit)
 	if !ok || bl.Kind != token.STRING {
@@ -252,11 +334,66 @@ func stringLit(e ast.Expr) (string, bool) {
 	return s, err == nil
 }
 
-func firstStringArg(call *ast.CallExpr) (string, bool) {
+// firstStringArg is the value of the call's first argument when it is a constant string: a
+// literal, a named constant or a constant concatenation.
+func (sc *fileScan) firstStringArg(call *ast.CallExpr) (string, bool) {
 	if len(call.Args) == 0 {
 		return "", false
 	}
-	return stringLit(call.Args[0])
+	return sc.constString(call.Args[0])
+}
+
+// fileConsts resolves constants syntactically, from the const declarations of one file (package
+// level or local): the fallback for a file the type checker did not see.
+type fileConsts map[string]ast.Expr
+
+func collectConsts(f *ast.File) fileConsts {
+	m := fileConsts{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if gd, ok := n.(*ast.GenDecl); ok && gd.Tok == token.CONST {
+			m.add(gd)
+		}
+		return true
+	})
+	return m
+}
+
+func (c fileConsts) add(gd *ast.GenDecl) {
+	for _, sp := range gd.Specs {
+		vs := sp.(*ast.ValueSpec)
+		if len(vs.Names) != len(vs.Values) {
+			continue
+		}
+		for i, id := range vs.Names {
+			c[id.Name] = vs.Values[i]
+		}
+	}
+}
+
+func (c fileConsts) eval(e ast.Expr) (string, bool) { return c.evalDepth(e, 0) }
+
+func (c fileConsts) evalDepth(e ast.Expr, depth int) (string, bool) {
+	if depth > 16 {
+		return "", false
+	}
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		return stringLit(x)
+	case *ast.ParenExpr:
+		return c.evalDepth(x.X, depth+1)
+	case *ast.Ident:
+		if v, ok := c[x.Name]; ok {
+			return c.evalDepth(v, depth+1)
+		}
+	case *ast.BinaryExpr:
+		if x.Op != token.ADD {
+			return "", false
+		}
+		l, lok := c.evalDepth(x.X, depth+1)
+		r, rok := c.evalDepth(x.Y, depth+1)
+		return l + r, lok && rok
+	}
+	return "", false
 }
 
 // commentText strips the comment markers.
