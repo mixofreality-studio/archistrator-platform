@@ -270,6 +270,14 @@ jobs:
           go install [[.StateMcpModulePath]]@"${AIARCH_STATE_MCP_PIN}"
           echo "bin=${GOBIN}/aiarch-state-mcp" >> "$GITHUB_OUTPUT"
 
+      # The seated PreToolUse edit guard runs `aiarch-state-mcp guard-edit` by name, so the
+      # pinned binary's directory goes on PATH for the agent step. Only this job does it: the
+      # gate's binary is sealed and is never put on a PATH that candidate code resolves.
+      - name: Put the pinned aiarch-state-mcp on PATH
+        env:
+          MCP_BIN: ${{ steps.statemcp.outputs.bin }}
+        run: dirname "${MCP_BIN}" >> "$GITHUB_PATH"
+
       # THE TASK SPEC (spec 2026-10-11 §5.2 step 1). The job recomputes the agent
       # task spec from the SAME code the server ran (the binary is pinned to the
       # dispatching server's generation) over this checkout's state, and refuses
@@ -642,6 +650,9 @@ jobs:
         # any runaway. Keep this >= the prompt's stated budget below.
         timeout-minutes: 25
         uses: anthropics/claude-code-action@v1
+        env:
+          # The edit guard (.claude/settings.json hook) reads the task's edit scope from here.
+          AIARCH_SPEC_PATH: ${{ runner.temp }}/spec.json
         with:
           # Org secret — provisioned ONCE by the founder on mixofreality-studio.
           # aiarch never mints or sees this token.
@@ -753,9 +764,13 @@ jobs:
   # cache any runner saved, keeps the write token off disk (the checkout persists
   # none; the steps that reach origin take it from env), and records only with the
   # binary it sealed before that code ran. It does NOT stop a forged verdict:
-  # candidate code runs as the same user (with the runner's sudo), so it can rewrite
-  # check-results/results.json, the spec or the tools the record step uses, or read
-  # the token from a later step's process. That residual is earmarked for a later
+  # candidate code runs as the same user, so it can rewrite
+  # check-results/results.json or the spec, read the token from a later step's process,
+  # and reach every LATER step through the runner's env channels: appending to
+  # $GITHUB_PATH puts a fake sha256sum, cp or git ahead of the real ones (the seal check
+  # and the record then run under them), and appending to $GITHUB_ENV (for example
+  # BASH_ENV=<file>, sourced before each later script, with GH_TOKEN in that env) runs its
+  # code inside them. The seal therefore does not hold against that code. That residual is earmarked for a later
   # wave (a separate uid or sandbox for the checks, or a record-only job that takes
   # the uploaded results).
   #
@@ -1207,6 +1222,7 @@ jobs:
         timeout-minutes: 45
         env:
           MCP_BIN: ${{ steps.statemcp.outputs.bin }}
+          AIARCH_MCP_SHA256: ${{ steps.seal.outputs.sha256 }}
         run: |
           # The spec the gate reads must still be the one the server dispatched.
           spec_hash="$(jq -er .hash "${RUNNER_TEMP}/spec.json")" || spec_hash=""
@@ -1214,6 +1230,17 @@ jobs:
             echo "::error::${RUNNER_TEMP}/spec.json no longer carries the dispatched spec hash ${AIARCH_SPEC_HASH}"
             exit 2
           fi
+          # Run only the binary this job sealed before any candidate code ran: copied to a
+          # fresh directory, the copy checked against the seal, and the copy run (npm ci has
+          # run the candidate's install scripts since the seal).
+          sealed_dir="$(mktemp -d)"
+          cp "${MCP_BIN}" "${sealed_dir}/aiarch-state-mcp"
+          got_sha="$(sha256sum "${sealed_dir}/aiarch-state-mcp" | cut -d' ' -f1)"
+          if [ "${got_sha}" != "${AIARCH_MCP_SHA256}" ]; then
+            echo "::error::${MCP_BIN} is not the binary this job installed (sha256 ${got_sha}, sealed ${AIARCH_MCP_SHA256}): refusing to run the checks"
+            exit 2
+          fi
+          MCP_BIN="${sealed_dir}/aiarch-state-mcp"
           git checkout -f -B "activity/${AIARCH_ACTIVITY_ID}" "${AIARCH_CANDIDATE}"
           git clean -fd
           rm -rf test-results check-results
